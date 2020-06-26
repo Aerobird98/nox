@@ -5,6 +5,7 @@
 # NAME         Name of the output executable (and object file directory).
 # DIR   Directory where source files and headers are found.
 
+RM := del
 CC := gcc
 MODE := debug
 
@@ -29,7 +30,10 @@ clox: $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
 
 # Compile object files.
-%.o: ./%.c $(HEADERS)
+%.o: %.c $(HEADERS)
 	@ $(CC) -c $(CFLAGS) -o $@ $<
 
 .PHONY: default
+
+clean:
+	@ $(RM) $(OBJECTS) clox*
