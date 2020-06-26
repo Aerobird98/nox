@@ -12,15 +12,15 @@ void freeVM(VM *vm)
 {
 }
 
-static InterpretResult run(VM *vm, Chunk *chunk)
+static InterpretResult run(VM *vm)
 {
-#define READ_BYTE() (*chunk->code++)
-#define READ_CONSTANT() (chunk->constants.values[READ_BYTE()])
+#define READ_BYTE() (*vm->ip++)
+#define READ_CONSTANT() (vm->chunk->constants.values[READ_BYTE()])
 
     for (;;)
     {
 #ifdef DEBUG_TRACE_EXECUTION
-        disassembleInstruction(chunk, (int)(chunk->code - chunk->code));
+        disassembleInstruction(vm->chunk, (int)(vm->ip - vm->chunk->code));
 #endif
         uint8_t instruction;
         switch (instruction = READ_BYTE())
@@ -45,5 +45,7 @@ static InterpretResult run(VM *vm, Chunk *chunk)
 
 InterpretResult interpret(VM *vm, Chunk *chunk)
 {
-    return run(vm, chunk);
+    vm->chunk = chunk;
+    vm->ip = vm->chunk->code;
+    return run(vm);
 }
