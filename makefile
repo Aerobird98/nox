@@ -34,6 +34,7 @@ $(NAME): $(OBJECTS)
 # Clean object files & executables.
 clean:
 	@ $(RM) $(OBJECTS)
-	@ $(RM) $(NAME){,.exe}
+	@ $(RM) $(NAME)
+	@ $(RM) *.exe
 
 .PHONY: default
