@@ -2,12 +2,10 @@
 # variables to be passed in for:
 #
 # MODE         "debug" or "release".
-# NAME         Name of the output executable (and object file directory).
-# DIR   Directory where source files and headers are found.
+# NAME		   Name of the executable.
 
-RM := del
-CC := gcc
 MODE := debug
+NAME := clox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter
 
@@ -26,14 +24,16 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 # Targets ---------------------------------------------------------------------
 
 # Link the interpreter.
-clox: $(OBJECTS)
+$(NAME): $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
 
 # Compile object files.
 %.o: %.c $(HEADERS)
 	@ $(CC) -c $(CFLAGS) -o $@ $<
 
-.PHONY: default
-
+# Clean object files & executables.
 clean:
-	@ $(RM) $(OBJECTS) clox*
+	@ $(RM) $(OBJECTS)
+	@ $(RM) $(NAME){,.exe}
+
+.PHONY: default
