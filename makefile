@@ -1,4 +1,4 @@
-# Makefile for building a single configuration of the C interpreter. It expects
+# Makefile for building a single configuration of the clox interpreter. It expects
 # variables to be passed in for:
 #
 # MODE         "debug" or "release".
