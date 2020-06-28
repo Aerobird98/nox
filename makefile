@@ -24,6 +24,8 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 
 # Targets ---------------------------------------------------------------------
 
+.PHONY: clean
+
 # Link the interpreter.
 $(NAME): $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
@@ -37,4 +39,3 @@ clean:
 	@ $(RM) $(OBJECTS)
 	@ $(RM) $(NAME)$(POSTFIX)
 
-.PHONY: default
