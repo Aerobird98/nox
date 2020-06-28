@@ -7,7 +7,7 @@
 MODE := debug
 NAME := clox
 
-CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter
+CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
 
 # Mode configuration.
 ifeq ($(MODE),debug)
