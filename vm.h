@@ -6,7 +6,7 @@
 
 #define STACK_MAX 256
 
-typedef struct
+typedef struct VM
 {
     Chunk *chunk;
     uint8_t *ip;
@@ -15,7 +15,7 @@ typedef struct
     Obj *objects;
 } VM;
 
-typedef enum
+typedef enum InterpretResult
 {
     INTERPRET_OK,
     INTERPRET_COMPILE_ERROR,

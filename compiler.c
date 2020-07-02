@@ -9,7 +9,7 @@
 #include "debug.h"
 #endif
 
-typedef struct
+typedef struct Parser
 {
     Token current;
     Token previous;
@@ -17,7 +17,7 @@ typedef struct
     bool panicMode;
 } Parser;
 
-typedef enum
+typedef enum Precedence
 {
     PREC_NONE,
     PREC_ASSIGNMENT, // =

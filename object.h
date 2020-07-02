@@ -11,7 +11,7 @@
 #define AS_STRING(value) ((ObjString *)AS_OBJ(value))
 #define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
 
-typedef enum
+typedef enum ObjType
 {
     OBJ_STRING,
 } ObjType;
