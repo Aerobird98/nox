@@ -1,1 +1,1 @@
-mingw32-make CC=gcc RM=del POSTFIX=.exe %*
+mingw32-make CC=gcc RM=del POSTFIX=.exe MODE=debug %*
