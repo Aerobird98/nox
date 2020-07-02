@@ -11,7 +11,7 @@ static void repl()
 {
     char line[1024];
 
-    printf("clox 0.0.19 Copyright (c) 2020 Ádám Török, Aerobird98\n");
+    printf("clox 0.0.20 Copyright (c) 2020 Ádám Török, Aerobird98\n");
 
     for (;;)
     {
