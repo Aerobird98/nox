@@ -57,11 +57,11 @@ static void errorAt(Token *token, const char *message)
 
     parser.panicMode = true;
 
-    fprintf(stderr, "[line %d] Error", token->line);
+    fprintf(stderr, "line %d: %s", token->line, message);
 
     if (token->type == TOKEN_EOF)
     {
-        fprintf(stderr, " at end");
+        fprintf(stderr, " near end.");
     }
     else if (token->type == TOKEN_ERROR)
     {
@@ -69,10 +69,11 @@ static void errorAt(Token *token, const char *message)
     }
     else
     {
-        fprintf(stderr, " at '%.*s'", token->length, token->start);
+        fprintf(stderr, " near '%.*s'.", token->length, token->start);
     }
 
-    fprintf(stderr, ": %s\n", message);
+    fprintf(stderr, "\n");
+
     parser.hadError = true;
 }
 
@@ -132,7 +133,7 @@ static uint8_t makeConstant(Value value)
     int constant = addConstant(currentChunk(), value);
     if (constant > UINT8_MAX)
     {
-        error("Too many constants in one chunk.");
+        error("Too many constants in one chunk");
         return 0;
     }
 
@@ -227,13 +228,20 @@ static void literal()
 static void grouping()
 {
     expression();
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression.");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
 
 static void number()
 {
     double value = strtod(parser.previous.start, NULL);
     emitConstant(NUMBER_VAL(value));
+}
+
+static void string()
+{
+    // If Lox supported string escape sequences like \n, we’d translate those here.
+    // Since it doesn’t, we can take the characters as they are.
+    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
 
 static void unary()
@@ -278,7 +286,7 @@ ParseRule rules[] = {
     {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS
     {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS_EQUAL
     {NULL, NULL, PREC_NONE},         // TOKEN_IDENTIFIER
-    {NULL, NULL, PREC_NONE},         // TOKEN_STRING
+    {string, NULL, PREC_NONE},       // TOKEN_STRING
     {number, NULL, PREC_NONE},       // TOKEN_NUMBER
     {NULL, NULL, PREC_NONE},         // TOKEN_AND
     {NULL, NULL, PREC_NONE},         // TOKEN_CLASS
@@ -306,7 +314,7 @@ static void parsePrecedence(Precedence precedence)
     ParseFn prefixRule = getRule(parser.previous.type)->prefix;
     if (prefixRule == NULL)
     {
-        error("Expect expression.");
+        error("Expect expression");
         return;
     }
 
@@ -342,7 +350,7 @@ bool compile(const char *source, Chunk *chunk)
         advance();
         expression();
 
-        consume(TOKEN_EOF, "Expect end of expression.");
+        consume(TOKEN_EOF, "Expect end of expression");
         endCompiler();
         return !parser.hadError;
     }
