@@ -15,7 +15,7 @@ static void repl()
 
     for (;;)
     {
-        printf("> ");
+        printf("x> ");
 
         if (!fgets(line, sizeof(line), stdin))
         {

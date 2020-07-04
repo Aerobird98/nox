@@ -5,7 +5,7 @@
 # NAME		   Name of the executable. (usualy clox)
 # POSTFIX      postfix of the executable (.exe for windows, non for others)
 
-MODE := release
+MODE := debug
 NAME := clox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
