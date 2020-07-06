@@ -162,6 +162,18 @@ static int emitJump(uint8_t instruction)
     return currentChunk()->count - 2;
 }
 
+static void emitLoop(int loopStart)
+{
+    emitByte(OP_LOOP);
+
+    int offset = currentChunk()->count - loopStart + 2;
+    if (offset > UINT16_MAX)
+        error("Too much code to loop over");
+
+    emitByte((offset >> 8) & 0xff);
+    emitByte(offset & 0xff);
+}
+
 static void emitReturn()
 {
     emitByte(OP_RETURN);
@@ -608,6 +620,13 @@ static void expressionStatement()
     emitByte(OP_POP);
 }
 
+static void printStatement()
+{
+    expression();
+    consume(TOKEN_SEMICOLON, "Expected ';' after value");
+    emitByte(OP_PRINT);
+}
+
 static void ifStatement()
 {
     expression();
@@ -628,11 +647,22 @@ static void ifStatement()
     patchJump(elseJump);
 }
 
-static void printStatement()
+static void whileStatement()
 {
+    int loopStart = currentChunk()->count;
+
     expression();
-    consume(TOKEN_SEMICOLON, "Expected ';' after value");
-    emitByte(OP_PRINT);
+    consume(TOKEN_SEMICOLON, "Expect ';' after condition expression");
+
+    int exitJump = emitJump(OP_JUMP_IF_FALSE);
+
+    emitByte(OP_POP);
+    statement();
+
+    emitLoop(loopStart);
+
+    patchJump(exitJump);
+    emitByte(OP_POP);
 }
 
 static void synchronize()
@@ -688,6 +718,10 @@ static void statement()
     else if (match(TOKEN_IF))
     {
         ifStatement();
+    }
+    else if (match(TOKEN_WHILE))
+    {
+        whileStatement();
     }
     else if (match(TOKEN_LEFT_BRACE))
     {
