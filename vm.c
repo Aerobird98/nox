@@ -156,7 +156,7 @@ static InterpretResult run()
             Value value;
             if (!tableGet(&vm.globals, name, &value))
             {
-                runtimeError("Undefined variable '%s'", name->chars);
+                runtimeError("Undefined global variable '%s'", name->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
             push(value);
@@ -175,7 +175,7 @@ static InterpretResult run()
             if (tableSet(&vm.globals, name, peek(0)))
             {
                 tableDelete(&vm.globals, name);
-                runtimeError("Undefined variable '%s'.", name->chars);
+                runtimeError("Undefined global variable '%s'.", name->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
             break;
