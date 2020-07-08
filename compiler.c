@@ -10,7 +10,7 @@
 #include "debug.h"
 #endif
 
-typedef struct Parser
+typedef struct sParser
 {
     Token current;
     Token previous;
@@ -18,7 +18,7 @@ typedef struct Parser
     bool panicMode;
 } Parser;
 
-typedef enum Precedence
+typedef enum ePrecedence
 {
     PREC_NONE,
     PREC_ASSIGNMENT, // =
@@ -35,20 +35,20 @@ typedef enum Precedence
 
 typedef void (*ParseFn)(bool canAssign);
 
-typedef struct
+typedef struct sParseRule
 {
     ParseFn prefix;
     ParseFn infix;
     Precedence precedence;
 } ParseRule;
 
-typedef struct
+typedef struct sLocal
 {
     Token name;
     int depth;
 } Local;
 
-typedef struct
+typedef struct sCompiler
 {
     Local locals[UINT8_COUNT];
     int localCount;
@@ -336,7 +336,7 @@ static void binary(bool canAssign)
     switch (operatorType)
     {
     case TOKEN_BANG_EQUAL:
-        emitBytes(OP_EQUAL, OP_NOT);
+        emitByte(OP_NOT_EQUAL);
         break;
     case TOKEN_EQUAL_EQUAL:
         emitByte(OP_EQUAL);
@@ -345,13 +345,13 @@ static void binary(bool canAssign)
         emitByte(OP_GREATER);
         break;
     case TOKEN_GREATER_EQUAL:
-        emitBytes(OP_LESS, OP_NOT);
+        emitByte(OP_GREATER_EQUAL);
         break;
     case TOKEN_LESS:
         emitByte(OP_LESS);
         break;
     case TOKEN_LESS_EQUAL:
-        emitBytes(OP_GREATER, OP_NOT);
+        emitByte(OP_LESS_EQUAL);
         break;
     case TOKEN_PLUS:
         emitByte(OP_ADD);
@@ -623,7 +623,7 @@ static void expressionStatement()
 static void printStatement()
 {
     expression();
-    consume(TOKEN_SEMICOLON, "Expected ';' after value");
+    consume(TOKEN_SEMICOLON, "Expected ';' after value expression");
     emitByte(OP_PRINT);
 }
 

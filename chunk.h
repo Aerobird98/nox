@@ -4,7 +4,7 @@
 #include "common.h"
 #include "value.h"
 
-typedef enum OpCode
+typedef enum eOpCode
 {
     OP_CONSTANT,
     OP_NIL,
@@ -17,8 +17,11 @@ typedef enum OpCode
     OP_DEFINE_GLOBAL,
     OP_SET_GLOBAL,
     OP_EQUAL,
+    OP_NOT_EQUAL,
     OP_GREATER,
+    OP_GREATER_EQUAL,
     OP_LESS,
+    OP_LESS_EQUAL,
     OP_ADD,
     OP_SUBTRACT,
     OP_MULTIPLY,
@@ -33,7 +36,7 @@ typedef enum OpCode
     OP_RETURN,
 } OpCode;
 
-typedef struct Chunk
+typedef struct sChunk
 {
     int count;
     int capacity;

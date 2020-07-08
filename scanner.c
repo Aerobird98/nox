@@ -4,7 +4,7 @@
 #include "common.h"
 #include "scanner.h"
 
-typedef struct Scanner
+typedef struct sScanner
 {
     const char *start;
     const char *current;
@@ -22,9 +22,7 @@ void initScanner(const char *source)
 
 static bool isAlpha(char c)
 {
-    return (c >= 'a' && c <= 'z') ||
-           (c >= 'A' && c <= 'Z') ||
-           c == '_';
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
 
 static bool isDigit(char c)
@@ -52,6 +50,7 @@ static char peekNext()
 {
     if (isAtEnd())
         return '\0';
+
     return scanner.current[1];
 }
 
@@ -59,6 +58,7 @@ static bool match(char expected)
 {
     if (isAtEnd())
         return false;
+
     if (*scanner.current != expected)
         return false;
 

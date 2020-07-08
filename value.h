@@ -6,7 +6,7 @@
 typedef struct sObj Obj;
 typedef struct sObjString ObjString;
 
-typedef enum ValueType
+typedef enum eValueType
 {
     VAL_BOOL,
     VAL_NIL,
@@ -14,7 +14,7 @@ typedef enum ValueType
     VAL_OBJ
 } ValueType;
 
-typedef struct Value
+typedef struct sValue
 {
     ValueType type;
     union
@@ -39,7 +39,7 @@ typedef struct Value
 #define NUMBER_VAL(value) ((Value){VAL_NUMBER, {.number = value}})
 #define OBJ_VAL(object) ((Value){VAL_OBJ, {.obj = (Obj *)object}})
 
-typedef struct ValueArray
+typedef struct sValueArray
 {
     int capacity;
     int count;

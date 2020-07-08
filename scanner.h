@@ -1,7 +1,7 @@
 #ifndef clox_scanner_h
 #define clox_scanner_h
 
-typedef enum TokenType
+typedef enum eTokenType
 {
     // Single-character tokens.
     TOKEN_LEFT_PAREN,
@@ -53,7 +53,7 @@ typedef enum TokenType
     TOKEN_EOF
 } TokenType;
 
-typedef struct Token
+typedef struct sToken
 {
     TokenType type;
     const char *start;

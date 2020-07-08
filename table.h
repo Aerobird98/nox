@@ -4,13 +4,13 @@
 #include "common.h"
 #include "value.h"
 
-typedef struct Entry
+typedef struct sEntry
 {
     ObjString *key;
     Value value;
 } Entry;
 
-typedef struct Table
+typedef struct sTable
 {
     int count;
     int capacity;
