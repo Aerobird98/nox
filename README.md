@@ -1,6 +1,6 @@
 # clox
 
-The c version of the _[lox][]_ language, **clox** (pronounce sea-locks) from the book [Crafting Interpreters][] by [Bob Nystrom][], served according to taste.
+The c version of the _[lox][]_ language, **clox**, from the book [Crafting Interpreters][] by [Bob Nystrom][], served according to taste.
 
 # license
 
