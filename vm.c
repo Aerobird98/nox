@@ -46,18 +46,6 @@ void freeVM()
     freeObjects();
 }
 
-void push(Value value)
-{
-    *vm.stackTop = value;
-    vm.stackTop++;
-}
-
-Value pop()
-{
-    vm.stackTop--;
-    return *vm.stackTop;
-}
-
 static Value peek(int distance)
 {
     return vm.stackTop[-1 - distance];
@@ -68,11 +56,8 @@ static bool isFalsey(Value value)
     return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
 }
 
-static void concatenate()
+static ObjString *concatenate(ObjString *a, ObjString *b)
 {
-    ObjString *b = AS_STRING(pop());
-    ObjString *a = AS_STRING(pop());
-
     int length = a->length + b->length;
     char *chars = ALLOCATE(char, length + 1);
     memcpy(chars, a->chars, a->length);
@@ -80,11 +65,14 @@ static void concatenate()
     chars[length] = '\0';
 
     ObjString *result = takeString(chars, length);
-    push(OBJ_VAL(result));
+    return result;
 }
 
 static InterpretResult run()
 {
+#define PUSH(value) (*vm.stackTop++ = value)
+#define POP() (*(--vm.stackTop))
+#define DROP() (vm.stackTop--)
 #define READ_BYTE() (*vm.ip++)
 #define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
 #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
@@ -97,9 +85,9 @@ static InterpretResult run()
             runtimeError("Operands must be numbers.");  \
             return INTERPRET_RUNTIME_ERROR;             \
         }                                               \
-        double b = AS_NUMBER(pop());                    \
-        double a = AS_NUMBER(pop());                    \
-        push(valueType(a op b));                        \
+        double b = AS_NUMBER(POP());                    \
+        double a = AS_NUMBER(POP());                    \
+        PUSH(valueType(a op b));                        \
     } while (false)
 
     for (;;)
@@ -123,25 +111,25 @@ static InterpretResult run()
         case OP_CONSTANT:
         {
             Value constant = READ_CONSTANT();
-            push(constant);
+            PUSH(constant);
             break;
         }
         case OP_NIL:
-            push(NIL_VAL);
+            PUSH(NIL_VAL);
             break;
         case OP_TRUE:
-            push(BOOL_VAL(true));
+            PUSH(BOOL_VAL(true));
             break;
         case OP_FALSE:
-            push(BOOL_VAL(false));
+            PUSH(BOOL_VAL(false));
             break;
         case OP_POP:
-            pop();
+            DROP();
             break;
         case OP_GET_LOCAL:
         {
             uint8_t slot = READ_BYTE();
-            push(vm.stack[slot]);
+            PUSH(vm.stack[slot]);
             break;
         }
         case OP_SET_LOCAL:
@@ -159,14 +147,14 @@ static InterpretResult run()
                 runtimeError("Undefined global variable '%s'", name->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
-            push(value);
+            PUSH(value);
             break;
         }
         case OP_DEFINE_GLOBAL:
         {
             ObjString *name = READ_STRING();
             tableSet(&vm.globals, name, peek(0));
-            pop();
+            DROP();
             break;
         }
         case OP_SET_GLOBAL:
@@ -182,16 +170,16 @@ static InterpretResult run()
         }
         case OP_EQUAL:
         {
-            Value b = pop();
-            Value a = pop();
-            push(BOOL_VAL(valuesEqual(a, b)));
+            Value b = POP();
+            Value a = POP();
+            PUSH(BOOL_VAL(valuesEqual(a, b)));
             break;
         }
         case OP_NOT_EQUAL:
         {
-            Value b = pop();
-            Value a = pop();
-            push(BOOL_VAL(!valuesEqual(a, b)));
+            Value b = POP();
+            Value a = POP();
+            PUSH(BOOL_VAL(!valuesEqual(a, b)));
             break;
         }
         case OP_GREATER:
@@ -210,13 +198,15 @@ static InterpretResult run()
         {
             if (IS_STRING(peek(0)) && IS_STRING(peek(1)))
             {
-                concatenate();
+                ObjString *b = AS_STRING(POP());
+                ObjString *a = AS_STRING(POP());
+                PUSH(OBJ_VAL(concatenate(a, b)));
             }
             else if (IS_NUMBER(peek(0)) && IS_NUMBER(peek(1)))
             {
-                double b = AS_NUMBER(pop());
-                double a = AS_NUMBER(pop());
-                push(NUMBER_VAL(a + b));
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL(a + b));
             }
             else
             {
@@ -236,7 +226,7 @@ static InterpretResult run()
             break;
         case OP_NOT:
         {
-            push(BOOL_VAL(isFalsey(pop())));
+            PUSH(BOOL_VAL(isFalsey(POP())));
             break;
         }
         case OP_NEGATE:
@@ -247,12 +237,12 @@ static InterpretResult run()
                 return INTERPRET_RUNTIME_ERROR;
             }
 
-            push(NUMBER_VAL(-AS_NUMBER(pop())));
+            PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
             break;
         }
         case OP_PRINT:
         {
-            printValue(pop());
+            printValue(POP());
             printf("\n");
             break;
         }
@@ -297,6 +287,9 @@ static InterpretResult run()
 #undef READ_CONSTANT
 #undef READ_STRING
 #undef BINARY_OP
+#undef PUSH
+#undef POP
+#undef DROP
 }
 
 InterpretResult interpret(const char *source)
