@@ -235,9 +235,12 @@ static InterpretResult run()
             BINARY_OP(NUMBER_VAL, /);
             break;
         case OP_NOT:
+        {
             push(BOOL_VAL(isFalsey(pop())));
             break;
+        }
         case OP_NEGATE:
+        {
             if (!IS_NUMBER(peek(0)))
             {
                 runtimeError("Operand must be a number.");
@@ -246,6 +249,7 @@ static InterpretResult run()
 
             push(NUMBER_VAL(-AS_NUMBER(pop())));
             break;
+        }
         case OP_PRINT:
         {
             printValue(pop());
