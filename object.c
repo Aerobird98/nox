@@ -31,6 +31,16 @@ static ObjString *allocateString(char *chars, int length, uint32_t hash)
     return string;
 }
 
+ObjFunction *newFunction()
+{
+    ObjFunction *function = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
+
+    function->arity = 0;
+    function->name = NULL;
+    initChunk(&function->chunk);
+    return function;
+}
+
 static uint32_t hashString(const char *key, int length)
 {
     uint32_t hash = 2166136261u;
@@ -71,10 +81,24 @@ ObjString *copyString(const char *chars, int length)
     return allocateString(heapChars, length, hash);
 }
 
+static void printFunction(ObjFunction *function)
+{
+    if (function->name == NULL)
+    {
+        printf("<x main x>");
+        return;
+    }
+
+    printf("<x fun %s x>", function->name->chars);
+}
+
 void printObject(Value value)
 {
     switch (OBJ_TYPE(value))
     {
+    case OBJ_FUNCTION:
+        printFunction(AS_FUNCTION(value));
+        break;
     case OBJ_STRING:
         printf("%s", AS_CSTRING(value));
         break;

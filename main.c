@@ -11,7 +11,7 @@ static void repl()
 {
     char line[1024];
 
-    printf("clox 0.0.23 Copyright (c) 2020 Aerobird98\n");
+    printf("clox 0.0.24 Copyright (c) 2020 Aerobird98\n");
 
     for (;;)
     {
