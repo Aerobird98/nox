@@ -128,17 +128,13 @@ static ObjString *concatenate(ObjString *a, ObjString *b)
 
 static InterpretResult run(ObjFunction *function)
 {
-    CallFrame *frame = &vm.frames[vm.frameCount - 1];
-
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
 #define DROP() (vm.stackTop--)
 #define DROPN(slots) (vm.stackTop -= slots)
-
 #define READ_BYTE() (*frame->ip++)
 #define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
 #define READ_CONSTANT() (frame->function->chunk.constants.values[READ_BYTE()])
-
 #define READ_STRING() AS_STRING(READ_CONSTANT())
 #define BINARY_OP(valueType, op)                        \
     do                                                  \
@@ -155,6 +151,8 @@ static InterpretResult run(ObjFunction *function)
 
     PUSH(OBJ_VAL(function));
     callValue(OBJ_VAL(function), 0);
+
+    CallFrame *frame = &vm.frames[vm.frameCount - 1];
 
     for (;;)
     {
@@ -381,12 +379,6 @@ InterpretResult interpret(const char *source)
 
     if (function == NULL)
         return INTERPRET_COMPILE_ERROR;
-
-    CallFrame *frame = &vm.frames[vm.frameCount++];
-
-    frame->function = function;
-    frame->ip = function->chunk.code;
-    frame->slots = vm.stack;
 
     return run(function);
 }
