@@ -282,14 +282,14 @@ static InterpretResult run()
         }
     }
 
-#undef READ_BYTE
+#undef BINARY_OP
+#undef READ_STRING
 #undef READ_SHORT
 #undef READ_CONSTANT
-#undef READ_STRING
-#undef BINARY_OP
-#undef PUSH
-#undef POP
+#undef READ_BYTE
 #undef DROP
+#undef POP
+#undef PUSH
 }
 
 InterpretResult interpret(const char *source)
