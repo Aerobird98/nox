@@ -73,6 +73,7 @@ static InterpretResult run()
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
 #define DROP() (vm.stackTop--)
+#define DROPN(slots) (vm.stackTop -= slots)
 #define READ_BYTE() (*vm.ip++)
 #define READ_CONSTANT() (vm.chunk->constants.values[READ_BYTE()])
 #define READ_SHORT() (vm.ip += 2, (uint16_t)((vm.ip[-2] << 8) | vm.ip[-1]))
@@ -126,6 +127,12 @@ static InterpretResult run()
         case OP_POP:
             DROP();
             break;
+        case OP_POPN:
+        {
+            uint8_t slots = READ_BYTE();
+            DROPN(slots);
+            break;
+        }
         case OP_GET_LOCAL:
         {
             uint8_t slot = READ_BYTE();
@@ -287,6 +294,7 @@ static InterpretResult run()
 #undef READ_SHORT
 #undef READ_CONSTANT
 #undef READ_BYTE
+#undef DROPN
 #undef DROP
 #undef POP
 #undef PUSH

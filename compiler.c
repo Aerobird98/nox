@@ -301,19 +301,37 @@ static void beginScope()
     current->scopeDepth++;
 }
 
+static void discardLocals(int count)
+{
+    if (count > 1)
+    {
+        if (count == UINT8_COUNT)
+        {
+            emitBytes(OP_POPN, (uint8_t)count);
+        }
+        else
+        {
+            error("Too many local variables will go out of scope");
+        }
+    }
+    else
+    {
+        emitByte(OP_POP);
+    }
+}
+
 static void endScope()
 {
     current->scopeDepth--;
 
+    int count = 0;
     while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
     {
-        // A simple optimization would be to add
-        // a specialized OP_POPN instruction that
-        // takes an operand for the number of slots to pop
-        // and pops them all at once.
-        emitByte(OP_POP);
         current->localCount--;
+        count++;
     }
+
+    discardLocals(count);
 }
 
 static void expression();

@@ -11,6 +11,7 @@ typedef enum eOpCode
     OP_TRUE,
     OP_FALSE,
     OP_POP,
+    OP_POPN,
     OP_GET_LOCAL,
     OP_SET_LOCAL,
     OP_GET_GLOBAL,
