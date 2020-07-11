@@ -356,8 +356,20 @@ static InterpretResult run(ObjFunction *function)
         }
         case OP_RETURN:
         {
-            // Exit interpreter.
-            return INTERPRET_OK;
+            Value result = POP();
+
+            vm.frameCount--;
+            if (vm.frameCount == 0)
+            {
+                DROP();
+                return INTERPRET_OK;
+            }
+
+            vm.stackTop = frame->slots;
+            PUSH(result);
+
+            frame = &vm.frames[vm.frameCount - 1];
+            break;
         }
         }
     }

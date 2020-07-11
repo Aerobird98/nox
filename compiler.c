@@ -185,6 +185,7 @@ static void emitLoop(int loopStart)
 
 static void emitReturn()
 {
+    emitByte(OP_NIL);
     emitByte(OP_RETURN);
 }
 
@@ -744,6 +745,25 @@ static void ifStatement()
     patchJump(elseJump);
 }
 
+static void returnStatement()
+{
+    if (current->type == TYPE_MAIN)
+    {
+        error("Cannot return from top-level code");
+    }
+
+    if (match(TOKEN_SEMICOLON))
+    {
+        emitReturn();
+    }
+    else
+    {
+        expression();
+        consume(TOKEN_SEMICOLON, "Expected ';' after return value expression.");
+        emitByte(OP_RETURN);
+    }
+}
+
 static void whileStatement()
 {
     int loopStart = currentChunk()->count;
@@ -819,6 +839,10 @@ static void statement()
     else if (match(TOKEN_IF))
     {
         ifStatement();
+    }
+    else if (match(TOKEN_RETURN))
+    {
+        returnStatement();
     }
     else if (match(TOKEN_WHILE))
     {
