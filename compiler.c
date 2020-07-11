@@ -329,37 +329,18 @@ static void beginScope()
     current->scopeDepth++;
 }
 
-static void discardLocals(int count)
-{
-    if (count > 1)
-    {
-        if (count == UINT8_COUNT)
-        {
-            emitBytes(OP_POPN, (uint8_t)count);
-        }
-        else
-        {
-            error("Too many local variables will go out of scope");
-        }
-    }
-    else
-    {
-        emitByte(OP_POP);
-    }
-}
-
 static void endScope()
 {
     current->scopeDepth--;
 
-    int count = 0;
+    uint8_t count = 0;
     while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
     {
         current->localCount--;
         count++;
     }
 
-    discardLocals(count);
+    emitBytes(OP_POPN, count);
 }
 
 static void expression();
