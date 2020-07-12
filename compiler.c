@@ -317,7 +317,7 @@ static ObjFunction *endCompiler()
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
     {
-        disassembleChunk(currentChunk(), function->name != NULL ? function->name->chars : "<x main x>");
+        disassembleChunk(currentChunk(), function->name != NULL ? function->name->chars : "main");
     }
 #endif
 
