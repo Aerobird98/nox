@@ -11,7 +11,7 @@ static void repl()
 {
     char line[1024];
 
-    printf("clox 0.0.24 Copyright (c) 2020 Aerobird98\n");
+    printf("clox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
 
     for (;;)
     {
@@ -86,6 +86,7 @@ int main(int argc, const char *argv[])
     }
     else
     {
+        fprintf(stderr, "clox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
         fprintf(stderr, "Usage: clox [path]\n");
         exit(64);
     }

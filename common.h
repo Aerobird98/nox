@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define VERSION 0x000018
+
 #ifdef DEBUG
 #define DEBUG_PRINT_CODE
 #define DEBUG_TRACE_EXECUTION
