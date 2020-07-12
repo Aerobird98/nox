@@ -477,7 +477,7 @@ static void or_(bool canAssign)
 static void string(bool canAssign)
 {
     // If Lox supported string escape sequences like \n, we’d translate those here.
-    // Since it doesn’t, we can take the characters as they are.
+    // Since it doesn’t, we can take the characters as they are (without the quotes).
     emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
 
