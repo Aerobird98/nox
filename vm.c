@@ -17,11 +17,11 @@ static void resetStack()
     vm.frameCount = 0;
 }
 
-static void runtimeError(const char *format, ...)
+static void runtimeError(const char *message, ...)
 {
     va_list args;
-    va_start(args, format);
-    vfprintf(stderr, format, args);
+    va_start(args, message);
+    vfprintf(stderr, message, args);
     va_end(args);
     fputs(".\n", stderr);
 
