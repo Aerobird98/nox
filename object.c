@@ -85,11 +85,11 @@ static void printFunction(ObjFunction *function)
 {
     if (function->name == NULL)
     {
-        printf("<x main x>");
+        printf("fun main");
         return;
     }
 
-    printf("<x fun %s x>", function->name->chars);
+    printf("fun %s", function->name->chars);
 }
 
 void printObject(Value value)
