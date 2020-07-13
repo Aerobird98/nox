@@ -682,6 +682,8 @@ static void function(FunctionType type)
     block();
 
     // Create the function object.
+    // We end Compiler completely when we reach the end of the function body, so technicaly there’s no need to close the lingering outermost scope.
+    endScope();
     ObjFunction *function = endCompiler();
     emitBytes(OP_CONSTANT, makeConstant(OBJ_VAL(function)));
 }
