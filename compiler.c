@@ -263,7 +263,7 @@ static int resolveLocal(Compiler *compiler, Token *name)
         {
             if (local->depth == -1)
             {
-                error("Cannot resolve local variable in its own initializer");
+                error("Cannot resolve local variable");
             }
             return i;
         }
@@ -276,7 +276,7 @@ static void addLocal(Token name)
 {
     if (current->localCount == UINT8_COUNT)
     {
-        error("Too many local variables in scope");
+        error("Too many local variables are in scope");
         return;
     }
 
@@ -334,14 +334,19 @@ static void endScope()
 {
     current->scopeDepth--;
 
-    uint8_t count = 0;
+    int count = 0;
     while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
     {
         current->localCount--;
         count++;
     }
 
-    emitBytes(OP_POPN, count);
+    if (count == UINT8_COUNT)
+    {
+        error("Too many local variables were in scope");
+    }
+
+    emitBytes(OP_POPN, (uint8_t)count);
 }
 
 static void expression();
@@ -599,7 +604,7 @@ static void parsePrecedence(Precedence precedence)
 
     if (canAssign && match(TOKEN_EQUAL))
     {
-        error("Invalid assignment target");
+        error("Cannot perform assignment");
     }
 }
 
@@ -649,8 +654,6 @@ static void block()
     {
         declaration();
     }
-
-    consume(TOKEN_RIGHT_BRACE, "Expected '}' after block statement");
 }
 
 static void function(FunctionType type)
@@ -675,15 +678,16 @@ static void function(FunctionType type)
             defineVariable(paramConstant);
         } while (match(TOKEN_COMMA));
     }
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters.");
+    consume(TOKEN_RIGHT_PAREN, "Expected ')' after parameters.");
 
     // The body.
-    consume(TOKEN_LEFT_BRACE, "Expect '{' before function body.");
+    consume(TOKEN_LEFT_BRACE, "Expected '{' before function body");
     block();
+    consume(TOKEN_RIGHT_BRACE, "Expected '}' after function body");
 
-    // Create the function object.
     // We end Compiler completely when we reach the end of the function body, so technicaly there’s no need to close the lingering outermost scope.
     endScope();
+    // Create the function object.
     ObjFunction *function = endCompiler();
     emitBytes(OP_CONSTANT, makeConstant(OBJ_VAL(function)));
 }
@@ -761,7 +765,7 @@ static void returnStatement()
     else
     {
         expression();
-        consume(TOKEN_SEMICOLON, "Expected ';' after return value expression.");
+        consume(TOKEN_SEMICOLON, "Expected ';' after return value expression");
         emitByte(OP_RETURN);
     }
 }
@@ -854,6 +858,7 @@ static void statement()
     {
         beginScope();
         block();
+        consume(TOKEN_RIGHT_BRACE, "Expected '}' after block");
         endScope();
     }
     else

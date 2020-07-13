@@ -78,7 +78,7 @@ static bool call(ObjFunction *function, int argCount)
 
     if (vm.frameCount == FRAMES_MAX)
     {
-        runtimeError("Stack overflow");
+        runtimeError("Too many callframes in consecutive calls");
         return false;
     }
 
