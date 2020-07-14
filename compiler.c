@@ -461,7 +461,7 @@ static void number(bool canAssign)
 
 static void and_(bool canAssign)
 {
-    int endJump = emitJump(OP_JUMP_IF_FALSE);
+    int endJump = emitJump(OP_AND);
 
     emitByte(OP_POP);
     parsePrecedence(PREC_AND);
@@ -471,7 +471,7 @@ static void and_(bool canAssign)
 
 static void or_(bool canAssign)
 {
-    int endJump = emitJump(OP_JUMP_IF_TRUE);
+    int endJump = emitJump(OP_OR);
 
     emitByte(OP_POP);
     parsePrecedence(PREC_OR);
@@ -736,7 +736,7 @@ static void ifStatement()
     expression();
     consume(TOKEN_SEMICOLON, "Expect ';' after condition expression");
 
-    int thenJump = emitJump(OP_JUMP_IF_FALSE);
+    int thenJump = emitJump(OP_AND);
     emitByte(OP_POP);
     statement();
 
@@ -777,7 +777,7 @@ static void whileStatement()
     expression();
     consume(TOKEN_SEMICOLON, "Expect ';' after condition expression");
 
-    int exitJump = emitJump(OP_JUMP_IF_FALSE);
+    int exitJump = emitJump(OP_AND);
 
     emitByte(OP_POP);
     statement();

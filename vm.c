@@ -322,7 +322,7 @@ static InterpretResult run(ObjFunction *function)
             frame->ip += offset;
             break;
         }
-        case OP_JUMP_IF_FALSE:
+        case OP_AND:
         {
             uint16_t offset = READ_SHORT();
             if (isFalsey(peek(0)))
@@ -330,7 +330,7 @@ static InterpretResult run(ObjFunction *function)
 
             break;
         }
-        case OP_JUMP_IF_TRUE:
+        case OP_OR:
         {
             uint16_t offset = READ_SHORT();
             if (!isFalsey(peek(0)))

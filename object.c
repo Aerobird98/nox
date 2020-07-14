@@ -16,6 +16,7 @@ static Obj *allocateObject(size_t size, ObjType type)
     object->type = type;
     object->next = vm.objects;
     vm.objects = object;
+
     return object;
 }
 
@@ -29,16 +30,6 @@ static ObjString *allocateString(char *chars, int length, uint32_t hash)
     tableSet(&vm.strings, string, NIL_VAL);
 
     return string;
-}
-
-ObjFunction *newFunction()
-{
-    ObjFunction *function = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
-
-    function->arity = 0;
-    function->name = NULL;
-    initChunk(&function->chunk);
-    return function;
 }
 
 static uint32_t hashString(const char *key, int length)
@@ -58,6 +49,7 @@ ObjString *takeString(char *chars, int length)
 {
     uint32_t hash = hashString(chars, length);
     ObjString *interned = tableFindString(&vm.strings, chars, length, hash);
+
     if (interned != NULL)
     {
         FREE_ARRAY(char, chars, length + 1);
@@ -71,6 +63,7 @@ ObjString *copyString(const char *chars, int length)
 {
     uint32_t hash = hashString(chars, length);
     ObjString *interned = tableFindString(&vm.strings, chars, length, hash);
+
     if (interned != NULL)
         return interned;
 
@@ -81,26 +74,42 @@ ObjString *copyString(const char *chars, int length)
     return allocateString(heapChars, length, hash);
 }
 
+ObjFunction *newFunction()
+{
+    ObjFunction *function = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
+
+    function->arity = 0;
+    function->name = NULL;
+    initChunk(&function->chunk);
+
+    return function;
+}
+
+ObjClosure *newClosure(ObjFunction *function)
+{
+    ObjClosure *closure = ALLOCATE_OBJ(ObjClosure, OBJ_CLOSURE);
+    closure->function = function;
+
+    return closure;
+}
+
 static void printFunction(ObjFunction *function)
 {
-    if (function->name == NULL)
-    {
-        printf("fun main");
-        return;
-    }
-
-    printf("fun %s", function->name->chars);
+    printf("fun %s", function->name == NULL ? "main" : function->name->chars);
 }
 
 void printObject(Value value)
 {
     switch (OBJ_TYPE(value))
     {
+    case OBJ_STRING:
+        printf("%s", AS_CSTRING(value));
+        break;
     case OBJ_FUNCTION:
         printFunction(AS_FUNCTION(value));
         break;
-    case OBJ_STRING:
-        printf("%s", AS_CSTRING(value));
+    case OBJ_CLOSURE:
+        printFunction(AS_CLOSURE(value)->function);
         break;
     }
 }

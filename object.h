@@ -7,23 +7,34 @@
 
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
 
-#define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
 #define IS_STRING(value) isObjType(value, OBJ_STRING)
+#define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
+#define IS_CLOSURE(value) isObjType(value, OBJ_CLOSURE)
 
-#define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
 #define AS_STRING(value) ((ObjString *)AS_OBJ(value))
 #define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
+#define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
+#define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
 
 typedef enum eObjType
 {
-    OBJ_FUNCTION,
     OBJ_STRING,
+    OBJ_FUNCTION,
+    OBJ_CLOSURE,
 } ObjType;
 
 struct sObj
 {
     ObjType type;
     struct sObj *next;
+};
+
+struct sObjString
+{
+    Obj obj;
+    int length;
+    char *chars;
+    uint32_t hash;
 };
 
 typedef struct sObjFunction
@@ -34,17 +45,16 @@ typedef struct sObjFunction
     ObjString *name;
 } ObjFunction;
 
-struct sObjString
+typedef struct
 {
     Obj obj;
-    int length;
-    char *chars;
-    uint32_t hash;
-};
+    ObjFunction *function;
+} ObjClosure;
 
-ObjFunction *newFunction();
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
+ObjFunction *newFunction();
+ObjClosure *newClosure(ObjFunction *function);
 
 void printObject(Value value);
 

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSION 0x000018
+#define VERSION 0x001901
 
 #ifdef DEBUG
 #define DEBUG_PRINT_CODE
