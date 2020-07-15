@@ -35,6 +35,7 @@ typedef enum eOpCode
     OP_OR,
     OP_LOOP,
     OP_CALL,
+    OP_CLOSURE,
     OP_RETURN,
 } OpCode;
 

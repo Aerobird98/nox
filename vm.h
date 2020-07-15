@@ -6,12 +6,14 @@
 #include "table.h"
 #include "value.h"
 
+#define VERSION 0x001901
+
 #define FRAMES_MAX 64
 #define STACK_MAX (FRAMES_MAX * UINT8_COUNT)
 
 typedef struct sCallFrame
 {
-    ObjFunction *function;
+    ObjClosure *closure;
     uint8_t *ip;
     Value *slots;
 } CallFrame;

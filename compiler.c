@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "chunk.h"
 #include "common.h"
 #include "compiler.h"
 #include "scanner.h"
@@ -685,11 +686,12 @@ static void function(FunctionType type)
     block();
     consume(TOKEN_RIGHT_BRACE, "Expected '}' after function body");
 
-    // We end Compiler completely when we reach the end of the function body, so technicaly there’s no need to close the lingering outermost scope.
+    // We end Compiler completely when we reach the end of the function body
+    // so in practice there is no need to close the lingering outermost scope.
     endScope();
     // Create the function object.
     ObjFunction *function = endCompiler();
-    emitBytes(OP_CONSTANT, makeConstant(OBJ_VAL(function)));
+    emitBytes(OP_CLOSURE, makeConstant(OBJ_VAL(function)));
 }
 
 static void funDeclaration()
