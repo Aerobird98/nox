@@ -6,7 +6,7 @@
 #include "table.h"
 #include "value.h"
 
-#define VERSION 0x001901
+#define VERSION 0x001903
 
 #define FRAMES_MAX 64
 #define STACK_MAX (FRAMES_MAX * UINT8_COUNT)

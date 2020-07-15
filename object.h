@@ -19,6 +19,7 @@
 typedef enum eObjType
 {
     OBJ_STRING,
+    OBJ_UPVALUE,
     OBJ_FUNCTION,
     OBJ_CLOSURE,
 } ObjType;
@@ -37,22 +38,32 @@ struct sObjString
     uint32_t hash;
 };
 
+typedef struct sObjUpvalue
+{
+    Obj obj;
+    Value *location;
+} ObjUpvalue;
+
 typedef struct sObjFunction
 {
     Obj obj;
     int arity;
+    int upvalueCount;
     Chunk chunk;
     ObjString *name;
 } ObjFunction;
 
-typedef struct
+typedef struct sObjClosure
 {
     Obj obj;
     ObjFunction *function;
+    ObjUpvalue **upvalues;
+    int upvalueCount;
 } ObjClosure;
 
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
+ObjUpvalue *newUpvalue(Value *slot);
 ObjFunction *newFunction();
 ObjClosure *newClosure(ObjFunction *function);
 

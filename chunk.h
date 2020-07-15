@@ -14,6 +14,8 @@ typedef enum eOpCode
     OP_POPN,
     OP_GET_LOCAL,
     OP_SET_LOCAL,
+    OP_GET_UPVALUE,
+    OP_SET_UPVALUE,
     OP_GET_GLOBAL,
     OP_DEFINE_GLOBAL,
     OP_SET_GLOBAL,
@@ -36,6 +38,7 @@ typedef enum eOpCode
     OP_LOOP,
     OP_CALL,
     OP_CLOSURE,
+    OP_CLOSE_UPVALUES,
     OP_RETURN,
 } OpCode;
 
