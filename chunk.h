@@ -39,6 +39,7 @@ typedef enum eOpCode
     OP_CALL,
     OP_CLOSURE,
     OP_CLOSE_UPVALUE,
+    OP_CLOSE_UPVALUES,
     OP_RETURN,
 } OpCode;
 

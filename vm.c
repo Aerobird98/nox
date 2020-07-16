@@ -326,9 +326,11 @@ static InterpretResult run(ObjFunction *function)
         {
             if (IS_STRING(peek(0)) && IS_STRING(peek(1)))
             {
-                ObjString *b = AS_STRING(POP());
-                ObjString *a = AS_STRING(POP());
-                PUSH(OBJ_VAL(concatenate(a, b)));
+                ObjString *b = AS_STRING(peek(0));
+                ObjString *a = AS_STRING(peek(1));
+                ObjString *result = concatenate(a, b);
+                DROPN(2);
+                PUSH(OBJ_VAL(result));
             }
             else if (IS_NUMBER(peek(0)) && IS_NUMBER(peek(1)))
             {
@@ -418,6 +420,7 @@ static InterpretResult run(ObjFunction *function)
             ObjFunction *function = AS_FUNCTION(READ_CONSTANT());
             ObjClosure *closure = newClosure(function);
             PUSH(OBJ_VAL(closure));
+
             for (int i = 0; i < closure->upvalueCount; i++)
             {
                 uint8_t isLocal = READ_BYTE();
@@ -432,6 +435,13 @@ static InterpretResult run(ObjFunction *function)
                     closure->upvalues[i] = frame->closure->upvalues[index];
                 }
             }
+            break;
+        }
+        case OP_CLOSE_UPVALUES:
+        {
+            uint8_t slots = READ_BYTE();
+            closeUpvalues(vm.stackTop - slots);
+            DROPN(slots);
             break;
         }
         case OP_CLOSE_UPVALUE:

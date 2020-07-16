@@ -47,7 +47,7 @@ typedef struct sLocal
 {
     Token name;
     int depth;
-    bool isCaptured;
+    bool isUpvalue;
 } Local;
 
 typedef struct sUpvalue
@@ -247,7 +247,7 @@ static void initCompiler(Compiler *compiler, FunctionType type)
 
     Local *local = &current->locals[current->localCount++];
     local->depth = 0;
-    local->isCaptured = false;
+    local->isUpvalue = false;
     local->name.start = "";
     local->name.length = 0;
 }
@@ -276,7 +276,7 @@ static void addLocal(Token name)
     Local *local = &current->locals[current->localCount++];
     local->name = name;
     local->depth = -1;
-    local->isCaptured = false;
+    local->isUpvalue = false;
 }
 
 static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal)
@@ -330,7 +330,7 @@ static int resolveUpvalue(Compiler *compiler, Token *name)
     int local = resolveLocal(compiler->enclosing, name);
     if (local != -1)
     {
-        compiler->enclosing->locals[local].isCaptured = true;
+        compiler->enclosing->locals[local].isUpvalue = true;
         return addUpvalue(compiler, (uint8_t)local, true);
     }
 
@@ -392,14 +392,15 @@ static void endScope()
 {
     current->scopeDepth--;
 
-    int locals = 0;
+    uint8_t upvalues = 0;
+    uint8_t locals = 0;
     while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
     {
         current->localCount--;
 
-        if (current->locals[current->localCount - 1].isCaptured)
+        if (current->locals[current->localCount - 1].isUpvalue)
         {
-            emitByte(OP_CLOSE_UPVALUE);
+            upvalues++;
         }
         else
         {
@@ -407,8 +408,21 @@ static void endScope()
         }
     }
 
+    if (upvalues > 0)
+    {
+        if (upvalues > 1)
+            emitBytes(OP_CLOSE_UPVALUES, upvalues);
+        else
+            emitByte(OP_CLOSE_UPVALUE);
+    }
+
     if (locals > 0)
-        emitBytes(OP_POPN, (uint8_t)locals);
+    {
+        if (locals > 1)
+            emitBytes(OP_POPN, locals);
+        else
+            emitByte(OP_POP);
+    }
 }
 
 static void expression();
