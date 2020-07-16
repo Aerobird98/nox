@@ -42,6 +42,8 @@ typedef struct sObjUpvalue
 {
     Obj obj;
     Value *location;
+    Value closed;
+    struct sObjUpvalue *next;
 } ObjUpvalue;
 
 typedef struct sObjFunction

@@ -392,27 +392,23 @@ static void endScope()
 {
     current->scopeDepth--;
 
-    int ucount = 0;
-    int lcount = 0;
+    int locals = 0;
     while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
     {
         current->localCount--;
 
         if (current->locals[current->localCount - 1].isCaptured)
         {
-            ucount++;
+            emitByte(OP_CLOSE_UPVALUE);
         }
         else
         {
-            lcount++;
+            locals++;
         }
     }
 
-    if (ucount > 0)
-        emitBytes(OP_CLOSE_UPVALUES, (uint8_t)ucount);
-
-    if (lcount > 0)
-        emitBytes(OP_POPN, (uint8_t)lcount);
+    if (locals > 0)
+        emitBytes(OP_POPN, (uint8_t)locals);
 }
 
 static void expression();
@@ -758,7 +754,7 @@ static void function(FunctionType type)
 
     // We end Compiler completely when we reach the end of the function body
     // so in practice there is no need to close the lingering outermost scope.
-    endScope();
+    //endScope();
     // Create the function object.
     ObjFunction *function = endCompiler();
 
