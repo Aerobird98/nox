@@ -144,8 +144,10 @@ static void closeUpvalues(Value *last)
     while (vm.openUpvalues != NULL && vm.openUpvalues->location >= last)
     {
         ObjUpvalue *upvalue = vm.openUpvalues;
+
         upvalue->closed = *upvalue->location;
         upvalue->location = &upvalue->closed;
+
         vm.openUpvalues = upvalue->next;
     }
 }
