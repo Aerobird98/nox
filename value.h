@@ -8,9 +8,9 @@ typedef struct sObjString ObjString;
 
 typedef enum eValueType
 {
+    VAL_NUMBER,
     VAL_BOOL,
     VAL_NIL,
-    VAL_NUMBER,
     VAL_OBJ
 } ValueType;
 
