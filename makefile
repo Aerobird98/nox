@@ -3,7 +3,7 @@
 #
 # MODE         "debug" or "release".
 # NAME		   Name of the executable. (usualy clox)
-# POSTFIX      postfix of the executable (.exe for windows, non for others)
+# SUFIX        sufix of the executable (.exe for windows, non for others)
 
 MODE ?= debug
 NAME := clox
@@ -37,5 +37,5 @@ $(NAME): $(OBJECTS)
 # Clean object files & executables.
 clean:
 	@ $(RM) $(OBJECTS)
-	@ $(RM) $(NAME)$(POSTFIX)
+	@ $(RM) $(NAME)$(SUFIX)
 
