@@ -28,7 +28,7 @@ typedef struct sVM
     Table globals;
     Table strings;
     Obj *objects;
-    ObjUpvalue *openUpvalues;
+    ObjUpvalue *upvalues;
 } VM;
 
 typedef enum eInterpretResult

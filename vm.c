@@ -15,7 +15,8 @@ static void resetStack()
 {
     vm.stackTop = vm.stack;
     vm.frameCount = 0;
-    vm.openUpvalues = NULL;
+    // Track the open upvalues (they live on the stack)
+    vm.upvalues = NULL;
 }
 
 static void runtimeError(const char *message, ...)
@@ -113,7 +114,7 @@ static bool callValue(Value callee, int argCount)
 static ObjUpvalue *captureUpvalue(Value *local)
 {
     ObjUpvalue *prevUpvalue = NULL;
-    ObjUpvalue *upvalue = vm.openUpvalues;
+    ObjUpvalue *upvalue = vm.upvalues;
 
     while (upvalue != NULL && upvalue->location > local)
     {
@@ -129,7 +130,7 @@ static ObjUpvalue *captureUpvalue(Value *local)
 
     if (prevUpvalue == NULL)
     {
-        vm.openUpvalues = createdUpvalue;
+        vm.upvalues = createdUpvalue;
     }
     else
     {
@@ -141,14 +142,14 @@ static ObjUpvalue *captureUpvalue(Value *local)
 
 static void closeUpvalues(Value *last)
 {
-    while (vm.openUpvalues != NULL && vm.openUpvalues->location >= last)
+    while (vm.upvalues != NULL && vm.upvalues->location >= last)
     {
-        ObjUpvalue *upvalue = vm.openUpvalues;
+        ObjUpvalue *upvalue = vm.upvalues;
 
         upvalue->closed = *upvalue->location;
         upvalue->location = &upvalue->closed;
 
-        vm.openUpvalues = upvalue->next;
+        vm.upvalues = upvalue->next;
     }
 }
 
@@ -173,12 +174,6 @@ static InterpretResult run(ObjFunction *function)
 {
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
-#define DROP() (vm.stackTop--)
-#define DROPN(slots) (vm.stackTop -= slots)
-#define READ_BYTE() (*frame->ip++)
-#define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
-#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
-#define READ_STRING() AS_STRING(READ_CONSTANT())
 #define BINARY_OP(valueType, op)                        \
     do                                                  \
     {                                                   \
@@ -191,6 +186,12 @@ static InterpretResult run(ObjFunction *function)
         double a = AS_NUMBER(POP());                    \
         PUSH(valueType(a op b));                        \
     } while (false)
+#define DROP() (vm.stackTop--)
+#define DROPN(slots) (vm.stackTop -= slots)
+#define READ_BYTE() (*frame->ip++)
+#define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
+#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
+#define READ_STRING() AS_STRING(READ_CONSTANT())
 
     PUSH(OBJ_VAL(function));
     ObjClosure *closure = newClosure(function);
@@ -203,7 +204,7 @@ static InterpretResult run(ObjFunction *function)
     for (;;)
     {
 #ifdef DEBUG_TRACE_EXECUTION
-        //printf("          ");
+        printf("          ");
         for (Value *slot = vm.stack; slot < vm.stackTop; slot++)
         {
             printf("[ ");
@@ -356,7 +357,8 @@ static InterpretResult run(ObjFunction *function)
             break;
         case OP_NOT:
         {
-            PUSH(BOOL_VAL(isFalsey(POP())));
+            //PUSH(BOOL_VAL(isFalsey(POP())));
+            vm.stackTop[-1] = BOOL_VAL(isFalsey(vm.stackTop[-1]));
             break;
         }
         case OP_NEGATE:
@@ -367,7 +369,8 @@ static InterpretResult run(ObjFunction *function)
                 return INTERPRET_RUNTIME_ERROR;
             }
 
-            PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
+            //PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
+            vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(vm.stackTop[-1]));
             break;
         }
         case OP_PRINT:
@@ -470,13 +473,13 @@ static InterpretResult run(ObjFunction *function)
         }
     }
 
-#undef BINARY_OP
 #undef READ_STRING
 #undef READ_SHORT
 #undef READ_CONSTANT
 #undef READ_BYTE
 #undef DROPN
 #undef DROP
+#undef BINARY_OP
 #undef POP
 #undef PUSH
 }
