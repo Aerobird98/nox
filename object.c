@@ -17,7 +17,46 @@ static Obj *allocateObject(size_t size, ObjType type)
     object->next = vm.objects;
     vm.objects = object;
 
+#ifdef DEBUG_LOG_MEMORY
+    printf("%p allocate %ld for '%d'\n", (void *)object, size, type);
+#endif
+
     return object;
+}
+
+static void freeObject(Obj *object)
+{
+#ifdef DEBUG_LOG_MEMORY
+    printf("%p free object %d\n", (void *)object, object->type);
+#endif
+
+    switch (object->type)
+    {
+    case OBJ_STRING:
+    {
+        ObjString *string = (ObjString *)object;
+        FREE_ARRAY(char, string->chars, string->length + 1);
+        FREE(ObjString, object);
+        break;
+    }
+    case OBJ_UPVALUE:
+        FREE(ObjUpvalue, object);
+        break;
+    case OBJ_FUNCTION:
+    {
+        ObjFunction *function = (ObjFunction *)object;
+        freeChunk(&function->chunk);
+        FREE(ObjFunction, object);
+        break;
+    }
+    case OBJ_CLOSURE:
+    {
+        ObjClosure *closure = (ObjClosure *)object;
+        FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
+        FREE(ObjClosure, object);
+        break;
+    }
+    }
 }
 
 static ObjString *allocateString(char *chars, int length, uint32_t hash)
@@ -132,5 +171,16 @@ void printObject(Value value)
     case OBJ_CLOSURE:
         printFunction(AS_CLOSURE(value)->function);
         break;
+    }
+}
+
+void freeObjects()
+{
+    Obj *objects = vm.objects;
+    while (objects != NULL)
+    {
+        Obj *next = objects->next;
+        freeObject(objects);
+        objects = next;
     }
 }

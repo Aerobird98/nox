@@ -496,7 +496,7 @@ static uint8_t argumentList()
         } while (match(TOKEN_COMMA));
     }
 
-    consume(TOKEN_RIGHT_PAREN, "Expected ')' after arguments");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
     return argCount;
 }
 
@@ -527,7 +527,7 @@ static void literal(bool canAssign)
 static void grouping(bool canAssign)
 {
     expression();
-    consume(TOKEN_RIGHT_PAREN, "Expected ')' after expression");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
 
 static void number(bool canAssign)
@@ -670,7 +670,7 @@ static void parsePrecedence(Precedence precedence)
     ParseFn prefixRule = getRule(parser.previous.type)->prefix;
     if (prefixRule == NULL)
     {
-        error("Expected expression");
+        error("Expect expression");
         return;
     }
 
@@ -756,16 +756,16 @@ static void function(FunctionType type)
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable("Expected a parameter name");
+            uint8_t paramConstant = parseVariable("Expect a parameter name");
             defineVariable(paramConstant);
         } while (match(TOKEN_COMMA));
     }
-    consume(TOKEN_RIGHT_PAREN, "Expected ')' after parameters.");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters.");
 
     // The body.
-    consume(TOKEN_LEFT_BRACE, "Expected '{' before function body");
+    consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
     block();
-    consume(TOKEN_RIGHT_BRACE, "Expected '}' after function body");
+    consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
     // We end Compiler completely when we reach the end of the function body
     // so in practice there is no need to close the lingering outermost scope.
@@ -783,7 +783,7 @@ static void function(FunctionType type)
 
 static void funDeclaration()
 {
-    uint8_t global = parseVariable("Expected a function name");
+    uint8_t global = parseVariable("Expect a function name");
     markInitialized();
     function(TYPE_FUNCTION);
     defineVariable(global);
@@ -791,7 +791,7 @@ static void funDeclaration()
 
 static void varDeclaration()
 {
-    uint8_t global = parseVariable("Expected a variable name");
+    uint8_t global = parseVariable("Expect a variable name");
 
     if (match(TOKEN_EQUAL))
     {
@@ -801,7 +801,7 @@ static void varDeclaration()
     {
         emitByte(OP_NIL);
     }
-    consume(TOKEN_SEMICOLON, "Expected ';' after variable declaration");
+    consume(TOKEN_SEMICOLON, "Expect ';' after variable declaration");
 
     defineVariable(global);
 }
@@ -809,14 +809,14 @@ static void varDeclaration()
 static void expressionStatement()
 {
     expression();
-    consume(TOKEN_SEMICOLON, "Expected ';' after expression");
+    consume(TOKEN_SEMICOLON, "Expect ';' after expression");
     emitByte(OP_POP);
 }
 
 static void printStatement()
 {
     expression();
-    consume(TOKEN_SEMICOLON, "Expected ';' after expression");
+    consume(TOKEN_SEMICOLON, "Expect ';' after expression");
     emitByte(OP_PRINT);
 }
 
@@ -854,7 +854,7 @@ static void returnStatement()
     else
     {
         expression();
-        consume(TOKEN_SEMICOLON, "Expected ';' after return value expression");
+        consume(TOKEN_SEMICOLON, "Expect ';' after expression");
         emitByte(OP_RETURN);
     }
 }
@@ -947,7 +947,7 @@ static void statement()
     {
         beginScope();
         block();
-        consume(TOKEN_RIGHT_BRACE, "Expected '}' after block");
+        consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
         endScope();
     }
     else

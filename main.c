@@ -7,11 +7,13 @@
 #include "debug.h"
 #include "vm.h"
 
+#define VERSION 0x001905
+
 static void repl()
 {
     char line[1024];
 
-    printf("clox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
+    printf("gale %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
 
     for (;;)
     {
@@ -86,8 +88,8 @@ int main(int argc, const char *argv[])
     }
     else
     {
-        fprintf(stderr, "clox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
-        fprintf(stderr, "Usage: clox [path]\n");
+        fprintf(stderr, "gale %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
+        fprintf(stderr, "Usage: gale [path]\n");
         exit(64);
     }
 

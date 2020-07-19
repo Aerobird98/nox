@@ -1,12 +1,12 @@
-# Makefile for building a single configuration of the clox interpreter. It expects
+# Makefile for building a single configuration of the gale interpreter. It expects
 # variables to be passed in for:
 #
 # MODE         "debug" or "release".
-# NAME		   Name of the executable. (usualy clox)
+# NAME		   Name of the executable.
 # SUFIX        sufix of the executable (.exe for windows, non for others)
 
 MODE ?= debug
-NAME := clox
+NAME := gale
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
 

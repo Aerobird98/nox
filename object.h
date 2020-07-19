@@ -65,11 +65,13 @@ typedef struct sObjClosure
 
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
+
 ObjUpvalue *newUpvalue(Value *slot);
 ObjFunction *newFunction();
 ObjClosure *newClosure(ObjFunction *function);
 
 void printObject(Value value);
+void freeObjects();
 
 static inline bool isObjType(Value value, ObjType type)
 {

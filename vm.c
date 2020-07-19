@@ -15,7 +15,7 @@ static void resetStack()
 {
     vm.stackTop = vm.stack;
     vm.frameCount = 0;
-    // Track the open upvalues (they live on the stack)
+    // Keep track of open upvalues (the ones that still on the stack)
     vm.upvalues = NULL;
 }
 

@@ -1,6 +1,6 @@
-# clox
+# gale
 
-The c version of the _[lox][]_ language, **clox**, from the book [Crafting Interpreters][] by [Bob Nystrom][], served according to taste.
+Gale is a simple and compact embedable scripting language based on the c version of the _[lox][]_ language, **clox**, from the book [Crafting Interpreters][] by [Bob Nystrom][].
 
 # license
 
