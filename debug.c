@@ -80,6 +80,10 @@ int disassembleInstruction(Chunk *chunk, int offset)
         return byteInstruction("OP_GET_UPVALUE", chunk, offset);
     case OP_SET_UPVALUE:
         return byteInstruction("OP_SET_UPVALUE", chunk, offset);
+    case OP_CLOSE_UPVALUE:
+        return simpleInstruction("OP_CLOSE_UPVALUE", offset);
+    case OP_CLOSE_UPVALUES:
+        return byteInstruction("OP_CLOSE_UPVALUES", chunk, offset);
     case OP_GET_GLOBAL:
         return constantInstruction("OP_GET_GLOBAL", chunk, offset);
     case OP_DEFINE_GLOBAL:
@@ -140,10 +144,6 @@ int disassembleInstruction(Chunk *chunk, int offset)
 
         return offset;
     }
-    case OP_CLOSE_UPVALUE:
-        return simpleInstruction("OP_CLOSE_UPVALUE", offset);
-    case OP_CLOSE_UPVALUES:
-        return byteInstruction("OP_CLOSE_UPVALUES", chunk, offset);
     case OP_RETURN:
         return simpleInstruction("OP_RETURN", offset);
     default:

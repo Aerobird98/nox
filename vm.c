@@ -267,6 +267,17 @@ static InterpretResult run(ObjFunction *function)
             *frame->closure->upvalues[slot]->location = peek(0);
             break;
         }
+        case OP_CLOSE_UPVALUE:
+            closeUpvalues(vm.stackTop - 1);
+            DROP();
+            break;
+        case OP_CLOSE_UPVALUES:
+        {
+            uint8_t slots = READ_BYTE();
+            closeUpvalues(vm.stackTop - slots);
+            DROPN(slots);
+            break;
+        }
         case OP_GET_GLOBAL:
         {
             ObjString *name = READ_STRING();
@@ -440,17 +451,6 @@ static InterpretResult run(ObjFunction *function)
             }
             break;
         }
-        case OP_CLOSE_UPVALUES:
-        {
-            uint8_t slots = READ_BYTE();
-            closeUpvalues(vm.stackTop - slots);
-            DROPN(slots);
-            break;
-        }
-        case OP_CLOSE_UPVALUE:
-            closeUpvalues(vm.stackTop - 1);
-            DROP();
-            break;
         case OP_RETURN:
         {
             Value result = POP();
