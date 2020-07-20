@@ -18,7 +18,7 @@ static Obj *allocateObject(size_t size, ObjType type)
     vm.objects = object;
 
 #ifdef DEBUG_LOG_MEMORY
-    printf("%p allocate %ld for '%d'\n", (void *)object, size, type);
+    printf("%p allocate %ld for '%d'\n", (void *)object, (long int)size, type);
 #endif
 
     return object;
