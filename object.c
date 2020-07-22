@@ -152,7 +152,7 @@ ObjClosure *newClosure(ObjFunction *function)
 
 static void printFunction(ObjFunction *function)
 {
-    printf("fun %s", function->name == NULL ? "main" : function->name->chars);
+    printf("%s", function->name == NULL ? "main" : function->name->chars);
 }
 
 void printObject(Value value)
