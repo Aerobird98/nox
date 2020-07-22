@@ -631,6 +631,7 @@ ParseRule rules[] = {
     {unary, binary, PREC_TERM},      // TOKEN_MINUS
     {NULL, binary, PREC_TERM},       // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},         // TOKEN_SEMICOLON
+    {NULL, NULL, PREC_NONE},         // TOKEN_COLON
     {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
     {unary, NULL, PREC_NONE},        // TOKEN_BANG

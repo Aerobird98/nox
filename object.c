@@ -18,7 +18,7 @@ static Obj *allocateObject(size_t size, ObjType type)
     vm.objects = object;
 
 #ifdef DEBUG_LOG_MEMORY
-    printf("%p allocate %ld for '%d'\n", (void *)object, (long int)size, type);
+    printf("Allocate %ld for object %p -> %d\n", (long int)size, (void *)object, type);
 #endif
 
     return object;
@@ -27,7 +27,7 @@ static Obj *allocateObject(size_t size, ObjType type)
 static void freeObject(Obj *object)
 {
 #ifdef DEBUG_LOG_MEMORY
-    printf("%p free object %d\n", (void *)object, object->type);
+    printf("Free object %p -> %d\n", (void *)object, object->type);
 #endif
 
     switch (object->type)

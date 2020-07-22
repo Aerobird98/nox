@@ -174,6 +174,12 @@ static InterpretResult run(ObjFunction *function)
 {
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
+#define DROP() (vm.stackTop--)
+#define DROPN(slots) (vm.stackTop -= slots)
+#define READ_BYTE() (*frame->ip++)
+#define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
+#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
+#define READ_STRING() AS_STRING(READ_CONSTANT())
 #define BINARY_OP(valueType, op)                        \
     do                                                  \
     {                                                   \
@@ -186,12 +192,6 @@ static InterpretResult run(ObjFunction *function)
         double a = AS_NUMBER(POP());                    \
         PUSH(valueType(a op b));                        \
     } while (false)
-#define DROP() (vm.stackTop--)
-#define DROPN(slots) (vm.stackTop -= slots)
-#define READ_BYTE() (*frame->ip++)
-#define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
-#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
-#define READ_STRING() AS_STRING(READ_CONSTANT())
 
     PUSH(OBJ_VAL(function));
     ObjClosure *closure = newClosure(function);
