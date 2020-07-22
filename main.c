@@ -2,9 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "chunk.h"
 #include "common.h"
-#include "debug.h"
 #include "vm.h"
 
 #define VERSION 0x001905

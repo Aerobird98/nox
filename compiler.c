@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "chunk.h"
-#include "common.h"
 #include "compiler.h"
 #include "scanner.h"
 
@@ -176,8 +175,7 @@ static void emitBytes(uint8_t byte1, uint8_t byte2)
 static int emitJump(uint8_t instruction)
 {
     emitByte(instruction);
-    emitByte(0xff);
-    emitByte(0xff);
+    emitBytes(0xff, 0xff);
     return currentChunk()->count - 2;
 }
 
@@ -190,14 +188,12 @@ static void emitLoop(int loopStart)
     if (offset > UINT16_MAX)
         error("Too much code to loop over");
 
-    emitByte((offset >> 8) & 0xff);
-    emitByte(offset & 0xff);
+    emitBytes((offset >> 8) & 0xff, offset & 0xff);
 }
 
 static void emitReturn()
 {
-    emitByte(OP_NIL);
-    emitByte(OP_RETURN);
+    emitBytes(OP_NIL, OP_RETURN);
 }
 
 static uint8_t makeConstant(Value value)
@@ -395,6 +391,7 @@ static void endScope()
 
     uint8_t upvalues = 0;
     uint8_t locals = 0;
+
     while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
     {
         current->localCount--;
@@ -429,7 +426,6 @@ static void endScope()
 static void expression();
 static void statement();
 static void declaration();
-
 static ParseRule *getRule(TokenType type);
 static void parsePrecedence(Precedence precedence);
 

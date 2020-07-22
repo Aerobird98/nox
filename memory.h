@@ -2,7 +2,6 @@
 #define clox_memory_h
 
 #include "common.h"
-#include "object.h"
 
 #define ARRAY_MAX_CAPACITY 8
 

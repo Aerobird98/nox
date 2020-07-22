@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "common.h"
 #include "scanner.h"
 
 typedef struct sScanner
@@ -118,8 +117,7 @@ static void skipWhitespace()
 
 static TokenType checkKeyword(int start, int length, const char *rest, TokenType type)
 {
-    if (scanner.current - scanner.start == start + length &&
-        memcmp(scanner.start + start, rest, length) == 0)
+    if (scanner.current - scanner.start == start + length && memcmp(scanner.start + start, rest, length) == 0)
     {
         return type;
     }
@@ -216,6 +214,7 @@ static Token string()
     {
         if (peek() == '\n')
             scanner.line++;
+
         advance();
     }
 
@@ -237,8 +236,10 @@ Token scanToken()
         return makeToken(TOKEN_EOF);
 
     char c = advance();
+
     if (isAlpha(c))
         return identifier();
+
     if (isDigit(c))
         return number();
 
