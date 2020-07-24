@@ -820,7 +820,7 @@ static void printStatement()
 static void ifStatement()
 {
     expression();
-    consume(TOKEN_SEMICOLON, "Expect ';' after condition expression");
+    consume(TOKEN_COLON, "Expect ':' after condition expression");
 
     int thenJump = emitJump(OP_AND);
     emitByte(OP_POP);
@@ -839,11 +839,6 @@ static void ifStatement()
 
 static void returnStatement()
 {
-    if (current->type == TYPE_MAIN)
-    {
-        error("Cannot return from top-level code");
-    }
-
     if (match(TOKEN_SEMICOLON))
     {
         emitReturn();
@@ -861,7 +856,7 @@ static void whileStatement()
     int loopStart = currentChunk()->count;
 
     expression();
-    consume(TOKEN_SEMICOLON, "Expect ';' after condition expression");
+    consume(TOKEN_COLON, "Expect ':' after condition expression");
 
     int exitJump = emitJump(OP_AND);
 
