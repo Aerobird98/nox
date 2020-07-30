@@ -1,4 +1,4 @@
-# Makefile for building a single configuration of the gale interpreter. It expects
+# Makefile for building a single configuration of the nox interpreter. It expects
 # variables to be passed in for:
 #
 # MODE         "debug" or "release".
@@ -6,7 +6,7 @@
 # SUFIX        sufix of the executable (.exe for windows, non for others)
 
 MODE ?= debug
-NAME := gale
+NAME := nox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
 

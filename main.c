@@ -11,7 +11,7 @@ static void repl()
 {
     char line[1024];
 
-    printf("gale %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
+    printf("nox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
 
     for (;;)
     {
@@ -86,8 +86,8 @@ int main(int argc, const char *argv[])
     }
     else
     {
-        fprintf(stderr, "gale %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
-        fprintf(stderr, "Usage: gale [path]\n");
+        fprintf(stderr, "nox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
+        fprintf(stderr, "Usage: nox [path]\n");
         exit(64);
     }
 
