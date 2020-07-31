@@ -171,7 +171,7 @@ static ObjString *concatenate(ObjString *a, ObjString *b)
     return result;
 }
 
-static InterpretResult run(ObjFunction *function)
+InterpretResult run(ObjFunction *function)
 {
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
@@ -483,14 +483,4 @@ static InterpretResult run(ObjFunction *function)
 #undef BINARY_OP
 #undef POP
 #undef PUSH
-}
-
-InterpretResult interpret(const char *source)
-{
-    ObjFunction *function = compile(source);
-
-    if (function == NULL)
-        return INTERPRET_COMPILE_ERROR;
-
-    return run(function);
 }

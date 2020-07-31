@@ -1,8 +1,8 @@
 #ifndef clox_vm_h
 #define clox_vm_h
 
-#include "common.h"
 #include "chunk.h"
+#include "common.h"
 #include "object.h"
 #include "table.h"
 #include "value.h"
@@ -41,6 +41,7 @@ extern VM vm;
 
 void initVM();
 void freeVM();
-InterpretResult interpret(const char *source);
+
+InterpretResult run(ObjFunction *function);
 
 #endif

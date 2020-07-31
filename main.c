@@ -2,10 +2,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "common.h"
-#include "vm.h"
+#include "compiler.h"
 
-#define VERSION 0x001905
+#define VERSION 0x001906
+
+static InterpretResult interpret(const char *source)
+{
+    ObjFunction *function = compile(source);
+
+    if (function == NULL)
+        return INTERPRET_COMPILE_ERROR;
+
+    return run(function);
+}
 
 static void repl()
 {

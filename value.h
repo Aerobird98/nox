@@ -17,12 +17,11 @@ typedef enum eValueType
 typedef struct sValue
 {
     ValueType type;
-    union
-    {
+    union uAs {
         bool boolean;
         double number;
         Obj *obj;
-    } as;
+    } As;
 } Value;
 
 #define IS_NUMBER(value) ((value).type == VAL_NUMBER)
@@ -30,9 +29,9 @@ typedef struct sValue
 #define IS_NIL(value) ((value).type == VAL_NIL)
 #define IS_OBJ(value) ((value).type == VAL_OBJ)
 
-#define AS_NUMBER(value) ((value).as.number)
-#define AS_BOOL(value) ((value).as.boolean)
-#define AS_OBJ(value) ((value).as.obj)
+#define AS_NUMBER(value) ((value).As.number)
+#define AS_BOOL(value) ((value).As.boolean)
+#define AS_OBJ(value) ((value).As.obj)
 
 #define NUMBER_VAL(value) ((Value){VAL_NUMBER, {.number = value}})
 #define BOOL_VAL(value) ((Value){VAL_BOOL, {.boolean = value}})

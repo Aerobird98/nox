@@ -2,7 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "chunk.h"
 #include "compiler.h"
 #include "scanner.h"
 
@@ -78,6 +77,12 @@ typedef struct sCompiler
 Parser parser;
 
 Compiler *current = NULL;
+
+static void expression();
+static void statement();
+static void declaration();
+static ParseRule *getRule(TokenType type);
+static void parsePrecedence(Precedence precedence);
 
 static Chunk *currentChunk()
 {
@@ -422,12 +427,6 @@ static void endScope()
             emitByte(OP_POP);
     }
 }
-
-static void expression();
-static void statement();
-static void declaration();
-static ParseRule *getRule(TokenType type);
-static void parsePrecedence(Precedence precedence);
 
 static void binary(bool canAssign)
 {
