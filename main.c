@@ -13,7 +13,7 @@ static InterpretResult interpret(const char *source)
     if (function == NULL)
         return INTERPRET_COMPILE_ERROR;
 
-    return run(function);
+    return operate(function);
 }
 
 static void repl()
