@@ -485,7 +485,12 @@ static InterpretResult run(ObjFunction *function)
 #undef PUSH
 }
 
-InterpretResult operate(ObjFunction *function)
+InterpretResult interpret(const char *source)
 {
+    ObjFunction *function = compile(source);
+
+    if (function == NULL)
+        return INTERPRET_COMPILE_ERROR;
+
     return run(function);
 }

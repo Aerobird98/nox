@@ -6,16 +6,6 @@
 
 #define VERSION 0x001906
 
-static InterpretResult interpret(const char *source)
-{
-    ObjFunction *function = compile(source);
-
-    if (function == NULL)
-        return INTERPRET_COMPILE_ERROR;
-
-    return operate(function);
-}
-
 static void repl()
 {
     char line[1024];
