@@ -27,7 +27,7 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 .PHONY: clean
 
 # Link the interpreter.
-$(NAME): $(OBJECTS)
+$(NAME)$(SUFIX): $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
 
 # Compile object files.
