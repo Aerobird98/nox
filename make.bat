@@ -1,1 +1,1 @@
-mingw32-make CC=gcc RM=del SUFIX=.exe MODE=debug %*
+mingw32-make CC=gcc RM=del SUFIX=.exe %*
