@@ -17,7 +17,8 @@ typedef enum eValueType
 typedef struct sValue
 {
     ValueType type;
-    union uAs {
+    union uAs
+    {
         bool boolean;
         double number;
         Obj *obj;

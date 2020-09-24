@@ -257,6 +257,8 @@ Token scanToken()
         return makeToken(TOKEN_SEMICOLON);
     case ':':
         return makeToken(TOKEN_COLON);
+    case '~':
+        return makeToken(TOKEN_TILDE);
     case ',':
         return makeToken(TOKEN_COMMA);
     case '.':

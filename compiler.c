@@ -458,6 +458,9 @@ static void binary(bool canAssign)
     case TOKEN_LESS_EQUAL:
         emitByte(OP_LESS_EQUAL);
         break;
+    case TOKEN_TILDE:
+        emitByte(OP_CONCAT);
+        break;
     case TOKEN_PLUS:
         emitByte(OP_ADD);
         break;
@@ -627,6 +630,7 @@ ParseRule rules[] = {
     {NULL, binary, PREC_TERM},       // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},         // TOKEN_SEMICOLON
     {NULL, NULL, PREC_NONE},         // TOKEN_COLON
+    {NULL, binary, PREC_TERM},       // TOKEN_TILDE
     {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
     {unary, NULL, PREC_NONE},        // TOKEN_BANG

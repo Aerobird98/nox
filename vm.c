@@ -338,8 +338,7 @@ static InterpretResult run(ObjFunction *function)
         case OP_LESS_EQUAL:
             BINARY_OP(BOOL_VAL, <=);
             break;
-        case OP_ADD:
-        {
+        case OP_CONCAT:
             if (IS_STRING(peek(0)) && IS_STRING(peek(1)))
             {
                 ObjString *b = AS_STRING(peek(0));
@@ -348,17 +347,15 @@ static InterpretResult run(ObjFunction *function)
                 DROPN(2);
                 PUSH(OBJ_VAL(result));
             }
-            else if (IS_NUMBER(peek(0)) && IS_NUMBER(peek(1)))
-            {
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
-                PUSH(NUMBER_VAL(a + b));
-            }
             else
             {
-                runtimeError("Operands must be two numbers or two strings");
+                runtimeError("Operands must be two strings");
                 return INTERPRET_RUNTIME_ERROR;
             }
+            break;
+        case OP_ADD:
+        {
+            BINARY_OP(NUMBER_VAL, +);
             break;
         }
         case OP_SUBTRACT:
@@ -373,7 +370,7 @@ static InterpretResult run(ObjFunction *function)
         case OP_NOT:
         {
             //PUSH(BOOL_VAL(isFalsey(POP())));
-            vm.stackTop[-1] = BOOL_VAL(isFalsey(vm.stackTop[-1]));
+            vm.stackTop[-1] = BOOL_VAL(isFalsey(peek(0)));
             break;
         }
         case OP_NEGATE:
@@ -385,7 +382,7 @@ static InterpretResult run(ObjFunction *function)
             }
 
             //PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
-            vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(vm.stackTop[-1]));
+            vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(peek(0)));
             break;
         }
         case OP_PRINT:

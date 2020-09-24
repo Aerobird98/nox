@@ -3,10 +3,10 @@
 #
 # MODE         "debug" or "release".
 # NAME		   Name of the executable.
-# SUFIX        sufix of the executable (.exe for windows, non for others)
+# EXT          extension of the executable (.exe for windows, non for others)
 
 MODE ?= debug
-NAME := nox
+NAME ?= nox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
 
@@ -27,7 +27,7 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 .PHONY: clean
 
 # Link the interpreter.
-$(NAME)$(SUFIX): $(OBJECTS)
+$(NAME)$(EXT): $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
 
 # Compile object files.
@@ -37,5 +37,5 @@ $(NAME)$(SUFIX): $(OBJECTS)
 # Clean object files & executables.
 clean:
 	@ $(RM) $(OBJECTS)
-	@ $(RM) $(NAME)$(SUFIX)
+	@ $(RM) $(NAME)$(EXT)
 
