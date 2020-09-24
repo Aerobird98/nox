@@ -9,7 +9,6 @@ MODE ?= debug
 NAME ?= nox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
-
 # Mode configuration.
 ifeq ($(MODE),debug)
 	CFLAGS += -O0 -DDEBUG -g

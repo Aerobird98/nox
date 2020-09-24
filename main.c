@@ -5,12 +5,19 @@
 #include "compiler.h"
 
 #define VERSION 0x001907
+#define NAME "nox"
+#define META "Copyright (c) 2020 Aerobird98"
+
+static void greeter()
+{
+    printf("%s %d.%d.%d %s\n", NAME, VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF, META);
+}
 
 static void repl()
 {
     char line[1024];
 
-    printf("nox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
+    greeter();
 
     for (;;)
     {
@@ -85,8 +92,7 @@ int main(int argc, const char *argv[])
     }
     else
     {
-        fprintf(stderr, "nox %d.%d.%d Copyright (c) 2020 Aerobird98\n", VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF);
-        fprintf(stderr, "Usage: nox [path]\n");
+        fprintf(stderr, "Usage: '%s [path]' or simply '%s' for repl mode.\n", NAME, NAME);
         exit(64);
     }
 
