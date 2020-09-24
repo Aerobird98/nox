@@ -25,7 +25,7 @@ typedef enum ePrecedence
     PREC_AND,        // and
     PREC_EQUALITY,   // == !=
     PREC_COMPARISON, // < > <= >=
-    PREC_TERM,       // + -
+    PREC_TERM,       // + - ~
     PREC_FACTOR,     // * /
     PREC_UNARY,      // ! -
     PREC_CALL,       // . ()
