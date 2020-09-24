@@ -1,6 +1,6 @@
 # nox
 
-Nox is a simple and compact embedable scripting language based on the c version of the _[Lox][]_ language, **Clox**, from the book [Crafting Interpreters][] by [Bob Nystrom][]. It is extremely **BASIC**, batteries not included, only **CORE** language features, **NO** standard library or external dependencies.
+Nox is a simple and compact embedable scripting language based on the c version of the _[Lox][]_ language, **Clox**, from the book [Crafting Interpreters][] by [Bob Nystrom][]. Batteries **NOT** included, only **CORE** language features, **NO** standard library or external dependencies.
 
 # license
 
