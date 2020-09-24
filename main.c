@@ -4,7 +4,7 @@
 
 #include "compiler.h"
 
-#define VERSION 0x001906
+#define VERSION 0x001907
 
 static void repl()
 {

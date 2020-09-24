@@ -9,14 +9,6 @@
 #include "debug.h"
 #endif
 
-typedef struct sParser
-{
-    Token current;
-    Token previous;
-    bool hadError;
-    bool panicMode;
-} Parser;
-
 typedef enum ePrecedence
 {
     PREC_NONE,
@@ -31,15 +23,6 @@ typedef enum ePrecedence
     PREC_CALL,       // . ()
     PREC_PRIMARY
 } Precedence;
-
-typedef void (*ParseFn)(bool canAssign);
-
-typedef struct sParseRule
-{
-    ParseFn prefix;
-    ParseFn infix;
-    Precedence precedence;
-} ParseRule;
 
 typedef struct sLocal
 {
@@ -74,9 +57,25 @@ typedef struct sCompiler
     int scopeDepth;
 } Compiler;
 
-Parser parser;
+typedef struct sParser
+{
+    Token current;
+    Token previous;
+    bool hadError;
+    bool panicMode;
+    Compiler *compiler;
+} Parser;
 
-Compiler *current = NULL;
+typedef void (*ParseFn)(bool canAssign);
+
+typedef struct sParseRule
+{
+    ParseFn prefix;
+    ParseFn infix;
+    Precedence precedence;
+} ParseRule;
+
+Parser parser;
 
 static void expression();
 static void statement();
@@ -86,7 +85,7 @@ static void parsePrecedence(Precedence precedence);
 
 static Chunk *currentChunk()
 {
-    return &current->function->chunk;
+    return &parser.compiler->function->chunk;
 }
 
 static void errorAt(Token *token, const char *message)
@@ -234,20 +233,20 @@ static void patchJump(int offset)
 
 static void initCompiler(Compiler *compiler, FunctionType type)
 {
-    compiler->enclosing = current;
+    compiler->enclosing = parser.compiler;
     compiler->function = NULL;
     compiler->type = type;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->function = newFunction();
-    current = compiler;
+    parser.compiler = compiler;
 
     if (type != TYPE_MAIN)
     {
-        current->function->name = copyString(parser.previous.start, parser.previous.length);
+        parser.compiler->function->name = copyString(parser.previous.start, parser.previous.length);
     }
 
-    Local *local = &current->locals[current->localCount++];
+    Local *local = &parser.compiler->locals[parser.compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
     local->name.start = "";
@@ -269,13 +268,13 @@ static bool identifiersEqual(Token *a, Token *b)
 
 static void addLocal(Token name)
 {
-    if (current->localCount == UINT8_COUNT)
+    if (parser.compiler->localCount == UINT8_COUNT)
     {
         error("Too many local variables are in scope");
         return;
     }
 
-    Local *local = &current->locals[current->localCount++];
+    Local *local = &parser.compiler->locals[parser.compiler->localCount++];
     local->name = name;
     local->depth = -1;
     local->isUpvalue = false;
@@ -348,14 +347,14 @@ static int resolveUpvalue(Compiler *compiler, Token *name)
 static void declareVariable()
 {
     // Global variables are implicitly declared.
-    if (current->scopeDepth == 0)
+    if (parser.compiler->scopeDepth == 0)
         return;
 
     Token *name = &parser.previous;
-    for (int i = current->localCount - 1; i >= 0; i--)
+    for (int i = parser.compiler->localCount - 1; i >= 0; i--)
     {
-        Local *local = &current->locals[i];
-        if (local->depth != -1 && local->depth < current->scopeDepth)
+        Local *local = &parser.compiler->locals[i];
+        if (local->depth != -1 && local->depth < parser.compiler->scopeDepth)
         {
             break;
         }
@@ -372,7 +371,7 @@ static void declareVariable()
 static ObjFunction *endCompiler()
 {
     emitReturn();
-    ObjFunction *function = current->function;
+    ObjFunction *function = parser.compiler->function;
 
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
@@ -381,27 +380,27 @@ static ObjFunction *endCompiler()
     }
 #endif
 
-    current = current->enclosing;
+    parser.compiler = parser.compiler->enclosing;
     return function;
 }
 
 static void beginScope()
 {
-    current->scopeDepth++;
+    parser.compiler->scopeDepth++;
 }
 
 static void endScope()
 {
-    current->scopeDepth--;
+    parser.compiler->scopeDepth--;
 
     uint8_t upvalues = 0;
     uint8_t locals = 0;
 
-    while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
+    while (parser.compiler->localCount > 0 && parser.compiler->locals[parser.compiler->localCount - 1].depth > parser.compiler->scopeDepth)
     {
-        current->localCount--;
+        parser.compiler->localCount--;
 
-        if (current->locals[current->localCount - 1].isUpvalue)
+        if (parser.compiler->locals[parser.compiler->localCount - 1].isUpvalue)
         {
             upvalues++;
         }
@@ -564,13 +563,13 @@ static void string(bool canAssign)
 static void namedVariable(Token name, bool canAssign)
 {
     uint8_t getOp, setOp;
-    int arg = resolveLocal(current, &name);
+    int arg = resolveLocal(parser.compiler, &name);
     if (arg != -1)
     {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
     }
-    else if ((arg = resolveUpvalue(current, &name)) != -1)
+    else if ((arg = resolveUpvalue(parser.compiler, &name)) != -1)
     {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
@@ -695,7 +694,7 @@ static uint8_t parseVariable(const char *errorMessage)
     consume(TOKEN_IDENTIFIER, errorMessage);
 
     declareVariable();
-    if (current->scopeDepth > 0)
+    if (parser.compiler->scopeDepth > 0)
         return 0;
 
     return identifierConstant(&parser.previous);
@@ -703,15 +702,15 @@ static uint8_t parseVariable(const char *errorMessage)
 
 static void markInitialized()
 {
-    if (current->scopeDepth == 0)
+    if (parser.compiler->scopeDepth == 0)
         return;
 
-    current->locals[current->localCount - 1].depth = current->scopeDepth;
+    parser.compiler->locals[parser.compiler->localCount - 1].depth = parser.compiler->scopeDepth;
 }
 
 static void defineVariable(uint8_t global)
 {
-    if (current->scopeDepth > 0)
+    if (parser.compiler->scopeDepth > 0)
     {
         markInitialized();
         return;
@@ -750,8 +749,8 @@ static void function(FunctionType type)
     {
         do
         {
-            current->function->arity++;
-            if (current->function->arity > 255)
+            parser.compiler->function->arity++;
+            if (parser.compiler->function->arity > 255)
             {
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
