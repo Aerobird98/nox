@@ -1,4 +1,4 @@
-# Makefile for building a single configuration of the nox interpreter. It expects
+# Makefile for building a single configuration of the interpreter. It expects
 # variables to be passed in for:
 #
 # MODE         "debug" or "release".
@@ -9,6 +9,7 @@ MODE ?= debug
 NAME ?= nox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
+
 # Mode configuration.
 ifeq ($(MODE),debug)
 	CFLAGS += -O0 -DDEBUG -g
