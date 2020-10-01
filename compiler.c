@@ -644,18 +644,14 @@ ParseRule rules[] = {
     {string, NULL, PREC_NONE},       // TOKEN_STRING
     {number, NULL, PREC_NONE},       // TOKEN_NUMBER
     {NULL, and_, PREC_AND},          // TOKEN_AND
-    {NULL, NULL, PREC_NONE},         // TOKEN_CLASS
     {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
     {literal, NULL, PREC_NONE},      // TOKEN_FALSE
-    {NULL, NULL, PREC_NONE},         // TOKEN_FOR
     {NULL, NULL, PREC_NONE},         // TOKEN_FUN
     {NULL, NULL, PREC_NONE},         // TOKEN_IF
     {literal, NULL, PREC_NONE},      // TOKEN_NIL
     {NULL, or_, PREC_OR},            // TOKEN_OR
     {NULL, NULL, PREC_NONE},         // TOKEN_PRINT
     {NULL, NULL, PREC_NONE},         // TOKEN_RETURN
-    {NULL, NULL, PREC_NONE},         // TOKEN_SUPER
-    {NULL, NULL, PREC_NONE},         // TOKEN_THIS
     {literal, NULL, PREC_NONE},      // TOKEN_TRUE
     {NULL, NULL, PREC_NONE},         // TOKEN_VAR
     {NULL, NULL, PREC_NONE},         // TOKEN_WHILE
@@ -882,10 +878,8 @@ static void synchronize()
 
         switch (parser.current.type)
         {
-        case TOKEN_CLASS:
         case TOKEN_FUN:
         case TOKEN_VAR:
-        case TOKEN_FOR:
         case TOKEN_IF:
         case TOKEN_WHILE:
         case TOKEN_PRINT:
