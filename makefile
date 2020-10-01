@@ -38,4 +38,3 @@ $(NAME)$(EXT): $(OBJECTS)
 clean:
 	@ $(RM) $(OBJECTS)
 	@ $(RM) $(NAME)$(EXT)
-
