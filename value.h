@@ -43,8 +43,20 @@ typedef enum eOpCode
     OP_RETURN,
 } OpCode;
 
-typedef struct sObj Obj;
-typedef struct sObjString ObjString;
+typedef enum eObjType
+{
+    OBJ_STRING,
+    OBJ_UPVALUE,
+    OBJ_FUNCTION,
+    OBJ_CLOSURE,
+    OBJ_TABLE
+} ObjType;
+
+typedef struct sObj
+{
+    ObjType type;
+    struct sObj *next;
+} Obj;
 
 typedef enum eValueType
 {
@@ -106,38 +118,13 @@ void freeValueArray(ValueArray *array);
 void printValue(Value value);
 bool valuesEqual(Value a, Value b);
 
-#define OBJ_TYPE(value) (AS_OBJ(value)->type)
-
-#define IS_STRING(value) isObjType(value, OBJ_STRING)
-#define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
-#define IS_CLOSURE(value) isObjType(value, OBJ_CLOSURE)
-
-#define AS_STRING(value) ((ObjString *)AS_OBJ(value))
-#define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
-#define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
-#define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
-
-typedef enum eObjType
-{
-    OBJ_STRING,
-    OBJ_UPVALUE,
-    OBJ_FUNCTION,
-    OBJ_CLOSURE,
-} ObjType;
-
-struct sObj
-{
-    ObjType type;
-    struct sObj *next;
-};
-
-struct sObjString
+typedef struct sObjString
 {
     Obj obj;
     int length;
     char *chars;
     uint32_t hash;
-};
+} ObjString;
 
 typedef struct sObjUpvalue
 {
@@ -164,12 +151,31 @@ typedef struct sObjClosure
     int upvalueCount;
 } ObjClosure;
 
+typedef struct sObjTable
+{
+    Obj obj;
+} ObjTable;
+
+#define OBJ_TYPE(value) (AS_OBJ(value)->type)
+
+#define IS_STRING(value) isObjType(value, OBJ_STRING)
+#define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
+#define IS_CLOSURE(value) isObjType(value, OBJ_CLOSURE)
+#define IS_TABLE(value) isObjType(value, OBJ_TABLE)
+
+#define AS_STRING(value) ((ObjString *)AS_OBJ(value))
+#define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
+#define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
+#define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
+#define AS_TABLE(value) ((ObjTable *)AS_OBJ(value))
+
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
 
 ObjUpvalue *newUpvalue(Value *slot);
 ObjFunction *newFunction();
 ObjClosure *newClosure(ObjFunction *function);
+ObjTable *newTable();
 
 void printObject(Value value);
 void freeObjects();

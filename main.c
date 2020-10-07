@@ -4,7 +4,7 @@
 
 #include "compiler.h"
 
-#define VERSION 0x001907
+#define VERSION 0x001908
 #define NAME "nox"
 #define META "Copyright (c) 2020 Aerobird98"
 

@@ -159,6 +159,11 @@ static void freeObject(Obj *object)
         FREE(ObjClosure, object);
         break;
     }
+    case OBJ_TABLE:
+    {
+        FREE(ObjTable, object);
+        break;
+    }
     }
 }
 
@@ -253,6 +258,12 @@ ObjClosure *newClosure(ObjFunction *function)
     return closure;
 }
 
+ObjTable *newTable()
+{
+    ObjTable *table = ALLOCATE_OBJ(ObjTable, OBJ_TABLE);
+    return table;
+}
+
 static void printFunction(ObjFunction *function)
 {
     printf("%s", function->name == NULL ? "main" : function->name->chars);
@@ -273,6 +284,9 @@ void printObject(Value value)
         break;
     case OBJ_CLOSURE:
         printFunction(AS_CLOSURE(value)->function);
+        break;
+    case OBJ_TABLE:
+        printf("table");
         break;
     }
 }
