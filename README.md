@@ -112,7 +112,7 @@ abc
 
 #### Other
 
-The only operator left is the `~` operator which works on strings (and only strings) and concatenates them:
+The only operator left is the `~` operator which works on strings (and only on strings) and concatenates them:
 
 ```
 "concatenate" ~ "Me";
