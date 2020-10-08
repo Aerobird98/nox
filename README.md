@@ -102,7 +102,7 @@ Values of different types are _never_ equivalent:
 123 == "123"; # false.
 ```
 
-The not operator, a prefix `!`, returns `false` if its operand is `true`, and vice versa:
+The not logical operator, a prefix `!`, returns `false` if its operand is `true`, and vice versa:
 
 ```
 !true;  # false.
@@ -154,6 +154,8 @@ TODO
 ## Development
 
 Run `make` or `make MODE=debug` (from a terminal or cmd) to build the interpreter in _debug_ mode or run `make MODE=release` to buid the _release_ version and clean build files with `make clean`.
+
+After building run `nox` (or `./nox`) without arguments to start the interpreter in interactive REPL mode.
 
 ## Contributing
 
