@@ -141,7 +141,7 @@ Nox has both **expressions** and **statements**. Some languages omit the latter.
 
 #### Control Flow
 
-#### Functions (and Closures)
+#### Functions
 
 ### Standard Library
 
