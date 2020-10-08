@@ -11,8 +11,6 @@ Here’s your very first taste of Nox:
 print "Hello, world!";
 ```
 
-As that `#` line comment and the trailing semicolon imply, Nox’s syntax is started out as a member of the C family with some twists here and there.
-
 ## Dynamic typing
 
 Nox is dynamically typed. **Variables** can store values of any type, and a single **variable** can even store **values** of different types at different times. If you try to perform an operation on **values** of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
