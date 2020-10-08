@@ -8,10 +8,6 @@ Its implementation is based on the c version of the _[Lox][]_ language, **Clox**
 
 abc
 
-# Development
-
-abc
-
 # Documentation
 
 Here’s your very first taste of Nox:
@@ -98,6 +94,10 @@ abc
 Sadly, Nox ships without a standard library.
 
 ## Embeding
+
+abc
+
+# Development
 
 abc
 
