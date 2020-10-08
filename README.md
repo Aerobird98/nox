@@ -2,7 +2,7 @@
 
 Nox is a simple and compact high-level embedable “scripting” language. Written under 3000 lines of clean c code with **NO** external dependencies.
 
-# Documentation
+## Documentation
 
 Here’s your very first taste of Nox:
 
@@ -11,15 +11,15 @@ Here’s your very first taste of Nox:
 print "Hello, world!";
 ```
 
-## Dynamic typing
+### Dynamic typing
 
 Nox is dynamically typed. **Variables** can store values of any type, and a single **variable** can even store **values** of different types at different times. If you try to perform an operation on **values** of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
 
-## Automatic memory managment
+### Automatic memory managment
 
 Nox uses an algorithm called **“tracing garbage collection”** for automatic memory managment.
 
-## Values
+### Values
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values**. There are only a few:
 
@@ -51,11 +51,11 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-## Expressions
+### Expressions
 
 If built-in **values** and their **literals** are atoms, then **expressions** must be the molecules. Most of these will be familiar.
 
-### Arithmetic
+#### Arithmetic
 
 Lox features the basic arithmetic operators you know and love from C and other languages:
 
@@ -76,7 +76,7 @@ One arithmetic operator is actually both an infix and a prefix one. The `-` oper
 
 All of these operators work on numbers, and it’s an error to pass any other types to them.
 
-### Comparison and equality
+#### Comparison and equality
 
 We have a few more operators that always return a Boolean result. We can compare numbers (and only numbers) using these operators:
 
@@ -106,11 +106,11 @@ Values of different types are _never_ equivalent:
 123 == "123"; # false.
 ```
 
-### Logical
+#### Logical
 
 abc
 
-### Other
+#### Other
 
 The only operator left is the `~` operator which works on strings (and only strings) and concatenates them:
 
@@ -118,39 +118,39 @@ The only operator left is the `~` operator which works on strings (and only stri
 "concatenate" ~ "Me";
 ```
 
-### Precedence and grouping
+#### Precedence and grouping
 
 abc
 
-## Statements
+### Statements
 
 Nox has both **expressions** and **statements**. Some languages omit the latter. Instead, they treat **declarations** and **control flow** constructs as **expressions** too.
 
-### Variables
+#### Variables
 
 abc
 
-### Control Flow
+#### Control Flow
 
 abc
 
-### Functions (and Closures)
+#### Functions (and Closures)
 
 abc
 
-## Standard Library
+### Standard Library
 
 Sadly, Nox ships without a **standard library**.
 
-## Embeding
+### Embeding
 
 abc
 
-# Development
+## Development
 
 abc
 
-# Contributing
+## Contributing
 
 abc
 
