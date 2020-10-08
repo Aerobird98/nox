@@ -69,7 +69,7 @@ abc
 
 abc
 
-### Logical operators
+### Logical
 
 abc
 
