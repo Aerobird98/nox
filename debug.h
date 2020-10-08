@@ -1,6 +1,7 @@
 #ifndef clox_debug_h
 #define clox_debug_h
 
+#include "common.h"
 #include "value.h"
 
 void disassembleChunk(Chunk *chunk, const char *name);
