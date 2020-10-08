@@ -375,14 +375,16 @@ static InterpretResult run(ObjFunction *function)
         }
         case OP_NEGATE:
         {
-            if (!IS_NUMBER(peek(0)))
+            if (IS_NUMBER(peek(0)))
+            {
+                //PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
+                vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(peek(0)));
+            }
+            else
             {
                 runtimeError("Operand must be a number");
                 return INTERPRET_RUNTIME_ERROR;
             }
-
-            //PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
-            vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(peek(0)));
             break;
         }
         case OP_PRINT:
