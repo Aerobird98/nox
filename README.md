@@ -2,10 +2,6 @@
 
 Nox is a simple and compact high-level embedable “scripting” language. Written under 3000 lines of clean c code with **NO** external dependencies.
 
-# Usage
-
-abc
-
 # Documentation
 
 Here’s your very first taste of Nox:
