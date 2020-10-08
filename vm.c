@@ -108,7 +108,7 @@ static bool callValue(Value callee, int argCount)
         }
     }
 
-    runtimeError("Can only call functions and classes");
+    runtimeError("Can only call functions");
     return false;
 }
 
