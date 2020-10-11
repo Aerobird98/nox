@@ -159,9 +159,9 @@ static void freeObject(Obj *object)
         FREE(ObjClosure, object);
         break;
     }
-    case OBJ_TABLE:
+    case OBJ_COLLECTION:
     {
-        FREE(ObjTable, object);
+        FREE(ObjCollection, object);
         break;
     }
     }
@@ -258,10 +258,10 @@ ObjClosure *newClosure(ObjFunction *function)
     return closure;
 }
 
-ObjTable *newTable()
+ObjCollection *newCollection()
 {
-    ObjTable *table = ALLOCATE_OBJ(ObjTable, OBJ_TABLE);
-    return table;
+    ObjCollection *collection = ALLOCATE_OBJ(ObjCollection, OBJ_COLLECTION);
+    return collection;
 }
 
 static void printFunction(ObjFunction *function)
@@ -285,8 +285,8 @@ void printObject(Value value)
     case OBJ_CLOSURE:
         printFunction(AS_CLOSURE(value)->function);
         break;
-    case OBJ_TABLE:
-        printf("table");
+    case OBJ_COLLECTION:
+        printf("collection");
         break;
     }
 }

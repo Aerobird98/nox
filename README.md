@@ -41,7 +41,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      # This is a string, not a number.
   ```
 
-- **Tables** – or dictionaries
+- **Collections** – Todo
 
   TODO
 
@@ -174,7 +174,7 @@ breakfast = "beignets";
 print breakfast; # "beignets".
 ```
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once. That means control flow. In addition to the logical operators we already covered, Lox lifts two statements straight from C.
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once. That means control flow.
 
 An `if` statement executes one of two statements based on some condition:
 
@@ -228,23 +228,19 @@ fun returnSum(a, b) {
 
 If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
 
-### Variable scope
-
-TODO
-
 ### Embeding
 
 TODO
 
 ## Development
 
-Run `make` or `make MODE=debug` (from a `terminal` or `cmd`) to build the interpreter in _debug_ mode or run `make MODE=release` to buid the _release_ version. If you want you can clean build files with `make clean`.
+Run `make build` or `make build MODE=debug` to build the interpreter in _debug_ mode or run `make build MODE=release` to build in _release_ mode. If you want you can clean build files with `make clean`.
 
-After building run `nox` without arguments to start the interpreter in interactive **REPL** mode or supply a _script_ file for the interpreter (like `example.nox`) to run it.
+Once you've got it built and running, you'll be at the main interpreter prompt. Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately. (If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.)
 
 ## Contributing
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There is only one rule for this: If you contribute with code then **please be consistent with existing code style and logic**. For ideas, **everything is acceptable** as long as it is **within reason**. Bug reports are always welcome.
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There is only one rule for this: If you contribute with code then **please be consistent with existing code style and logic**. For ideas, **everything is acceptable** as long as it is **within reason**. Bug reports and small fixes are always welcome.
 
 # License
 

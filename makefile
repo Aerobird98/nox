@@ -24,7 +24,7 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 
 # Targets ---------------------------------------------------------------------
 
-.PHONY: clean
+.PHONY: build, clean
 
 # Link the interpreter.
 $(NAME)$(EXT): $(OBJECTS)
@@ -33,6 +33,8 @@ $(NAME)$(EXT): $(OBJECTS)
 # Compile object files.
 %.o: %.c $(HEADERS)
 	@ $(CC) -c $(CFLAGS) -o $@ $<
+
+build: $(NAME)$(EXT)
 
 # Clean object files & executables.
 clean:
