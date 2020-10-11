@@ -555,8 +555,8 @@ static void or_(bool canAssign)
 
 static void string(bool canAssign)
 {
-    // If Lox supported string escape sequences like \n, we’d translate those here.
-    // Since it doesn’t, we can take the characters as they are (without the quotes).
+    // If Nox supported string escape sequences like \n, we’d translate those here.
+    // Since it doesn’t, we can take the characters as they are (without the quotes of course).
     emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
 
@@ -867,6 +867,14 @@ static void whileStatement()
     emitByte(OP_POP);
 }
 
+static void blockStatement()
+{
+    beginScope();
+    block();
+    consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
+    endScope();
+}
+
 static void synchronize()
 {
     parser.panicMode = false;
@@ -933,10 +941,7 @@ static void statement()
     }
     else if (match(TOKEN_LEFT_BRACE))
     {
-        beginScope();
-        block();
-        consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
-        endScope();
+        blockStatement();
     }
     else
     {

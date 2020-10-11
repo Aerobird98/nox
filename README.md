@@ -13,29 +13,27 @@ print "Hello, world!";
 
 The `#` starts a line comment and the trailing `;` is the statement separator. There are no parentheses around the string because print is a built-in statement, and not a library function.
 
-Nox is dynamically typed and manages memory automagicaly for you. **Variables** can store values of any type, and a single **variable** can even store **values** of different types at different times. If you try to perform an operation on **values** of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
+Nox is dynamically typed and manages memory automagicaly for you. **Variable**s can store values of any type, and a single variable can even store **value**s of different types at different times. If you try to perform an operation on values of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
 
 ### Values
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values**. There are only a few:
 
-- **Booleans** – You can’t code without logic and you can’t logic without Boolean values. “true” and “false”, the yin and yang of software.
-
-  There are two Boolean values, obviously, and a literal for each one:
+- **Booleans** – You can’t code without logic and you can’t logic without Boolean values. “true” and “false”, the yin and yang of software. There are two Boolean values, obviously, and a literal for each one:
 
   ```
   true;  # Not false.
   false; # Not *not* false.
   ```
 
-- **Numbers** – Nox only has one kind of number: double-precision floating point. Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple.
+- **Numbers** – Nox only has one kind of number: double-precision floating point. Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple. There are two literals for numbers:
 
   ```
   1234;  # An integer.
   12.34; # A decimal number.
   ```
 
-- **Strings** – We’ve already seen one string literal above. Like most languages, they are enclosed in double quotes:
+- **Strings** – We’ve already seen one string literal above. Like most languages, they are enclosed in double quotes (no escape sequences, simple ascii encoding):
 
   ```
   "A string"; # A string.
@@ -49,7 +47,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 ### Expressions
 
-If built-in **values** and their **literals** are atoms, then **expressions** must be the molecules. Most of these will be familiar.
+If built-in **value**s and their **literal**s are atoms, then **expression**s must be the molecules. Most of these will be familiar.
 
 Nox features the basic arithmetic operators you know and love from C and other languages:
 
@@ -93,7 +91,7 @@ We can test two values of any kind for equality or inequality:
 Even different types:
 
 ```
-314 == "pi"; # false.
+3.14 == "pi"; # false.
 ```
 
 Values of different types are _never_ equivalent:
@@ -102,7 +100,7 @@ Values of different types are _never_ equivalent:
 123 == "123"; # false.
 ```
 
-The not logical operator, a prefix `!`, returns `false` if its operand is `true`, and vice versa:
+The `not` logical operator, a prefix `!`, returns `false` if its operand is `true`, and vice versa:
 
 ```
 !true;  # false.
@@ -133,19 +131,104 @@ All of these operators have the same precedence and associativity that you’d e
 
 ### Statements
 
+Nox has both **expression**s and **statement**s. Some languages omit the latter. Instead, they treat **declaration**s and **control flow** constructs as expressions too. Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
+
+You’ve seen a couple of kinds of statements already. The first one was:
+
+```
+print "Hello, world!";
+```
+
+A `print` statement evaluates a single expression and displays the result to the user. You’ve also seen some statements like:
+
+```
+"some expression";
+```
+
+An expression followed by a semicolon (`;`) promotes the expression to _statement-hood_. This is called, an **expression statement**.
+
+If you want to pack a series of statements where a single one is expected, you can wrap them up in a block:
+
+```
+{
+  print "One statement.";
+  print "Two statements.";
+}
+```
+
+You declare variables using `var` statements. If you omit the initializer, the variable’s value defaults to `nil`:
+
+```
+var imAVariable = "here is my value";
+var iAmNil;
+```
+
+Once declared, you can, naturally, access and assign a variable using its name:
+
+```
+var breakfast = "bagels";
+print breakfast; # "bagels".
+breakfast = "beignets";
+print breakfast; # "beignets".
+```
+
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once. That means control flow. In addition to the logical operators we already covered, Lox lifts two statements straight from C.
+
+An `if` statement executes one of two statements based on some condition:
+
+```
+if condition: {
+  print "yes";
+} else {
+  print "no";
+}
+```
+
+A `while` loop executes the body repeatedly as long as the condition expression evaluates to `true`:
+
+```
+var a = 1;
+while a < 10: {
+  print a;
+  a = a + 1;
+}
+```
+
+A function call expression looks the same as it does in C:
+
+```
+makeBreakfast(bacon, eggs, toast);
+```
+
+You can also call a function without passing anything to it:
+
+```
+makeBreakfast();
+```
+
+The parentheses are mandatory in this case. If you leave them off, it doesn’t _call_ the function, it just refers to it. Functions are _first class_ in Nox, which just means they are real values that you can get a reference to, store in variables, pass around, etc.
+
+A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
+
+```
+fun printSum(a, b) {
+  print a + b;
+}
+```
+
+The body of a function is always a block. Inside it, you can return a value using a `return` statement:
+
+```
+fun returnSum(a, b) {
+  return a + b;
+}
+```
+
+If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
+
+### Variable scope
+
 TODO
-
-Nox has both **expressions** and **statements**. Some languages omit the latter. Instead, they treat **declarations** and **control flow** constructs as **expressions** too.
-
-#### Variables
-
-#### Control Flow
-
-#### Functions
-
-### Standard Library
-
-Sadly, Nox ships without a **standard library**.
 
 ### Embeding
 
@@ -153,13 +236,13 @@ TODO
 
 ## Development
 
-Run `make` or `make MODE=debug` (from a terminal or cmd) to build the interpreter in _debug_ mode or run `make MODE=release` to buid the _release_ version and clean build files with `make clean`.
+Run `make` or `make MODE=debug` (from a `terminal` or `cmd`) to build the interpreter in _debug_ mode or run `make MODE=release` to buid the _release_ version. If you want you can clean build files with `make clean`.
 
-After building run `nox` (or `./nox`) without arguments to start the interpreter in interactive REPL mode.
+After building run `nox` without arguments to start the interpreter in interactive **REPL** mode or supply a _script_ file for the interpreter (like `example.nox`) to run it.
 
 ## Contributing
 
-TODO
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There is only one rule for this: If you contribute with code then **please be consistent with existing code style and logic**. For ideas, **everything is acceptable** as long as it is **within reason**. Bug reports are always welcome.
 
 # License
 
