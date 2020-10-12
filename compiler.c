@@ -612,6 +612,7 @@ static void unary(bool canAssign)
     switch (operatorType)
     {
     case TOKEN_BANG:
+    case TOKEN_NOT:
         emitByte(OP_NOT);
         break;
     case TOKEN_MINUS:
@@ -637,6 +638,7 @@ ParseRule rules[] = {
     {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
     {unary, NULL, PREC_NONE},        // TOKEN_BANG
+    {unary, NULL, PREC_NONE},        // TOKEN_NOT
     {NULL, binary, PREC_EQUALITY},   // TOKEN_BANG_EQUAL
     {NULL, NULL, PREC_NONE},         // TOKEN_EQUAL
     {NULL, binary, PREC_EQUALITY},   // TOKEN_EQUAL_EQUAL

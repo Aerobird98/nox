@@ -102,11 +102,14 @@ Values of different types are _never_ equivalent:
 123 == "123"; # false.
 ```
 
-The `not` logical operator, a prefix `!`, returns `false` if its operand is `true`, and vice versa:
+The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
 
 ```
 !true;  # false.
 !false; # true.
+
+not true;  # false.
+not false; # true.
 ```
 
 The other two logical operators really are control flow constructs in the guise of expressions. An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:

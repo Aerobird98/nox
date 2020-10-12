@@ -19,6 +19,7 @@ typedef enum eTokenType
     TOKEN_SLASH,
     TOKEN_STAR,
     TOKEN_BANG,
+    TOKEN_NOT,
     TOKEN_BANG_EQUAL,
     TOKEN_EQUAL,
     TOKEN_EQUAL_EQUAL,
