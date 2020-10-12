@@ -80,6 +80,7 @@ Parser parser;
 static void expression();
 static void statement();
 static void declaration();
+static void function();
 static ParseRule *getRule(TokenType type);
 static void parsePrecedence(Precedence precedence);
 
@@ -507,14 +508,17 @@ static void literal(bool canAssign)
 {
     switch (parser.previous.type)
     {
+    case TOKEN_TRUE:
+        emitByte(OP_TRUE);
+        break;
     case TOKEN_FALSE:
         emitByte(OP_FALSE);
         break;
     case TOKEN_NIL:
         emitByte(OP_NIL);
         break;
-    case TOKEN_TRUE:
-        emitByte(OP_TRUE);
+    case TOKEN_FUN:
+        function(TYPE_FUNCTION);
         break;
     default:
         return; // Unreachable.
@@ -646,7 +650,7 @@ ParseRule rules[] = {
     {NULL, and_, PREC_AND},          // TOKEN_AND
     {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
     {literal, NULL, PREC_NONE},      // TOKEN_FALSE
-    {NULL, NULL, PREC_NONE},         // TOKEN_FUN
+    {literal, NULL, PREC_NONE},      // TOKEN_FUN
     {NULL, NULL, PREC_NONE},         // TOKEN_IF
     {literal, NULL, PREC_NONE},      // TOKEN_NIL
     {NULL, or_, PREC_OR},            // TOKEN_OR
@@ -740,7 +744,7 @@ static void function(FunctionType type)
     beginScope();
 
     // Compile the parameter list.
-    consume(TOKEN_LEFT_PAREN, "Expect '(' after function name");
+    consume(TOKEN_LEFT_PAREN, "Expect '(' before parameter list");
     if (!check(TOKEN_RIGHT_PAREN))
     {
         do

@@ -1,6 +1,6 @@
 # Nox
 
-Nox is a simple and compact high-level embedable “scripting” language. Written under 3000 lines of clean c code with **NO** external dependencies.
+Nox is a simple and compact high-level embedable “scripting” language. Written in clean c with **NO** external dependencies.
 
 ## Documentation
 
@@ -216,6 +216,11 @@ A language isn’t very fun if you can’t define your own functions. In Nox, yo
 fun printSum(a, b) {
   print a + b;
 }
+
+# The above is just syntactic sugar for this:
+var printSum = fun(a, b) {
+  print a + b;
+};
 ```
 
 The body of a function is always a block. Inside it, you can return a value using a `return` statement:

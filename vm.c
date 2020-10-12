@@ -272,14 +272,12 @@ static InterpretResult run(ObjFunction *function)
             break;
         }
         case OP_CLOSE_UPVALUE:
-            closeUpvalues(vm.stackTop - 1);
-            DROP();
+            closeUpvalues(DROP());
             break;
         case OP_CLOSE_UPVALUES:
         {
             uint8_t slots = READ_BYTE();
-            closeUpvalues(vm.stackTop - slots);
-            DROPN(slots);
+            closeUpvalues(DROPN(slots));
             break;
         }
         case OP_GET_GLOBAL:
