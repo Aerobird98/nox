@@ -4,20 +4,14 @@
 
 #include "compiler.h"
 
-#define VERSION 0x001909
-#define NAME "nox"
-#define META "Copyright (c) 2020 Aerobird98"
-
-static void greeter()
-{
-    printf("%s %d.%d.%d %s\n", NAME, VERSION >> 16, (VERSION >> 8) & 0xFF, VERSION & 0xFF, META);
-}
+#define GREETER "Nox 0.25.9 Copyright (c) 2020 Aerobird98"
+#define USAGE "Usage: 'nox [path]'"
 
 static void repl()
 {
     char line[1024];
 
-    greeter();
+    printf("%s\n", GREETER);
 
     for (;;)
     {
@@ -92,7 +86,7 @@ int main(int argc, const char *argv[])
     }
     else
     {
-        fprintf(stderr, "Usage: '%s [path]' or simply '%s' for repl mode.\n", NAME, NAME);
+        fprintf(stderr, "%s\n", USAGE);
         exit(64);
     }
 
