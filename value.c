@@ -159,11 +159,6 @@ static void freeObject(Obj *object)
         FREE(ObjClosure, object);
         break;
     }
-    case OBJ_COLLECTION:
-    {
-        FREE(ObjCollection, object);
-        break;
-    }
     }
 }
 
@@ -258,12 +253,6 @@ ObjClosure *newClosure(ObjFunction *function)
     return closure;
 }
 
-ObjCollection *newCollection()
-{
-    ObjCollection *collection = ALLOCATE_OBJ(ObjCollection, OBJ_COLLECTION);
-    return collection;
-}
-
 static void printFunction(ObjFunction *function)
 {
     printf("%s", function->name == NULL ? "main" : function->name->chars);
@@ -284,9 +273,6 @@ void printObject(Value value)
         break;
     case OBJ_CLOSURE:
         printFunction(AS_CLOSURE(value)->function);
-        break;
-    case OBJ_COLLECTION:
-        printf("collection");
         break;
     }
 }

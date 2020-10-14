@@ -48,8 +48,7 @@ typedef enum eObjType
     OBJ_STRING,
     OBJ_UPVALUE,
     OBJ_FUNCTION,
-    OBJ_CLOSURE,
-    OBJ_COLLECTION
+    OBJ_CLOSURE
 } ObjType;
 
 typedef struct sObj
@@ -151,23 +150,16 @@ typedef struct sObjClosure
     int upvalueCount;
 } ObjClosure;
 
-typedef struct sObjCollection
-{
-    Obj obj;
-} ObjCollection;
-
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
 
 #define IS_STRING(value) isObjType(value, OBJ_STRING)
 #define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
 #define IS_CLOSURE(value) isObjType(value, OBJ_CLOSURE)
-#define IS_COLLECTION(value) isObjType(value, OBJ_COLLECTION)
 
 #define AS_STRING(value) ((ObjString *)AS_OBJ(value))
 #define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
 #define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
 #define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
-#define AS_COLLECTION(value) ((ObjCollection *)AS_OBJ(value))
 
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
@@ -175,7 +167,6 @@ ObjString *copyString(const char *chars, int length);
 ObjUpvalue *newUpvalue(Value *slot);
 ObjFunction *newFunction();
 ObjClosure *newClosure(ObjFunction *function);
-ObjCollection *newCollection();
 
 void printObject(Value value);
 void freeObjects();

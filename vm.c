@@ -272,8 +272,8 @@ static InterpretResult run(ObjFunction *function)
             break;
         }
         case OP_CLOSE_UPVALUE:
-             closeUpvalues(vm.stackTop - 1);
-             DROP();
+            closeUpvalues(vm.stackTop - 1);
+            DROP();
             break;
         case OP_CLOSE_UPVALUES:
         {

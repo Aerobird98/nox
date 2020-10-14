@@ -152,10 +152,10 @@ static TokenType identifierType()
         {
             switch (scanner.start[1])
             {
-            case 'o':
-                return checkKeyword(2, 1, "t", TOKEN_NOT);
             case 'i':
                 return checkKeyword(2, 1, "l", TOKEN_NIL);
+            case 'o':
+                return checkKeyword(2, 1, "t", TOKEN_NOT);
             }
         }
         break;
@@ -166,15 +166,7 @@ static TokenType identifierType()
     case 'r':
         return checkKeyword(1, 5, "eturn", TOKEN_RETURN);
     case 't':
-        if (scanner.current - scanner.start > 1)
-        {
-            switch (scanner.start[1])
-            {
-            case 'r':
-                return checkKeyword(2, 2, "ue", TOKEN_TRUE);
-            }
-        }
-        break;
+        return checkKeyword(1, 3, "rue", TOKEN_TRUE);
     case 'v':
         return checkKeyword(1, 2, "ar", TOKEN_VAR);
     case 'w':
