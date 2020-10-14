@@ -375,7 +375,7 @@ Once you’ve got it built and running, you’ll be at the main interpreter prom
 
 ## Contributing
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There is only one rule for this: If you contribute with code then **please be consistent with existing code style and logic**. For ideas, **everything is acceptable** as long as it is **within reason**. Bug reports and small fixes are always welcome.
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior, want to improve the docs or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There is only one rule for this: If you contribute with code then **please be consistent with existing code style and logic**. For ideas, **everything is acceptable** as long as it is **within reason**. Bug reports and small fixes are always welcome.
 
 # License
 
