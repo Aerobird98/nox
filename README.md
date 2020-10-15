@@ -2,7 +2,7 @@
 
 Nox is a simple and compact, bytecode interpreted, imperative, functional, high-level, embedable, dynamically-typed, “scripting” language. Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
 
-The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). The syntax and grammar rules ar mostly from there wih my personal modifications and precedence.
+The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]().
 
 ## Documentation
 
