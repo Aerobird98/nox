@@ -1,1 +1,1 @@
-mingw32-make CC=gcc RM=del EXT=.exe %*
+mingw32-make CC=gcc RM=del NAME=nox.exe %*

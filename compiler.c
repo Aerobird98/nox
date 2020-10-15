@@ -48,7 +48,6 @@ typedef struct sCompiler
     struct sCompiler *enclosing;
 
     ObjFunction *function;
-    FunctionType type;
 
     Local locals[UINT8_COUNT];
     Upvalue upvalues[UINT8_COUNT];
@@ -236,7 +235,6 @@ static void initCompiler(Compiler *compiler, FunctionType type)
 {
     compiler->enclosing = parser.compiler;
     compiler->function = NULL;
-    compiler->type = type;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->function = newFunction();
@@ -517,9 +515,6 @@ static void literal(bool canAssign)
     case TOKEN_NIL:
         emitByte(OP_NIL);
         break;
-    case TOKEN_FUN:
-        function(TYPE_FUNCTION);
-        break;
     default:
         return; // Unreachable.
     }
@@ -652,7 +647,7 @@ ParseRule rules[] = {
     {NULL, and_, PREC_AND},          // TOKEN_AND
     {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
     {literal, NULL, PREC_NONE},      // TOKEN_FALSE
-    {literal, NULL, PREC_NONE},      // TOKEN_FUN
+    {NULL, NULL, PREC_NONE},         // TOKEN_FUN
     {NULL, NULL, PREC_NONE},         // TOKEN_IF
     {literal, NULL, PREC_NONE},      // TOKEN_NIL
     {NULL, or_, PREC_OR},            // TOKEN_OR
@@ -761,7 +756,7 @@ static void function(FunctionType type)
             defineVariable(paramConstant);
         } while (match(TOKEN_COMMA));
     }
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters.");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameter list.");
 
     // The body.
     consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
@@ -769,9 +764,9 @@ static void function(FunctionType type)
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
     // We end Compiler completely when we reach the end of the function body
-    // so in practice there is no need to close the lingering outermost scope.
+    // and create the function object so in practice there is no need
+    // to close the lingering outermost scope.
     //endScope();
-    // Create the function object.
     ObjFunction *function = endCompiler();
 
     emitBytes(OP_CLOSURE, makeConstant(OBJ_VAL(function)));

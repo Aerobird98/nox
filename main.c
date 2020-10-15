@@ -4,7 +4,7 @@
 
 #include "compiler.h"
 
-#define GREETER "Nox 0.25.9 Copyright (c) 2020 Aerobird98"
+#define GREETER "Nox 0.26.0 Copyright (c) 2020 Aerobird98"
 #define USAGE "Usage: 'nox [path]'"
 
 static void repl()

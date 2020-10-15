@@ -3,9 +3,8 @@
 #
 # MODE         "debug" or "release".
 # NAME		   Name of the executable.
-# EXT          extension of the executable (.exe for windows, non for others)
 
-MODE ?= debug
+MODE ?= release
 NAME ?= nox
 
 CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
@@ -26,17 +25,19 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 
 .PHONY: build, clean
 
+default: build
+
 # Link the interpreter.
-$(NAME)$(EXT): $(OBJECTS)
+$(NAME): $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
 
 # Compile object files.
 %.o: %.c $(HEADERS)
 	@ $(CC) -c $(CFLAGS) -o $@ $<
 
-build: $(NAME)$(EXT)
+build: $(NAME)
 
 # Clean object files & executables.
 clean:
 	@ $(RM) $(OBJECTS)
-	@ $(RM) $(NAME)$(EXT)
+	@ $(RM) $(NAME)

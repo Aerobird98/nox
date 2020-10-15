@@ -44,21 +44,25 @@ thirdStatement;
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
 
-- **Booleans** – You can’t code without logic and you can’t logic without Boolean values. “true” and “false”, the yin and yang of software. There are two Boolean values, obviously, and a literal for each one:
+- **Booleans** – You can’t code without logic and you can’t logic without Boolean values. “true” and “false”, the yin and yang of software.
+
+  There are two Boolean values, obviously, and a literal for each one:
 
   ```
   true;  # Not false.
   false; # Not *not* false.
   ```
 
-- **Numbers** – Nox only has one kind of number: double-precision floating point. Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple. There are two distinct literals for numbers:
+- **Numbers** – Nox only has one kind of number: double-precision floating point. Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple.
+
+  There are two distinct literals for numbers:
 
   ```
   1234;  # An integer.
   12.34; # A decimal number.
   ```
 
-- **Strings** – Like most languages, they are enclosed in double quotes and encoded in simple ascii:
+- **Strings** – Like most languages, they are enclosed in double quotes and encoded in simple ascii (escape sequences are not supported yet):
 
   ```
   "A string"; # A string.
@@ -66,20 +70,9 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      # This is a string, not a number.
   ```
 
-- **Functions** – No self-respecting language today can get by without functions — first class little bundles of code. In Nox they are real values that you can get a reference to, store in variables, pass around, etc.
+- **Functions** – No self-respecting language today can get by without functions — first class little bundles of code.
 
-  Here is a function literal:
-
-  ```
-  fun() {};
-  ```
-
-  Since it’s so common, functions have a dedicated statement syntax with which you can create them and immediately bind them to a named variable:
-
-  ```
-  fun f() {}        # This is the
-  var f = fun() {}; # same as this.
-  ```
+  In Nox they are real values that you can get a reference to, store in variables, pass around, etc.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
@@ -166,6 +159,13 @@ true or false;  # true.
 
 The reason `and` and `or` are like control flow structures is because they **short-circuit**. Not only does `and` return the left operand if it is `false`, it doesn’t even evaluate the right one in that case. Conversely, if the left operand of an `or` is true, the right is skipped.
 
+You can assign to variables with the `=` operator. When used in a larger expression, an assignment expression evaluates to the assigned value:
+
+```
+var breakfast = "bagels";
+print breakfast = "beignets"; # "beignets".
+```
+
 A function call expression looks the same as it does in C:
 
 ```
@@ -199,7 +199,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 2     | not ! -   | Logical not, Negate        | Right      |
 | 1     | ()        | Call                       | Left       |
 
-It shows which expressions have higher precedence—which ones bind more tightly than others—and their associativity — how a series of the same kind of expressions are ordered.
+It shows which expressions have higher precedence—which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
 In cases where the precedence isn’t what you want, you can use `()` to group stuff:
 
@@ -235,7 +235,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed, like in control flow constructs. Function bodies are also blocks.
+Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed, like in control flow constructs. They also affect scoping which we will discuss later. Function bodies are always blocks.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -245,69 +245,17 @@ Inside a block, you can return a value using a `return` statement:
 }
 ```
 
-If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`. You could also return from top-level code, to end execution earlier, but in that case the returned value will be discarded.
+If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
 
-Blocks also affect scoping, which leads us to variables. You declare them using `var` statements. They are named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
+You could also return from top-level code, to end execution earlier, but in that case the returned value will be discarded.
 
-```
-var imAVariable = "here is my value";
-var iAmNil;
-```
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once.
 
-Once declared, you can, naturally, access and assign a variable using its name. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+Control flow is used to determine which chunks of code are executed and how many times.
 
-```
-var breakfast = "bagels";
-print breakfast; # "bagels".
-breakfast = "beignets";
-print breakfast; # "beignets".
-```
+Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
-When used in a larger expression, an assignment expression evaluates to the assigned value:
-
-```
-var breakfast = "bagels";
-print breakfast = "beignets"; # "beignets".
-```
-
-Nox has true block scope: a variable exists from the point where it is defined until the end of the block where that definition appears.
-
-```
-{
-  {
-    print breakfast; # "breakfast" doesn't exist yet.
-    var breakfast = "bagels";
-    print breakfast; # "bagels".
-  }
-  print breakfast;   # "breakfast" doesn't exist anymore.
-}
-```
-
-Variables defined at the top level of a script are _global_. All other variables are _local_. Declaring a local variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
-
-```
-{
-var a = "outer";
-  {
-    var a = "inner";
-    print a; # "inner".
-  }
-  print a;   # "outer".
-}
-```
-
-But declaring a local variable with the same name in the _same_ scope _is_ an error:
-
-```
-{
-  var a = "hi";
-  var a = "again"; # "a" is already declared.
-}
-```
-
-Globals, – defined at the top level – are late bound and it’s not an error to later redefine them.
-
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once. Control flow is used to determine which chunks of code are executed and how many times. Branching statements decide whether or not to execute some code and looping ones execute something more than once. There are two kinds of these in Nox, one for each type. They are based on _deciding_ whether or not to do something. This decision depends on some expression’s value. We take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”. If the expression results in a value in the true bucket, we do one thing. Otherwise, we do something else:
+All control flow are based on _deciding_ whether or not to do something. This decision depends on some expression’s value. We take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”. If the expression results in a value in the true bucket, we do one thing. Otherwise, we do something else:
 
 Obviously, the boolean `true` is in the “true” bucket and `false` is in “false”, but what about values of other types?
 
@@ -363,19 +311,93 @@ while condition: {
 }
 ```
 
+### Declarations
+
+**Declarations** are statements too, exept – as the name suggests – they always, well, declare something and you cannot use them after control flow constructs without a block.
+
+You declare variables using `var` statements. They are named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
+
+```
+var imAVariable = "here is my value";
+var iAmNil;
+```
+
+Once declared, you can, naturally, access and assign a variable using its name. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+
+```
+var breakfast = "bagels";
+print breakfast; # "bagels".
+breakfast = "beignets";
+print breakfast; # "beignets".
+```
+
+A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
+
+```
+fun f() {
+  print "yay";
+}
+```
+
+### Scoping
+
+Nox has true block scope: a variable exists from the point where it is defined until the end of the block where that definition appears.
+
+```
+{
+  {
+    print breakfast; # "breakfast" doesn't exist yet.
+    var breakfast = "bagels";
+    print breakfast; # "bagels".
+  }
+  print breakfast;   # "breakfast" doesn't exist anymore.
+}
+```
+
+Variables defined at the top level of a script are _global_. All other variables are _local_. Declaring a local variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
+
+```
+{
+var a = "outer";
+  {
+    var a = "inner";
+    print a; # "inner".
+  }
+  print a;   # "outer".
+}
+```
+
+But declaring a _local_ variable with the same name in the _same_ scope _is_ an error:
+
+```
+{
+  var a = "hi";
+  var a = "again"; # "a" is already declared.
+}
+```
+
+Globals, – defined at the top level – are late bound and it’s not an error to redefine them later.
+
 ### Embeding
 
 TODO
 
 ## Development
 
-Run `make build` or `make build MODE=debug` to build the interpreter in _debug_ mode or run `make build MODE=release` to build in _release_ mode. If you want you can clean build files with `make clean`.
+Nox lives on [Github](). To play around with it, sync it down, then:
+
+Just run `make`, `make build` or `make build MODE=release` to build the interpreter in _release_ mode or run `make build MODE=debug` to build it in _debug_ mode. You should now have a Nox executable in the root directory. If you want you can clean all built files with `make clean`.
 
 Once you’ve got it built and running, you’ll be at the main interpreter prompt. Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately. (If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.)
 
 ## Contributing
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior, want to improve the docs or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There is only one rule for this: If you contribute with code then **please be consistent with existing code style and logic**. For ideas, **everything is acceptable** as long as it is **within reason**. Bug reports, fixes, corrections to the documentation are always welcome.
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior, want to improve the docs or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There are only a few rules for this:
+
+- If you contribute with code, **be consistent with existing code style and logic**.
+- For ideas, **everything is acceptable** as long as it is **within reason**.
+
+Bug reports, fixes and corrections to the code or the documentation are always welcome.
 
 # License
 
@@ -385,3 +407,4 @@ It is licenced under the [MIT license][], a short and simple permissive license 
 [lox]: http://craftinginterpreters.com/the-lox-language.html
 [bob nystrom]: https://github.com/munificent
 [mit license]: https://raw.githubusercontent.com/Aerobird98/clox/master/LICENSE.txt
+[github]: https://github.com/Aerobird98/nox
