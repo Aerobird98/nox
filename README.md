@@ -390,9 +390,11 @@ TODO
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
-Just run `make`, `make build` or `make build MODE=release` to build the interpreter in _release_ mode or run `make build MODE=debug` to build it in _debug_ mode. If you want you can clean all built files with `make clean`.
+Just run `make`, `make build` or `make build MODE=release` to build the interpreter in _release_ mode or run `make build MODE=debug` to build it in _debug_ mode.
 
 Once you’ve got it built and running, you’ll be at the main interpreter prompt. Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately. (If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.)
+
+After you’ve done, you can clean up all built files with `make clean`.
 
 ## Contributing
 
