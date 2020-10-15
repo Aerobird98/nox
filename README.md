@@ -1,6 +1,8 @@
 # Nox
 
-Nox is a simple and compact, bytecode interpreted, imperative, functional, high-level, embedable, dynamically-typed, “scripting” language. Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
+Nox is a simple and compact, bytecode interpreted, imperative, functional, high-level, embedable, dynamically-typed, “scripting” language.
+
+Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
 
 The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]().
 
@@ -62,7 +64,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34; # A decimal number.
   ```
 
-- **Strings** – Like most languages, they are enclosed in double quotes and encoded in simple ascii (escape sequences are not supported yet):
+- **Strings** – Like most languages, they are enclosed in double quotes and for simplicity they are encoded in simple ascii (escape sequences are not supported yet):
 
   ```
   "A string"; # A string.
@@ -91,7 +93,11 @@ multiply * me;
 divide / me;
 ```
 
-The subexpressions on either side of the operator are **operands**. Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.) Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
+The subexpressions on either side of the operator are **operands**.
+
+Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.)
+
+Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
 
 One arithmetic operator is actually both an infix and a prefix one. The `-` operator can also be used to negate a number:
 
