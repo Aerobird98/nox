@@ -76,7 +76,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-Since Nox is dynamically typed, **variable**s can store **value**s of any type, and a single variable can even store values of different types at different times. If you try to perform an operation on values of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
+Since Nox is dynamically typed, **variable**s can store values of any type, and a single variable can even store values of different types at different times. If you try to perform an operation on values of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
 
 ### Expressions
 
@@ -199,7 +199,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 2     | not ! -   | Logical not, Negate        | Right      |
 | 1     | ()        | Call                       | Left       |
 
-It shows which expressions have higher precedence—which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
+It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
 In cases where the precedence isn’t what you want, you can use `()` to group stuff:
 
@@ -235,7 +235,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed, like in control flow constructs. They also affect scoping which we will discuss later. Function bodies are always blocks.
+Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed and they also affect scoping which we will discuss later. Function bodies are always blocks.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -249,13 +249,17 @@ If execution reaches the end of the block without hitting a `return`, it implici
 
 You could also return from top-level code, to end execution earlier, but in that case the returned value will be discarded.
 
+### Control flow
+
 It’s hard to write useful programs if you can’t skip some code, or execute some more than once.
 
 Control flow is used to determine which chunks of code are executed and how many times.
 
 Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
-All control flow are based on _deciding_ whether or not to do something. This decision depends on some expression’s value. We take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”. If the expression results in a value in the true bucket, we do one thing. Otherwise, we do something else:
+All control flow are based on _deciding_ whether or not to do something. This decision depends on some expression’s value.
+
+We take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”. If the expression results in a value in the “true” bucket, we do one thing. Otherwise, we do something else:
 
 Obviously, the boolean `true` is in the “true” bucket and `false` is in “false”, but what about values of other types?
 
@@ -263,7 +267,7 @@ Obviously, the boolean `true` is in the “true” bucket and `false` is in “f
 - The no-value `nil` is false.
 - Everything else is true.
 
-This means 0 and empty strings are all considered “true” values.
+This means `0` and empty strings are all considered “true” values.
 
 An `if` statement executes one, or one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it is skipped.
 
@@ -313,7 +317,7 @@ while condition: {
 
 ### Declarations
 
-**Declarations** are statements too, exept – as the name suggests – they always, well, declare something and you cannot use them after control flow constructs without a block.
+**Declarations** are statements too, exept – as the name suggests – they always, well, declare something and you cannot use them in certain places outside of a block.
 
 You declare variables using `var` statements. They are named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
 
@@ -372,7 +376,7 @@ But declaring a _local_ variable with the same name in the _same_ scope _is_ an 
 ```
 {
   var a = "hi";
-  var a = "again"; # "a" is already declared.
+  var a = "again"; # Error, "a" is already declared.
 }
 ```
 
@@ -386,7 +390,7 @@ TODO
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
-Just run `make`, `make build` or `make build MODE=release` to build the interpreter in _release_ mode or run `make build MODE=debug` to build it in _debug_ mode. You should now have a Nox executable in the root directory. If you want you can clean all built files with `make clean`.
+Just run `make`, `make build` or `make build MODE=release` to build the interpreter in _release_ mode or run `make build MODE=debug` to build it in _debug_ mode. If you want you can clean all built files with `make clean`.
 
 Once you’ve got it built and running, you’ll be at the main interpreter prompt. Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately. (If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.)
 
