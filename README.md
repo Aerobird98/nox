@@ -6,7 +6,7 @@ The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() lang
 
 ## Documentation
 
-Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined, spiced with my own personal preference.
+Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined, spiced with my own personal plot-twists.
 
 Scripts are stored in plain text files with a `.nox` file extension. Nox does not compile ahead of time: programs are run directly from source, from top to bottom like a typical scripting language.
 
