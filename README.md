@@ -347,18 +347,12 @@ A language isn’t very fun if you can’t define your own functions. In Nox, yo
 fun sum(a, b, c) print a + b + c;
 ```
 
-Instead of a simgle statement after the parameter list, you can also use a block:
+Instead of a single statement after the parameter list, you can use a block:
 
 ```
 fun sum(a, b, c) {
   print a + b + c;
 }
-```
-
-You can also define a function without parameters or with an empty block:
-
-```
-fun f() {}
 ```
 
 ### Scoping
