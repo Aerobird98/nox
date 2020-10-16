@@ -8,7 +8,7 @@ The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() lang
 
 ## Documentation
 
-Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined, spiced with my own personal plot-twists.
+Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
 Scripts are stored in plain text files with a `.nox` file extension. Nox does not compile ahead of time: programs are run directly from source, from top to bottom like a typical scripting language.
 
@@ -241,7 +241,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed and they also affect scoping which we will discuss later. Function bodies are always blocks.
+Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed. They also affect scoping which we will discuss later.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -344,9 +344,21 @@ print breakfast; # "beignets".
 A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
 
 ```
-fun f() {
-  print "yay";
+fun sum(a, b, c) print a + b + c;
+```
+
+Instead of a simgle statement after the parameter list, you can also use a block:
+
+```
+fun sum(a, b, c) {
+  print a + b + c;
 }
+```
+
+You can also define a function without parameters or with an empty block:
+
+```
+fun f() {}
 ```
 
 ### Scoping
