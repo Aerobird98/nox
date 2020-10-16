@@ -759,9 +759,7 @@ static void function(FunctionType type)
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameter list.");
 
     // The body.
-    consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
-    block();
-    consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
+    statement();
 
     // We end Compiler completely when we reach the end of the function body
     // and create the function object so in practice there is no need
