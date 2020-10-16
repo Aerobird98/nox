@@ -310,14 +310,14 @@ if condition: {
 A `while` loop executes the body repeatedly as long as the condition expression evaluates to `true`:
 
 ```
-while condition: print "yay";
+while condition: print true;
 ```
 
 And, it can take a block as well:
 
 ```
 while condition: {
-  print "yay";
+  print true;
 }
 ```
 
@@ -342,12 +342,6 @@ print breakfast; # "beignets".
 ```
 
 A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
-
-```
-fun sum(a, b, c) print a + b + c;
-```
-
-Instead of a single statement after the parameter list, you can use a block:
 
 ```
 fun sum(a, b, c) {
