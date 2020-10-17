@@ -1,6 +1,6 @@
 # Nox
 
-Nox is a simple and compact, bytecode interpreted, imperative, functional, high-level, embedable, dynamically-typed, “scripting” language.
+Nox is a simple and compact, bytecode interpreted, dynamically-typed, high-level functional “scripting” language.
 
 Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
 
@@ -55,7 +55,9 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   false; # Not *not* false.
   ```
 
-- **Numbers** – Nox only has one kind of number: double-precision floating point. Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple.
+- **Numbers** – Nox only has one kind of number: double-precision floating point.
+
+  Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple.
 
   There are two distinct literals for numbers:
 
@@ -64,7 +66,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34; # A decimal number.
   ```
 
-- **Strings** – Like most languages, they are enclosed in double quotes and for simplicity they are encoded in simple ascii (escape sequences are not supported yet):
+- **Strings** – Like most languages, they are enclosed in double quotes. (escape sequences are not supported yet):
 
   ```
   "A string"; # A string.
@@ -77,6 +79,15 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   In Nox they are real values that you can get a reference to, store in variables, pass around, etc.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
+
+When we test for a value’s condition, we take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”:
+
+Obviously, the Boolean `true` is in the “true” bucket and `false` is in “false”, but what about values of other types?
+
+- The no-value `nil` is false.
+- Everything else is true.
+
+This means `0` and empty strings are all considered “true” values.
 
 Since Nox is dynamically typed, **variable**s can store values of any type, and a single variable can even store values of different types at different times. If you try to perform an operation on values of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
 
@@ -165,10 +176,15 @@ true or false;  # true.
 
 The reason `and` and `or` are like control flow structures is because they **short-circuit**. Not only does `and` return the left operand if it is `false`, it doesn’t even evaluate the right one in that case. Conversely, if the left operand of an `or` is true, the right is skipped.
 
-You can assign to variables with the `=` operator. When used in a larger expression, an assignment expression evaluates to the assigned value:
+You can assign to variables with the `=` operator:
 
 ```
-var breakfast = "bagels";
+breakfast = "bagels";
+```
+
+When used in a larger expression, an assignment expression evaluates to the assigned value:
+
+```
 print breakfast = "beignets"; # "beignets".
 ```
 
@@ -185,7 +201,7 @@ makeBreakfast(); # This is a function call.
 makeBreakfast;   # This is just a reference.
 ```
 
-Now’s a good time to clarify some terminology. Some people throw around “parameter” and “argument” like they are interchangeable and, to many, they are. From here on out:
+Now’s a good time to clarify some terminology:
 
 - An **argument** is an actual value you pass to a function when you call it. So a function call has an argument list.
 
@@ -241,7 +257,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces to define blocks. You can use a block anywhere a statement is allowed. They also affect scoping which we will discuss later.
+Nox uses curly braces to define blocks. They also affect scoping which we will discuss later.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -257,23 +273,11 @@ You could also return from top-level code, to end execution earlier, but in that
 
 ### Control flow
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once.
-
-Control flow is used to determine which chunks of code are executed and how many times.
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once. It means control flow.
 
 Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
 All control flow are based on _deciding_ whether or not to do something. This decision depends on some expression’s value.
-
-We take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”. If the expression results in a value in the “true” bucket, we do one thing. Otherwise, we do something else:
-
-Obviously, the boolean `true` is in the “true” bucket and `false` is in “false”, but what about values of other types?
-
-- The boolean value `false` is false.
-- The no-value `nil` is false.
-- Everything else is true.
-
-This means `0` and empty strings are all considered “true” values.
 
 An `if` statement executes one, or one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it is skipped.
 
