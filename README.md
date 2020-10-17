@@ -6,7 +6,7 @@ Written in clean C with a hand-written lexer and parser. It has **NO** dependenc
 
 The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]().
 
-## Documentation
+## Docs
 
 Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
@@ -273,7 +273,7 @@ You could also return from top-level code, to end execution earlier, but in that
 
 ### Control flow
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once. It means control flow.
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once.
 
 Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
