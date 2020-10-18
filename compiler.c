@@ -3,83 +3,17 @@
 #include <string.h>
 
 #include "compiler.h"
-#include "scanner.h"
 
 #ifdef DEBUG_PRINT_CODE
 #include "debug.h"
 #endif
-
-typedef enum ePrecedence
-{
-    PREC_NONE,
-    PREC_ASSIGNMENT, // =
-    PREC_OR,         // or
-    PREC_AND,        // and
-    PREC_EQUALITY,   // == !=
-    PREC_COMPARISON, // < > <= >=
-    PREC_TERM,       // + - ~
-    PREC_FACTOR,     // * /
-    PREC_UNARY,      // not ! -
-    PREC_CALL,       // ()
-    PREC_PRIMARY
-} Precedence;
-
-typedef struct sLocal
-{
-    Token name;
-    int depth;
-    bool isUpvalue;
-} Local;
-
-typedef struct sUpvalue
-{
-    uint8_t index;
-    bool isLocal;
-} Upvalue;
-
-typedef enum eFunctionType
-{
-    TYPE_FUNCTION,
-    TYPE_MAIN
-} FunctionType;
-
-typedef struct sCompiler
-{
-    struct sCompiler *enclosing;
-
-    ObjFunction *function;
-
-    Local locals[UINT8_COUNT];
-    Upvalue upvalues[UINT8_COUNT];
-
-    int localCount;
-    int scopeDepth;
-} Compiler;
-
-typedef struct sParser
-{
-    Token current;
-    Token previous;
-    bool hadError;
-    bool panicMode;
-    Compiler *compiler;
-} Parser;
-
-typedef void (*ParseFn)(bool canAssign);
-
-typedef struct sParseRule
-{
-    ParseFn prefix;
-    ParseFn infix;
-    Precedence precedence;
-} ParseRule;
 
 Parser parser;
 
 static void expression();
 static void statement();
 static void declaration();
-static void function();
+
 static ParseRule *getRule(TokenType type);
 static void parsePrecedence(Precedence precedence);
 
@@ -139,20 +73,20 @@ static void advance()
     }
 }
 
+static bool check(TokenType type)
+{
+    return parser.current.type == type;
+}
+
 static void consume(TokenType type, const char *message)
 {
-    if (parser.current.type == type)
+    if (check(type))
     {
         advance();
         return;
     }
 
     errorAtCurrent(message);
-}
-
-static bool check(TokenType type)
-{
-    return parser.current.type == type;
 }
 
 static bool match(TokenType type)
@@ -231,7 +165,7 @@ static void patchJump(int offset)
     currentChunk()->code[offset + 1] = jump & 0xff;
 }
 
-static void initCompiler(Compiler *compiler, FunctionType type)
+static void initCompiler(Compiler *compiler, bool named)
 {
     compiler->enclosing = parser.compiler;
     compiler->function = NULL;
@@ -240,7 +174,7 @@ static void initCompiler(Compiler *compiler, FunctionType type)
     compiler->function = newFunction();
     parser.compiler = compiler;
 
-    if (type != TYPE_MAIN)
+    if (named)
     {
         parser.compiler->function->name = copyString(parser.previous.start, parser.previous.length);
     }
@@ -502,10 +436,29 @@ static void call(bool canAssign)
     emitBytes(OP_CALL, argCount);
 }
 
+static void string(bool canAssign)
+{
+    // If Nox supported string escape sequences like \n, we’d translate those here.
+    // Since it doesn’t, we can take the characters as they are (without the quotes of course).
+    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
+}
+
+static void number(bool canAssign)
+{
+    double value = strtod(parser.previous.start, NULL);
+    emitConstant(NUMBER_VAL(value));
+}
+
 static void literal(bool canAssign)
 {
     switch (parser.previous.type)
     {
+    case TOKEN_STRING:
+        string(canAssign);
+        break;
+    case TOKEN_NUMBER:
+        number(canAssign);
+        break;
     case TOKEN_TRUE:
         emitByte(OP_TRUE);
         break;
@@ -526,12 +479,6 @@ static void grouping(bool canAssign)
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
 
-static void number(bool canAssign)
-{
-    double value = strtod(parser.previous.start, NULL);
-    emitConstant(NUMBER_VAL(value));
-}
-
 static void and_(bool canAssign)
 {
     int endJump = emitJump(OP_AND);
@@ -550,13 +497,6 @@ static void or_(bool canAssign)
     parsePrecedence(PREC_OR);
 
     patchJump(endJump);
-}
-
-static void string(bool canAssign)
-{
-    // If Nox supported string escape sequences like \n, we’d translate those here.
-    // Since it doesn’t, we can take the characters as they are (without the quotes of course).
-    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
 }
 
 static void namedVariable(Token name, bool canAssign)
@@ -642,8 +582,8 @@ ParseRule rules[] = {
     {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS
     {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS_EQUAL
     {variable, NULL, PREC_NONE},     // TOKEN_IDENTIFIER
-    {string, NULL, PREC_NONE},       // TOKEN_STRING
-    {number, NULL, PREC_NONE},       // TOKEN_NUMBER
+    {literal, NULL, PREC_NONE},      // TOKEN_STRING
+    {literal, NULL, PREC_NONE},      // TOKEN_NUMBER
     {NULL, and_, PREC_AND},          // TOKEN_AND
     {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
     {literal, NULL, PREC_NONE},      // TOKEN_FALSE
@@ -659,6 +599,11 @@ ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},         // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},         // TOKEN_EOF
 };
+
+static ParseRule *getRule(TokenType type)
+{
+    return &rules[type];
+}
 
 static void parsePrecedence(Precedence precedence)
 {
@@ -716,11 +661,6 @@ static void defineVariable(uint8_t global)
     emitBytes(OP_DEFINE_GLOBAL, global);
 }
 
-static ParseRule *getRule(TokenType type)
-{
-    return &rules[type];
-}
-
 static void expression()
 {
     parsePrecedence(PREC_ASSIGNMENT);
@@ -734,14 +674,14 @@ static void block()
     }
 }
 
-static void function(FunctionType type)
+static void function(bool named)
 {
     Compiler compiler;
-    initCompiler(&compiler, type);
+    initCompiler(&compiler, named);
     beginScope();
 
     // Compile the parameter list.
-    consume(TOKEN_LEFT_PAREN, "Expect '(' before parameter list");
+    consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
     if (!check(TOKEN_RIGHT_PAREN))
     {
         do
@@ -756,7 +696,7 @@ static void function(FunctionType type)
             defineVariable(paramConstant);
         } while (match(TOKEN_COMMA));
     }
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameter list.");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters.");
 
     // The body.
     consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
@@ -781,7 +721,7 @@ static void funDeclaration()
 {
     uint8_t global = parseVariable("Expect a function name");
     markInitialized();
-    function(TYPE_FUNCTION);
+    function(true);
     defineVariable(global);
 }
 
@@ -955,7 +895,7 @@ ObjFunction *compile(const char *source)
     {
         initScanner(source);
         Compiler compiler;
-        initCompiler(&compiler, TYPE_MAIN);
+        initCompiler(&compiler, false);
 
         parser.hadError = false;
         parser.panicMode = false;

@@ -76,20 +76,6 @@ typedef struct sValue
     } As;
 } Value;
 
-#define IS_NUMBER(value) ((value).type == VAL_NUMBER)
-#define IS_BOOL(value) ((value).type == VAL_BOOL)
-#define IS_NIL(value) ((value).type == VAL_NIL)
-#define IS_OBJ(value) ((value).type == VAL_OBJ)
-
-#define AS_NUMBER(value) ((value).As.number)
-#define AS_BOOL(value) ((value).As.boolean)
-#define AS_OBJ(value) ((value).As.obj)
-
-#define NUMBER_VAL(value) ((Value){VAL_NUMBER, {.number = value}})
-#define BOOL_VAL(value) ((Value){VAL_BOOL, {.boolean = value}})
-#define NIL_VAL ((Value){VAL_NIL, {.number = 0}})
-#define OBJ_VAL(object) ((Value){VAL_OBJ, {.obj = (Obj *)object}})
-
 typedef struct sValueArray
 {
     int capacity;
@@ -105,17 +91,6 @@ typedef struct sChunk
     int *lines;
     ValueArray constants;
 } Chunk;
-
-void initChunk(Chunk *chunk);
-void freeChunk(Chunk *chunk);
-void writeChunk(Chunk *chunk, uint8_t byte, int line);
-int addConstant(Chunk *chunk, Value value);
-
-void initValueArray(ValueArray *array);
-void writeValueArray(ValueArray *array, Value value);
-void freeValueArray(ValueArray *array);
-void printValue(Value value);
-bool valuesEqual(Value a, Value b);
 
 typedef struct sObjString
 {
@@ -150,7 +125,26 @@ typedef struct sObjClosure
     int upvalueCount;
 } ObjClosure;
 
+#define IS_NUMBER(value) ((value).type == VAL_NUMBER)
+#define IS_BOOL(value) ((value).type == VAL_BOOL)
+#define IS_NIL(value) ((value).type == VAL_NIL)
+#define IS_OBJ(value) ((value).type == VAL_OBJ)
+
+#define AS_NUMBER(value) ((value).As.number)
+#define AS_BOOL(value) ((value).As.boolean)
+#define AS_OBJ(value) ((value).As.obj)
+
+#define NUMBER_VAL(value) ((Value){VAL_NUMBER, {.number = value}})
+#define BOOL_VAL(value) ((Value){VAL_BOOL, {.boolean = value}})
+#define NIL_VAL ((Value){VAL_NIL, {.number = 0}})
+#define OBJ_VAL(object) ((Value){VAL_OBJ, {.obj = (Obj *)object}})
+
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
+
+static inline bool isObjType(Value value, ObjType type)
+{
+    return IS_OBJ(value) && AS_OBJ(value)->type == type;
+}
 
 #define IS_STRING(value) isObjType(value, OBJ_STRING)
 #define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
@@ -161,6 +155,15 @@ typedef struct sObjClosure
 #define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
 #define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
 
+void initChunk(Chunk *chunk);
+void freeChunk(Chunk *chunk);
+void writeChunk(Chunk *chunk, uint8_t byte, int line);
+int addConstant(Chunk *chunk, Value value);
+
+void initValueArray(ValueArray *array);
+void writeValueArray(ValueArray *array, Value value);
+void freeValueArray(ValueArray *array);
+
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
 
@@ -169,11 +172,9 @@ ObjFunction *newFunction();
 ObjClosure *newClosure(ObjFunction *function);
 
 void printObject(Value value);
-void freeObjects();
+void printValue(Value value);
+bool valuesEqual(Value a, Value b);
 
-static inline bool isObjType(Value value, ObjType type)
-{
-    return IS_OBJ(value) && AS_OBJ(value)->type == type;
-}
+void freeObjects();
 
 #endif

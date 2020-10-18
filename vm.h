@@ -22,8 +22,10 @@ typedef struct sVM
 
     Value stack[STACK_MAX];
     Value *stackTop;
+
     Table globals;
     Table strings;
+
     Obj *objects;
     ObjUpvalue *upvalues;
 } VM;
