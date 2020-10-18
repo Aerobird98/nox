@@ -1,6 +1,6 @@
 # Nox
 
-Nox is a simple and compact, bytecode interpreted, dynamically-typed, high-level functional “scripting” language.
+Nox is a simple and compact, bytecode interpreted, dynamically-typed, high-level functional imperative “scripting” language.
 
 Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
 
@@ -10,7 +10,7 @@ The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() lang
 
 Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
-Scripts are stored in plain text files with a `.nox` file extension. Nox does not compile ahead of time: programs are run directly from source, from top to bottom like a typical scripting language.
+Scripts are stored in plain text files with a `.nox` file extension.
 
 Line comments start with `#` and end at the end of the line:
 
@@ -66,7 +66,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34; # A decimal number.
   ```
 
-- **Strings** – Like most languages, they are enclosed in double quotes. (escape sequences are not supported yet):
+- **Strings** – Like most languages, they are enclosed in double quotes. (Escape sequences are not supported yet):
 
   ```
   "A string"; # A string.
@@ -76,26 +76,19 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first class little bundles of code.
 
-  In Nox they are real values that you can get a reference to, store in variables, pass around, etc.
+  They are real values that you can get a reference to, store in variables, pass around, etc, but they don’t have their own literals.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-When we test for a value’s condition, we take the entire universe of possible objects and divide them into two buckets: some we consider “true” and the rest are “false”:
+Since Nox is dynamically typed, variables can store values of any type, and a single variable can even store values of different types at different times. If you try to perform an operation on values of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
 
-Obviously, the Boolean `true` is in the “true” bucket and `false` is in “false”, but what about values of other types?
-
-- The no-value `nil` is false.
-- Everything else is true.
-
-This means `0` and empty strings are all considered “true” values.
-
-Since Nox is dynamically typed, **variable**s can store values of any type, and a single variable can even store values of different types at different times. If you try to perform an operation on values of the wrong type — say, dividing a number by a string — then the error is detected and reported at runtime.
+When you use a value other than `true` or `false` in places where a Boolean is expected, `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
 
 ### Expressions
 
 If built-in values and their literals are atoms, then **expression**s must be the molecules. Most of these will be familiar.
 
-Nox features the basic arithmetic operators you know and love from C and other languages:
+Nox features the basic arithmetic **operator**s you know and love from C and other languages:
 
 ```
 add + me;
@@ -115,6 +108,8 @@ One arithmetic operator is actually both an infix and a prefix one. The `-` oper
 ```
 -negateMe;
 ```
+
+Operators of this type are also called **unary**, because they have only one operand.
 
 All of these operators work on numbers, and it’s an error to pass any other types to them one exeption is the `~` operator which concatenates two strings:
 
@@ -167,16 +162,16 @@ true and false; # false.
 true and true;  # true.
 ```
 
-And an `or` expression determines if _either_ of two values (or both) are `true`. It returns the left operand if it is `true` and the right operand otherwise:
+And an `or` expression determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
 ```
 false or false; # false.
 true or false;  # true.
 ```
 
-The reason `and` and `or` are like control flow structures is because they **short-circuit**. Not only does `and` return the left operand if it is `false`, it doesn’t even evaluate the right one in that case. Conversely, if the left operand of an `or` is true, the right is skipped.
+The reason `and` and `or` are like control flow structures is because they **short-circuit**. Not only does `and` return the left operand if it’s `false`, it doesn’t even evaluate the right one in that case. Conversely, if the left operand of an `or` is true, the right is skipped.
 
-You can assign to variables with the `=` operator:
+You can assign to variables with the `=` operator. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
 ```
 breakfast = "bagels";
@@ -194,7 +189,7 @@ A function call expression looks the same as it does in C:
 makeBreakfast(bacon, eggs, toast);
 ```
 
-You can also call a function without passing anything to it. The parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
+You can also call a function without passing arguments to it. The parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
 makeBreakfast(); # This is a function call.
@@ -257,7 +252,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces to define blocks. They also affect scoping which we will discuss later.
+Nox uses curly braces to define blocks. They also affect scoping which we will discuss later. Function bodies are always blocks.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -273,13 +268,11 @@ You could also return from top-level code, to end execution earlier, but in that
 
 ### Control flow
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once.
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All control flow are based on _deciding_ whether or not to do something.
 
 Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
-All control flow are based on _deciding_ whether or not to do something. This decision depends on some expression’s value.
-
-An `if` statement executes one, or one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it is skipped.
+An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
 ```
 if condition: print true;
@@ -289,7 +282,8 @@ if condition: print true;
 Instead of a single statement, you can have a block:
 
 ```
-if condition: {
+if condition:
+{
   print true;
 }
 ```
@@ -304,9 +298,12 @@ if condition: print true; else print false;
 And, of course, it can take a block too:
 
 ```
-if condition: {
+if condition:
+{
   print true;
-} else {
+}
+else
+{
   print false;
 }
 ```
@@ -320,14 +317,13 @@ while condition: print true;
 And, it can take a block as well:
 
 ```
-while condition: {
+while condition:
+{
   print true;
 }
 ```
 
 ### Declarations
-
-**Declarations** are statements too, exept – as the name suggests – they always, well, declare something and you cannot use them in certain places outside of a block.
 
 You declare variables using `var` statements. They are named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
 
@@ -336,7 +332,7 @@ var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared, you can, naturally, access and assign a variable using its name. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+Once declared, you can, naturally, access and assign a variable using its name:
 
 ```
 var breakfast = "bagels";
@@ -348,31 +344,45 @@ print breakfast; # "beignets".
 A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
 
 ```
-fun sum(a, b, c) {
+fun f(a, b, c)
+{
   print a + b + c;
 }
 ```
 
-### Scoping
+You can also define a function without parameters:
 
-Nox has true block scope: a variable exists from the point where it is defined until the end of the block where that definition appears.
+```
+fun makeBreakfast()
+{
+  print "Eggs a-fryin'!";
+}
+```
+
+### Scope
+
+In Nox, as in most modern languages, variables are lexically scoped. When you see an expression that uses some variable, you can figure out which variable declaration it refers to just by statically reading the code.
+
+Nox has true block scope: a variable exists from the point where it’s defined until the end of the block where that definition appears.
 
 ```
 {
   {
-    print breakfast; # "breakfast" doesn't exist yet.
-    var breakfast = "bagels";
-    print breakfast; # "bagels".
+    print a; # Error, "a" doesn't exist yet.
+    var a = "I'm alive!";
+    print a; # "I'm alive!".
   }
-  print breakfast;   # "breakfast" doesn't exist anymore.
+  print a;   # "a" doesn't exist anymore.
 }
 ```
 
-Variables defined at the top level of a script are _global_. All other variables are _local_. Declaring a local variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
+Variables defined at the top level of a script are _global_. All other variables are _local_.
+
+Declaring a local variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
 
 ```
 {
-var a = "outer";
+  var a = "outer";
   {
     var a = "inner";
     print a; # "inner".
@@ -390,7 +400,7 @@ But declaring a _local_ variable with the same name in the _same_ scope _is_ an 
 }
 ```
 
-Globals, – defined at the top level – are late bound and it’s not an error to redefine them later.
+Variables, defined at the top level, are _global_ and it’s not an error to re-declare them later.
 
 ### Embeding
 
@@ -404,14 +414,14 @@ Just run `make`, `make build` or `make build MODE=release` to build the interpre
 
 Once you’ve got it built and running, you’ll be at the main interpreter prompt. Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately. (If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.)
 
-After you’ve done, you can clean up all built files with `make clean`.
+After you’ve done with the interpreter, you can clean up all built files with `make clean`. (This cleans executables too.)
 
 ## Contributing
 
 Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior, want to improve the docs or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There are only a few rules for this:
 
-- If you contribute with code, **be consistent with existing code style and logic**.
-- For ideas, **everything is acceptable** as long as it is **within reason**.
+- If you contribute with code, **be consistent with existing style and logic**.
+- For ideas, **everything is acceptable** as long as it’s **within reason**.
 
 Bug reports, fixes and corrections to the code or the documentation are always welcome.
 
