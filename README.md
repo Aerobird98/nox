@@ -35,13 +35,6 @@ abc123
 ALL_CAPS
 ```
 
-A trailing `;` is the statement separator:
-
-```
-someStatement; anotherStatement;
-thirdStatement;
-```
-
 ### Values
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
@@ -97,13 +90,15 @@ The subexpressions on either side of the operator are **operands**.
 
 Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.)
 
-Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** or **unary** operators where the operator comes before and **postfix** where it follows the operand.
+Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
 
 One arithmetic operator is actually both an infix and a prefix one. The `-` operator can also be used to negate a number:
 
 ```
 -negateMe;
 ```
+
+Because it has only one operand, these are called **unary** operators.
 
 All of these operators work on numbers, and it’s an error to pass any other types to them one exeption is the `~` operator which concatenates two strings:
 
@@ -215,9 +210,16 @@ In cases where the precedence isn’t what you want, you can use `()` to group s
 
 ### Statements
 
-Nox has both **expression**s and **statement**s. Some languages omit the latter. Instead, they treat **declaration**s and **control flow** constructs as expressions too.
+Nox has both expressions and **statement**s. Some languages omit the latter. Instead, they treat **declaration**s and **control flow** constructs as expressions too.
 
 Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
+
+Statements are seperated by trailing semicolons (`;`):
+
+```
+someStatement; anotherStatement;
+thirdStatement;
+```
 
 A `print` statement evaluates a single expression and displays the result to the user.
 
@@ -343,9 +345,9 @@ fun printSum(a, b)
 
 ### Scope
 
-In Nox, as in most modern languages, variables are lexically scoped. When you see an expression that uses some variable, you can figure out which variable declaration it refers to just by statically reading the code.
+In Nox, as in most modern languages, variables are _lexically_ scoped. When you see an expression that uses some variable, you can figure out which variable declaration it refers to just by statically reading the code.
 
-Nox has true block scope: a variable exists from the point where it’s defined until the end of the block where that definition appears.
+Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears.
 
 ```
 {

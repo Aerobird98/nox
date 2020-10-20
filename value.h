@@ -171,7 +171,6 @@ ObjUpvalue *newUpvalue(Value *slot);
 ObjFunction *newFunction();
 ObjClosure *newClosure(ObjFunction *function);
 
-void printObject(Value value);
 void printValue(Value value);
 bool valuesEqual(Value a, Value b);
 

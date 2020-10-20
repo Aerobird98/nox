@@ -219,7 +219,7 @@ static void printFunction(ObjFunction *function)
     printf("%s", function->name == NULL ? "main" : function->name->chars);
 }
 
-void printObject(Value value)
+static void printObject(Value value)
 {
     switch (OBJ_TYPE(value))
     {
