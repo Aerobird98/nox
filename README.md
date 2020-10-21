@@ -24,7 +24,7 @@ One way to get a quick feel for a language’s style is to see what words it res
 and else false fun if nil not or print return true var while
 ```
 
-Naming rules are similar to other programming languages. Identifiers start with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive. Here are a few examples:
+Naming rules are similar to other programming languages. Identifiers start with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
 
 ```
 hi
@@ -92,13 +92,13 @@ Because there are two of them, these are called **binary** operators. (It has no
 
 Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
 
+**Unary** operators only have one operand.
+
 One arithmetic operator is actually both an infix and a prefix one. The `-` operator can also be used to negate a number:
 
 ```
 -negateMe;
 ```
-
-Because it has only one operand, these are called **unary** operators.
 
 All of these operators work on numbers, and it’s an error to pass any other types to them one exeption is the `~` operator which concatenates two strings:
 
@@ -227,7 +227,7 @@ A `print` statement evaluates a single expression and displays the result to the
 print someExpression;
 ```
 
-An expression followed by a semicolon (`;`) promotes the expression to _statement-hood_. This is called, an **expression statement**. Here is an example:
+An expression followed by a semicolon (`;`) promotes the expression to _statement-hood_. This is called, an **expression statement**:
 
 ```
 "some expression";
