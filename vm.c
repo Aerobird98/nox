@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "compiler.h"
 #include "memory.h"
+#include "parser.h"
 #include "vm.h"
 
 #ifdef DEBUG_TRACE_EXECUTION

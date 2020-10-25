@@ -1,5 +1,5 @@
 # Makefile for building a single configuration of the interpreter. It expects
-# variables to be passed in for:
+# some optional variables to be passed in for:
 #
 # MODE         "debug" or "release".
 # NAME		   Name of the executable.
@@ -11,7 +11,7 @@ CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-funct
 
 # Mode configuration.
 ifeq ($(MODE),debug)
-	CFLAGS += -O0 -DDEBUG -DDEBUG_PRINT_CODE -DDEBUG_TRACE_EXECUTION -DDEBUG_LOG_MEMORY -g
+	CFLAGS += -O0 -g -DDEBUG_PRINT_CODE -DDEBUG_TRACE_EXECUTION -DDEBUG_LOG_MEMORY
 else
 	CFLAGS += -O3 -flto
 endif
@@ -23,9 +23,7 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 
 # Targets ---------------------------------------------------------------------
 
-.PHONY: build, clean
-
-default: build
+.PHONY: clean
 
 # Link the interpreter.
 $(NAME): $(OBJECTS)
@@ -35,9 +33,7 @@ $(NAME): $(OBJECTS)
 %.o: %.c $(HEADERS)
 	@ $(CC) -c $(CFLAGS) -o $@ $<
 
-build: $(NAME)
-
-# Clean object files & executables.
+# Clean all built files.
 clean:
 	@ $(RM) $(OBJECTS)
 	@ $(RM) $(NAME)

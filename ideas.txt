@@ -1,0 +1,45 @@
+- [x] use hashtags ('#') for comments instead of double slashes ('//') (no block comments like '/* */')
+- [ ] maybe support only 'local' variables (no globals with late binding)
+    * globals are handy for defining mutually recursive functions
+    * globals play nicer with the REPL
+    * globals are resolved at run-time
+    * globals are slower
+    * locals have stack-semantics
+    * locals are lexicaly scoped, therefore can be resolved at compile-time
+    * locals are faster
+- [ ] maybe allow implicit variable declarations (everything is 'nil' by default)
+- [ ] maybe allow redeclaring a local variable in the same scope (allow error masking?)
+- [x] maybe allow returning from top level code (for early termination; discard return value?)
+- [ ] maybe treat every statement as an expression
+    * print statement    -> expression's value
+    * block statements   -> last statement's value or 'nil'
+    * if/else statements -> statement's value or 'nil'
+    * while statements   -> always evaluates to 'true'
+    * var declarations   -> expression's value or 'nil'
+    * fun declarations   -> last statement's value or 'nil'
+- [x] maybe use the 'not' keyword for "unary not" instead of the '!' operator (...or allow both, think of '!=')
+- [ ] add support for the modulo '%' operator
+- [ ] add support for bitwise operators like '&, |, ^, >>, <<' (fix c's presedence in this regard)
+- [ ] add support for compound assignment like '+=, -=, *=, /=, %=, &=, |=, ^=, <<=, >>='
+- [ ] add support for increment, decrement operators like '++, --'
+- [ ] add support for C's ternary (conditional) '?:' operator
+- [ ] add support for anonymus functions (arrow sintax?)
+- [ ] add support for escape sequences in strings like '\\, \n, \r, \a, etc...'
+- [ ] add support for string interpolation like '${expression}' or '$expression' (formating support?)
+- [ ] add support for first-class collections (like lua tables with support for all value types as keys)
+- [ ] add support for subscript operators like '[0]' or '[-1]' (for strings and collections)
+- [ ] add support for range-like number literals (like '0..10' and '0...10') and implement special 'for' loops to utilize them
+    * use '..' for exclusive range
+    * use '...' for inclusive range
+    * special loop syntax is: 'for i in 0...10: { print i; }' (always require a block)
+    * also allow them inside subscript operators like '[0..2]' or '[2..5]' (for strings and collections)
+- [ ] add support for hexadecimal number literals like '0xff'
+- [ ] add support for scientific notation in number literals
+- [ ] add support for user declared native functions from C
+- [ ] optimize the language implementation
+    * single pass compiler
+    * NAN tagging, a compact value representation
+    * computed gotos
+    * faster hashtables: find a good hashfunction
+    * function signatures
+    * fixed object layout (for collections)

@@ -6,6 +6,32 @@
 #include "value.h"
 #include "vm.h"
 
+void initValueArray(ValueArray *array)
+{
+    array->values = NULL;
+    array->capacity = 0;
+    array->count = 0;
+}
+
+void writeValueArray(ValueArray *array, Value value)
+{
+    if (array->capacity < array->count + 1)
+    {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+void freeValueArray(ValueArray *array)
+{
+    FREE_ARRAY(Value, array->values, array->capacity);
+    initValueArray(array);
+}
+
 void initChunk(Chunk *chunk)
 {
     chunk->count = 0;
@@ -45,35 +71,6 @@ int addConstant(Chunk *chunk, Value value)
     return chunk->constants.count - 1;
 }
 
-void initValueArray(ValueArray *array)
-{
-    array->values = NULL;
-    array->capacity = 0;
-    array->count = 0;
-}
-
-void writeValueArray(ValueArray *array, Value value)
-{
-    if (array->capacity < array->count + 1)
-    {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
-    }
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-void freeValueArray(ValueArray *array)
-{
-    FREE_ARRAY(Value, array->values, array->capacity);
-    initValueArray(array);
-}
-
-#define ALLOCATE_OBJ(type, objectType) \
-    (type *)allocateObject(sizeof(type), objectType)
-
 static Obj *allocateObject(size_t size, ObjType type)
 {
     Obj *object = (Obj *)reallocate(NULL, 0, size);
@@ -82,7 +79,7 @@ static Obj *allocateObject(size_t size, ObjType type)
     vm.objects = object;
 
 #ifdef DEBUG_LOG_MEMORY
-    printf("Allocate %ld for object %p -> %d\n", (long int)size, (void *)object, type);
+    printf("Allocate %ld for object %p of type %d\n", (long int)size, (void *)object, type);
 #endif
 
     return object;
@@ -91,7 +88,7 @@ static Obj *allocateObject(size_t size, ObjType type)
 static void freeObject(Obj *object)
 {
 #ifdef DEBUG_LOG_MEMORY
-    printf("Free object %p -> %d\n", (void *)object, object->type);
+    printf("Free object %p of type %d \n", (void *)object, object->type);
 #endif
 
     switch (object->type)
@@ -122,6 +119,9 @@ static void freeObject(Obj *object)
     }
     }
 }
+
+#define ALLOCATE_OBJ(type, objectType) \
+    (type *)allocateObject(sizeof(type), objectType)
 
 static ObjString *allocateString(char *chars, int length, uint32_t hash)
 {

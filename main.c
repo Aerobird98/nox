@@ -2,11 +2,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "compiler.h"
+#include "parser.h"
 
 // NAME RELEASE.MAJOR.MINOR Copyright (c) YEAR DEVELOPER
-#define GREETER "Nox 0.26.1 Copyright (c) 2020 Ádám Török, Aerobird98"
-#define USAGE "Usage: 'nox [path]'"
+#define GREETER "Nox 0.26.2 Copyright (c) 2020 Ádám Török, Aerobird98"
+#define HELPER "Usage: 'nox [path]'"
 
 static void repl()
 {
@@ -87,7 +87,7 @@ int main(int argc, const char *argv[])
     }
     else
     {
-        fprintf(stderr, "%s\n", USAGE);
+        fprintf(stderr, "%s\n", HELPER);
         exit(64);
     }
 

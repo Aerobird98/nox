@@ -2,10 +2,6 @@
 
 Nox is a simple and compact high-level “scripting” language.
 
-Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
-
-The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]().
-
 ## Docs
 
 Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
@@ -59,7 +55,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34; # A decimal number.
   ```
 
-- **Strings** – Like most languages, they are enclosed in double quotes. (Escape sequences are not supported yet):
+- **Strings** – Like most languages, they are enclosed in double quotes:
 
   ```
   "A string"; # A string.
@@ -67,11 +63,18 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      # This is a string, not a number.
   ```
 
+  Escape-sequences are not supported yet.
+
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code, which just means they are real values that you can get a reference to, store in variables, pass around, etc.
+
+  ```
+  #() {};
+  #(a, b, c) {};
+  ```
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-When you use a value other than `true` or `false` in places where a Boolean is expected, `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
+Any value can be used – other than `true` or `false` – in places where a Boolean is expected. For that, Nox uses a simple rule: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
 
 ### Expressions
 
@@ -88,11 +91,9 @@ divide / me;
 
 The subexpressions on either side of the operator are **operands**.
 
-Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.)
+Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.) **Unary** operators only have one operand.
 
 Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
-
-**Unary** operators only have one operand.
 
 One arithmetic operator is actually both an infix and a prefix one. The `-` operator can also be used to negate a number:
 
@@ -163,23 +164,23 @@ The reason `and` and `or` are like control flow structures is because they **sho
 You can assign to variables with the `=` operator. When used in a larger expression it evaluates to the assigned value. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
 ```
-breakfast = "bagels";
+drink = "tea"; # Is it defined?
 ```
 
 A function call expression looks the same as it does in C:
 
 ```
-makeBreakfast(bacon, eggs, toast);
+makeTea(sugar, milk);
 ```
 
 You can also call a function without passing anything to it. The parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
-makeBreakfast(); # This is a function call.
-makeBreakfast;   # This is just a reference.
+makeTea(); # This is a function call.
+makeTea;   # This is just a reference.
 ```
 
-Now’s a good time to clarify some terminology:
+Let’s take a short trip to clarify some terminology:
 
 - An **argument** is an actual value you pass to a function when you call it. So a function call has an argument list.
 
@@ -242,7 +243,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces (`{}`) to define blocks. They also affect scoping which we will discuss later. Function bodies are always blocks.
+Nox uses curly braces (`{}`) to define blocks. They can nest and also affect scoping which we will discuss later. Function bodies are always blocks.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -263,8 +264,7 @@ Branching statements decide whether or not to execute some code and looping ones
 An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
 ```
-if condition:
-  print true;
+if condition: print true;
 ```
 
 Instead of a single statement, you can have a block:
@@ -301,8 +301,7 @@ else
 A `while` loop executes the body repeatedly as long as the condition expression evaluates to `true`:
 
 ```
-while condition:
-  print true;
+while condition: print true;
 ```
 
 And, it can take a block as well:
@@ -328,10 +327,10 @@ Variables can store values of any type, and a single variable can even store val
 Once declared, you can, naturally, access and assign a variable using its name:
 
 ```
-var breakfast = "bagels";
-print breakfast; # "bagels".
-breakfast = "beignets";
-print breakfast; # "beignets".
+var drink = "tea";
+print drink; # "tea".
+drink = "coffee";
+print drink; # "coffee".
 ```
 
 A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
@@ -340,6 +339,11 @@ A language isn’t very fun if you can’t define your own functions. In Nox, yo
 fun printSum(a, b)
 {
   print a + b;
+}
+
+fun greet()
+{
+  print "Hello, World."
 }
 ```
 
@@ -384,32 +388,29 @@ But declaring a _local_ variable with the same name in the _same_ scope _is_ an 
 }
 ```
 
-### Embeding
-
-TODO
-
 ## Development
+
+The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
-Just run `make`, `make build` or `make build MODE=release` to build the interpreter in _release_ mode or run `make build MODE=debug` to build it in _debug_ mode.
+- Run `make` or `make MODE=release` to build in _release_ mode.
+- Run `make MODE=debug` to build in _debug_ mode.
+- Run `make clean` to clean all built files.
 
-Once you’ve got it built and running, you’ll be at the main interpreter prompt. Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately. (If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.)
+Once you’ve got it built and running, you’ll be at the main interpreter prompt.
 
-After you’ve done with the interpreter, you can clean up all built files with `make clean`. (This cleans executables too.)
+Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
 
-## Contributing
+If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you experience bugs, misbehavior, want to improve the docs or just have a good idea regarding the direction of the project, please do not hesitate to file an issue or make a pull-request. There are only a few rules for this:
+### Contributing
 
-- If you contribute with code, **be consistent with existing style and logic**.
-- For ideas, **everything is acceptable** as long as it’s **within reason**.
-
-Bug reports, fixes and corrections to the code or the documentation are always welcome.
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **make a pull-request**. Great ideas, those that push the project forward are also **welcome**.
 
 # License
 
-It is licenced under the [MIT license][], a short and simple permissive license with conditions only requiring preservation of copyright and license notices. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
+It is licenced under the [MIT license][], a short and simple permissive license with conditions only requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
 
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html

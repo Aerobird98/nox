@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "compiler.h"
+#include "parser.h"
 
 #ifdef DEBUG_PRINT_CODE
 #include "debug.h"
@@ -65,7 +65,7 @@ static void advance()
 
     for (;;)
     {
-        parser.current = scanToken();
+        parser.current = lexToken();
         if (parser.current.type != TOKEN_ERROR)
             break;
 
@@ -700,7 +700,7 @@ static void function(bool named)
 
     // The body.
     consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
-    block();	
+    block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
     // We end Compiler completely when we reach the end of the function body
@@ -893,7 +893,7 @@ static void statement()
 ObjFunction *compile(const char *source)
 {
     {
-        initScanner(source);
+        initLexer(source);
         Compiler compiler;
         initCompiler(&compiler, false);
 

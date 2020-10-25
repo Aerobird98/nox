@@ -1,22 +1,15 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "scanner.h"
+#include "lexer.h"
 
-typedef struct sScanner
+Lexer lexer;
+
+void initLexer(const char *source)
 {
-    const char *start;
-    const char *current;
-    int line;
-} Scanner;
-
-Scanner scanner;
-
-void initScanner(const char *source)
-{
-    scanner.start = source;
-    scanner.current = source;
-    scanner.line = 1;
+    lexer.start = source;
+    lexer.current = source;
+    lexer.line = 1;
 }
 
 static bool isAlpha(char c)
@@ -31,18 +24,18 @@ static bool isDigit(char c)
 
 static bool isAtEnd()
 {
-    return *scanner.current == '\0';
+    return *lexer.current == '\0';
 }
 
 static char advance()
 {
-    scanner.current++;
-    return scanner.current[-1];
+    lexer.current++;
+    return lexer.current[-1];
 }
 
 static char peek()
 {
-    return *scanner.current;
+    return *lexer.current;
 }
 
 static char peekNext()
@@ -50,7 +43,7 @@ static char peekNext()
     if (isAtEnd())
         return '\0';
 
-    return scanner.current[1];
+    return lexer.current[1];
 }
 
 static bool match(char expected)
@@ -58,10 +51,10 @@ static bool match(char expected)
     if (isAtEnd())
         return false;
 
-    if (*scanner.current != expected)
+    if (*lexer.current != expected)
         return false;
 
-    scanner.current++;
+    lexer.current++;
     return true;
 }
 
@@ -69,9 +62,9 @@ static Token makeToken(TokenType type)
 {
     Token token;
     token.type = type;
-    token.start = scanner.start;
-    token.length = (int)(scanner.current - scanner.start);
-    token.line = scanner.line;
+    token.start = lexer.start;
+    token.length = (int)(lexer.current - lexer.start);
+    token.line = lexer.line;
 
     return token;
 }
@@ -82,7 +75,7 @@ static Token errorToken(const char *message)
     token.type = TOKEN_ERROR;
     token.start = message;
     token.length = (int)strlen(message);
-    token.line = scanner.line;
+    token.line = lexer.line;
 
     return token;
 }
@@ -100,7 +93,7 @@ static void skipWhitespace()
             advance();
             break;
         case '\n':
-            scanner.line++;
+            lexer.line++;
             advance();
             break;
         case '#':
@@ -117,7 +110,7 @@ static void skipWhitespace()
 
 static TokenType checkKeyword(int start, int length, const char *rest, TokenType type)
 {
-    if (scanner.current - scanner.start == start + length && memcmp(scanner.start + start, rest, length) == 0)
+    if (lexer.current - lexer.start == start + length && memcmp(lexer.start + start, rest, length) == 0)
     {
         return type;
     }
@@ -127,16 +120,16 @@ static TokenType checkKeyword(int start, int length, const char *rest, TokenType
 
 static TokenType identifierType()
 {
-    switch (scanner.start[0])
+    switch (lexer.start[0])
     {
     case 'a':
         return checkKeyword(1, 2, "nd", TOKEN_AND);
     case 'e':
         return checkKeyword(1, 3, "lse", TOKEN_ELSE);
     case 'f':
-        if (scanner.current - scanner.start > 1)
+        if (lexer.current - lexer.start > 1)
         {
-            switch (scanner.start[1])
+            switch (lexer.start[1])
             {
             case 'a':
                 return checkKeyword(2, 3, "lse", TOKEN_FALSE);
@@ -148,9 +141,9 @@ static TokenType identifierType()
     case 'i':
         return checkKeyword(1, 1, "f", TOKEN_IF);
     case 'n':
-        if (scanner.current - scanner.start > 1)
+        if (lexer.current - lexer.start > 1)
         {
-            switch (scanner.start[1])
+            switch (lexer.start[1])
             {
             case 'i':
                 return checkKeyword(2, 1, "l", TOKEN_NIL);
@@ -207,7 +200,7 @@ static Token string()
     while (peek() != '"' && !isAtEnd())
     {
         if (peek() == '\n')
-            scanner.line++;
+            lexer.line++;
 
         advance();
     }
@@ -220,11 +213,11 @@ static Token string()
     return makeToken(TOKEN_STRING);
 }
 
-Token scanToken()
+Token lexToken()
 {
     skipWhitespace();
 
-    scanner.start = scanner.current;
+    lexer.start = lexer.current;
 
     if (isAtEnd())
         return makeToken(TOKEN_EOF);

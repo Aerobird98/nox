@@ -1,8 +1,8 @@
-#ifndef clox_compiler_h
-#define clox_compiler_h
+#ifndef clox_parser_h
+#define clox_parser_h
 
 #include "common.h"
-#include "scanner.h"
+#include "lexer.h"
 #include "vm.h"
 
 typedef struct sLocal

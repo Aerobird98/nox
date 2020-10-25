@@ -1,5 +1,5 @@
-#ifndef clox_scanner_h
-#define clox_scanner_h
+#ifndef clox_lexer_h
+#define clox_lexer_h
 
 #include "common.h"
 
@@ -54,7 +54,14 @@ typedef struct sToken
     int line;
 } Token;
 
-void initScanner(const char *source);
-Token scanToken();
+typedef struct sLexer
+{
+    const char *start;
+    const char *current;
+    int line;
+} Lexer;
+
+void initLexer(const char *source);
+Token lexToken();
 
 #endif
