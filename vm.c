@@ -40,7 +40,7 @@ static void runtimeError(const char *message, ...)
 
         if (closure->function->name == NULL)
         {
-            fprintf(stderr, "main\n");
+            fprintf(stderr, "script\n");
         }
         else
         {

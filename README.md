@@ -2,7 +2,7 @@
 
 Nox is a simple and compact high-level “scripting” language.
 
-## Docs
+## Documentation
 
 Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
@@ -68,13 +68,13 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code, which just means they are real values that you can get a reference to, store in variables, pass around, etc.
 
   ```
-  #() {};
-  #(a, b, c) {};
+  fun() {};
+  fun(a, b, c) {};
   ```
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-Any value can be used – other than `true` or `false` – in places where a Boolean is expected. For that, Nox uses a simple rule: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
+Any value can be used — other than `true` or `false` — in places where a Boolean is expected. For that, Nox uses a simple rule: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
 
 ### Expressions
 
@@ -123,26 +123,20 @@ We can test two values of any kind for equality or inequality:
 "cat" != "dog"; # true.
 ```
 
-Even different types:
+Even different types. Values of different types are _never_ equivalent:
 
 ```
 3.14 == "pi"; # false.
 ```
 
-Values of different types are _never_ equivalent:
-
-```
-123 == "123"; # false.
-```
-
 The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
 
 ```
-!true;  # false.
-!false; # true.
-
 not true;  # false.
 not false; # true.
+
+!true;  # false.
+!false; # true.
 ```
 
 The other two logical operators really are control flow constructs in the guise of expressions. An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
@@ -161,7 +155,7 @@ true or false;  # true.
 
 The reason `and` and `or` are like control flow structures is because they **short-circuit**. Not only does `and` return the left operand if it’s `false`, it doesn’t even evaluate the right one in that case. Conversely, if the left operand of an `or` is true, the right is skipped.
 
-You can assign to variables with the `=` operator. When used in a larger expression it evaluates to the assigned value. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+You can assign to variables with the `=` operator. It evaluates to the assigned value. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
 ```
 drink = "tea"; # Is it defined?
@@ -279,10 +273,8 @@ if condition:
 You may also provide an else branch. It will be executed if the condition is false:
 
 ```
-if condition:
-  print true;
-else
-  print false;
+if condition: print true;
+else print false;
 ```
 
 And, of course, it can take a block too:
@@ -390,7 +382,7 @@ But declaring a _local_ variable with the same name in the _same_ scope _is_ an 
 
 ## Development
 
-The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a hand-written lexer and parser. It has **NO** dependencies other than the C standard library.
+The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
@@ -406,11 +398,11 @@ If you run it with a single argument, it expects that to be a path to a `.nox` s
 
 ### Contributing
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **make a pull-request**. Great ideas, those that push the project forward are also **welcome**.
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **make a pull-request**. Great ideas — those that push the project forward — are also **welcome**.
 
 # License
 
-It is licenced under the [MIT license][], a short and simple permissive license with conditions only requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
+It is licenced under the [MIT license][], a short and simple permissive license with conditions _only_ requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
 
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html
