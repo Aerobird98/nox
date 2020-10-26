@@ -63,14 +63,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      # This is a string, not a number.
   ```
 
-  Escape-sequences are not supported yet.
-
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code, which just means they are real values that you can get a reference to, store in variables, pass around, etc.
-
-  ```
-  fun() {};
-  fun(a, b, c) {};
-  ```
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
