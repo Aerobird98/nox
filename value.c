@@ -71,6 +71,25 @@ int addConstant(Chunk *chunk, Value value)
     return chunk->constants.count - 1;
 }
 
+#ifdef DEBUG_LOG_MEMORY
+static char *objectType(ObjType type)
+{
+    switch (type)
+    {
+    case OBJ_STRING:
+        return "string";
+    case OBJ_UPVALUE:
+        return "upvalue";
+    case OBJ_FUNCTION:
+        return "function";
+    case OBJ_CLOSURE:
+        return "closure";
+    }
+
+    return "unknown";
+}
+#endif
+
 static Obj *allocateObject(size_t size, ObjType type)
 {
     Obj *object = (Obj *)reallocate(NULL, 0, size);
@@ -79,7 +98,7 @@ static Obj *allocateObject(size_t size, ObjType type)
     vm.objects = object;
 
 #ifdef DEBUG_LOG_MEMORY
-    printf("Allocate %ld for object %p of type %d\n", (long int)size, (void *)object, type);
+    printf("Allocate %ld for object %p of type %s\n", (long int)size, (void *)object, objectType(type));
 #endif
 
     return object;
@@ -88,7 +107,7 @@ static Obj *allocateObject(size_t size, ObjType type)
 static void freeObject(Obj *object)
 {
 #ifdef DEBUG_LOG_MEMORY
-    printf("Free object %p of type %d \n", (void *)object, object->type);
+    printf("Free object %p of type %s \n", (void *)object, objectType(object->type));
 #endif
 
     switch (object->type)
