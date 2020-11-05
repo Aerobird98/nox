@@ -717,7 +717,7 @@ static void funDeclaration()
 {
     uint8_t global = parseVariable("Expect a function name");
     markInitialized();
-    function(true);
+    function();
     defineVariable(global);
 }
 
