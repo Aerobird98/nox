@@ -55,7 +55,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34; # A decimal number.
   ```
 
-- **Strings** – Like most languages, they are enclosed in double quotes:
+- **Strings** – Like most languages, they’re enclosed in double quotes:
 
   ```
   "A string"; # A string.
@@ -63,7 +63,15 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      # This is a string, not a number.
   ```
 
-- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code, which just means they are real values that you can get a reference to, store in variables, pass around, etc.
+- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code, which just means they’re real values that you can get a reference to, store in variables, pass around, etc.
+
+  Its only “literal” is actualy a statement or more precisely a declaration because it binds the function to a named variable. You declare functions with the `fun` keyword followed by a name, then a list of **parameter**s and the function’s body which is always a block:
+
+  ```
+  fun f () {} # keyword name (params) {body}
+  ```
+
+  A **parameter** is a variable that holds the value of the argument inside the body of the function. Thus, a function declaration has a parameter list.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
@@ -84,7 +92,7 @@ divide / me;
 
 The subexpressions on either side of the operator are **operands**.
 
-Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.) **Unary** operators only have one operand.
+**Unary** operators only have one operand. Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.)
 
 Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
 
@@ -160,18 +168,14 @@ A function call expression looks the same as it does in C:
 makeTea(sugar, milk);
 ```
 
-You can also call a function without passing anything to it. The parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
+You can also call a function without passing **argument**s to it. The parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
 makeTea(); # This is a function call.
 makeTea;   # This is just a reference.
 ```
 
-Let’s take a short trip to clarify some terminology:
-
-- An **argument** is an actual value you pass to a function when you call it. So a function call has an argument list.
-
-- A **parameter** is a variable that holds the value of the argument inside the body of the function. Thus, a function declaration has a parameter list.
+An **argument** is an actual value you pass to a function when you call it. So a function call has an argument list.
 
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from loosest to tightest:
 
@@ -230,7 +234,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses curly braces (`{}`) to define blocks. They can nest and also affect scoping which we will discuss later. Function bodies are always blocks.
+Nox uses `{}` to define blocks. They can nest and create scopes which we will discuss later. There are no trailing `;` after a block ends.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -300,7 +304,7 @@ while condition:
 
 ### Declarations
 
-You declare variables using `var` statements. They are named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
+You declare variables using `var` statements. They’re named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
 
 ```
 var imAVariable = "here is my value";
@@ -318,25 +322,13 @@ drink = "coffee";
 print drink; # "coffee".
 ```
 
-A language isn’t very fun if you can’t define your own functions. In Nox, you do that with `fun`:
-
-```
-fun printSum(a, b)
-{
-  print a + b;
-}
-
-fun greet()
-{
-  print "Hello, World."
-}
-```
-
 ### Scope
 
-In Nox, as in most modern languages, variables are _lexically_ scoped. When you see an expression that uses some variable, you can figure out which variable declaration it refers to just by statically reading the code.
+Variables defined outside of blocks (æther) are _global_. They’re “late bound” or resolved dynamically: thus, referencing a _global_ variable before it’s defined is not an error, you can also safely re-define them. They might seem odd, but they’re handy for defining mutually recursive functions. And they also play nicer with the **REPL**.
 
-Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears.
+Variables defined inside of blocks are _local_. They’re _lexically_ scoped or resolved statically: When you see an expression that uses some variable, you can figure out which variable declaration it refers to just by statically reading the code.
+
+Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
 
 ```
 {
@@ -349,9 +341,7 @@ Nox has true **block scope**: a variable exists from the point where it’s defi
 }
 ```
 
-Variables defined at the top level of a script are _global_ and it’s not an error to re-declare them. All other variables are _local_.
-
-Declaring a _local_ variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
+Declaring a variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
 
 ```
 {
@@ -364,7 +354,7 @@ Declaring a _local_ variable in an inner scope with the same name as an outer on
 }
 ```
 
-But declaring a _local_ variable with the same name in the _same_ scope _is_ an error:
+But declaring a variable with the same name in the _same_ scope _is_ an error:
 
 ```
 {
@@ -385,7 +375,7 @@ Nox lives on [Github](). To play around with it, sync it down, then:
 
 Once you’ve got it built and running, you’ll be at the main interpreter prompt.
 
-Nox is a command-line app. If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
+If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
 
 If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.
 

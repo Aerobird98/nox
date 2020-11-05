@@ -489,7 +489,5 @@ static InterpretResult run(ObjFunction *function)
 
 InterpretResult interpret(const char *source)
 {
-    ObjFunction *function = compile(source);
-
-    return run(function);
+    return run(compile(source));
 }

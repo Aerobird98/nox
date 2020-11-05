@@ -3,13 +3,11 @@
 
 #include "lexer.h"
 
-Lexer lexer;
-
-void initLexer(const char *source)
+void initLexer(Lexer *lexer, const char *source)
 {
-    lexer.start = source;
-    lexer.current = source;
-    lexer.line = 1;
+    lexer->start = source;
+    lexer->current = source;
+    lexer->line = 1;
 }
 
 static bool isAlpha(char c)
@@ -22,84 +20,84 @@ static bool isDigit(char c)
     return c >= '0' && c <= '9';
 }
 
-static bool isAtEnd()
+static char peek(Lexer *lexer)
 {
-    return *lexer.current == '\0';
+    return *lexer->current;
 }
 
-static char advance()
+static char advance(Lexer *lexer)
 {
-    lexer.current++;
-    return lexer.current[-1];
+    lexer->current++;
+    return lexer->current[-1];
 }
 
-static char peek()
+static bool isAtEnd(Lexer *lexer)
 {
-    return *lexer.current;
+    return peek(lexer) == '\0';
 }
 
-static char peekNext()
+static char peekNext(Lexer *lexer)
 {
-    if (isAtEnd())
+    if (isAtEnd(lexer))
         return '\0';
 
-    return lexer.current[1];
+    return lexer->current[1];
 }
 
-static bool match(char expected)
+static bool match(Lexer *lexer, char expected)
 {
-    if (isAtEnd())
+    if (isAtEnd(lexer))
         return false;
 
-    if (*lexer.current != expected)
+    if (peek(lexer) != expected)
         return false;
 
-    lexer.current++;
+    lexer->current++;
     return true;
 }
 
-static Token makeToken(TokenType type)
+static Token makeToken(Lexer *lexer, TokenType type)
 {
     Token token;
     token.type = type;
-    token.start = lexer.start;
-    token.length = (int)(lexer.current - lexer.start);
-    token.line = lexer.line;
+    token.start = lexer->start;
+    token.length = (int)(lexer->current - lexer->start);
+    token.line = lexer->line;
 
     return token;
 }
 
-static Token errorToken(const char *message)
+static Token errorToken(Lexer *lexer, const char *message)
 {
     Token token;
     token.type = TOKEN_ERROR;
     token.start = message;
     token.length = (int)strlen(message);
-    token.line = lexer.line;
+    token.line = lexer->line;
 
     return token;
 }
 
-static void skipWhitespace()
+static void skipWhitespace(Lexer *lexer)
 {
     for (;;)
     {
-        char c = peek();
+        char c = peek(lexer);
         switch (c)
         {
         case ' ':
         case '\r':
         case '\t':
-            advance();
+            advance(lexer);
             break;
         case '\n':
-            lexer.line++;
-            advance();
+            lexer->line++;
+            advance(lexer);
             break;
         case '#':
             // A comment goes until the end of the line.
-            while (peek() != '\n' && !isAtEnd())
-                advance();
+            while (peek(lexer) != '\n' && !isAtEnd(lexer))
+                advance(lexer);
 
             break;
         default:
@@ -108,9 +106,9 @@ static void skipWhitespace()
     }
 }
 
-static TokenType checkKeyword(int start, int length, const char *rest, TokenType type)
+static TokenType checkKeyword(Lexer *lexer, int start, int length, const char *rest, TokenType type)
 {
-    if (lexer.current - lexer.start == start + length && memcmp(lexer.start + start, rest, length) == 0)
+    if (lexer->current - lexer->start == start + length && memcmp(lexer->start + start, rest, length) == 0)
     {
         return type;
     }
@@ -118,157 +116,157 @@ static TokenType checkKeyword(int start, int length, const char *rest, TokenType
     return TOKEN_IDENTIFIER;
 }
 
-static TokenType identifierType()
+static TokenType identifierType(Lexer *lexer)
 {
-    switch (lexer.start[0])
+    switch (lexer->start[0])
     {
     case 'a':
-        return checkKeyword(1, 2, "nd", TOKEN_AND);
+        return checkKeyword(lexer, 1, 2, "nd", TOKEN_AND);
     case 'e':
-        return checkKeyword(1, 3, "lse", TOKEN_ELSE);
+        return checkKeyword(lexer, 1, 3, "lse", TOKEN_ELSE);
     case 'f':
-        if (lexer.current - lexer.start > 1)
+        if (lexer->current - lexer->start > 1)
         {
-            switch (lexer.start[1])
+            switch (lexer->start[1])
             {
             case 'a':
-                return checkKeyword(2, 3, "lse", TOKEN_FALSE);
+                return checkKeyword(lexer, 2, 3, "lse", TOKEN_FALSE);
             case 'u':
-                return checkKeyword(2, 1, "n", TOKEN_FUN);
+                return checkKeyword(lexer, 2, 1, "n", TOKEN_FUN);
             }
         }
         break;
     case 'i':
-        return checkKeyword(1, 1, "f", TOKEN_IF);
+        return checkKeyword(lexer, 1, 1, "f", TOKEN_IF);
     case 'n':
-        if (lexer.current - lexer.start > 1)
+        if (lexer->current - lexer->start > 1)
         {
-            switch (lexer.start[1])
+            switch (lexer->start[1])
             {
             case 'i':
-                return checkKeyword(2, 1, "l", TOKEN_NIL);
+                return checkKeyword(lexer, 2, 1, "l", TOKEN_NIL);
             case 'o':
-                return checkKeyword(2, 1, "t", TOKEN_NOT);
+                return checkKeyword(lexer, 2, 1, "t", TOKEN_NOT);
             }
         }
         break;
     case 'o':
-        return checkKeyword(1, 1, "r", TOKEN_OR);
+        return checkKeyword(lexer, 1, 1, "r", TOKEN_OR);
     case 'p':
-        return checkKeyword(1, 4, "rint", TOKEN_PRINT);
+        return checkKeyword(lexer, 1, 4, "rint", TOKEN_PRINT);
     case 'r':
-        return checkKeyword(1, 5, "eturn", TOKEN_RETURN);
+        return checkKeyword(lexer, 1, 5, "eturn", TOKEN_RETURN);
     case 't':
-        return checkKeyword(1, 3, "rue", TOKEN_TRUE);
+        return checkKeyword(lexer, 1, 3, "rue", TOKEN_TRUE);
     case 'v':
-        return checkKeyword(1, 2, "ar", TOKEN_VAR);
+        return checkKeyword(lexer, 1, 2, "ar", TOKEN_VAR);
     case 'w':
-        return checkKeyword(1, 4, "hile", TOKEN_WHILE);
+        return checkKeyword(lexer, 1, 4, "hile", TOKEN_WHILE);
     }
 
     return TOKEN_IDENTIFIER;
 }
 
-static Token identifier()
+static Token identifier(Lexer *lexer)
 {
-    while (isAlpha(peek()) || isDigit(peek()))
-        advance();
+    while (isAlpha(peek(lexer)) || isDigit(peek(lexer)))
+        advance(lexer);
 
-    return makeToken(identifierType());
+    return makeToken(lexer, identifierType(lexer));
 }
 
-static Token number()
+static Token number(Lexer *lexer)
 {
-    while (isDigit(peek()))
-        advance();
+    while (isDigit(peek(lexer)))
+        advance(lexer);
 
     // Look for a fractional part.
-    if (peek() == '.' && isDigit(peekNext()))
+    if (peek(lexer) == '.' && isDigit(peekNext(lexer)))
     {
         // Consume the ".".
-        advance();
+        advance(lexer);
 
-        while (isDigit(peek()))
-            advance();
+        while (isDigit(peek(lexer)))
+            advance(lexer);
     }
 
-    return makeToken(TOKEN_NUMBER);
+    return makeToken(lexer, TOKEN_NUMBER);
 }
 
-static Token string()
+static Token string(Lexer *lexer)
 {
-    while (peek() != '"' && !isAtEnd())
+    while (peek(lexer) != '"' && !isAtEnd(lexer))
     {
-        if (peek() == '\n')
-            lexer.line++;
+        if (peek(lexer) == '\n')
+            lexer->line++;
 
-        advance();
+        advance(lexer);
     }
 
-    if (isAtEnd())
-        return errorToken("Unterminated string.");
+    if (isAtEnd(lexer))
+        return errorToken(lexer, "Unterminated string.");
 
     // The closing quote.
-    advance();
-    return makeToken(TOKEN_STRING);
+    advance(lexer);
+    return makeToken(lexer, TOKEN_STRING);
 }
 
-Token lexToken()
+Token lexToken(Lexer *lexer)
 {
-    skipWhitespace();
+    skipWhitespace(lexer);
 
-    lexer.start = lexer.current;
+    lexer->start = lexer->current;
 
-    if (isAtEnd())
-        return makeToken(TOKEN_EOF);
+    if (isAtEnd(lexer))
+        return makeToken(lexer, TOKEN_EOF);
 
-    char c = advance();
+    char c = advance(lexer);
 
     if (isAlpha(c))
-        return identifier();
+        return identifier(lexer);
 
     if (isDigit(c))
-        return number();
+        return number(lexer);
 
     switch (c)
     {
     case '(':
-        return makeToken(TOKEN_LEFT_PAREN);
+        return makeToken(lexer, TOKEN_LEFT_PAREN);
     case ')':
-        return makeToken(TOKEN_RIGHT_PAREN);
+        return makeToken(lexer, TOKEN_RIGHT_PAREN);
     case '{':
-        return makeToken(TOKEN_LEFT_BRACE);
+        return makeToken(lexer, TOKEN_LEFT_BRACE);
     case '}':
-        return makeToken(TOKEN_RIGHT_BRACE);
+        return makeToken(lexer, TOKEN_RIGHT_BRACE);
     case ';':
-        return makeToken(TOKEN_SEMICOLON);
+        return makeToken(lexer, TOKEN_SEMICOLON);
     case ':':
-        return makeToken(TOKEN_COLON);
+        return makeToken(lexer, TOKEN_COLON);
     case '~':
-        return makeToken(TOKEN_TILDE);
+        return makeToken(lexer, TOKEN_TILDE);
     case ',':
-        return makeToken(TOKEN_COMMA);
+        return makeToken(lexer, TOKEN_COMMA);
     case '.':
-        return makeToken(TOKEN_DOT);
+        return makeToken(lexer, TOKEN_DOT);
     case '-':
-        return makeToken(TOKEN_MINUS);
+        return makeToken(lexer, TOKEN_MINUS);
     case '+':
-        return makeToken(TOKEN_PLUS);
+        return makeToken(lexer, TOKEN_PLUS);
     case '/':
-        return makeToken(TOKEN_SLASH);
+        return makeToken(lexer, TOKEN_SLASH);
     case '*':
-        return makeToken(TOKEN_STAR);
+        return makeToken(lexer, TOKEN_STAR);
     case '!':
-        return makeToken(match('=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);
+        return makeToken(lexer, match(lexer, '=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);
     case '=':
-        return makeToken(match('=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
+        return makeToken(lexer, match(lexer, '=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
     case '<':
-        return makeToken(match('=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
+        return makeToken(lexer, match(lexer, '=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
     case '>':
-        return makeToken(match('=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
+        return makeToken(lexer, match(lexer, '=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
     case '"':
-        return string();
+        return string(lexer);
     }
 
-    return errorToken("Unexpected character.");
+    return errorToken(lexer, "Unexpected character.");
 }

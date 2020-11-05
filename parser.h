@@ -33,11 +33,13 @@ typedef struct sCompiler
 
 typedef struct sParser
 {
+    Lexer *lexer;
+
     Token current;
     Token previous;
+
     bool hadError;
     bool panicMode;
-    Compiler *compiler;
 } Parser;
 
 typedef enum ePrecedence

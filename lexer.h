@@ -61,7 +61,7 @@ typedef struct sLexer
     int line;
 } Lexer;
 
-void initLexer(const char *source);
-Token lexToken();
+void initLexer(Lexer *lexer, const char *source);
+Token lexToken(Lexer *lexer);
 
 #endif
