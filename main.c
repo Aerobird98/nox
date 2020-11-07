@@ -5,8 +5,13 @@
 #include "parser.h"
 
 // NAME RELEASE.MAJOR.MINOR Copyright (c) YEAR DEVELOPER
-#define GREETER "Nox 0.26.2 Copyright (c) 2020 Ádám Török, Aerobird98"
+#define GREETER "Nox 0.27.0 Copyright (c) 2020, Aerobird98"
 #define HELPER "Usage: 'nox [path]'"
+
+static InterpretResult interpret(const char *source)
+{
+    return run(compile(source));
+}
 
 static void repl()
 {

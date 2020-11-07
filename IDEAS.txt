@@ -18,7 +18,7 @@ MAYBES AND CONSIDERS
     * if/else statements -> 'if's branch expression value, 'else's or 'nil'
     * while statements   -> always evaluates to 'true'
     * var declarations   -> evaluates to its initial value or 'nil'
-    * fun declarations   -> last expression's value or 'nil'
+    * fun declarations   -> evaluates the function object
 - [x] maybe use the 'not' keyword for "logical not" instead of the '!' operator (or allow both, think of '!=')
 - [ ] maybe use '&&' and '||' operators for "logical and" and "logical or" in adition to the keywords 'and' and 'or' (only makes sense if we have bitwise operators as well)
 - [ ] consider support for the modulo '%' operator
@@ -31,9 +31,9 @@ MAYBES AND CONSIDERS
 - [ ] consider support for string interpolation like '${expression}' or '$expression' (formating support?)
 - [ ] consider support for hexadecimal number literals like '0xff'
 - [ ] consider support for scientific notation in number literals
-- [ ] consider support for user declared native functions from C
-- [ ] consider writing detailed documentation for the implementation (mentioning crucial design decisions) and for the scemantics.
-- [ ] consider writing a test suite (writen in Nox itself)
+- [ ] consider support for user declared native functions from C (print statments out...)
+- [ ] consider writing detailed documentation of the implementation and scemantics.
+- [ ] consider writing a test suite (writen in Nox itself?)
 - [ ] consider optimizing the language implementation to make it faster and more performant
     * single pass compiler
     * simple mark-sweep GC

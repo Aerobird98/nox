@@ -171,7 +171,7 @@ static void initCompiler(Compiler *compiler)
     current = compiler;
 
     // The compiler implicitly claims stack slot zero for the VM’s own internal use.
-    Local *local = &current->locals[current->localCount++];
+    Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
     local->name.start = "";
@@ -702,7 +702,8 @@ static void function()
     // We end Compiler completely when we reach the end of the function body
     // and create the function object so in practice there is no need
     // to close the lingering outermost scope.
-    //endScope();
+    endScope();
+
     ObjFunction *function = endCompiler();
 
     emitBytes(OP_CLOSURE, makeConstant(OBJ_VAL(function)));

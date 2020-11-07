@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "memory.h"
-#include "parser.h"
 #include "vm.h"
 
 #ifdef DEBUG_TRACE_EXECUTION
@@ -40,7 +39,7 @@ static void runtimeError(const char *message, ...)
 
         if (closure->function->name == NULL)
         {
-            fprintf(stderr, "script\n");
+            fprintf(stderr, "aether\n");
         }
         else
         {
@@ -81,7 +80,7 @@ static bool call(ObjClosure *closure, int argCount)
 
     if (vm.frameCount == FRAMES_MAX)
     {
-        runtimeError("Too many callframes in consecutive calls");
+        runtimeError("Stack overflow");
         return false;
     }
 
@@ -171,7 +170,7 @@ static ObjString *concatenate(ObjString *a, ObjString *b)
     return result;
 }
 
-static InterpretResult run(ObjFunction *function)
+InterpretResult run(ObjFunction *function)
 {
     if (function == NULL)
         return INTERPRET_COMPILE_ERROR;
@@ -485,9 +484,4 @@ static InterpretResult run(ObjFunction *function)
 #undef BINARY_OP
 #undef POP
 #undef PUSH
-}
-
-InterpretResult interpret(const char *source)
-{
-    return run(compile(source));
 }

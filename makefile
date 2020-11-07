@@ -7,11 +7,11 @@
 MODE ?= release
 NAME ?= nox
 
-CFLAGS := -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
+CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 
 # Mode configuration.
 ifeq ($(MODE),debug)
-	CFLAGS += -O0 -g -DDEBUG_PRINT_CODE -DDEBUG_TRACE_EXECUTION -DDEBUG_LOG_MEMORY
+	CFLAGS += -O0 -g3 -DDEBUG_PRINT_CODE -DDEBUG_TRACE_EXECUTION -DDEBUG_LOG_MEMORY
 else
 	CFLAGS += -O3 -flto
 endif

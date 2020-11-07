@@ -2,9 +2,7 @@
 
 Nox is a simple and compact high-level “scripting” language.
 
-## Documentation
-
-Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
+It’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
 Scripts are stored in plain text files with a `.nox` file extension.
 
@@ -31,7 +29,7 @@ abc123
 ALL_CAPS
 ```
 
-### Values
+## Values
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
 
@@ -63,21 +61,19 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      # This is a string, not a number.
   ```
 
-- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code, which just means they’re real values that you can get a reference to, store in variables, pass around, etc.
+- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  Its only “literal” is actualy a statement or more precisely a declaration because it binds the function to a named variable. You declare functions with the `fun` keyword followed by a name, then a list of **parameter**s and the function’s body which is always a block:
+  They’re real values that you can get a reference to, store in variables, pass around, etc. Their only “literal” is a **declaration statement** because it binds the function to a named variable.
 
   ```
-  fun f () {} # keyword name (params) {body}
+  fun f () {}
   ```
-
-  A **parameter** is a variable that holds the value of the argument inside the body of the function. Thus, a function declaration has a parameter list.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
 Any value can be used — other than `true` or `false` — in places where a Boolean is expected. For that, Nox uses a simple rule: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
 
-### Expressions
+## Expressions
 
 If built-in values and their literals are atoms, then **expression**s must be the molecules. Most of these will be familiar.
 
@@ -175,12 +171,10 @@ makeTea(); # This is a function call.
 makeTea;   # This is just a reference.
 ```
 
-An **argument** is an actual value you pass to a function when you call it. So a function call has an argument list.
-
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from loosest to tightest:
 
 | PREC. | OPERATOR  | DESCRIPTION                | ASSOCIATES |
-| ----- | --------- | -------------------------- | ---------- |
+|-------|-----------|----------------------------|------------|
 | 9     | =         | Assignment                 | Right      |
 | 8     | or        | Logical or                 | Left       |
 | 7     | and       | Logical and                | Left       |
@@ -189,7 +183,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 4     | + - ~     | Add, Subtract, Concatenate | Left       |
 | 3     | \* /      | Multiply, Divide           | Left       |
 | 2     | not ! -   | Logical not, Negate        | Right      |
-| 1     | ()        | Call                       | Left       |
+| 1     | ()        | Call, Grouping             | Left       |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
@@ -200,13 +194,13 @@ In cases where the precedence isn’t what you want, you can use `()` to group s
 (12 + 12) / 2; # "12".
 ```
 
-### Statements
+## Statements
 
 Nox has both expressions and **statement**s. Some languages omit the latter. Instead, they treat **declaration**s and **control flow** constructs as expressions too.
 
 Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
 
-Statements are seperated by trailing semicolons (`;`):
+Statements are seperated by `;`:
 
 ```
 someStatement; anotherStatement;
@@ -219,7 +213,7 @@ A `print` statement evaluates a single expression and displays the result to the
 print someExpression;
 ```
 
-An expression followed by a semicolon (`;`) promotes the expression to _statement-hood_. This is called, an **expression statement**:
+An expression followed by a `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
 
 ```
 "some expression";
@@ -234,7 +228,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses `{}` to define blocks. They can nest and create scopes which we will discuss later. There are no trailing `;` after a block ends.
+Nox uses `{}` to define blocks. They can nest and create scopes which we will discuss later. There are no `;` after a block ends.
 
 Inside a block, you can return a value using a `return` statement:
 
@@ -246,7 +240,7 @@ Inside a block, you can return a value using a `return` statement:
 
 If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
 
-### Control flow
+## Control flow
 
 It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All control flow are based on _deciding_ whether or not to do something.
 
@@ -302,7 +296,7 @@ while condition:
 }
 ```
 
-### Declarations
+## Declarations
 
 You declare variables using `var` statements. They’re named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
 
@@ -322,13 +316,15 @@ drink = "coffee";
 print drink; # "coffee".
 ```
 
-### Scope
+## Scope
 
-Variables defined outside of blocks (æther) are _global_. They’re “late bound” or resolved dynamically: thus, referencing a _global_ variable before it’s defined is not an error, you can also safely re-define them. They might seem odd, but they’re handy for defining mutually recursive functions. And they also play nicer with the **REPL**.
+Variables defined at the top-level are _global_. They’re **“late bound”** and resolved dynamically: referencing a variable before it’s defined and declaring it with the same name multiple times are not count as errors.
 
-Variables defined inside of blocks are _local_. They’re _lexically_ scoped or resolved statically: When you see an expression that uses some variable, you can figure out which variable declaration it refers to just by statically reading the code.
+They might seem odd, but they’re handy for defining mutually recursive functions. And they also play nicer with the **REPL**.
 
-Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
+All other variables are _local_. They’re _lexically_ scoped and resolved statically: When you see a reference, you can figure out which variable declaration it refers to just by statically reading the code.
+
+They also have true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
 
 ```
 {
@@ -379,9 +375,9 @@ If you run it without any arguments, it drops you into a **REPL**, an interactiv
 
 If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.
 
-### Contributing
+## Contributing
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **make a pull-request**. Great ideas — those that push the project forward — are also **welcome**.
+Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **make a pull-request**. Ideas — those that push the project forward — are also **welcome**.
 
 # License
 
