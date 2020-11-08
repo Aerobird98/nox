@@ -2,7 +2,7 @@
 
 Nox is a simple and compact high-level “scripting” language.
 
-It’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
+The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
 Scripts are stored in plain text files with a `.nox` file extension.
 
@@ -63,7 +63,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc. Their only “literal” is a **declaration statement** because it binds the function to a named variable.
+  They’re real values that you can get a reference to, store in variables, pass around, etc. Function declarations really are *literal*s — they are a notation that produces values of a built-in type.
 
   ```
   fun f () {}
@@ -71,7 +71,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-Any value can be used — other than `true` or `false` — in places where a Boolean is expected. For that, Nox uses a simple rule: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
+Any value can be used in places where a Boolean is expected. The rule is: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
 
 ## Expressions
 
@@ -86,13 +86,7 @@ multiply * me;
 divide / me;
 ```
 
-The subexpressions on either side of the operator are **operands**.
-
-**Unary** operators only have one operand. Because there are two of them, these are called **binary** operators. (It has nothing to do with the ones-and-zeroes use of “binary”.)
-
-Because the operator is fixed in the middle of the operands, these are also called **infix** operators as opposed to **prefix** operators where the operator comes before and **postfix** where it follows the operand.
-
-One arithmetic operator is actually both an infix and a prefix one. The `-` operator can also be used to negate a number:
+The `-` operator can also be used to negate a number:
 
 ```
 -negateMe;
@@ -136,7 +130,7 @@ not false; # true.
 !false; # true.
 ```
 
-The other two logical operators really are control flow constructs in the guise of expressions. An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
+An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
 ```
 true and false; # false.
@@ -150,9 +144,7 @@ false or false; # false.
 true or false;  # true.
 ```
 
-The reason `and` and `or` are like control flow structures is because they **short-circuit**. Not only does `and` return the left operand if it’s `false`, it doesn’t even evaluate the right one in that case. Conversely, if the left operand of an `or` is true, the right is skipped.
-
-You can assign to variables with the `=` operator. It evaluates to the assigned value. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+You can assign to variables with the `=` operator. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
 ```
 drink = "tea"; # Is it defined?
@@ -198,9 +190,7 @@ In cases where the precedence isn’t what you want, you can use `()` to group s
 
 ## Statements
 
-Nox has both expressions and **statement**s. Some languages omit the latter. Instead, they treat **declaration**s and **control flow** constructs as expressions too.
-
-Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
+Nox has both expressions and **statement**s. Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
 
 Statements are seperated by `;`:
 
@@ -221,7 +211,7 @@ An expression followed by a `;` promotes the expression to _statement-hood_. Thi
 "some expression";
 ```
 
-If you want to pack a series of statements where a single one is expected, you can wrap them up in a block:
+If you want to pack a series of statements where a single one is expected, you can wrap them up in a **block**:
 
 ```
 {
@@ -244,7 +234,7 @@ If execution reaches the end of the block without hitting a `return`, it implici
 
 ## Control flow
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All control flow are based on _deciding_ whether or not to do something.
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All **control flow** are based on _deciding_ whether or not to do something.
 
 Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 

@@ -10,8 +10,8 @@ MAYBES AND CONSIDERS
     * locals are faster
 - [ ] maybe allow implicit variable declarations (assignment == declaration)
 - [ ] maybe allow redeclaring a local variable in the same scope (allow error masking?)
-- [x] maybe allow returning from top level code (for early termination; discard return value?)
-    * we already discard an implicit 'nil' value after execution reaches the end of the script, so returning and discarding a 'nil' earlier, souldn't be a problem
+- [x] maybe allow returning from top level code
+    * allowing return at the top level isn’t the worst idea in the world. It would give you a natural way to terminate a script early. You could maybe even use a returned number to indicate the process’s exit code.
 - [ ] maybe treat every statement as an expression
     * print statement    -> evaluates to the value it prints or 'nil'
     * block statements   -> last expression's value or 'nil'
@@ -42,10 +42,9 @@ MAYBES AND CONSIDERS
     * optimized hash tables
     * use good hash-function
     * function signatures
-    * unify the implementation of functions and closures (not just from user's perspective)
     * fixed object layout for possible collection types (it has some limitations...)
 
-IT WOULD BE COOL TO HAVE..
+IT WOULD BE COOL TO HAVE...
 - [ ] it would be cool to have a proper standard library
 - [ ] it would be cool to have first-class collections (like lua tables, with support for all value types as keys)
 - [ ] it would be cool to have subscript operators like '[0]' or '[-1]' (for strings and collections)
@@ -54,3 +53,11 @@ IT WOULD BE COOL TO HAVE..
     * use '...' for inclusive range
     * 'for i in 0...10: { print i; }' (always require a block since we create a new scope)
     * allow them inside subscript operators like '[0..2]' or '[2..5]' (for strings and collections)
+
+FIX THIS:
+- [ ] fix this: using the native stack for Compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and you could overflow the C stack.
+- [ ] fix this: it is still possible to overflow the stack if enough function calls use enough temporaries in addition to locals.
+- [ ] fix this: reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current CallFrame. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink.
+    * storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will.
+    * ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request.
+    * this does mean we need to be careful to load and store the local ip back into the correct CallFrame when starting and ending function calls.

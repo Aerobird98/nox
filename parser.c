@@ -164,9 +164,11 @@ static void patchJump(int offset)
 static void initCompiler(Compiler *compiler)
 {
     compiler->enclosing = current;
+
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
+
     compiler->function = newFunction();
     current = compiler;
 
@@ -699,10 +701,9 @@ static void function()
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
-    // We end Compiler completely when we reach the end of the function body
-    // and create the function object so in practice there is no need
-    // to close the lingering outermost scope.
-    endScope();
+    // We end Compiler completely when we reach the end of the function body,
+    // there’s no need to close the lingering outermost scope.
+    //endScope();
 
     ObjFunction *function = endCompiler();
 
