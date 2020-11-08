@@ -7,6 +7,9 @@
 MODE ?= release
 NAME ?= nox
 
+CC ?= gcc
+RM ?= rm -f
+
 CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 
 # Mode configuration.
