@@ -1,63 +1,72 @@
 MAYBES AND CONSIDERS
-- [x] maybe use hashtags ('#') for comments instead of double slashes ('//') (no block comments like '/* */')
-- [ ] maybe support only 'local' variables (no globals with late binding)
-    * globals are handy for defining mutually recursive functions
-    * globals play nicer with the REPL
-    * globals are resolved at run-time
-    * globals are slower
-    * locals have stack-semantics
-    * locals are lexicaly scoped, therefore can be resolved at compile-time
-    * locals are faster
-- [ ] maybe allow implicit variable declarations (assignment == declaration)
-- [ ] maybe allow redeclaring a local variable in the same scope (allow error masking?)
-- [x] maybe allow returning from top level code
-    * allowing return at the top level isn’t the worst idea in the world. It would give you a natural way to terminate a script early. You could maybe even use a returned number to indicate the process’s exit code.
-- [ ] maybe treat every statement as an expression
-    * print statement    -> evaluates to the value it prints or 'nil'
-    * block statements   -> last expression's value or 'nil'
-    * if/else statements -> 'if's branch expression value, 'else's or 'nil'
-    * while statements   -> always evaluates to 'true'
-    * var declarations   -> evaluates to its initial value or 'nil'
-    * fun declarations   -> evaluates the function object
-- [x] maybe use the 'not' keyword for "logical not" instead of the '!' operator (or allow both, think of '!=')
-- [ ] maybe use '&&' and '||' operators for "logical and" and "logical or" in adition to the keywords 'and' and 'or' (only makes sense if we have bitwise operators as well)
-- [ ] consider support for the modulo '%' operator
-- [ ] consider support for bitwise operators like '&, |, ^, >>, <<' (fix C's faulty presedence in this regard)
-- [ ] consider support for compound assignment like '+=, -=, *=, /=, %=, &=, |=, ^=, <<=, >>='
-- [ ] consider support for increment, decrement operators like '++', '--'
-- [ ] consider support for C's ternary (conditional) '?:' operator
-- [ ] consider support for anonymus functions (arrow sintax?)
-- [ ] consider support for escape sequences in strings like '\\', '\n', '\"', '\r', '\t', etc...
-- [ ] consider support for string interpolation like '${expression}' or '$expression' (formating support?)
-- [ ] consider support for hexadecimal number literals like '0xff'
-- [ ] consider support for scientific notation in number literals
-- [ ] consider support for user declared native functions from C (print statments out...)
-- [ ] consider writing detailed documentation of the implementation and scemantics.
-- [ ] consider writing a test suite (writen in Nox itself?)
-- [ ] consider optimizing the language implementation to make it faster and more performant
-    * single pass compiler
-    * simple mark-sweep GC
-    * NAN tagging, a compact value representation
-    * computed gotos
-    * optimized hash tables
-    * use good hash-function
-    * function signatures
-    * fixed object layout for possible collection types (it has some limitations...)
+- [x] Maybe use hashtags ('#') for comments instead of double slashes ('//') (no block comments like '/* */').
+- [ ] Maybe support only 'local' variables (no globals with late binding).
+    * Globals are handy for defining mutually recursive functions,
+    * Globals play nicer with the REPL,
+    * Globals are resolved at run-time and live as long as needed,
+    * Globals are slower,
+    * Locals have stack-semantics and true block scope which determines their lifetime,
+    * Locals are lexicaly scoped, therefore can be resolved at compile-time,
+    * Locals are faster,
+- [ ] Maybe allow implicit variable declarations (assignment == declaration)
+- [ ] Maybe allow redeclaring a local variable in the same scope
+    * That would allow for error masking.
+- [x] Maybe allow returning from top-level code.
+    * Allowing return at the top-level isn’t the worst idea in the world. It would give you a natural way to terminate a script early. You could maybe even use a returned number to indicate the process’s exit code.
+- [ ] Maybe treat every statement as an expression.
+    * print statement    -> evaluates to the value it prints or 'nil',
+    * block statements   -> last expression's value or 'nil',
+    * if/else statements -> 'if's branch expression value, 'else's or 'nil',
+    * while statements   -> always evaluates to 'true',
+    * var declarations   -> evaluates to its initial value or 'nil',
+    * fun declarations   -> evaluates the function object,
+- [x] Maybe use the 'not' keyword for "logical not" instead of the '!' operator (or allow both, think of '!=').
+- [ ] Maybe use '&&' and '||' operators for "logical and" and "logical or" in adition to the keywords 'and' and 'or' (only makes sense if we have bitwise operators as well).
+- [ ] Consider support for the modulo '%' operator.
+- [ ] Consider support for bitwise operators like '&, |, ^, >>, <<' (fix C's faulty presedence in this regard).
+- [ ] Consider support for compound assignment like '+=, -=, *=, /=, %=, &=, |=, ^=, <<=, >>='.
+- [ ] Consider support for increment, decrement operators like '++', '--'.
+- [ ] Consider support for C's ternary (conditional) '?:' operator.
+- [ ] Consider support for anonymus functions (arrow sintax?).
+- [ ] Consider support for escape sequences in strings like '\\', '\n', '\"', '\r', '\t', etc...
+- [ ] Consider support for string interpolation like '${expression}' or '$expression' (formating support?).
+- [ ] Consider support for hexadecimal number literals like '0xff'.
+- [ ] Consider support for scientific notation in number literals.
+- [ ] Consider support for user declared native functions from C (print statments out...).
+- [ ] Consider writing detailed documentation of the implementation and scemantics.
+- [ ] Consider writing a test suite (writen in Nox itself?).
+- [ ] Consider optimizing the language implementation to make it faster and more performant.
+    * Single pass compiler,
+    * optimized Mark-Sweep GC,
+    * Multithreading,
+    * NAN tagging, a compact value representation,
+    * Function signatures,
+    * Computed gotos,
+    * Optimized hash tables,
+        * Robin Hood hashing,
+        * Good hash function,
+            * It must be deterministic. The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
+            * It must be uniform. Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
+            * It must be fast. Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
+    * Use fixed object layout for collection types.
+
+PERFORMANCE BOTTLENECKS:
+* Using the native stack for Compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and you could overflow the C stack.
+* It is still possible to overflow the stack if enough function calls use enough temporaries in addition to locals.
+* Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current CallFrame. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink.
+    * Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will.
+    * Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request.
+    * This does mean we need to be careful to load and store the local ip back into the correct CallFrame when starting and ending function calls.
 
 IT WOULD BE COOL TO HAVE...
-- [ ] it would be cool to have a proper standard library
-- [ ] it would be cool to have first-class collections (like lua tables, with support for all value types as keys)
-- [ ] it would be cool to have subscript operators like '[0]' or '[-1]' (for strings and collections)
-- [ ] it would be cool to have range-like number literals (like '0..10' and '0...10') and implement special 'for' loops to utilize them
-    * use '..' for exclusive range
-    * use '...' for inclusive range
+- [ ] It would be cool to have a proper standard library.
+- [ ] It would be cool to have first-class collections (like lua tables, with support for all value types as keys).
+- [ ] It would be cool to have subscript operators like '[0]' or '[-1]' (for strings and collections).
+- [ ] It would be cool to have range-like number literals (like '0..10' and '0...10') and implement special 'for' loops to utilize them.
+    * Use '..' for exclusive range.
+    * Use '...' for inclusive range.
     * 'for i in 0...10: { print i; }' (always require a block since we create a new scope)
-    * allow them inside subscript operators like '[0..2]' or '[2..5]' (for strings and collections)
+    * Allow them inside subscript operators like '[0..2]' or '[2..5]' (for strings and collections).
 
-FIX THIS:
-- [ ] fix this: using the native stack for Compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and you could overflow the C stack.
-- [ ] fix this: it is still possible to overflow the stack if enough function calls use enough temporaries in addition to locals.
-- [ ] fix this: reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current CallFrame. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink.
-    * storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will.
-    * ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request.
-    * this does mean we need to be careful to load and store the local ip back into the correct CallFrame when starting and ending function calls.
+PLANS WITH THE LANGUAGE
+In the future I want to build a fictional console (like pico-8) that uses Nox as its coding language. It would have limitations like a display of 127x127px with 16 colours, 32kb of cartridge size, 4 channel chip blerps, a maximum of 256 8x8 sprites and 128x32 map cels. It would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching and favouriting carts from a collection. Cartridges would be stored as plain text in the console's virtual drive. It would run on anything with a ~700MHz CPU (like a Raspberry PI Zero).
