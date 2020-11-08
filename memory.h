@@ -1,5 +1,5 @@
-#ifndef clox_memory_h
-#define clox_memory_h
+#ifndef nox_memory_h
+#define nox_memory_h
 
 #include "common.h"
 

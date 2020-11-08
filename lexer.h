@@ -1,5 +1,5 @@
-#ifndef clox_lexer_h
-#define clox_lexer_h
+#ifndef nox_lexer_h
+#define nox_lexer_h
 
 #include "common.h"
 

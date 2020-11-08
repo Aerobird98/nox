@@ -1,5 +1,5 @@
-#ifndef clox_object_h
-#define clox_object_h
+#ifndef nox_object_h
+#define nox_object_h
 
 #include "common.h"
 

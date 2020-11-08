@@ -1,5 +1,5 @@
-#ifndef clox_vm_h
-#define clox_vm_h
+#ifndef nox_vm_h
+#define nox_vm_h
 
 #include "common.h"
 #include "table.h"
