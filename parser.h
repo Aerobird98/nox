@@ -3,7 +3,8 @@
 
 #include "common.h"
 #include "lexer.h"
-#include "vm.h"
+#include "table.h"
+#include "value.h"
 
 typedef struct sLocal
 {

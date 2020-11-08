@@ -174,7 +174,7 @@ makeTea;   # This is just a reference.
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from loosest to tightest:
 
 | PREC. | OPERATOR  | DESCRIPTION                | ASSOCIATES |
-|-------|-----------|----------------------------|------------|
+| ----- | --------- | -------------------------- | ---------- |
 | 9     | =         | Assignment                 | Right      |
 | 8     | or        | Logical or                 | Left       |
 | 7     | and       | Logical and                | Left       |
@@ -184,6 +184,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 3     | \* /      | Multiply, Divide           | Left       |
 | 2     | not ! -   | Logical not, Negate        | Right      |
 | 1     | ()        | Call, Grouping             | Left       |
+| 0     | PRIMARY   | PRIMARY                    | Left       |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
