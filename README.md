@@ -175,6 +175,7 @@ All of these operators have the same precedence and associativity that you’d e
 
 | PREC. | OPERATOR  | DESCRIPTION                | ASSOCIATES |
 | ----- | --------- | -------------------------- | ---------- |
+| 10    | NONE      | NONE                       | NONE       |
 | 9     | =         | Assignment                 | Right      |
 | 8     | or        | Logical or                 | Left       |
 | 7     | and       | Logical and                | Left       |
