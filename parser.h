@@ -34,7 +34,7 @@ typedef struct sCompiler
 
 typedef struct sParser
 {
-    Lexer *lexer;
+    Lexer lexer;
 
     Token current;
     Token previous;

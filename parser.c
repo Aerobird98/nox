@@ -61,7 +61,7 @@ static void advance()
 
     for (;;)
     {
-        parser.current = lexToken(parser.lexer);
+        parser.current = lexToken(&parser.lexer);
         if (parser.current.type != TOKEN_ERROR)
             break;
 
@@ -890,25 +890,20 @@ static void statement()
 
 ObjFunction *compile(const char *source)
 {
+    initLexer(&parser.lexer, source);
+
+    Compiler compiler;
+    initCompiler(&compiler);
+
+    parser.hadError = false;
+    parser.panicMode = false;
+
+    advance();
+    while (!match(TOKEN_EOF))
     {
-        Lexer lexer;
-        initLexer(&lexer, source);
-
-        parser.lexer = &lexer;
-
-        Compiler compiler;
-        initCompiler(&compiler);
-
-        parser.hadError = false;
-        parser.panicMode = false;
-
-        advance();
-        while (!match(TOKEN_EOF))
-        {
-            declaration();
-        }
-
-        ObjFunction *function = endCompiler();
-        return parser.hadError ? NULL : function;
+        declaration();
     }
+
+    ObjFunction *function = endCompiler();
+    return parser.hadError ? NULL : function;
 }
