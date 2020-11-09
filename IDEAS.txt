@@ -60,7 +60,9 @@ TODO:
 
 IT WOULD BE COOL TO HAVE...
 - [ ] It would be cool to have a proper standard library.
-- [ ] It would be cool to have first-class collections (like lua tables, with support for all value types as keys).
+- [ ] It would be cool to have first-class collections.
+    * Like lua tables, with support for all value types as keys.
+    * Add special 'for' loop syntax for iterating said collections efficiently.
 - [ ] It would be cool to have subscript operators like '[0]' or '[-1]' (for strings and collections).
 - [ ] It would be cool to have range-like number literals (like '0..10' and '0...10') and implement special 'for' loops to utilize them.
     * Use '..' for exclusive range.
