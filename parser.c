@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "parser.h"
+#include "table.h"
+#include "value.h"
 
 #ifdef DEBUG_PRINT_CODE
 #include "debug.h"
