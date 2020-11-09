@@ -50,7 +50,7 @@ MAYBES AND CONSIDERS
             * It must be fast. Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
     * Use fixed object layout for collection types.
 
-PERFORMANCE BOTTLENECKS:
+TODO:
 * Using the native stack for Compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and you could overflow the C stack.
 * It is still possible to overflow the stack if enough function calls use enough temporaries in addition to locals.
 * Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current CallFrame. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink.
