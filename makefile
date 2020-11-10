@@ -16,7 +16,7 @@ CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 ifeq ($(MODE),debug)
 	CFLAGS += -O0 -g3 -DDEBUG_PRINT_CODE -DDEBUG_TRACE_EXECUTION -DDEBUG_LOG_MEMORY
 else
-	CFLAGS += -O3 -flto
+	CFLAGS += -O3
 endif
 
 # Files.

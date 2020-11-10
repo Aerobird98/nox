@@ -216,7 +216,7 @@ ObjClosure *newClosure(ObjFunction *function)
 
 static void printFunction(ObjFunction *function)
 {
-    printf("%s", function->name == NULL ? "aether" : function->name->chars);
+    printf("%s", function->name == NULL ? "script" : function->name->chars);
 }
 
 static void printObject(Value value)

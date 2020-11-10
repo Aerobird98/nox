@@ -96,9 +96,14 @@ static bool match(TokenType type)
     return true;
 }
 
+static Chunk *currentChunk()
+{
+    return &current->function->chunk;
+}
+
 static void emitByte(uint8_t byte)
 {
-    writeChunk(&current->function->chunk, byte, parser.previous.line);
+    writeChunk(currentChunk(), byte, parser.previous.line);
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2)
@@ -111,14 +116,14 @@ static int emitJump(uint8_t instruction)
 {
     emitByte(instruction);
     emitBytes(0xff, 0xff);
-    return (&current->function->chunk)->count - 2;
+    return currentChunk()->count - 2;
 }
 
 static void emitLoop(int loopStart)
 {
     emitByte(OP_LOOP);
 
-    int offset = (&current->function->chunk)->count - loopStart + 2;
+    int offset = currentChunk()->count - loopStart + 2;
 
     if (offset > UINT16_MAX)
         error("Too much code to loop over");
@@ -133,7 +138,7 @@ static void emitReturn()
 
 static uint8_t makeConstant(Value value)
 {
-    int constant = addConstant(&current->function->chunk, value);
+    int constant = addConstant(currentChunk(), value);
     if (constant > UINT8_MAX)
     {
         error("Too many constants in one chunk");
@@ -151,15 +156,15 @@ static void emitConstant(Value value)
 static void patchJump(int offset)
 {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = (&current->function->chunk)->count - offset - 2;
+    int jump = currentChunk()->count - offset - 2;
 
     if (jump > UINT16_MAX)
     {
         error("Too much code to jump over");
     }
 
-    (&current->function->chunk)->code[offset] = (jump >> 8) & 0xff;
-    (&current->function->chunk)->code[offset + 1] = jump & 0xff;
+    currentChunk()->code[offset] = (jump >> 8) & 0xff;
+    currentChunk()->code[offset + 1] = jump & 0xff;
 }
 
 static void initCompiler(Compiler *compiler)
@@ -304,7 +309,7 @@ static ObjFunction *endCompiler()
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
     {
-        disassembleChunk(&current->function->chunk, function->name != NULL ? function->name->chars : "aether");
+        disassembleChunk(currentChunk(), function->name != NULL ? function->name->chars : "script");
     }
 #endif
 
@@ -791,7 +796,7 @@ static void returnStatement()
 
 static void whileStatement()
 {
-    int loopStart = (&current->function->chunk)->count;
+    int loopStart = currentChunk()->count;
 
     expression();
     consume(TOKEN_COLON, "Expect ':' after condition expression");

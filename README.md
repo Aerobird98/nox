@@ -63,10 +63,10 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc. Function declarations really are *literal*s — they are a notation that produces values of a built-in type.
+  They’re real values that you can get a reference to, store in variables, pass around, etc. Function declaration statements really are *literal*s — they are a notation that produces values of a built-in type.
 
   ```
-  fun f () {}
+  fun makeTea() {}
   ```
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
@@ -167,17 +167,17 @@ All of these operators have the same precedence and associativity that you’d e
 
 | PREC. | OPERATOR  | DESCRIPTION                | ASSOCIATES |
 | ----- | --------- | -------------------------- | ---------- |
-| 10    | NONE      | NONE                       | NONE       |
-| 9     | =         | Assignment                 | Right      |
-| 8     | or        | Logical or                 | Left       |
-| 7     | and       | Logical and                | Left       |
-| 6     | == !=     | Equality                   | Left       |
+| 0     | NONE      | NONE                       | NONE       |
+| 1     | =         | Assignment                 | Right      |
+| 2     | or        | Logical or                 | Left       |
+| 3     | and       | Logical and                | Left       |
+| 4     | == !=     | Equality                   | Left       |
 | 5     | < > <= >= | Comparison                 | Left       |
-| 4     | + - ~     | Add, Subtract, Concatenate | Left       |
-| 3     | \* /      | Multiply, Divide           | Left       |
-| 2     | not ! -   | Logical not, Negate        | Right      |
-| 1     | ()        | Call, Grouping             | Left       |
-| 0     | PRIMARY   | PRIMARY                    | Left       |
+| 6     | + - ~     | Add, Subtract, Concatenate | Left       |
+| 7     | \* /      | Multiply, Divide           | Left       |
+| 8     | not ! -   | Logical not, Negate        | Right      |
+| 9     | ()        | Call                       | Left       |
+| 10    | PRIMARY   | PRIMARY                    | Left       |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
@@ -199,19 +199,19 @@ someStatement; anotherStatement;
 thirdStatement;
 ```
 
-A `print` statement evaluates a single expression and displays the result to the user.
-
-```
-print someExpression;
-```
-
 An expression followed by a `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
 
 ```
 "some expression";
 ```
 
-If you want to pack a series of statements where a single one is expected, you can wrap them up in a **block**:
+A `print` statement evaluates a single expression and displays the result to the user.
+
+```
+print someExpression;
+```
+
+If you want to pack a series of statements where a single one is expected, you can wrap them up in a **block**. Nox uses `{}` to define blocks:
 
 ```
 {
@@ -220,9 +220,7 @@ If you want to pack a series of statements where a single one is expected, you c
 }
 ```
 
-Nox uses `{}` to define blocks. They can nest and create scopes which we will discuss later. There are no `;` after a block ends.
-
-Inside a block, you can return a value using a `return` statement:
+Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
 
 ```
 {
@@ -310,13 +308,11 @@ print drink; # "coffee".
 
 ## Scope
 
-Variables defined at the top-level are _global_. They’re **“late bound”** and resolved dynamically: referencing a variable before it’s defined and declaring it with the same name multiple times are not count as errors.
+Variables defined at the top-level are _global_. All other variables are _local_.
 
-They might seem odd, but they’re handy for defining mutually recursive functions. And they also play nicer with the **REPL**.
+Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
 
-All other variables are _local_. They’re _lexically_ scoped and resolved statically: When you see a reference, you can figure out which variable declaration it refers to just by statically reading the code.
-
-They also have true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
+Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
 
 ```
 {
@@ -327,6 +323,15 @@ They also have true **block scope**: a variable exists from the point where it�
   }
   print a;   # "a" doesn't exist anymore.
 }
+```
+
+Redeclaring a variable at the top-level is not an error:
+
+```
+var a = "before";
+print a; # "before".
+var a = "after";
+print a; # "after".
 ```
 
 Declaring a variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
@@ -361,7 +366,12 @@ Nox lives on [Github](). To play around with it, sync it down, then:
 - Run `make MODE=debug` to build in _debug_ mode.
 - Run `make clean` to clean all built files.
 
-Once you’ve got it built and running, you’ll be at the main interpreter prompt.
+Once you’ve got it built and running, you’ll be at the main interpreter prompt that looks something like this:
+
+```
+Nox x.x.x Copyright (c) 2020, Aerobird98
+x>
+```
 
 If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
 

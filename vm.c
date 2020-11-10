@@ -39,7 +39,7 @@ static void runtimeError(const char *message, ...)
 
         if (closure->function->name == NULL)
         {
-            fprintf(stderr, "aether\n");
+            fprintf(stderr, "script\n");
         }
         else
         {
