@@ -1,6 +1,3 @@
-#include <stdio.h>
-#include <string.h>
-
 #include "lexer.h"
 
 void initLexer(Lexer *lexer, const char *source)

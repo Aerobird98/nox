@@ -1,12 +1,7 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "vm.h"
 #include "parser.h"
 
-// NAME RELEASE.MAJOR.MINOR Copyright (c) YEAR DEVELOPER
-#define GREETER "Nox 0.27.0 Copyright (c) 2020, Aerobird98"
+#define GREETER "Nox 0.27.6 Copyright (c) 2020, Aerobird98"
 #define HELPER "Usage: 'nox [path]'"
 
 static InterpretResult interpret(const char *source)

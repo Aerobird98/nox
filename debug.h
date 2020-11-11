@@ -4,7 +4,7 @@
 #include "common.h"
 #include "value.h"
 
-void disassembleChunk(Chunk *chunk, const char *name);
+void disassembleChunk(Chunk *chunk, const char *identifier);
 int disassembleInstruction(Chunk *chunk, int offset);
 
 #endif

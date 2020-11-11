@@ -1,5 +1,5 @@
-#ifndef nox_object_h
-#define nox_object_h
+#ifndef nox_value_h
+#define nox_value_h
 
 #include "common.h"
 
@@ -114,7 +114,7 @@ typedef struct sObjFunction
     int arity;
     int upvalueCount;
     Chunk chunk;
-    ObjString *name;
+    ObjString *identifier;
 } ObjFunction;
 
 typedef struct sObjClosure

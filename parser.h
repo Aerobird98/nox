@@ -7,7 +7,7 @@
 
 typedef struct sLocal
 {
-    Token name;
+    Token identifier;
     int depth;
     bool isUpvalue;
 } Local;

@@ -1,7 +1,3 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "parser.h"
 #include "table.h"
 
@@ -182,13 +178,13 @@ static void initCompiler(Compiler *compiler)
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
-    local->name.start = "";
-    local->name.length = 0;
+    local->identifier.start = "";
+    local->identifier.length = 0;
 }
 
-static uint8_t identifierConstant(Token *name)
+static uint8_t identifierConstant(Token *identifier)
 {
-    return makeConstant(OBJ_VAL(copyString(name->start, name->length)));
+    return makeConstant(OBJ_VAL(copyString(identifier->start, identifier->length)));
 }
 
 static bool identifiersEqual(Token *a, Token *b)
@@ -199,7 +195,7 @@ static bool identifiersEqual(Token *a, Token *b)
     return memcmp(a->start, b->start, a->length) == 0;
 }
 
-static void addLocal(Token name)
+static void addLocal(Token identifier)
 {
     if (current->localCount == UINT8_COUNT)
     {
@@ -208,7 +204,7 @@ static void addLocal(Token name)
     }
 
     Local *local = &current->locals[current->localCount++];
-    local->name = name;
+    local->identifier = identifier;
     local->depth = -1;
     local->isUpvalue = false;
 }
@@ -238,12 +234,12 @@ static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal)
     return compiler->function->upvalueCount++;
 }
 
-static int resolveLocal(Compiler *compiler, Token *name)
+static int resolveLocal(Compiler *compiler, Token *identifier)
 {
     for (int i = compiler->localCount - 1; i >= 0; i--)
     {
         Local *local = &compiler->locals[i];
-        if (identifiersEqual(name, &local->name))
+        if (identifiersEqual(identifier, &local->identifier))
         {
             if (local->depth == -1)
             {
@@ -256,19 +252,19 @@ static int resolveLocal(Compiler *compiler, Token *name)
     return -1;
 }
 
-static int resolveUpvalue(Compiler *compiler, Token *name)
+static int resolveUpvalue(Compiler *compiler, Token *identifier)
 {
     if (compiler->enclosing == NULL)
         return -1;
 
-    int local = resolveLocal(compiler->enclosing, name);
+    int local = resolveLocal(compiler->enclosing, identifier);
     if (local != -1)
     {
         compiler->enclosing->locals[local].isUpvalue = true;
         return addUpvalue(compiler, (uint8_t)local, true);
     }
 
-    int upvalue = resolveUpvalue(compiler->enclosing, name);
+    int upvalue = resolveUpvalue(compiler->enclosing, identifier);
     if (upvalue != -1)
     {
         return addUpvalue(compiler, (uint8_t)upvalue, false);
@@ -283,7 +279,7 @@ static void declareVariable()
     if (current->scopeDepth == 0)
         return;
 
-    Token *name = &parser.previous;
+    Token *identifier = &parser.previous;
     for (int i = current->localCount - 1; i >= 0; i--)
     {
         Local *local = &current->locals[i];
@@ -292,13 +288,13 @@ static void declareVariable()
             break;
         }
 
-        if (identifiersEqual(name, &local->name))
+        if (identifiersEqual(identifier, &local->identifier))
         {
             error("Local variable already declared in this scope");
         }
     }
 
-    addLocal(*name);
+    addLocal(*identifier);
 }
 
 static ObjFunction *endCompiler()
@@ -309,7 +305,7 @@ static ObjFunction *endCompiler()
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
     {
-        disassembleChunk(currentChunk(), function->name != NULL ? function->name->chars : "script");
+        disassembleChunk(currentChunk(), function->identifier != NULL ? function->identifier->chars : "script");
     }
 #endif
 
@@ -499,23 +495,23 @@ static void or_(bool canAssign)
     patchJump(endJump);
 }
 
-static void namedVariable(Token name, bool canAssign)
+static void namedVariable(Token identifier, bool canAssign)
 {
     uint8_t getOp, setOp;
-    int arg = resolveLocal(current, &name);
+    int arg = resolveLocal(current, &identifier);
     if (arg != -1)
     {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
     }
-    else if ((arg = resolveUpvalue(current, &name)) != -1)
+    else if ((arg = resolveUpvalue(current, &identifier)) != -1)
     {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
     }
     else
     {
-        arg = identifierConstant(&name);
+        arg = identifierConstant(&identifier);
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
@@ -680,7 +676,7 @@ static void function()
     initCompiler(&compiler);
 
     // User-defined functions have names.
-    current->function->name = copyString(parser.previous.start, parser.previous.length);
+    current->function->identifier = copyString(parser.previous.start, parser.previous.length);
 
     beginScope();
 
@@ -696,7 +692,7 @@ static void function()
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable("Expect a parameter name");
+            uint8_t paramConstant = parseVariable("Expect a parameter identifier");
             defineVariable(paramConstant);
         } while (match(TOKEN_COMMA));
     }
@@ -723,7 +719,7 @@ static void function()
 
 static void funDeclaration()
 {
-    uint8_t global = parseVariable("Expect a function name");
+    uint8_t global = parseVariable("Expect a function identifier");
     markInitialized();
     function();
     defineVariable(global);
@@ -731,7 +727,7 @@ static void funDeclaration()
 
 static void varDeclaration()
 {
-    uint8_t global = parseVariable("Expect a variable name");
+    uint8_t global = parseVariable("Expect a variable identifier");
 
     if (match(TOKEN_EQUAL))
     {

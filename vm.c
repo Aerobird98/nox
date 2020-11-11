@@ -1,7 +1,3 @@
-#include <stdarg.h>
-#include <stdio.h>
-#include <string.h>
-
 #include "memory.h"
 #include "vm.h"
 
@@ -37,13 +33,13 @@ static void runtimeError(const char *message, ...)
 
         fprintf(stderr, "line %d in ", closure->function->chunk.lines[instruction]);
 
-        if (closure->function->name == NULL)
+        if (closure->function->identifier == NULL)
         {
             fprintf(stderr, "script\n");
         }
         else
         {
-            fprintf(stderr, "%s()\n", closure->function->name->chars);
+            fprintf(stderr, "%s()\n", closure->function->identifier->chars);
         }
     }
 
@@ -283,11 +279,11 @@ InterpretResult run(ObjFunction *function)
         }
         case OP_GET_GLOBAL:
         {
-            ObjString *name = READ_STRING();
+            ObjString *identifier = READ_STRING();
             Value value;
-            if (!tableGet(&vm.globals, name, &value))
+            if (!tableGet(&vm.globals, identifier, &value))
             {
-                runtimeError("Undefined global variable '%s'", name->chars);
+                runtimeError("Undefined global variable '%s'", identifier->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
             PUSH(value);
@@ -295,18 +291,18 @@ InterpretResult run(ObjFunction *function)
         }
         case OP_DEFINE_GLOBAL:
         {
-            ObjString *name = READ_STRING();
-            tableSet(&vm.globals, name, peek(0));
+            ObjString *identifier = READ_STRING();
+            tableSet(&vm.globals, identifier, peek(0));
             DROP();
             break;
         }
         case OP_SET_GLOBAL:
         {
-            ObjString *name = READ_STRING();
-            if (tableSet(&vm.globals, name, peek(0)))
+            ObjString *identifier = READ_STRING();
+            if (tableSet(&vm.globals, identifier, peek(0)))
             {
-                tableDelete(&vm.globals, name);
-                runtimeError("Undefined global variable '%s'", name->chars);
+                tableDelete(&vm.globals, identifier);
+                runtimeError("Undefined global variable '%s'", identifier->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
             break;

@@ -1,6 +1,3 @@
-#include <stdio.h>
-#include <string.h>
-
 #include "memory.h"
 #include "table.h"
 #include "value.h"
@@ -192,7 +189,7 @@ ObjFunction *newFunction()
 
     function->arity = 0;
     function->upvalueCount = 0;
-    function->name = NULL;
+    function->identifier = NULL;
     initChunk(&function->chunk);
 
     return function;
@@ -216,7 +213,7 @@ ObjClosure *newClosure(ObjFunction *function)
 
 static void printFunction(ObjFunction *function)
 {
-    printf("%s", function->name == NULL ? "script" : function->name->chars);
+    printf("%s", function->identifier == NULL ? "script" : function->identifier->chars);
 }
 
 static void printObject(Value value)
