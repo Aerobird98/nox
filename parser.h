@@ -40,6 +40,8 @@ typedef struct sParser
 
     bool hadError;
     bool panicMode;
+
+    Compiler *compiler;
 } Parser;
 
 typedef enum ePrecedence

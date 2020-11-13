@@ -1,7 +1,7 @@
 #include "memory.h"
 #include "vm.h"
 
-#ifdef DEBUG_TRACE_EXECUTION
+#ifdef DEBUG
 #include "debug.h"
 #endif
 
@@ -35,7 +35,7 @@ static void runtimeError(const char *message, ...)
 
         if (closure->function->identifier == NULL)
         {
-            fprintf(stderr, "script\n");
+            fprintf(stderr, "main\n");
         }
         else
         {
@@ -283,7 +283,7 @@ InterpretResult run(ObjFunction *function)
             Value value;
             if (!tableGet(&vm.globals, identifier, &value))
             {
-                runtimeError("Undefined global variable '%s'", identifier->chars);
+                runtimeError("Undefined variable '%s'", identifier->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
             PUSH(value);
@@ -302,7 +302,7 @@ InterpretResult run(ObjFunction *function)
             if (tableSet(&vm.globals, identifier, peek(0)))
             {
                 tableDelete(&vm.globals, identifier);
-                runtimeError("Undefined global variable '%s'", identifier->chars);
+                runtimeError("Undefined variable '%s'", identifier->chars);
                 return INTERPRET_RUNTIME_ERROR;
             }
             break;

@@ -63,7 +63,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc. Function declaration statements really are *literal*s — they are a notation that produces values of a built-in type.
+  They’re real values that you can get a reference to, store in variables, pass around, etc, thus function declaration statements really are *literal*s — they are a notation that produces values of a built-in type.
 
   ```
   fun makeTea() {}
@@ -77,7 +77,7 @@ Any value can be used in places where a Boolean is expected. The rule is: `false
 
 If built-in values and their literals are atoms, then **expression**s must be the molecules. Most of these will be familiar.
 
-Nox features the basic arithmetic **operator**s you know and love from C and other languages:
+Nox features the basic arithmetic **operator**s we know and love from C and other languages:
 
 ```
 add + me;
@@ -286,7 +286,7 @@ while condition:
 }
 ```
 
-## Declarations
+## Declarations & Scope
 
 You declare variables using `var` statements. They’re named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
 
@@ -305,10 +305,6 @@ print drink; # "tea".
 drink = "coffee";
 print drink; # "coffee".
 ```
-
-## Scope
-
-Variables defined at the top-level are _global_. All other variables are _local_.
 
 Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
 

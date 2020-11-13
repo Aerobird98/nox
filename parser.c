@@ -1,12 +1,11 @@
 #include "parser.h"
 #include "table.h"
 
-#ifdef DEBUG_PRINT_CODE
+#ifdef DEBUG
 #include "debug.h"
 #endif
 
 Parser parser;
-Compiler *current = NULL;
 
 static void expression();
 static void statement();
@@ -92,14 +91,14 @@ static bool match(TokenType type)
     return true;
 }
 
-static Chunk *currentChunk()
+static Chunk *chunk()
 {
-    return &current->function->chunk;
+    return &parser.compiler->function->chunk;
 }
 
 static void emitByte(uint8_t byte)
 {
-    writeChunk(currentChunk(), byte, parser.previous.line);
+    writeChunk(&parser.compiler->function->chunk, byte, parser.previous.line);
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2)
@@ -112,17 +111,17 @@ static int emitJump(uint8_t instruction)
 {
     emitByte(instruction);
     emitBytes(0xff, 0xff);
-    return currentChunk()->count - 2;
+    return chunk()->count - 2;
 }
 
 static void emitLoop(int loopStart)
 {
     emitByte(OP_LOOP);
 
-    int offset = currentChunk()->count - loopStart + 2;
+    int offset = chunk()->count - loopStart + 2;
 
     if (offset > UINT16_MAX)
-        error("Too much code to loop over");
+        error("Too much code to loop back");
 
     emitBytes((offset >> 8) & 0xff, offset & 0xff);
 }
@@ -134,7 +133,7 @@ static void emitReturn()
 
 static uint8_t makeConstant(Value value)
 {
-    int constant = addConstant(currentChunk(), value);
+    int constant = addConstant(chunk(), value);
     if (constant > UINT8_MAX)
     {
         error("Too many constants in one chunk");
@@ -152,27 +151,27 @@ static void emitConstant(Value value)
 static void patchJump(int offset)
 {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = currentChunk()->count - offset - 2;
+    int jump = chunk()->count - offset - 2;
 
     if (jump > UINT16_MAX)
     {
         error("Too much code to jump over");
     }
 
-    currentChunk()->code[offset] = (jump >> 8) & 0xff;
-    currentChunk()->code[offset + 1] = jump & 0xff;
+    chunk()->code[offset] = (jump >> 8) & 0xff;
+    chunk()->code[offset + 1] = jump & 0xff;
 }
 
 static void initCompiler(Compiler *compiler)
 {
-    compiler->enclosing = current;
+    compiler->enclosing = parser.compiler;
 
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
 
     compiler->function = newFunction();
-    current = compiler;
+    parser.compiler = compiler;
 
     // The compiler implicitly claims stack slot zero for the VM’s own internal use.
     Local *local = &compiler->locals[compiler->localCount++];
@@ -195,15 +194,15 @@ static bool identifiersEqual(Token *a, Token *b)
     return memcmp(a->start, b->start, a->length) == 0;
 }
 
-static void addLocal(Token identifier)
+static void addLocal(Compiler *compiler, Token identifier)
 {
-    if (current->localCount == UINT8_COUNT)
+    if (compiler->localCount == UINT8_COUNT)
     {
-        error("Too many local variables are in scope");
+        error("Too many variables are in scope");
         return;
     }
 
-    Local *local = &current->locals[current->localCount++];
+    Local *local = &compiler->locals[compiler->localCount++];
     local->identifier = identifier;
     local->depth = -1;
     local->isUpvalue = false;
@@ -224,7 +223,7 @@ static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal)
 
     if (upvalueCount == UINT8_COUNT)
     {
-        error("Too many closure variables are in scope");
+        error("Too many variables are in scope");
         return 0;
     }
 
@@ -243,7 +242,7 @@ static int resolveLocal(Compiler *compiler, Token *identifier)
         {
             if (local->depth == -1)
             {
-                error("Cannot resolve local variable");
+                error("Cannot resolve variable");
             }
             return i;
         }
@@ -273,63 +272,63 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier)
     return -1;
 }
 
-static void declareVariable()
+static void declareVariable(Compiler *compiler)
 {
     // Global variables are implicitly declared.
-    if (current->scopeDepth == 0)
+    if (compiler->scopeDepth == 0)
         return;
 
     Token *identifier = &parser.previous;
-    for (int i = current->localCount - 1; i >= 0; i--)
+    for (int i = compiler->localCount - 1; i >= 0; i--)
     {
-        Local *local = &current->locals[i];
-        if (local->depth != -1 && local->depth < current->scopeDepth)
+        Local *local = &compiler->locals[i];
+        if (local->depth != -1 && local->depth < compiler->scopeDepth)
         {
             break;
         }
 
         if (identifiersEqual(identifier, &local->identifier))
         {
-            error("Local variable already declared in this scope");
+            error("Variable already declared in this scope");
         }
     }
 
-    addLocal(*identifier);
+    addLocal(compiler, *identifier);
 }
 
 static ObjFunction *endCompiler()
 {
     emitReturn();
-    ObjFunction *function = current->function;
+    ObjFunction *function = parser.compiler->function;
 
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
     {
-        disassembleChunk(currentChunk(), function->identifier != NULL ? function->identifier->chars : "script");
+        disassembleChunk(chunk(), function->identifier != NULL ? function->identifier->chars : "main");
     }
 #endif
 
-    current = current->enclosing;
+    parser.compiler = parser.compiler->enclosing;
     return function;
 }
 
 static void beginScope()
 {
-    current->scopeDepth++;
+    parser.compiler->scopeDepth++;
 }
 
 static void endScope()
 {
-    current->scopeDepth--;
+    parser.compiler->scopeDepth--;
 
     uint8_t upvalues = 0;
     uint8_t locals = 0;
 
-    while (current->localCount > 0 && current->locals[current->localCount - 1].depth > current->scopeDepth)
+    while (parser.compiler->localCount > 0 && parser.compiler->locals[parser.compiler->localCount - 1].depth > parser.compiler->scopeDepth)
     {
-        current->localCount--;
+        parser.compiler->localCount--;
 
-        if (current->locals[current->localCount - 1].isUpvalue)
+        if (parser.compiler->locals[parser.compiler->localCount - 1].isUpvalue)
         {
             upvalues++;
         }
@@ -415,7 +414,7 @@ static uint8_t argumentList()
         {
             expression();
             argCount++;
-            if (argCount == 255)
+            if (argCount == UINT8_MAX)
             {
                 error("Cannot have more than 255 arguments");
             }
@@ -495,23 +494,23 @@ static void or_(bool canAssign)
     patchJump(endJump);
 }
 
-static void namedVariable(Token identifier, bool canAssign)
+static void variable(bool canAssign)
 {
     uint8_t getOp, setOp;
-    int arg = resolveLocal(current, &identifier);
+    int arg = resolveLocal(parser.compiler, &parser.previous);
     if (arg != -1)
     {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
     }
-    else if ((arg = resolveUpvalue(current, &identifier)) != -1)
+    else if ((arg = resolveUpvalue(parser.compiler, &parser.previous)) != -1)
     {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
     }
     else
     {
-        arg = identifierConstant(&identifier);
+        arg = identifierConstant(&parser.previous);
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
@@ -525,11 +524,6 @@ static void namedVariable(Token identifier, bool canAssign)
     {
         emitBytes(getOp, (uint8_t)arg);
     }
-}
-
-static void variable(bool canAssign)
-{
-    namedVariable(parser.previous, canAssign);
 }
 
 static void unary(bool canAssign)
@@ -627,12 +621,12 @@ static void parsePrecedence(Precedence precedence)
     }
 }
 
-static uint8_t parseVariable(const char *errorMessage)
+static uint8_t parseVariable()
 {
-    consume(TOKEN_IDENTIFIER, errorMessage);
+    consume(TOKEN_IDENTIFIER, "Expect an identifier");
 
-    declareVariable();
-    if (current->scopeDepth > 0)
+    declareVariable(parser.compiler);
+    if (parser.compiler->scopeDepth > 0)
         return 0;
 
     return identifierConstant(&parser.previous);
@@ -640,15 +634,15 @@ static uint8_t parseVariable(const char *errorMessage)
 
 static void markInitialized()
 {
-    if (current->scopeDepth == 0)
+    if (parser.compiler->scopeDepth == 0)
         return;
 
-    current->locals[current->localCount - 1].depth = current->scopeDepth;
+    parser.compiler->locals[parser.compiler->localCount - 1].depth = parser.compiler->scopeDepth;
 }
 
 static void defineVariable(uint8_t global)
 {
-    if (current->scopeDepth > 0)
+    if (parser.compiler->scopeDepth > 0)
     {
         markInitialized();
         return;
@@ -676,7 +670,7 @@ static void function()
     initCompiler(&compiler);
 
     // User-defined functions have names.
-    current->function->identifier = copyString(parser.previous.start, parser.previous.length);
+    parser.compiler->function->identifier = copyString(parser.previous.start, parser.previous.length);
 
     beginScope();
 
@@ -686,13 +680,13 @@ static void function()
     {
         do
         {
-            current->function->arity++;
-            if (current->function->arity > 255)
+            parser.compiler->function->arity++;
+            if (parser.compiler->function->arity > UINT8_MAX)
             {
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable("Expect a parameter identifier");
+            uint8_t paramConstant = parseVariable();
             defineVariable(paramConstant);
         } while (match(TOKEN_COMMA));
     }
@@ -719,7 +713,7 @@ static void function()
 
 static void funDeclaration()
 {
-    uint8_t global = parseVariable("Expect a function identifier");
+    uint8_t global = parseVariable();
     markInitialized();
     function();
     defineVariable(global);
@@ -727,7 +721,7 @@ static void funDeclaration()
 
 static void varDeclaration()
 {
-    uint8_t global = parseVariable("Expect a variable identifier");
+    uint8_t global = parseVariable();
 
     if (match(TOKEN_EQUAL))
     {
@@ -737,7 +731,7 @@ static void varDeclaration()
     {
         emitByte(OP_NIL);
     }
-    consume(TOKEN_SEMICOLON, "Expect ';' after variable declaration");
+    consume(TOKEN_SEMICOLON, "Expect ';' after expression");
 
     defineVariable(global);
 }
@@ -792,7 +786,7 @@ static void returnStatement()
 
 static void whileStatement()
 {
-    int loopStart = currentChunk()->count;
+    int loopStart = chunk()->count;
 
     expression();
     consume(TOKEN_COLON, "Expect ':' after condition expression");
@@ -907,5 +901,6 @@ ObjFunction *compile(const char *source)
     }
 
     ObjFunction *function = endCompiler();
+
     return parser.hadError ? NULL : function;
 }

@@ -3,6 +3,10 @@
 #include "value.h"
 #include "vm.h"
 
+#ifdef DEBUG
+#include "debug.h"
+#endif
+
 void initValueArray(ValueArray *array)
 {
     array->values = NULL;
@@ -213,7 +217,7 @@ ObjClosure *newClosure(ObjFunction *function)
 
 static void printFunction(ObjFunction *function)
 {
-    printf("%s", function->identifier == NULL ? "script" : function->identifier->chars);
+    printf("%s", function->identifier == NULL ? "main" : function->identifier->chars);
 }
 
 static void printObject(Value value)

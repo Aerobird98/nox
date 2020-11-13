@@ -2,7 +2,7 @@
 # some optional variables to be passed in for:
 #
 # MODE         "debug" or "release".
-# NAME		   Name of the executable.
+# NAME         Name of the executable.
 
 MODE ?= release
 NAME ?= nox
@@ -14,7 +14,7 @@ CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 
 # Mode configuration.
 ifeq ($(MODE),debug)
-	CFLAGS += -O0 -g3 -DDEBUG_PRINT_CODE -DDEBUG_TRACE_EXECUTION -DDEBUG_LOG_MEMORY
+	CFLAGS += -Og -g3 -DDEBUG
 else
 	CFLAGS += -O3
 endif
