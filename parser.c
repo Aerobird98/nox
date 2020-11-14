@@ -11,6 +11,8 @@ static void statement();
 static void declaration();
 
 static void literal(bool canAssign);
+static void and_(bool canAssign);
+static void or_(bool canAssign);
 static void binary(bool canAssign);
 static void unary(bool canAssign);
 static void call(bool canAssign);
@@ -152,13 +154,13 @@ ParseRule rules[] = {
     {variable, NULL, PREC_NONE},     // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},      // TOKEN_STRING
     {literal, NULL, PREC_NONE},      // TOKEN_NUMBER
-    {NULL, binary, PREC_AND},        // TOKEN_AND
+    {NULL, and_, PREC_AND},          // TOKEN_AND
     {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
     {literal, NULL, PREC_NONE},      // TOKEN_FALSE
     {NULL, NULL, PREC_NONE},         // TOKEN_FUN
     {NULL, NULL, PREC_NONE},         // TOKEN_IF
     {literal, NULL, PREC_NONE},      // TOKEN_NIL
-    {NULL, binary, PREC_OR},         // TOKEN_OR
+    {NULL, or_, PREC_OR},            // TOKEN_OR
     {NULL, NULL, PREC_NONE},         // TOKEN_PRINT
     {NULL, NULL, PREC_NONE},         // TOKEN_RETURN
     {literal, NULL, PREC_NONE},      // TOKEN_TRUE
@@ -318,7 +320,7 @@ static void grouping(bool canAssign)
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
 
-static void and_()
+static void and_(bool canAssign)
 {
     int endJump = emitJump(OP_AND);
 
@@ -328,7 +330,7 @@ static void and_()
     patchJump(endJump);
 }
 
-static void or_()
+static void or_(bool canAssign)
 {
     int endJump = emitJump(OP_OR);
 
@@ -382,12 +384,6 @@ static void binary(bool canAssign)
         break;
     case TOKEN_SLASH:
         emitByte(OP_DIVIDE);
-        break;
-    case TOKEN_AND:
-        and_();
-        break;
-    case TOKEN_OR:
-        or_();
         break;
     default:
         return; // Unreachable.
