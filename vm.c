@@ -141,10 +141,8 @@ static void closeUpvalues(Value *last)
     while (vm.upvalues != NULL && vm.upvalues->location >= last)
     {
         ObjUpvalue *upvalue = vm.upvalues;
-
         upvalue->closed = *upvalue->location;
         upvalue->location = &upvalue->closed;
-
         vm.upvalues = upvalue->next;
     }
 }
@@ -174,7 +172,6 @@ InterpretResult run(ObjFunction *function)
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
 #define DROP() (vm.stackTop--)
-#define DROPN(slots) (vm.stackTop -= slots)
 #define READ_BYTE() (*frame->ip++)
 #define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
@@ -236,12 +233,6 @@ InterpretResult run(ObjFunction *function)
         case OP_POP:
             DROP();
             break;
-        case OP_POPN:
-        {
-            uint8_t slots = READ_BYTE();
-            DROPN(slots);
-            break;
-        }
         case OP_GET_LOCAL:
         {
             uint8_t slot = READ_BYTE();
@@ -270,13 +261,6 @@ InterpretResult run(ObjFunction *function)
             closeUpvalues(vm.stackTop - 1);
             DROP();
             break;
-        case OP_CLOSE_UPVALUES:
-        {
-            uint8_t slots = READ_BYTE();
-            closeUpvalues(vm.stackTop - slots);
-            DROPN(slots);
-            break;
-        }
         case OP_GET_GLOBAL:
         {
             ObjString *identifier = READ_STRING();
@@ -339,7 +323,8 @@ InterpretResult run(ObjFunction *function)
                 ObjString *b = AS_STRING(peek(0));
                 ObjString *a = AS_STRING(peek(1));
                 ObjString *result = concatenate(a, b);
-                DROPN(2);
+                DROP();
+                DROP();
                 PUSH(OBJ_VAL(result));
             }
             else
@@ -475,7 +460,6 @@ InterpretResult run(ObjFunction *function)
 #undef READ_SHORT
 #undef READ_CONSTANT
 #undef READ_BYTE
-#undef DROPN
 #undef DROP
 #undef BINARY_OP
 #undef POP

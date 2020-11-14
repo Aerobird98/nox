@@ -1,1 +1,1 @@
-"string"(); # expect runtime error: Can only call functions.
+"string"(); # expect runtime error: Cannot perform call.

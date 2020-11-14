@@ -272,13 +272,12 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier)
     return -1;
 }
 
-static void declareVariable(Compiler *compiler)
+static void declareVariable(Compiler *compiler, Token *identifier)
 {
     // Global variables are implicitly declared.
     if (compiler->scopeDepth == 0)
         return;
 
-    Token *identifier = &parser.previous;
     for (int i = compiler->localCount - 1; i >= 0; i--)
     {
         Local *local = &compiler->locals[i];
@@ -321,37 +320,17 @@ static void endScope()
 {
     parser.compiler->scopeDepth--;
 
-    uint8_t upvalues = 0;
-    uint8_t locals = 0;
-
     while (parser.compiler->localCount > 0 && parser.compiler->locals[parser.compiler->localCount - 1].depth > parser.compiler->scopeDepth)
     {
-        parser.compiler->localCount--;
-
         if (parser.compiler->locals[parser.compiler->localCount - 1].isUpvalue)
         {
-            upvalues++;
+            emitByte(OP_CLOSE_UPVALUE);
         }
         else
         {
-            locals++;
-        }
-    }
-
-    if (upvalues > 0)
-    {
-        if (upvalues > 1)
-            emitBytes(OP_CLOSE_UPVALUES, upvalues);
-        else
-            emitByte(OP_CLOSE_UPVALUE);
-    }
-
-    if (locals > 0)
-    {
-        if (locals > 1)
-            emitBytes(OP_POPN, locals);
-        else
             emitByte(OP_POP);
+        }
+        parser.compiler->localCount--;
     }
 }
 
@@ -625,7 +604,7 @@ static uint8_t parseVariable()
 {
     consume(TOKEN_IDENTIFIER, "Expect an identifier");
 
-    declareVariable(parser.compiler);
+    declareVariable(parser.compiler, &parser.previous);
     if (parser.compiler->scopeDepth > 0)
         return 0;
 
@@ -704,6 +683,7 @@ static void function()
     ObjFunction *function = endCompiler();
 
     emitBytes(OP_CLOSURE, makeConstant(OBJ_VAL(function)));
+
     for (int i = 0; i < function->upvalueCount; i++)
     {
         emitByte(compiler.upvalues[i].isLocal ? 1 : 0);

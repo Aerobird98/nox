@@ -1,1 +1,1 @@
-nil(); # expect runtime error: Can only call functions.
+nil(); # expect runtime error: Cannot perform call.
