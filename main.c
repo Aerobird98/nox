@@ -2,7 +2,7 @@
 #include "parser.h"
 
 #define GREETER "Nox 0.29.0 Copyright (c) 2020, Aerobird98 and contributors"
-#define HELPER "Usage: 'nox [path]'"
+#define HELPER "Usage: 'nox' or 'nox [path]'"
 
 static InterpretResult interpret(const char *source)
 {
