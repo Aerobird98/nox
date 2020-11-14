@@ -147,11 +147,6 @@ static void closeUpvalues(Value *last)
     }
 }
 
-static bool isFalsey(Value value)
-{
-    return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
-}
-
 static ObjString *concatenate(ObjString *a, ObjString *b)
 {
     int length = a->length + b->length;

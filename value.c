@@ -278,6 +278,11 @@ bool valuesEqual(Value a, Value b)
     return false;
 }
 
+bool valueFalsey(Value value)
+{
+    return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
+}
+
 void freeObjects()
 {
     Obj *objects = vm.objects;

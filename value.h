@@ -171,6 +171,7 @@ ObjClosure *newClosure(ObjFunction *function);
 
 void printValue(Value value);
 bool valuesEqual(Value a, Value b);
+bool valueFalsey(Value value);
 
 void freeObjects();
 

@@ -7,12 +7,20 @@
 
 Parser parser;
 
-static void expression();
 static void statement();
 static void declaration();
 
-static ParseRule *getRule(TokenType type);
-static void parsePrecedence(Precedence precedence);
+static void literal(bool canAssign);
+static void binary(bool canAssign);
+static void unary(bool canAssign);
+static void call(bool canAssign);
+static void grouping(bool canAssign);
+static void variable(bool canAssign);
+
+static Chunk *chunk()
+{
+    return &parser.compiler->function->chunk;
+}
 
 static void errorAt(Token *token, const char *message)
 {
@@ -65,6 +73,33 @@ static void advance()
     }
 }
 
+static void synchronize()
+{
+    parser.panicMode = false;
+
+    while (parser.current.type != TOKEN_EOF)
+    {
+        if (parser.previous.type == TOKEN_SEMICOLON)
+            return;
+
+        switch (parser.current.type)
+        {
+        case TOKEN_FUN:
+        case TOKEN_VAR:
+        case TOKEN_IF:
+        case TOKEN_WHILE:
+        case TOKEN_PRINT:
+        case TOKEN_RETURN:
+            return;
+        default:
+            // Do nothing.
+            ;
+        }
+
+        advance();
+    }
+}
+
 static bool check(TokenType type)
 {
     return parser.current.type == type;
@@ -91,9 +126,82 @@ static bool match(TokenType type)
     return true;
 }
 
-static Chunk *chunk()
+ParseRule rules[] = {
+    {grouping, call, PREC_CALL},     // TOKEN_LEFT_PAREN
+    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_PAREN
+    {NULL, NULL, PREC_NONE},         // TOKEN_LEFT_BRACE
+    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_BRACE
+    {NULL, NULL, PREC_NONE},         // TOKEN_COMMA
+    {NULL, NULL, PREC_NONE},         // TOKEN_DOT
+    {unary, binary, PREC_TERM},      // TOKEN_MINUS
+    {NULL, binary, PREC_TERM},       // TOKEN_PLUS
+    {NULL, NULL, PREC_NONE},         // TOKEN_SEMICOLON
+    {NULL, NULL, PREC_NONE},         // TOKEN_COLON
+    {NULL, binary, PREC_TERM},       // TOKEN_TILDE
+    {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
+    {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
+    {unary, NULL, PREC_NONE},        // TOKEN_BANG
+    {unary, NULL, PREC_NONE},        // TOKEN_NOT
+    {NULL, binary, PREC_EQUALITY},   // TOKEN_BANG_EQUAL
+    {NULL, NULL, PREC_NONE},         // TOKEN_EQUAL
+    {NULL, binary, PREC_EQUALITY},   // TOKEN_EQUAL_EQUAL
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER_EQUAL
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS_EQUAL
+    {variable, NULL, PREC_NONE},     // TOKEN_IDENTIFIER
+    {literal, NULL, PREC_NONE},      // TOKEN_STRING
+    {literal, NULL, PREC_NONE},      // TOKEN_NUMBER
+    {NULL, binary, PREC_AND},        // TOKEN_AND
+    {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
+    {literal, NULL, PREC_NONE},      // TOKEN_FALSE
+    {NULL, NULL, PREC_NONE},         // TOKEN_FUN
+    {NULL, NULL, PREC_NONE},         // TOKEN_IF
+    {literal, NULL, PREC_NONE},      // TOKEN_NIL
+    {NULL, binary, PREC_OR},         // TOKEN_OR
+    {NULL, NULL, PREC_NONE},         // TOKEN_PRINT
+    {NULL, NULL, PREC_NONE},         // TOKEN_RETURN
+    {literal, NULL, PREC_NONE},      // TOKEN_TRUE
+    {NULL, NULL, PREC_NONE},         // TOKEN_VAR
+    {NULL, NULL, PREC_NONE},         // TOKEN_WHILE
+    {NULL, NULL, PREC_NONE},         // TOKEN_ERROR
+    {NULL, NULL, PREC_NONE},         // TOKEN_EOF
+};
+
+static ParseRule *getRule(TokenType type)
 {
-    return &parser.compiler->function->chunk;
+    return &rules[type];
+}
+
+static void parsePrecedence(Precedence precedence)
+{
+    advance();
+    ParseFn prefixRule = getRule(parser.previous.type)->prefix;
+    if (prefixRule == NULL)
+    {
+        error("Expect expression");
+        return;
+    }
+
+    bool canAssign = precedence <= PREC_ASSIGNMENT;
+    prefixRule(canAssign);
+
+    while (precedence <= getRule(parser.current.type)->precedence)
+    {
+        advance();
+        ParseFn infixRule = getRule(parser.previous.type)->infix;
+        infixRule(canAssign);
+    }
+
+    if (canAssign && match(TOKEN_EQUAL))
+    {
+        error("Cannot perform assignment");
+    }
+}
+
+static void expression()
+{
+    parsePrecedence(PREC_ASSIGNMENT);
 }
 
 static void emitByte(uint8_t byte)
@@ -112,6 +220,20 @@ static int emitJump(uint8_t instruction)
     emitByte(instruction);
     emitBytes(0xff, 0xff);
     return chunk()->count - 2;
+}
+
+static void patchJump(int offset)
+{
+    // -2 to adjust for the bytecode for the jump offset itself.
+    int jump = chunk()->count - offset - 2;
+
+    if (jump > UINT16_MAX)
+    {
+        error("Too much code to jump over");
+    }
+
+    chunk()->code[offset] = (jump >> 8) & 0xff;
+    chunk()->code[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(int loopStart)
@@ -143,23 +265,155 @@ static uint8_t makeConstant(Value value)
     return (uint8_t)constant;
 }
 
+static uint8_t makeIdentifierConstant(Token *identifier)
+{
+    return makeConstant(OBJ_VAL(copyString(identifier->start, identifier->length)));
+}
+
 static void emitConstant(Value value)
 {
     emitBytes(OP_CONSTANT, makeConstant(value));
 }
 
-static void patchJump(int offset)
+static void string()
 {
-    // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = chunk()->count - offset - 2;
+    // If Nox supported string escape sequences like \n, we’d translate those here.
+    // Since it doesn’t, we can take the characters as they are (without the quotes of course).
+    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
+}
 
-    if (jump > UINT16_MAX)
+static void number()
+{
+    double value = strtod(parser.previous.start, NULL);
+    emitConstant(NUMBER_VAL(value));
+}
+
+static void literal(bool canAssign)
+{
+    switch (parser.previous.type)
     {
-        error("Too much code to jump over");
+    case TOKEN_STRING:
+        string();
+        break;
+    case TOKEN_NUMBER:
+        number();
+        break;
+    case TOKEN_TRUE:
+        emitByte(OP_TRUE);
+        break;
+    case TOKEN_FALSE:
+        emitByte(OP_FALSE);
+        break;
+    case TOKEN_NIL:
+        emitByte(OP_NIL);
+        break;
+    default:
+        return; // Unreachable.
     }
+}
 
-    chunk()->code[offset] = (jump >> 8) & 0xff;
-    chunk()->code[offset + 1] = jump & 0xff;
+static void grouping(bool canAssign)
+{
+    expression();
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
+}
+
+static void and_()
+{
+    int endJump = emitJump(OP_AND);
+
+    emitByte(OP_POP);
+    parsePrecedence(PREC_AND);
+
+    patchJump(endJump);
+}
+
+static void or_()
+{
+    int endJump = emitJump(OP_OR);
+
+    emitByte(OP_POP);
+    parsePrecedence(PREC_OR);
+
+    patchJump(endJump);
+}
+
+static void binary(bool canAssign)
+{
+    // Remember the operator.
+    TokenType operatorType = parser.previous.type;
+
+    // Compile the right operand.
+    ParseRule *rule = getRule(operatorType);
+    parsePrecedence((Precedence)(rule->precedence + 1));
+
+    // Emit the operator instruction.
+    switch (operatorType)
+    {
+    case TOKEN_BANG_EQUAL:
+        emitByte(OP_NOT_EQUAL);
+        break;
+    case TOKEN_EQUAL_EQUAL:
+        emitByte(OP_EQUAL);
+        break;
+    case TOKEN_GREATER:
+        emitByte(OP_GREATER);
+        break;
+    case TOKEN_GREATER_EQUAL:
+        emitByte(OP_GREATER_EQUAL);
+        break;
+    case TOKEN_LESS:
+        emitByte(OP_LESS);
+        break;
+    case TOKEN_LESS_EQUAL:
+        emitByte(OP_LESS_EQUAL);
+        break;
+    case TOKEN_TILDE:
+        emitByte(OP_CONCAT);
+        break;
+    case TOKEN_PLUS:
+        emitByte(OP_ADD);
+        break;
+    case TOKEN_MINUS:
+        emitByte(OP_SUBTRACT);
+        break;
+    case TOKEN_STAR:
+        emitByte(OP_MULTIPLY);
+        break;
+    case TOKEN_SLASH:
+        emitByte(OP_DIVIDE);
+        break;
+    case TOKEN_AND:
+        and_();
+        break;
+    case TOKEN_OR:
+        or_();
+        break;
+    default:
+        return; // Unreachable.
+    }
+}
+
+static void unary(bool canAssign)
+{
+    TokenType operatorType = parser.previous.type;
+
+    // Compile the operand.
+    parsePrecedence(PREC_UNARY);
+
+    // Emit the operator instruction.
+    switch (operatorType)
+    {
+    case TOKEN_BANG:
+    case TOKEN_NOT:
+        emitByte(OP_NOT);
+        break;
+    case TOKEN_MINUS:
+        emitByte(OP_NEGATE);
+        break;
+    default:
+        return; // Unreachable.
+    }
 }
 
 static void initCompiler(Compiler *compiler)
@@ -181,9 +435,20 @@ static void initCompiler(Compiler *compiler)
     local->identifier.length = 0;
 }
 
-static uint8_t identifierConstant(Token *identifier)
+static ObjFunction *endCompiler()
 {
-    return makeConstant(OBJ_VAL(copyString(identifier->start, identifier->length)));
+    emitReturn();
+    ObjFunction *function = parser.compiler->function;
+
+#ifdef DEBUG_PRINT_CODE
+    if (!parser.hadError)
+    {
+        disassembleChunk(chunk(), function->identifier != NULL ? function->identifier->chars : "main");
+    }
+#endif
+
+    parser.compiler = parser.compiler->enclosing;
+    return function;
 }
 
 static bool identifiersEqual(Token *a, Token *b)
@@ -295,95 +560,6 @@ static void declareVariable(Compiler *compiler, Token *identifier)
     addLocal(compiler, *identifier);
 }
 
-static ObjFunction *endCompiler()
-{
-    emitReturn();
-    ObjFunction *function = parser.compiler->function;
-
-#ifdef DEBUG_PRINT_CODE
-    if (!parser.hadError)
-    {
-        disassembleChunk(chunk(), function->identifier != NULL ? function->identifier->chars : "main");
-    }
-#endif
-
-    parser.compiler = parser.compiler->enclosing;
-    return function;
-}
-
-static void beginScope()
-{
-    parser.compiler->scopeDepth++;
-}
-
-static void endScope()
-{
-    parser.compiler->scopeDepth--;
-
-    while (parser.compiler->localCount > 0 && parser.compiler->locals[parser.compiler->localCount - 1].depth > parser.compiler->scopeDepth)
-    {
-        if (parser.compiler->locals[parser.compiler->localCount - 1].isUpvalue)
-        {
-            emitByte(OP_CLOSE_UPVALUE);
-        }
-        else
-        {
-            emitByte(OP_POP);
-        }
-        parser.compiler->localCount--;
-    }
-}
-
-static void binary(bool canAssign)
-{
-    // Remember the operator.
-    TokenType operatorType = parser.previous.type;
-
-    // Compile the right operand.
-    ParseRule *rule = getRule(operatorType);
-    parsePrecedence((Precedence)(rule->precedence + 1));
-
-    // Emit the operator instruction.
-    switch (operatorType)
-    {
-    case TOKEN_BANG_EQUAL:
-        emitByte(OP_NOT_EQUAL);
-        break;
-    case TOKEN_EQUAL_EQUAL:
-        emitByte(OP_EQUAL);
-        break;
-    case TOKEN_GREATER:
-        emitByte(OP_GREATER);
-        break;
-    case TOKEN_GREATER_EQUAL:
-        emitByte(OP_GREATER_EQUAL);
-        break;
-    case TOKEN_LESS:
-        emitByte(OP_LESS);
-        break;
-    case TOKEN_LESS_EQUAL:
-        emitByte(OP_LESS_EQUAL);
-        break;
-    case TOKEN_TILDE:
-        emitByte(OP_CONCAT);
-        break;
-    case TOKEN_PLUS:
-        emitByte(OP_ADD);
-        break;
-    case TOKEN_MINUS:
-        emitByte(OP_SUBTRACT);
-        break;
-    case TOKEN_STAR:
-        emitByte(OP_MULTIPLY);
-        break;
-    case TOKEN_SLASH:
-        emitByte(OP_DIVIDE);
-        break;
-    default:
-        return; // Unreachable.
-    }
-}
-
 static uint8_t argumentList()
 {
     uint8_t argCount = 0;
@@ -410,69 +586,6 @@ static void call(bool canAssign)
     emitBytes(OP_CALL, argCount);
 }
 
-static void string(bool canAssign)
-{
-    // If Nox supported string escape sequences like \n, we’d translate those here.
-    // Since it doesn’t, we can take the characters as they are (without the quotes of course).
-    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
-}
-
-static void number(bool canAssign)
-{
-    double value = strtod(parser.previous.start, NULL);
-    emitConstant(NUMBER_VAL(value));
-}
-
-static void literal(bool canAssign)
-{
-    switch (parser.previous.type)
-    {
-    case TOKEN_STRING:
-        string(canAssign);
-        break;
-    case TOKEN_NUMBER:
-        number(canAssign);
-        break;
-    case TOKEN_TRUE:
-        emitByte(OP_TRUE);
-        break;
-    case TOKEN_FALSE:
-        emitByte(OP_FALSE);
-        break;
-    case TOKEN_NIL:
-        emitByte(OP_NIL);
-        break;
-    default:
-        return; // Unreachable.
-    }
-}
-
-static void grouping(bool canAssign)
-{
-    expression();
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
-}
-
-static void and_(bool canAssign)
-{
-    int endJump = emitJump(OP_AND);
-
-    emitByte(OP_POP);
-    parsePrecedence(PREC_AND);
-
-    patchJump(endJump);
-}
-
-static void or_(bool canAssign)
-{
-    int endJump = emitJump(OP_OR);
-
-    emitByte(OP_POP);
-    parsePrecedence(PREC_OR);
-
-    patchJump(endJump);
-}
-
 static void variable(bool canAssign)
 {
     uint8_t getOp, setOp;
@@ -489,7 +602,7 @@ static void variable(bool canAssign)
     }
     else
     {
-        arg = identifierConstant(&parser.previous);
+        arg = makeIdentifierConstant(&parser.previous);
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
@@ -505,101 +618,6 @@ static void variable(bool canAssign)
     }
 }
 
-static void unary(bool canAssign)
-{
-    TokenType operatorType = parser.previous.type;
-
-    // Compile the operand.
-    parsePrecedence(PREC_UNARY);
-
-    // Emit the operator instruction.
-    switch (operatorType)
-    {
-    case TOKEN_BANG:
-    case TOKEN_NOT:
-        emitByte(OP_NOT);
-        break;
-    case TOKEN_MINUS:
-        emitByte(OP_NEGATE);
-        break;
-    default:
-        return; // Unreachable.
-    }
-}
-
-ParseRule rules[] = {
-    {grouping, call, PREC_CALL},     // TOKEN_LEFT_PAREN
-    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_PAREN
-    {NULL, NULL, PREC_NONE},         // TOKEN_LEFT_BRACE
-    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_BRACE
-    {NULL, NULL, PREC_NONE},         // TOKEN_COMMA
-    {NULL, NULL, PREC_NONE},         // TOKEN_DOT
-    {unary, binary, PREC_TERM},      // TOKEN_MINUS
-    {NULL, binary, PREC_TERM},       // TOKEN_PLUS
-    {NULL, NULL, PREC_NONE},         // TOKEN_SEMICOLON
-    {NULL, NULL, PREC_NONE},         // TOKEN_COLON
-    {NULL, binary, PREC_TERM},       // TOKEN_TILDE
-    {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
-    {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
-    {unary, NULL, PREC_NONE},        // TOKEN_BANG
-    {unary, NULL, PREC_NONE},        // TOKEN_NOT
-    {NULL, binary, PREC_EQUALITY},   // TOKEN_BANG_EQUAL
-    {NULL, NULL, PREC_NONE},         // TOKEN_EQUAL
-    {NULL, binary, PREC_EQUALITY},   // TOKEN_EQUAL_EQUAL
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER_EQUAL
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS_EQUAL
-    {variable, NULL, PREC_NONE},     // TOKEN_IDENTIFIER
-    {literal, NULL, PREC_NONE},      // TOKEN_STRING
-    {literal, NULL, PREC_NONE},      // TOKEN_NUMBER
-    {NULL, and_, PREC_AND},          // TOKEN_AND
-    {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
-    {literal, NULL, PREC_NONE},      // TOKEN_FALSE
-    {NULL, NULL, PREC_NONE},         // TOKEN_FUN
-    {NULL, NULL, PREC_NONE},         // TOKEN_IF
-    {literal, NULL, PREC_NONE},      // TOKEN_NIL
-    {NULL, or_, PREC_OR},            // TOKEN_OR
-    {NULL, NULL, PREC_NONE},         // TOKEN_PRINT
-    {NULL, NULL, PREC_NONE},         // TOKEN_RETURN
-    {literal, NULL, PREC_NONE},      // TOKEN_TRUE
-    {NULL, NULL, PREC_NONE},         // TOKEN_VAR
-    {NULL, NULL, PREC_NONE},         // TOKEN_WHILE
-    {NULL, NULL, PREC_NONE},         // TOKEN_ERROR
-    {NULL, NULL, PREC_NONE},         // TOKEN_EOF
-};
-
-static ParseRule *getRule(TokenType type)
-{
-    return &rules[type];
-}
-
-static void parsePrecedence(Precedence precedence)
-{
-    advance();
-    ParseFn prefixRule = getRule(parser.previous.type)->prefix;
-    if (prefixRule == NULL)
-    {
-        error("Expect expression");
-        return;
-    }
-
-    bool canAssign = precedence <= PREC_ASSIGNMENT;
-    prefixRule(canAssign);
-
-    while (precedence <= getRule(parser.current.type)->precedence)
-    {
-        advance();
-        ParseFn infixRule = getRule(parser.previous.type)->infix;
-        infixRule(canAssign);
-    }
-
-    if (canAssign && match(TOKEN_EQUAL))
-    {
-        error("Cannot perform assignment");
-    }
-}
-
 static uint8_t parseVariable()
 {
     consume(TOKEN_IDENTIFIER, "Expect an identifier");
@@ -608,7 +626,7 @@ static uint8_t parseVariable()
     if (parser.compiler->scopeDepth > 0)
         return 0;
 
-    return identifierConstant(&parser.previous);
+    return makeIdentifierConstant(&parser.previous);
 }
 
 static void markInitialized(Compiler *compiler)
@@ -630,9 +648,27 @@ static void defineVariable(Compiler *compiler, uint8_t global)
     emitBytes(OP_DEFINE_GLOBAL, global);
 }
 
-static void expression()
+static void beginScope()
 {
-    parsePrecedence(PREC_ASSIGNMENT);
+    parser.compiler->scopeDepth++;
+}
+
+static void endScope()
+{
+    parser.compiler->scopeDepth--;
+
+    while (parser.compiler->localCount > 0 && parser.compiler->locals[parser.compiler->localCount - 1].depth > parser.compiler->scopeDepth)
+    {
+        if (parser.compiler->locals[parser.compiler->localCount - 1].isUpvalue)
+        {
+            emitByte(OP_CLOSE_UPVALUE);
+        }
+        else
+        {
+            emitByte(OP_POP);
+        }
+        parser.compiler->localCount--;
+    }
 }
 
 static void block()
@@ -689,31 +725,6 @@ static void function()
         emitByte(compiler.upvalues[i].isLocal ? 1 : 0);
         emitByte(compiler.upvalues[i].index);
     }
-}
-
-static void funDeclaration()
-{
-    uint8_t global = parseVariable();
-    markInitialized(parser.compiler);
-    function();
-    defineVariable(parser.compiler, global);
-}
-
-static void varDeclaration()
-{
-    uint8_t global = parseVariable();
-
-    if (match(TOKEN_EQUAL))
-    {
-        expression();
-    }
-    else
-    {
-        emitByte(OP_NIL);
-    }
-    consume(TOKEN_SEMICOLON, "Expect ';' after expression");
-
-    defineVariable(parser.compiler, global);
 }
 
 static void expressionStatement()
@@ -790,31 +801,29 @@ static void blockStatement()
     endScope();
 }
 
-static void synchronize()
+static void funDeclaration()
 {
-    parser.panicMode = false;
+    uint8_t global = parseVariable();
+    markInitialized(parser.compiler);
+    function();
+    defineVariable(parser.compiler, global);
+}
 
-    while (parser.current.type != TOKEN_EOF)
+static void varDeclaration()
+{
+    uint8_t global = parseVariable();
+
+    if (match(TOKEN_EQUAL))
     {
-        if (parser.previous.type == TOKEN_SEMICOLON)
-            return;
-
-        switch (parser.current.type)
-        {
-        case TOKEN_FUN:
-        case TOKEN_VAR:
-        case TOKEN_IF:
-        case TOKEN_WHILE:
-        case TOKEN_PRINT:
-        case TOKEN_RETURN:
-            return;
-        default:
-            // Do nothing.
-            ;
-        }
-
-        advance();
+        expression();
     }
+    else
+    {
+        emitByte(OP_NIL);
+    }
+    consume(TOKEN_SEMICOLON, "Expect ';' after expression");
+
+    defineVariable(parser.compiler, global);
 }
 
 static void declaration()
