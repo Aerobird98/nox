@@ -1,0 +1,1 @@
+if true: "ok"; else fun foo() {} # expect compile error: Expect expression near 'fun'.

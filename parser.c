@@ -611,19 +611,19 @@ static uint8_t parseVariable()
     return identifierConstant(&parser.previous);
 }
 
-static void markInitialized()
+static void markInitialized(Compiler *compiler)
 {
-    if (parser.compiler->scopeDepth == 0)
+    if (compiler->scopeDepth == 0)
         return;
 
-    parser.compiler->locals[parser.compiler->localCount - 1].depth = parser.compiler->scopeDepth;
+    compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
 }
 
-static void defineVariable(uint8_t global)
+static void defineVariable(Compiler *compiler, uint8_t global)
 {
-    if (parser.compiler->scopeDepth > 0)
+    if (compiler->scopeDepth > 0)
     {
-        markInitialized();
+        markInitialized(compiler);
         return;
     }
 
@@ -666,10 +666,10 @@ static void function()
             }
 
             uint8_t paramConstant = parseVariable();
-            defineVariable(paramConstant);
+            defineVariable(parser.compiler, paramConstant);
         } while (match(TOKEN_COMMA));
     }
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters.");
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
     consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
@@ -677,7 +677,7 @@ static void function()
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
     // We end Compiler completely when we reach the end of the function body,
-    // there’s no need to close the lingering outermost scope.
+    // so there’s no need to close the lingering outermost scope.
     //endScope();
 
     ObjFunction *function = endCompiler();
@@ -694,9 +694,9 @@ static void function()
 static void funDeclaration()
 {
     uint8_t global = parseVariable();
-    markInitialized();
+    markInitialized(parser.compiler);
     function();
-    defineVariable(global);
+    defineVariable(parser.compiler, global);
 }
 
 static void varDeclaration()
@@ -713,7 +713,7 @@ static void varDeclaration()
     }
     consume(TOKEN_SEMICOLON, "Expect ';' after expression");
 
-    defineVariable(global);
+    defineVariable(parser.compiler, global);
 }
 
 static void expressionStatement()

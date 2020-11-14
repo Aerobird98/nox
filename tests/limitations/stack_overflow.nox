@@ -1,0 +1,6 @@
+  
+fun f() {
+  f(); # expect runtime error: Stack overflow.
+}
+
+f();
