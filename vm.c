@@ -344,8 +344,8 @@ InterpretResult run(ObjFunction *function)
             break;
         case OP_NOT:
         {
-            //PUSH(BOOL_VAL(isFalsey(POP())));
-            vm.stackTop[-1] = BOOL_VAL(isFalsey(peek(0)));
+            //PUSH(BOOL_VAL(valueFalsey(POP())));
+            vm.stackTop[-1] = BOOL_VAL(valueFalsey(peek(0)));
             break;
         }
         case OP_NEGATE:
@@ -377,7 +377,7 @@ InterpretResult run(ObjFunction *function)
         case OP_AND:
         {
             uint16_t offset = READ_SHORT();
-            if (isFalsey(peek(0)))
+            if (valueFalsey(peek(0)))
                 frame->ip += offset;
 
             break;
@@ -385,7 +385,7 @@ InterpretResult run(ObjFunction *function)
         case OP_OR:
         {
             uint16_t offset = READ_SHORT();
-            if (!isFalsey(peek(0)))
+            if (!valueFalsey(peek(0)))
                 frame->ip += offset;
 
             break;

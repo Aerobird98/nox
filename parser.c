@@ -404,8 +404,8 @@ static void unary(bool canAssign)
     // Emit the operator instruction.
     switch (operatorType)
     {
-    case TOKEN_BANG:
     case TOKEN_NOT:
+    case TOKEN_BANG:
         emitByte(OP_NOT);
         break;
     case TOKEN_MINUS:
