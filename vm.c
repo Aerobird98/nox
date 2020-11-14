@@ -61,11 +61,6 @@ void freeVM()
     freeObjects();
 }
 
-static Value peek(int distance)
-{
-    return vm.stackTop[-1 - distance];
-}
-
 static bool call(ObjClosure *closure, int argCount)
 {
     if (argCount != closure->function->arity)
@@ -167,6 +162,7 @@ InterpretResult run(ObjFunction *function)
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
 #define DROP() (vm.stackTop--)
+#define PEEK(distance) (*(vm.stackTop - 1 - distance))
 #define READ_BYTE() (*frame->ip++)
 #define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
@@ -174,7 +170,7 @@ InterpretResult run(ObjFunction *function)
 #define BINARY_OP(valueType, op)                        \
     do                                                  \
     {                                                   \
-        if (!IS_NUMBER(peek(0)) || !IS_NUMBER(peek(1))) \
+        if (!IS_NUMBER(PEEK(0)) || !IS_NUMBER(PEEK(1))) \
         {                                               \
             runtimeError("Operands must be numbers");   \
             return INTERPRET_RUNTIME_ERROR;             \
@@ -237,7 +233,7 @@ InterpretResult run(ObjFunction *function)
         case OP_SET_LOCAL:
         {
             uint8_t slot = READ_BYTE();
-            frame->slots[slot] = peek(0);
+            frame->slots[slot] = PEEK(0);
             break;
         }
         case OP_GET_UPVALUE:
@@ -249,7 +245,7 @@ InterpretResult run(ObjFunction *function)
         case OP_SET_UPVALUE:
         {
             uint8_t slot = READ_BYTE();
-            *frame->closure->upvalues[slot]->location = peek(0);
+            *frame->closure->upvalues[slot]->location = PEEK(0);
             break;
         }
         case OP_CLOSE_UPVALUE:
@@ -271,14 +267,14 @@ InterpretResult run(ObjFunction *function)
         case OP_DEFINE_GLOBAL:
         {
             ObjString *identifier = READ_STRING();
-            tableSet(&vm.globals, identifier, peek(0));
+            tableSet(&vm.globals, identifier, PEEK(0));
             DROP();
             break;
         }
         case OP_SET_GLOBAL:
         {
             ObjString *identifier = READ_STRING();
-            if (tableSet(&vm.globals, identifier, peek(0)))
+            if (tableSet(&vm.globals, identifier, PEEK(0)))
             {
                 tableDelete(&vm.globals, identifier);
                 runtimeError("Undefined variable '%s'", identifier->chars);
@@ -313,10 +309,10 @@ InterpretResult run(ObjFunction *function)
             BINARY_OP(BOOL_VAL, <=);
             break;
         case OP_CONCAT:
-            if (IS_STRING(peek(0)) && IS_STRING(peek(1)))
+            if (IS_STRING(PEEK(0)) && IS_STRING(PEEK(1)))
             {
-                ObjString *b = AS_STRING(peek(0));
-                ObjString *a = AS_STRING(peek(1));
+                ObjString *b = AS_STRING(PEEK(0));
+                ObjString *a = AS_STRING(PEEK(1));
                 ObjString *result = concatenate(a, b);
                 DROP();
                 DROP();
@@ -345,15 +341,15 @@ InterpretResult run(ObjFunction *function)
         case OP_NOT:
         {
             //PUSH(BOOL_VAL(valueFalsey(POP())));
-            vm.stackTop[-1] = BOOL_VAL(valueFalsey(peek(0)));
+            vm.stackTop[-1] = BOOL_VAL(valueFalsey(PEEK(0)));
             break;
         }
         case OP_NEGATE:
         {
-            if (IS_NUMBER(peek(0)))
+            if (IS_NUMBER(PEEK(0)))
             {
                 //PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
-                vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(peek(0)));
+                vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK(0)));
             }
             else
             {
@@ -377,7 +373,7 @@ InterpretResult run(ObjFunction *function)
         case OP_AND:
         {
             uint16_t offset = READ_SHORT();
-            if (valueFalsey(peek(0)))
+            if (valueFalsey(PEEK(0)))
                 frame->ip += offset;
 
             break;
@@ -385,7 +381,7 @@ InterpretResult run(ObjFunction *function)
         case OP_OR:
         {
             uint16_t offset = READ_SHORT();
-            if (!valueFalsey(peek(0)))
+            if (!valueFalsey(PEEK(0)))
                 frame->ip += offset;
 
             break;
@@ -399,7 +395,7 @@ InterpretResult run(ObjFunction *function)
         case OP_CALL:
         {
             int argCount = READ_BYTE();
-            if (!callValue(peek(argCount), argCount))
+            if (!callValue(PEEK(argCount), argCount))
             {
                 return INTERPRET_RUNTIME_ERROR;
             }

@@ -556,32 +556,6 @@ static void declareVariable(Compiler *compiler, Token *identifier)
     addLocal(compiler, *identifier);
 }
 
-static uint8_t argumentList()
-{
-    uint8_t argCount = 0;
-    if (!check(TOKEN_RIGHT_PAREN))
-    {
-        do
-        {
-            expression();
-            argCount++;
-            if (argCount == UINT8_MAX)
-            {
-                error("Cannot have more than 255 arguments");
-            }
-        } while (match(TOKEN_COMMA));
-    }
-
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
-    return argCount;
-}
-
-static void call(bool canAssign)
-{
-    uint8_t argCount = argumentList();
-    emitBytes(OP_CALL, argCount);
-}
-
 static void variable(bool canAssign)
 {
     uint8_t getOp, setOp;
@@ -614,12 +588,12 @@ static void variable(bool canAssign)
     }
 }
 
-static uint8_t parseVariable()
+static uint8_t parseVariable(Compiler *compiler)
 {
     consume(TOKEN_IDENTIFIER, "Expect an identifier");
 
-    declareVariable(parser.compiler, &parser.previous);
-    if (parser.compiler->scopeDepth > 0)
+    declareVariable(compiler, &parser.previous);
+    if (compiler->scopeDepth > 0)
         return 0;
 
     return makeIdentifierConstant(&parser.previous);
@@ -697,7 +671,7 @@ static void function()
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable();
+            uint8_t paramConstant = parseVariable(parser.compiler);
             defineVariable(parser.compiler, paramConstant);
         } while (match(TOKEN_COMMA));
     }
@@ -721,6 +695,32 @@ static void function()
         emitByte(compiler.upvalues[i].isLocal ? 1 : 0);
         emitByte(compiler.upvalues[i].index);
     }
+}
+
+static uint8_t argumentList()
+{
+    uint8_t argCount = 0;
+    if (!check(TOKEN_RIGHT_PAREN))
+    {
+        do
+        {
+            expression();
+            argCount++;
+            if (argCount == UINT8_MAX)
+            {
+                error("Cannot have more than 255 arguments");
+            }
+        } while (match(TOKEN_COMMA));
+    }
+
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
+    return argCount;
+}
+
+static void call(bool canAssign)
+{
+    uint8_t argCount = argumentList();
+    emitBytes(OP_CALL, argCount);
 }
 
 static void expressionStatement()
@@ -799,7 +799,7 @@ static void blockStatement()
 
 static void funDeclaration()
 {
-    uint8_t global = parseVariable();
+    uint8_t global = parseVariable(parser.compiler);
     markInitialized(parser.compiler);
     function();
     defineVariable(parser.compiler, global);
@@ -807,7 +807,7 @@ static void funDeclaration()
 
 static void varDeclaration()
 {
-    uint8_t global = parseVariable();
+    uint8_t global = parseVariable(parser.compiler);
 
     if (match(TOKEN_EQUAL))
     {

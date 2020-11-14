@@ -42,6 +42,7 @@ CONSIDERS:
 - [ ] Consider optimizing the language implementation to make it faster, more compact and more performant.
     * (Multithreading support),
     * Register based VM
+    * More specialized instructions
     * Incremental Mark-Sweep GC,
     * Single pass compiler,
     * NAN tagging, a compact value representation,
@@ -76,6 +77,7 @@ NOTES ON THE IMPLEMENTATION:
 * Using the native stack for Compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and we could overflow the C stack. Consider artificially limiting this.
 * It is still possible to overflow the stack if enough function calls use enough temporaries in addition to locals.
 * Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current CallFrame. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink. Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will. Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request. This does mean we need to be careful to load and store the local ip back into the correct CallFrame when starting and ending function calls.
+* We wrap every function in an ObjClosure, even if the function doesn’t actually close over and capture any surrounding local variables. This is a little wasteful, but it simplifies the VM because we can always assume that the function we’re calling is an ObjClosure.
 * In the GC's sweep phase, we don't need to reset the mark. We can just use another integer as the "traversed" mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
 
 PLANS WITH THE LANGUAGE:

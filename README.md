@@ -63,7 +63,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc, thus function declaration statements really are *literal*s — they are a notation that produces values of a built-in type.
+  They’re real values that you can get a reference to, store in variables, pass around, etc, thus a function declaration statement is a kind of *literal* — a notation that produces values of a built-in type.
 
   ```
   fun makeTea() {}
