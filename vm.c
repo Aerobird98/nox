@@ -103,7 +103,7 @@ static bool callValue(Value callee, int argCount)
         }
     }
 
-    runtimeError("Can only call functions");
+    runtimeError("Cannot perform call");
     return false;
 }
 
