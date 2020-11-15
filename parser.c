@@ -419,8 +419,8 @@ static void initCompiler(Compiler *compiler)
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
-
     compiler->function = newFunction();
+
     parser.compiler = compiler;
 
     // The compiler implicitly claims stack slot zero for the VM’s own internal use.
@@ -618,18 +618,18 @@ static void defineVariable(Compiler *compiler, uint8_t global)
     emitBytes(OP_DEFINE_GLOBAL, global);
 }
 
-static void beginScope()
+static void beginScope(Compiler *compiler)
 {
-    parser.compiler->scopeDepth++;
+    compiler->scopeDepth++;
 }
 
-static void endScope()
+static void endScope(Compiler *compiler)
 {
-    parser.compiler->scopeDepth--;
+    compiler->scopeDepth--;
 
-    while (parser.compiler->localCount > 0 && parser.compiler->locals[parser.compiler->localCount - 1].depth > parser.compiler->scopeDepth)
+    while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth)
     {
-        if (parser.compiler->locals[parser.compiler->localCount - 1].isUpvalue)
+        if (compiler->locals[compiler->localCount - 1].isUpvalue)
         {
             emitByte(OP_CLOSE_UPVALUE);
         }
@@ -637,7 +637,7 @@ static void endScope()
         {
             emitByte(OP_POP);
         }
-        parser.compiler->localCount--;
+        compiler->localCount--;
     }
 }
 
@@ -657,7 +657,7 @@ static void function()
     // User-defined functions have names.
     parser.compiler->function->identifier = copyString(parser.previous.start, parser.previous.length);
 
-    beginScope();
+    beginScope(parser.compiler);
 
     // Compile the parameter list.
     consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
@@ -684,7 +684,7 @@ static void function()
 
     // We end Compiler completely when we reach the end of the function body,
     // so there’s no need to close the lingering outermost scope.
-    //endScope();
+    //endScope(parser.compiler);
 
     ObjFunction *function = endCompiler();
 
@@ -791,10 +791,10 @@ static void whileStatement()
 
 static void blockStatement()
 {
-    beginScope();
+    beginScope(parser.compiler);
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
-    endScope();
+    endScope(parser.compiler);
 }
 
 static void funDeclaration()
