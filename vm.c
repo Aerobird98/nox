@@ -451,8 +451,9 @@ InterpretResult run(ObjFunction *function)
 #undef READ_SHORT
 #undef READ_CONSTANT
 #undef READ_BYTE
-#undef DROP
 #undef BINARY_OP
+#undef PEEK
+#undef DROP
 #undef POP
 #undef PUSH
 }

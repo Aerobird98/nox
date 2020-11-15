@@ -208,7 +208,7 @@ static void expression()
 
 static void emitByte(uint8_t byte)
 {
-    writeChunk(&parser.compiler->function->chunk, byte, parser.previous.line);
+    writeChunk(chunk(), byte, parser.previous.line);
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2)
