@@ -126,8 +126,8 @@ The `not` logical operator or a prefix `!`, returns `false` if its operand is `t
 not true;  # false.
 not false; # true.
 
-!true;  # false.
-!false; # true.
+!true;     # false.
+!false;    # true.
 ```
 
 An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
@@ -365,7 +365,7 @@ Nox lives on [Github](). To play around with it, sync it down, then:
 Once you’ve got it built and running, you’ll be at the main interpreter prompt that looks something like this:
 
 ```
-Nox x.x.x Copyright (c) 2020, Aerobird98
+Nox x.x.x Copyright (c) 2020 Aerobird98 and contributors
 x>
 ```
 
