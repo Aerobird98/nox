@@ -1,7 +1,8 @@
 var a = "global";
 
 {
-  fun assign() {
+  fun assign()
+  {
     a = "assigned";
   }
 

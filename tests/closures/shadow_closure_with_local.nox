@@ -1,12 +1,13 @@
 {
-  var foo = "closure";
-  fun f() {
+  var g = "closure";
+  fun f()
+  {
     {
-      print foo; # expect: closure
-      var foo = "shadow";
-      print foo; # expect: shadow
+      print g; # expect: closure
+      var g = "shadow";
+      print g; # expect: shadow
     }
-    print foo; # expect: closure
+    print g; # expect: closure
   }
   f();
 }

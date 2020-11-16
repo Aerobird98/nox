@@ -1,0 +1,25 @@
+print !true; # expect: false
+print !false; # expect: true
+print !!true; # expect: true
+
+print !123; # expect: false
+print !0; # expect: false
+
+print !nil; # expect: true
+
+print !""; # expect: false
+
+print not true; # expect: false
+print not false; # expect: true
+print not not true; # expect: true
+
+print not 123; # expect: false
+print not 0; # expect: false
+
+print not nil; # expect: true
+
+print not ""; # expect: false
+
+fun f() {}
+print !f; # expect: false
+print not f; # expect: false

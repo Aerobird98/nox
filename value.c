@@ -42,14 +42,6 @@ void initChunk(Chunk *chunk)
     initValueArray(&chunk->constants);
 }
 
-void freeChunk(Chunk *chunk)
-{
-    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
-    FREE_ARRAY(int, chunk->lines, chunk->capacity);
-    freeValueArray(&chunk->constants);
-    initChunk(chunk);
-}
-
 void writeChunk(Chunk *chunk, uint8_t byte, int line)
 {
     if (chunk->capacity < chunk->count + 1)
@@ -70,6 +62,14 @@ int addConstant(Chunk *chunk, Value value)
 {
     writeValueArray(&chunk->constants, value);
     return chunk->constants.count - 1;
+}
+
+void freeChunk(Chunk *chunk)
+{
+    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
+    FREE_ARRAY(int, chunk->lines, chunk->capacity);
+    freeValueArray(&chunk->constants);
+    initChunk(chunk);
 }
 
 static Obj *allocateObject(size_t size, ObjType type)
@@ -121,8 +121,7 @@ static void freeObject(Obj *object)
     }
 }
 
-#define ALLOCATE_OBJ(type, objectType) \
-    (type *)allocateObject(sizeof(type), objectType)
+#define ALLOCATE_OBJ(type, objType) (type *)allocateObject(sizeof(type), objType)
 
 static ObjString *allocateString(char *chars, int length, uint32_t hash)
 {

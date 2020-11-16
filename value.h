@@ -25,10 +25,10 @@ typedef enum eOpCode
     OP_LESS,
     OP_LESS_EQUAL,
     OP_ADD,
-    OP_CONCAT,
     OP_SUBTRACT,
     OP_MULTIPLY,
     OP_DIVIDE,
+    OP_CONCAT,
     OP_NOT,
     OP_NEGATE,
     OP_PRINT,
@@ -76,8 +76,8 @@ typedef struct sValue
 
 typedef struct sValueArray
 {
-    int capacity;
     int count;
+    int capacity;
     Value *values;
 } ValueArray;
 
@@ -110,9 +110,9 @@ typedef struct sObjFunction
 {
     Obj obj;
     int arity;
-    int upvalueCount;
     Chunk chunk;
     ObjString *identifier;
+    int upvalueCount;
 } ObjFunction;
 
 typedef struct sObjClosure
@@ -138,15 +138,11 @@ typedef struct sObjClosure
 #define OBJ_VAL(object) ((Value){VAL_OBJ, {.obj = (Obj *)object}})
 
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
+#define IS_OBJ_TYPE(value, type) (IS_OBJ(value) && OBJ_TYPE(value) == type)
 
-static inline bool isObjType(Value value, ObjType type)
-{
-    return IS_OBJ(value) && AS_OBJ(value)->type == type;
-}
-
-#define IS_STRING(value) isObjType(value, OBJ_STRING)
-#define IS_FUNCTION(value) isObjType(value, OBJ_FUNCTION)
-#define IS_CLOSURE(value) isObjType(value, OBJ_CLOSURE)
+#define IS_STRING(value) (IS_OBJ_TYPE(value, OBJ_STRING))
+#define IS_FUNCTION(value) (IS_OBJ_TYPE(value, OBJ_FUNCTION))
+#define IS_CLOSURE(value) (IS_OBJ_TYPE(value, OBJ_CLOSURE))
 
 #define AS_STRING(value) ((ObjString *)AS_OBJ(value))
 #define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
@@ -158,9 +154,9 @@ void writeValueArray(ValueArray *array, Value value);
 void freeValueArray(ValueArray *array);
 
 void initChunk(Chunk *chunk);
-void freeChunk(Chunk *chunk);
 void writeChunk(Chunk *chunk, uint8_t byte, int line);
 int addConstant(Chunk *chunk, Value value);
+void freeChunk(Chunk *chunk);
 
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);

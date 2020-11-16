@@ -1,0 +1,4 @@
+fun f(a)
+{
+  var a; # expect compile error: Variable already declared in this scope near 'a'.
+}

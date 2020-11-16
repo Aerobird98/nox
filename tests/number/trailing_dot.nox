@@ -1,0 +1,1 @@
+123.; # expect compile error: Expect ';' after expression near '.'.

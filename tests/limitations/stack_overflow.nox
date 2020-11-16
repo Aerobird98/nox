@@ -1,5 +1,6 @@
   
-fun f() {
+fun f()
+{
   f(); # expect runtime error: Stack overflow.
 }
 

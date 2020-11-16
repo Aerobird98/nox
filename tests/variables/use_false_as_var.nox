@@ -1,0 +1,1 @@
+var false = "value"; # expect compile error: Expect an identifier near 'false'.

@@ -3,7 +3,10 @@
 
   {
     var a = "a";
-    fun f_() { print a; }
+    fun f_()
+    {
+      print a;
+    }
     f = f_;
   }
 

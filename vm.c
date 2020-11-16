@@ -308,22 +308,6 @@ InterpretResult run(ObjFunction *function)
         case OP_LESS_EQUAL:
             BINARY_OP(BOOL_VAL, <=);
             break;
-        case OP_CONCAT:
-            if (IS_STRING(PEEK(0)) && IS_STRING(PEEK(1)))
-            {
-                ObjString *b = AS_STRING(PEEK(0));
-                ObjString *a = AS_STRING(PEEK(1));
-                ObjString *result = concatenate(a, b);
-                DROP();
-                DROP();
-                PUSH(OBJ_VAL(result));
-            }
-            else
-            {
-                runtimeError("Operands must be two strings");
-                return INTERPRET_RUNTIME_ERROR;
-            }
-            break;
         case OP_ADD:
         {
             BINARY_OP(NUMBER_VAL, +);
@@ -337,6 +321,22 @@ InterpretResult run(ObjFunction *function)
             break;
         case OP_DIVIDE:
             BINARY_OP(NUMBER_VAL, /);
+            break;
+        case OP_CONCAT:
+            if (IS_STRING(PEEK(0)) && IS_STRING(PEEK(1)))
+            {
+                ObjString *b = AS_STRING(PEEK(0));
+                ObjString *a = AS_STRING(PEEK(1));
+                ObjString *result = concatenate(a, b);
+                DROP();
+                DROP();
+                PUSH(OBJ_VAL(result));
+            }
+            else
+            {
+                runtimeError("Operands must be strings");
+                return INTERPRET_RUNTIME_ERROR;
+            }
             break;
         case OP_NOT:
         {

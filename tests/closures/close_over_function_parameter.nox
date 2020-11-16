@@ -1,11 +1,13 @@
 var f;
 
-fun foo(param) {
-  fun f_() {
+fun g(param)
+{
+  fun f_()
+  {
     print param;
   }
   f = f_;
 }
-foo("param");
+g("param");
 
 f(); # expect: param

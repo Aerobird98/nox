@@ -2,7 +2,8 @@ var f;
 
 {
   var local = "local";
-  fun f_() {
+  fun f_()
+  {
     print local;
   }
   f = f_;
