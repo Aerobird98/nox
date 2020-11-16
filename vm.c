@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "vm.h"
+#include "parser.h"
 
 #ifdef DEBUG
 #include "debug.h"
@@ -154,7 +155,7 @@ static ObjString *concatenate(ObjString *a, ObjString *b)
     return result;
 }
 
-InterpretResult run(ObjFunction *function)
+static InterpretResult run(ObjFunction *function)
 {
     if (function == NULL)
         return INTERPRET_COMPILE_ERROR;
@@ -190,8 +191,7 @@ InterpretResult run(ObjFunction *function)
 
     for (;;)
     {
-#ifdef DEBUG_TRACE_EXECUTION
-        printf("          ");
+#ifdef DEBUG_PRINT_STACK
         for (Value *slot = vm.stack; slot < vm.stackTop; slot++)
         {
             printf("[ ");
@@ -199,7 +199,8 @@ InterpretResult run(ObjFunction *function)
             printf(" ]");
         }
         printf("\n");
-
+#endif
+#ifdef DEBUG_TRACE_EXECUTION
         disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code));
 #endif
 
@@ -207,11 +208,8 @@ InterpretResult run(ObjFunction *function)
         switch (instruction = READ_BYTE())
         {
         case OP_CONSTANT:
-        {
-            Value constant = READ_CONSTANT();
-            PUSH(constant);
+            PUSH(READ_CONSTANT());
             break;
-        }
         case OP_NIL:
             PUSH(NIL_VAL);
             break;
@@ -225,29 +223,17 @@ InterpretResult run(ObjFunction *function)
             DROP();
             break;
         case OP_GET_LOCAL:
-        {
-            uint8_t slot = READ_BYTE();
-            PUSH(frame->slots[slot]);
+            PUSH(frame->slots[READ_BYTE()]);
             break;
-        }
         case OP_SET_LOCAL:
-        {
-            uint8_t slot = READ_BYTE();
-            frame->slots[slot] = PEEK(0);
+            frame->slots[READ_BYTE()] = PEEK(0);
             break;
-        }
         case OP_GET_UPVALUE:
-        {
-            uint8_t slot = READ_BYTE();
-            PUSH(*frame->closure->upvalues[slot]->location);
+            PUSH(*frame->closure->upvalues[READ_BYTE()]->location);
             break;
-        }
         case OP_SET_UPVALUE:
-        {
-            uint8_t slot = READ_BYTE();
-            *frame->closure->upvalues[slot]->location = PEEK(0);
+            *frame->closure->upvalues[READ_BYTE()]->location = PEEK(0);
             break;
-        }
         case OP_CLOSE_UPVALUE:
             closeUpvalues(vm.stackTop - 1);
             DROP();
@@ -309,10 +295,8 @@ InterpretResult run(ObjFunction *function)
             BINARY_OP(BOOL_VAL, <=);
             break;
         case OP_ADD:
-        {
             BINARY_OP(NUMBER_VAL, +);
             break;
-        }
         case OP_SUBTRACT:
             BINARY_OP(NUMBER_VAL, -);
             break;
@@ -339,16 +323,12 @@ InterpretResult run(ObjFunction *function)
             }
             break;
         case OP_NOT:
-        {
-            //PUSH(BOOL_VAL(valueFalsey(POP())));
             vm.stackTop[-1] = BOOL_VAL(valueFalsey(PEEK(0)));
             break;
-        }
         case OP_NEGATE:
         {
             if (IS_NUMBER(PEEK(0)))
             {
-                //PUSH(NUMBER_VAL(-AS_NUMBER(POP())));
                 vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK(0)));
             }
             else
@@ -456,4 +436,9 @@ InterpretResult run(ObjFunction *function)
 #undef DROP
 #undef POP
 #undef PUSH
+}
+
+InterpretResult interpret(const char *source)
+{
+    return run(compile(source));
 }

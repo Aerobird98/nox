@@ -39,6 +39,6 @@ extern VM vm;
 void initVM();
 void freeVM();
 
-InterpretResult run(ObjFunction *function);
+InterpretResult interpret(const char *source);
 
 #endif

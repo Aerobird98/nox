@@ -1,13 +1,7 @@
 #include "vm.h"
-#include "parser.h"
 
-#define GREETER "Nox 0.29.0 Copyright (c) 2020 Aerobird98 and contributors"
+#define GREETER "Nox 0.30.0 Copyright (c) 2020 Aerobird98 and contributors"
 #define HELPER "Usage: 'nox' or 'nox [path]'"
-
-static InterpretResult interpret(const char *source)
-{
-    return run(compile(source));
-}
 
 static void repl()
 {

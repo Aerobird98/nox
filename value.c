@@ -1,6 +1,4 @@
 #include "memory.h"
-#include "table.h"
-#include "value.h"
 #include "vm.h"
 
 #ifdef DEBUG

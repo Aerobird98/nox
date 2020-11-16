@@ -1,14 +1,10 @@
 #include "parser.h"
-#include "table.h"
 
 #ifdef DEBUG
 #include "debug.h"
 #endif
 
 Parser parser;
-
-static void statement();
-static void declaration();
 
 static void literal(bool canAssign);
 static void and_(bool canAssign);
@@ -18,11 +14,6 @@ static void unary(bool canAssign);
 static void call(bool canAssign);
 static void grouping(bool canAssign);
 static void variable(bool canAssign);
-
-static Chunk *chunk()
-{
-    return &parser.compiler->function->chunk;
-}
 
 static void errorAt(Token *token, const char *message)
 {
@@ -206,9 +197,23 @@ static void expression()
     parsePrecedence(PREC_ASSIGNMENT);
 }
 
+static void grouping(bool canAssign)
+{
+    expression();
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
+}
+
+static void statement();
+static void declaration();
+
+static Chunk *chunk(Compiler *compiler)
+{
+    return &compiler->function->chunk;
+}
+
 static void emitByte(uint8_t byte)
 {
-    writeChunk(chunk(), byte, parser.previous.line);
+    writeChunk(chunk(parser.compiler), byte, parser.previous.line);
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2)
@@ -221,28 +226,28 @@ static int emitJump(uint8_t instruction)
 {
     emitByte(instruction);
     emitBytes(0xff, 0xff);
-    return chunk()->count - 2;
+    return chunk(parser.compiler)->count - 2;
 }
 
 static void patchJump(int offset)
 {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = chunk()->count - offset - 2;
+    int jump = chunk(parser.compiler)->count - offset - 2;
 
     if (jump > UINT16_MAX)
     {
         error("Too much code to jump over");
     }
 
-    chunk()->code[offset] = (jump >> 8) & 0xff;
-    chunk()->code[offset + 1] = jump & 0xff;
+    chunk(parser.compiler)->code[offset] = (jump >> 8) & 0xff;
+    chunk(parser.compiler)->code[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(int loopStart)
 {
     emitByte(OP_LOOP);
 
-    int offset = chunk()->count - loopStart + 2;
+    int offset = chunk(parser.compiler)->count - loopStart + 2;
 
     if (offset > UINT16_MAX)
         error("Too much code to loop back");
@@ -257,7 +262,7 @@ static void emitReturn()
 
 static uint8_t makeConstant(Value value)
 {
-    int constant = addConstant(chunk(), value);
+    int constant = addConstant(chunk(parser.compiler), value);
     if (constant > UINT8_MAX)
     {
         error("Too many constants in one chunk");
@@ -277,28 +282,17 @@ static void emitConstant(Value value)
     emitBytes(OP_CONSTANT, makeConstant(value));
 }
 
-static void string()
-{
-    // If Nox supported string escape sequences like \n, we’d translate those here.
-    // Since it doesn’t, we can take the characters as they are (without the quotes of course).
-    emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
-}
-
-static void number()
-{
-    double value = strtod(parser.previous.start, NULL);
-    emitConstant(NUMBER_VAL(value));
-}
-
 static void literal(bool canAssign)
 {
     switch (parser.previous.type)
     {
     case TOKEN_STRING:
-        string();
+        // If Nox supported string escape sequences like \n, we’d translate those here.
+        // Since it doesn’t, we can take the characters as they are (without the quotes of course).
+        emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
         break;
     case TOKEN_NUMBER:
-        number();
+        emitConstant(NUMBER_VAL(strtod(parser.previous.start, NULL)));
         break;
     case TOKEN_TRUE:
         emitByte(OP_TRUE);
@@ -312,12 +306,6 @@ static void literal(bool canAssign)
     default:
         return; // Unreachable.
     }
-}
-
-static void grouping(bool canAssign)
-{
-    expression();
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
 
 static void and_(bool canAssign)
@@ -439,7 +427,7 @@ static ObjFunction *endCompiler()
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
     {
-        disassembleChunk(chunk(), function->identifier != NULL ? function->identifier->chars : "main");
+        disassembleChunk(&function->chunk, function->identifier != NULL ? function->identifier->chars : "main");
     }
 #endif
 
@@ -655,9 +643,9 @@ static void function()
     initCompiler(&compiler);
 
     // User-defined functions have names.
-    parser.compiler->function->identifier = copyString(parser.previous.start, parser.previous.length);
+    compiler.function->identifier = copyString(parser.previous.start, parser.previous.length);
 
-    beginScope(parser.compiler);
+    beginScope(&compiler);
 
     // Compile the parameter list.
     consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
@@ -665,14 +653,14 @@ static void function()
     {
         do
         {
-            parser.compiler->function->arity++;
-            if (parser.compiler->function->arity > UINT8_MAX)
+            compiler.function->arity++;
+            if (compiler.function->arity > UINT8_MAX)
             {
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable(parser.compiler);
-            defineVariable(parser.compiler, paramConstant);
+            uint8_t paramConstant = parseVariable(&compiler);
+            defineVariable(&compiler, paramConstant);
         } while (match(TOKEN_COMMA));
     }
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
@@ -697,7 +685,7 @@ static void function()
     }
 }
 
-static uint8_t argumentList()
+static void call(bool canAssign)
 {
     uint8_t argCount = 0;
     if (!check(TOKEN_RIGHT_PAREN))
@@ -712,14 +700,7 @@ static uint8_t argumentList()
             }
         } while (match(TOKEN_COMMA));
     }
-
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
-    return argCount;
-}
-
-static void call(bool canAssign)
-{
-    uint8_t argCount = argumentList();
     emitBytes(OP_CALL, argCount);
 }
 
@@ -773,7 +754,7 @@ static void returnStatement()
 
 static void whileStatement()
 {
-    int loopStart = chunk()->count;
+    int loopStart = chunk(parser.compiler)->count;
 
     expression();
     consume(TOKEN_COLON, "Expect ':' after condition expression");
