@@ -160,6 +160,7 @@ void freeChunk(Chunk *chunk);
 
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
+ObjString *concatStrings(ObjString *a, ObjString *b);
 
 ObjUpvalue *newUpvalue(Value *slot);
 ObjFunction *newFunction();

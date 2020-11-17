@@ -63,7 +63,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc, thus a function declaration statement is a kind of *literal* — a notation that produces values of a built-in type.
+  They’re real values that you can get a reference to, store in variables, pass around, etc. A function declaration statement is a kind of *literal* — a notation that produces values of a built-in type.
 
   ```
   fun makeTea() {}
@@ -286,7 +286,7 @@ while condition:
 }
 ```
 
-## Declarations & Scope
+## Declarations
 
 You declare variables using `var` statements. They’re named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
 
@@ -297,7 +297,7 @@ var iAmNil;
 
 Variables can store values of any type, and a single variable can even store values of different types at different times.
 
-Once declared, you can, naturally, access and assign a variable using its name:
+Once declared, you can, naturally, access and assign a variable using its identifier:
 
 ```
 var drink = "tea";
@@ -306,9 +306,9 @@ drink = "coffee";
 print drink; # "coffee".
 ```
 
-Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
+Regarding scoping, a variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
-Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
+Nox, like most modern languages, uses *lexical scoping*. This means that you can figure out which declaration a variable identifier refers to just by reading the script. Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
 
 ```
 {
@@ -330,7 +330,7 @@ var a = "after";
 print a; # "after".
 ```
 
-Declaring a variable in an inner scope with the same name as an outer one is called _shadowing_ and is not an error:
+Declaring a variable in an inner scope with the same identifier as an outer one is called _shadowing_ and is not an error:
 
 ```
 {
@@ -343,7 +343,7 @@ Declaring a variable in an inner scope with the same name as an outer one is cal
 }
 ```
 
-But declaring a variable with the same name in the _same_ scope _is_ an error:
+But declaring a variable with the same identifier in the _same_ scope that is not the top level _is_ an error:
 
 ```
 {
@@ -351,6 +351,8 @@ But declaring a variable with the same name in the _same_ scope _is_ an error:
   var a = "again"; # Error, "a" is already declared.
 }
 ```
+
+Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
 
 ## Development
 
@@ -362,12 +364,7 @@ Nox lives on [Github](). To play around with it, sync it down, then:
 - Run `make MODE=debug` to build in _debug_ mode.
 - Run `make clean` to clean all built files.
 
-Once you’ve got it built and running, you’ll be at the main interpreter prompt that looks something like this:
-
-```
-Nox x.x.x Copyright (c) 2020 Aerobird98 and contributors
-x>
-```
+Once you’ve got it built and running, you’ll be at the main interpreter prompt.
 
 If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
 

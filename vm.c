@@ -1,4 +1,3 @@
-#include "memory.h"
 #include "vm.h"
 #include "parser.h"
 
@@ -141,18 +140,6 @@ static void closeUpvalues(Value *last)
         upvalue->location = &upvalue->closed;
         vm.upvalues = upvalue->next;
     }
-}
-
-static ObjString *concatenate(ObjString *a, ObjString *b)
-{
-    int length = a->length + b->length;
-    char *chars = ALLOCATE(char, length + 1);
-    memcpy(chars, a->chars, a->length);
-    memcpy(chars + a->length, b->chars, b->length);
-    chars[length] = '\0';
-
-    ObjString *result = takeString(chars, length);
-    return result;
 }
 
 static InterpretResult run(ObjFunction *function)
@@ -311,7 +298,7 @@ static InterpretResult run(ObjFunction *function)
             {
                 ObjString *b = AS_STRING(PEEK(0));
                 ObjString *a = AS_STRING(PEEK(1));
-                ObjString *result = concatenate(a, b);
+                ObjString *result = concatStrings(a, b);
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(result));

@@ -1,13 +1,10 @@
 #include "vm.h"
 
-#define GREETER "Nox 0.30.0 Copyright (c) 2020 Aerobird98 and contributors"
-#define HELPER "Usage: 'nox' or 'nox [path]'"
-
 static void repl()
 {
-    char line[1024];
+    char line[UINT8_COUNT];
 
-    printf("%s\n", GREETER);
+    printf("Nox 0.30.0 Copyright (c) 2020 Aerobird98\n");
 
     for (;;)
     {
@@ -82,7 +79,7 @@ int main(int argc, const char *argv[])
     }
     else
     {
-        fprintf(stderr, "%s\n", HELPER);
+        fprintf(stderr, "%s\n", "Too many arguments.");
         exit(64);
     }
 

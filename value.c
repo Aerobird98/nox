@@ -1,4 +1,6 @@
 #include "memory.h"
+#include "table.h"
+#include "value.h"
 #include "vm.h"
 
 #ifdef DEBUG
@@ -173,6 +175,18 @@ ObjString *copyString(const char *chars, int length)
     heapChars[length] = '\0';
 
     return allocateString(heapChars, length, hash);
+}
+
+ObjString *concatStrings(ObjString *a, ObjString *b)
+{
+    int length = a->length + b->length;
+    char *chars = ALLOCATE(char, length + 1);
+    memcpy(chars, a->chars, a->length);
+    memcpy(chars + a->length, b->chars, b->length);
+    chars[length] = '\0';
+
+    ObjString *result = takeString(chars, length);
+    return result;
 }
 
 ObjUpvalue *newUpvalue(Value *slot)
