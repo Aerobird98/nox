@@ -6,14 +6,7 @@
 
 Parser parser;
 
-static void literal(bool canAssign);
-static void and_(bool canAssign);
-static void or_(bool canAssign);
-static void binary(bool canAssign);
-static void unary(bool canAssign);
-static void call(bool canAssign);
-static void grouping(bool canAssign);
-static void variable(bool canAssign);
+static ParseRule *getRule(TokenType type);
 
 static void errorAt(Token *token, const char *message)
 {
@@ -119,53 +112,6 @@ static bool match(TokenType type)
     return true;
 }
 
-ParseRule rules[] = {
-    {grouping, call, PREC_CALL},     // TOKEN_LEFT_PAREN
-    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_PAREN
-    {NULL, NULL, PREC_NONE},         // TOKEN_LEFT_BRACE
-    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_BRACE
-    {NULL, NULL, PREC_NONE},         // TOKEN_COMMA
-    {NULL, NULL, PREC_NONE},         // TOKEN_DOT
-    {unary, binary, PREC_TERM},      // TOKEN_MINUS
-    {NULL, binary, PREC_TERM},       // TOKEN_PLUS
-    {NULL, NULL, PREC_NONE},         // TOKEN_SEMICOLON
-    {NULL, NULL, PREC_NONE},         // TOKEN_COLON
-    {NULL, binary, PREC_TERM},       // TOKEN_TILDE
-    {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
-    {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
-    {unary, NULL, PREC_NONE},        // TOKEN_BANG
-    {unary, NULL, PREC_NONE},        // TOKEN_NOT
-    {NULL, binary, PREC_EQUALITY},   // TOKEN_BANG_EQUAL
-    {NULL, NULL, PREC_NONE},         // TOKEN_EQUAL
-    {NULL, binary, PREC_EQUALITY},   // TOKEN_EQUAL_EQUAL
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER_EQUAL
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS
-    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS_EQUAL
-    {variable, NULL, PREC_NONE},     // TOKEN_IDENTIFIER
-    {literal, NULL, PREC_NONE},      // TOKEN_STRING
-    {literal, NULL, PREC_NONE},      // TOKEN_NUMBER
-    {NULL, and_, PREC_AND},          // TOKEN_AND
-    {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
-    {literal, NULL, PREC_NONE},      // TOKEN_FALSE
-    {NULL, NULL, PREC_NONE},         // TOKEN_FUN
-    {NULL, NULL, PREC_NONE},         // TOKEN_IF
-    {literal, NULL, PREC_NONE},      // TOKEN_NIL
-    {NULL, or_, PREC_OR},            // TOKEN_OR
-    {NULL, NULL, PREC_NONE},         // TOKEN_PRINT
-    {NULL, NULL, PREC_NONE},         // TOKEN_RETURN
-    {literal, NULL, PREC_NONE},      // TOKEN_TRUE
-    {NULL, NULL, PREC_NONE},         // TOKEN_VAR
-    {NULL, NULL, PREC_NONE},         // TOKEN_WHILE
-    {NULL, NULL, PREC_NONE},         // TOKEN_ERROR
-    {NULL, NULL, PREC_NONE},         // TOKEN_EOF
-};
-
-static ParseRule *getRule(TokenType type)
-{
-    return &rules[type];
-}
-
 static void parsePrecedence(Precedence precedence)
 {
     advance();
@@ -206,14 +152,9 @@ static void grouping(bool canAssign)
 static void statement();
 static void declaration();
 
-static Chunk *chunk(Compiler *compiler)
-{
-    return &compiler->function->chunk;
-}
-
 static void emitByte(uint8_t byte)
 {
-    writeChunk(chunk(parser.compiler), byte, parser.previous.line);
+    writeChunk(&parser.compiler->function->chunk, byte, parser.previous.line);
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2)
@@ -226,28 +167,27 @@ static int emitJump(uint8_t instruction)
 {
     emitByte(instruction);
     emitBytes(0xff, 0xff);
-    return chunk(parser.compiler)->count - 2;
+    return parser.compiler->function->chunk.count - 2;
 }
 
 static void patchJump(int offset)
 {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = chunk(parser.compiler)->count - offset - 2;
+    int jump = parser.compiler->function->chunk.count - offset - 2;
 
     if (jump > UINT16_MAX)
     {
         error("Too much code to jump over");
     }
-
-    chunk(parser.compiler)->code[offset] = (jump >> 8) & 0xff;
-    chunk(parser.compiler)->code[offset + 1] = jump & 0xff;
+    parser.compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
+    parser.compiler->function->chunk.code[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(int loopStart)
 {
     emitByte(OP_LOOP);
 
-    int offset = chunk(parser.compiler)->count - loopStart + 2;
+    int offset = parser.compiler->function->chunk.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
         error("Too much code to loop back");
@@ -262,7 +202,7 @@ static void emitReturn()
 
 static uint8_t makeConstant(Value value)
 {
-    int constant = addConstant(chunk(parser.compiler), value);
+    int constant = addConstant(&parser.compiler->function->chunk, value);
     if (constant > UINT8_MAX)
     {
         error("Too many constants in one chunk");
@@ -704,6 +644,53 @@ static void call(bool canAssign)
     emitBytes(OP_CALL, argCount);
 }
 
+ParseRule rules[] = {
+    {grouping, call, PREC_CALL},     // TOKEN_LEFT_PAREN
+    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_PAREN
+    {NULL, NULL, PREC_NONE},         // TOKEN_LEFT_BRACE
+    {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_BRACE
+    {NULL, NULL, PREC_NONE},         // TOKEN_COMMA
+    {NULL, NULL, PREC_NONE},         // TOKEN_DOT
+    {unary, binary, PREC_TERM},      // TOKEN_MINUS
+    {NULL, binary, PREC_TERM},       // TOKEN_PLUS
+    {NULL, NULL, PREC_NONE},         // TOKEN_SEMICOLON
+    {NULL, NULL, PREC_NONE},         // TOKEN_COLON
+    {NULL, binary, PREC_TERM},       // TOKEN_TILDE
+    {NULL, binary, PREC_FACTOR},     // TOKEN_SLASH
+    {NULL, binary, PREC_FACTOR},     // TOKEN_STAR
+    {unary, NULL, PREC_NONE},        // TOKEN_BANG
+    {unary, NULL, PREC_NONE},        // TOKEN_NOT
+    {NULL, binary, PREC_EQUALITY},   // TOKEN_BANG_EQUAL
+    {NULL, NULL, PREC_NONE},         // TOKEN_EQUAL
+    {NULL, binary, PREC_EQUALITY},   // TOKEN_EQUAL_EQUAL
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_GREATER_EQUAL
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS
+    {NULL, binary, PREC_COMPARISON}, // TOKEN_LESS_EQUAL
+    {variable, NULL, PREC_NONE},     // TOKEN_IDENTIFIER
+    {literal, NULL, PREC_NONE},      // TOKEN_STRING
+    {literal, NULL, PREC_NONE},      // TOKEN_NUMBER
+    {NULL, and_, PREC_AND},          // TOKEN_AND
+    {NULL, NULL, PREC_NONE},         // TOKEN_ELSE
+    {literal, NULL, PREC_NONE},      // TOKEN_FALSE
+    {NULL, NULL, PREC_NONE},         // TOKEN_FUN
+    {NULL, NULL, PREC_NONE},         // TOKEN_IF
+    {literal, NULL, PREC_NONE},      // TOKEN_NIL
+    {NULL, or_, PREC_OR},            // TOKEN_OR
+    {NULL, NULL, PREC_NONE},         // TOKEN_PRINT
+    {NULL, NULL, PREC_NONE},         // TOKEN_RETURN
+    {literal, NULL, PREC_NONE},      // TOKEN_TRUE
+    {NULL, NULL, PREC_NONE},         // TOKEN_VAR
+    {NULL, NULL, PREC_NONE},         // TOKEN_WHILE
+    {NULL, NULL, PREC_NONE},         // TOKEN_ERROR
+    {NULL, NULL, PREC_NONE},         // TOKEN_EOF
+};
+
+static ParseRule *getRule(TokenType type)
+{
+    return &rules[type];
+}
+
 static void expressionStatement()
 {
     expression();
@@ -754,7 +741,7 @@ static void returnStatement()
 
 static void whileStatement()
 {
-    int loopStart = chunk(parser.compiler)->count;
+    int loopStart = parser.compiler->function->chunk.count;
 
     expression();
     consume(TOKEN_COLON, "Expect ':' after condition expression");
@@ -776,6 +763,34 @@ static void blockStatement()
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
     endScope(parser.compiler);
+}
+
+static void statement()
+{
+    if (match(TOKEN_PRINT))
+    {
+        printStatement();
+    }
+    else if (match(TOKEN_IF))
+    {
+        ifStatement();
+    }
+    else if (match(TOKEN_RETURN))
+    {
+        returnStatement();
+    }
+    else if (match(TOKEN_WHILE))
+    {
+        whileStatement();
+    }
+    else if (match(TOKEN_LEFT_BRACE))
+    {
+        blockStatement();
+    }
+    else
+    {
+        expressionStatement();
+    }
 }
 
 static void funDeclaration()
@@ -820,34 +835,6 @@ static void declaration()
 
     if (parser.panicMode)
         synchronize();
-}
-
-static void statement()
-{
-    if (match(TOKEN_PRINT))
-    {
-        printStatement();
-    }
-    else if (match(TOKEN_IF))
-    {
-        ifStatement();
-    }
-    else if (match(TOKEN_RETURN))
-    {
-        returnStatement();
-    }
-    else if (match(TOKEN_WHILE))
-    {
-        whileStatement();
-    }
-    else if (match(TOKEN_LEFT_BRACE))
-    {
-        blockStatement();
-    }
-    else
-    {
-        expressionStatement();
-    }
 }
 
 ObjFunction *compile(const char *source)
