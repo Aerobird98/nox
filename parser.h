@@ -6,32 +6,6 @@
 #include "table.h"
 #include "value.h"
 
-typedef struct sLocal
-{
-    Token identifier;
-    int depth;
-    bool isUpvalue;
-} Local;
-
-typedef struct sUpvalue
-{
-    uint8_t index;
-    bool isLocal;
-} Upvalue;
-
-typedef struct sCompiler
-{
-    struct sCompiler *enclosing;
-
-    ObjFunction *function;
-
-    Local locals[UINT8_COUNT];
-    Upvalue upvalues[UINT8_COUNT];
-
-    int localCount;
-    int scopeDepth;
-} Compiler;
-
 typedef struct sParser
 {
     Lexer lexer;
@@ -41,8 +15,6 @@ typedef struct sParser
 
     bool hadError;
     bool panicMode;
-
-    Compiler *compiler;
 } Parser;
 
 typedef enum ePrecedence
@@ -68,6 +40,32 @@ typedef struct sParseRule
     ParseFn infix;
     Precedence precedence;
 } ParseRule;
+
+typedef struct sLocal
+{
+    Token identifier;
+    int depth;
+    bool isUpvalue;
+} Local;
+
+typedef struct sUpvalue
+{
+    uint8_t index;
+    bool isLocal;
+} Upvalue;
+
+typedef struct sCompiler
+{
+    struct sCompiler *enclosing;
+
+    ObjFunction *function;
+
+    Local locals[UINT8_COUNT];
+    Upvalue upvalues[UINT8_COUNT];
+
+    int localCount;
+    int scopeDepth;
+} Compiler;
 
 ObjFunction *compile(const char *source);
 

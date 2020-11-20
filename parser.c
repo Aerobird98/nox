@@ -4,7 +4,8 @@
 #include "debug.h"
 #endif
 
-Parser parser;
+static Parser parser;
+static Compiler *current = NULL;
 
 static ParseRule *getRule(TokenType type);
 
@@ -154,7 +155,7 @@ static void declaration();
 
 static void emitByte(uint8_t byte)
 {
-    writeChunk(&parser.compiler->function->chunk, byte, parser.previous.line);
+    writeChunk(&current->function->chunk, byte, parser.previous.line);
 }
 
 static void emitBytes(uint8_t byte1, uint8_t byte2)
@@ -167,27 +168,27 @@ static int emitJump(uint8_t instruction)
 {
     emitByte(instruction);
     emitBytes(0xff, 0xff);
-    return parser.compiler->function->chunk.count - 2;
+    return current->function->chunk.count - 2;
 }
 
 static void patchJump(int offset)
 {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = parser.compiler->function->chunk.count - offset - 2;
+    int jump = current->function->chunk.count - offset - 2;
 
     if (jump > UINT16_MAX)
     {
         error("Too much code to jump over");
     }
-    parser.compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
-    parser.compiler->function->chunk.code[offset + 1] = jump & 0xff;
+    current->function->chunk.code[offset] = (jump >> 8) & 0xff;
+    current->function->chunk.code[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(int loopStart)
 {
     emitByte(OP_LOOP);
 
-    int offset = parser.compiler->function->chunk.count - loopStart + 2;
+    int offset = current->function->chunk.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
         error("Too much code to loop back");
@@ -202,7 +203,7 @@ static void emitReturn()
 
 static uint8_t makeConstant(Value value)
 {
-    int constant = addConstant(&parser.compiler->function->chunk, value);
+    int constant = addConstant(&current->function->chunk, value);
     if (constant > UINT8_MAX)
     {
         error("Too many constants in one chunk");
@@ -342,14 +343,14 @@ static void unary(bool canAssign)
 
 static void initCompiler(Compiler *compiler)
 {
-    compiler->enclosing = parser.compiler;
+    compiler->enclosing = current;
 
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->function = newFunction();
 
-    parser.compiler = compiler;
+    current = compiler;
 
     // The compiler implicitly claims stack slot zero for the VM’s own internal use.
     Local *local = &compiler->locals[compiler->localCount++];
@@ -362,7 +363,7 @@ static void initCompiler(Compiler *compiler)
 static ObjFunction *endCompiler()
 {
     emitReturn();
-    ObjFunction *function = parser.compiler->function;
+    ObjFunction *function = current->function;
 
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError)
@@ -371,7 +372,7 @@ static ObjFunction *endCompiler()
     }
 #endif
 
-    parser.compiler = parser.compiler->enclosing;
+    current = current->enclosing;
     return function;
 }
 
@@ -487,13 +488,13 @@ static void declareVariable(Compiler *compiler, Token *identifier)
 static void variable(bool canAssign)
 {
     uint8_t getOp, setOp;
-    int arg = resolveLocal(parser.compiler, &parser.previous);
+    int arg = resolveLocal(current, &parser.previous);
     if (arg != -1)
     {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
     }
-    else if ((arg = resolveUpvalue(parser.compiler, &parser.previous)) != -1)
+    else if ((arg = resolveUpvalue(current, &parser.previous)) != -1)
     {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
@@ -612,7 +613,7 @@ static void function()
 
     // We end Compiler completely when we reach the end of the function body,
     // so there’s no need to close the lingering outermost scope.
-    //endScope(parser.compiler);
+    //endScope(current);
 
     ObjFunction *function = endCompiler();
 
@@ -741,7 +742,7 @@ static void returnStatement()
 
 static void whileStatement()
 {
-    int loopStart = parser.compiler->function->chunk.count;
+    int loopStart = current->function->chunk.count;
 
     expression();
     consume(TOKEN_COLON, "Expect ':' after condition expression");
@@ -759,10 +760,10 @@ static void whileStatement()
 
 static void blockStatement()
 {
-    beginScope(parser.compiler);
+    beginScope(current);
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
-    endScope(parser.compiler);
+    endScope(current);
 }
 
 static void statement()
@@ -795,15 +796,15 @@ static void statement()
 
 static void funDeclaration()
 {
-    uint8_t global = parseVariable(parser.compiler);
-    markInitialized(parser.compiler);
+    uint8_t global = parseVariable(current);
+    markInitialized(current);
     function();
-    defineVariable(parser.compiler, global);
+    defineVariable(current, global);
 }
 
 static void varDeclaration()
 {
-    uint8_t global = parseVariable(parser.compiler);
+    uint8_t global = parseVariable(current);
 
     if (match(TOKEN_EQUAL))
     {
@@ -815,7 +816,7 @@ static void varDeclaration()
     }
     consume(TOKEN_SEMICOLON, "Expect ';' after expression");
 
-    defineVariable(parser.compiler, global);
+    defineVariable(current, global);
 }
 
 static void declaration()
