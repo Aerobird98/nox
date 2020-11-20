@@ -63,7 +63,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc. A function declaration statement is a kind of *literal* — a notation that produces values of a built-in type.
+  They’re real values that you can get a reference to, store in variables, pass around, etc. A function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type.
 
   ```
   fun makeTea() {}
@@ -171,13 +171,13 @@ All of these operators have the same precedence and associativity that you’d e
 | 1     | =         | Assignment                 | Right      |
 | 2     | or        | Logical or                 | Left       |
 | 3     | and       | Logical and                | Left       |
-| 4     | == !=     | Equality                   | Left       |
+| 4     | == !=     | Equality, Inequality       | Left       |
 | 5     | < > <= >= | Comparison                 | Left       |
 | 6     | + - ~     | Add, Subtract, Concatenate | Left       |
 | 7     | \* /      | Multiply, Divide           | Left       |
 | 8     | not ! -   | Logical not, Negate        | Right      |
 | 9     | ()        | Call                       | Left       |
-| 10    | PRIMARY   | PRIMARY                    | Left       |
+| 10    | PRIMARY   | PRIMARY                    | PRIMARY    |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
@@ -192,7 +192,7 @@ In cases where the precedence isn’t what you want, you can use `()` to group s
 
 Nox has both expressions and **statement**s. Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
 
-Statements are seperated by `;`:
+A `;` is used to separate statements:
 
 ```
 someStatement; anotherStatement;
@@ -288,14 +288,12 @@ while condition:
 
 ## Declarations
 
-You declare variables using `var` statements. They’re named slots for storing values. If you omit the initializer, the variable’s value defaults to `nil`:
+You declare variables using `var` statements. They’re named slots for storing values. Variables can store values of any type, and a single variable can even store values of different types at different times. If you omit the initializer, the variable’s value defaults to `nil`:
 
 ```
 var imAVariable = "here is my value";
 var iAmNil;
 ```
-
-Variables can store values of any type, and a single variable can even store values of different types at different times.
 
 Once declared, you can, naturally, access and assign a variable using its identifier:
 
@@ -306,9 +304,9 @@ drink = "coffee";
 print drink; # "coffee".
 ```
 
-Regarding scoping, a variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
-Nox, like most modern languages, uses *lexical scoping*. This means that you can figure out which declaration a variable identifier refers to just by reading the script. Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
+Nox, like most modern languages, uses _lexical scoping_. This means that you can figure out which declaration a variable identifier refers to just by reading the code. Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
 
 ```
 {
