@@ -4,6 +4,7 @@
 #include "debug.h"
 #endif
 
+static Lexer lexer;
 static Parser parser;
 static Compiler *current = NULL;
 
@@ -52,12 +53,18 @@ static void advance()
 
     for (;;)
     {
-        parser.current = lexToken(&parser.lexer);
+        parser.current = lexToken(&lexer);
         if (parser.current.type != TOKEN_ERROR)
             break;
 
         errorAtCurrent(parser.current.start);
     }
+}
+
+static void initParser(Parser *parser)
+{
+    parser->hadError = false;
+    parser->panicMode = false;
 }
 
 static void synchronize()
@@ -360,7 +367,7 @@ static void initCompiler(Compiler *compiler)
     local->identifier.length = 0;
 }
 
-static ObjFunction *endCompiler()
+static ObjFunction *closeCompiler()
 {
     emitReturn();
     ObjFunction *function = current->function;
@@ -547,12 +554,12 @@ static void defineVariable(Compiler *compiler, uint8_t global)
     emitBytes(OP_DEFINE_GLOBAL, global);
 }
 
-static void beginScope(Compiler *compiler)
+static void openScope(Compiler *compiler)
 {
     compiler->scopeDepth++;
 }
 
-static void endScope(Compiler *compiler)
+static void closeScope(Compiler *compiler)
 {
     compiler->scopeDepth--;
 
@@ -584,9 +591,9 @@ static void function()
     initCompiler(&compiler);
 
     // User-defined functions have names.
-    compiler.function->identifier = copyString(parser.previous.start, parser.previous.length);
+    current->function->identifier = copyString(parser.previous.start, parser.previous.length);
 
-    beginScope(&compiler);
+    openScope(current);
 
     // Compile the parameter list.
     consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
@@ -594,14 +601,14 @@ static void function()
     {
         do
         {
-            compiler.function->arity++;
-            if (compiler.function->arity > UINT8_MAX)
+            current->function->arity++;
+            if (current->function->arity > UINT8_MAX)
             {
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable(&compiler);
-            defineVariable(&compiler, paramConstant);
+            uint8_t paramConstant = parseVariable(current);
+            defineVariable(current, paramConstant);
         } while (match(TOKEN_COMMA));
     }
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
@@ -611,11 +618,11 @@ static void function()
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
-    // We end Compiler completely when we reach the end of the function body,
-    // so there’s no need to close the lingering outermost scope.
-    //endScope(current);
+    // We close Compiler completely when we reach the end of the function body,
+    // so there’s no need to close the lingering outermost scope...
+    closeScope(current);
 
-    ObjFunction *function = endCompiler();
+    ObjFunction *function = closeCompiler();
 
     emitBytes(OP_CLOSURE, makeConstant(OBJ_VAL(function)));
 
@@ -760,10 +767,10 @@ static void whileStatement()
 
 static void blockStatement()
 {
-    beginScope(current);
+    openScope(current);
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
-    endScope(current);
+    closeScope(current);
 }
 
 static void statement()
@@ -840,13 +847,12 @@ static void declaration()
 
 ObjFunction *compile(const char *source)
 {
-    initLexer(&parser.lexer, source);
+    initLexer(&lexer, source);
 
     Compiler compiler;
     initCompiler(&compiler);
 
-    parser.hadError = false;
-    parser.panicMode = false;
+    initParser(&parser);
 
     advance();
     while (!match(TOKEN_EOF))
@@ -854,7 +860,7 @@ ObjFunction *compile(const char *source)
         declaration();
     }
 
-    ObjFunction *function = endCompiler();
+    ObjFunction *function = closeCompiler();
 
     return parser.hadError ? NULL : function;
 }

@@ -8,8 +8,6 @@
 
 typedef struct sParser
 {
-    Lexer lexer;
-
     Token current;
     Token previous;
 
