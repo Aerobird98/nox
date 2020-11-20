@@ -11,7 +11,7 @@ MAYBES:
 - [ ] Maybe allow implicit variable declarations (assignment == declaration, everything is initialized to 'nil')
 - [x] Maybe allow returning from top-level code.
     * Allowing return at the top-level isn’t the worst idea in the world. It would give us a natural way to terminate a script early. You could maybe even use a returned number to indicate the process’s exit code.
-- [ ] Maybe print 'nil' when evaluating a print statement without a value, instead of an error.
+- [ ] Maybe print an empty string or 'nil' when evaluating a print statement without a value, instead of an error.
 - [ ] Maybe treat every statement as an expression.
     * print statement    -> evaluates to the value it prints or 'nil',
     * block statements   -> last expression's value or 'nil',
@@ -28,16 +28,16 @@ CONSIDERS:
 - [ ] Consider support for compound assignment like '+=, -=, *=, /=, %=, &=, |=, ^=, <<=, >>='.
 - [ ] Consider support for increment, decrement operators like '++', '--'.
 - [ ] Consider support for C's ternary (conditional) '?:' operator.
-- [ ] Consider support for anonymus functions (arrow sintax?).
+- [ ] Consider support for anonymus functions (arrow sintax?, support only anonym functions?).
 - [ ] Consider support for escape sequences in strings like '\\', '\n', '\"', '\r', '\t', etc...
-- [ ] Consider support for string interpolation like '%(expression)' or '%expression' (instead of '~' the concatenation operator).
-    * Formating support.
+- [ ] Consider support for string interpolation like '%(expression)' or '%expression' (instead of '~', the concatenation operator).
+- [ ] Consider support for formating in string interpolation.
 - [ ] Consider support for hexadecimal number literals like '0xff'.
 - [ ] Consider support for scientific notation in number literals like '0.0314159e02', '0.0314159e+02' or '314.159e-02'.
-- [ ] Consider support for user declared native functions from C (print statments out..., print() function in...).
+- [ ] Consider support for user declared native functions from C (replace print statments).
 - [ ] Consider writing an embeding API.
 - [ ] Consider writing an embeding guide or a detailed API documentation.
-- [ ] Consider writing detailed documentation of the implementation.
+- [ ] Consider writing detailed documentation of the implementation acompanied by useful comments in code.
 - [x] Consider writing detailed documentation of the scemantics.
 - [ ] Consider writing down the syntax grammar.
 - [x] Consider writing a good, comprehensive test suite (end-to-end).
@@ -49,13 +49,14 @@ CONSIDERS:
     * Generational GC with Concurrent Incremental Mark-Sweep and Copying collectors,
     * NAN tagging, a compact value representation,
     * Optimized hash tables,
-        * Robin Hood hashing,
+        * Robin Hood hashing with backwards shifting,
         * Good hash function,
             * It must be deterministic. The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
             * It must be uniform. Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
             * It must be fast. Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
     * Single pass compiler,
-    * Function signatures.
+    * Function signatures,
+    * Well-defined hard-coded limits.
 
 IT WOULD BE COOL TO HAVE...:
 - [ ] It would be cool to have a proper standard library.
@@ -86,7 +87,7 @@ EXPECTATIONS:
 * Embeding is easy: The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. Even custom memory allocation functions can be used. It's easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
 * It uses a Generational GC with Concurrent Incremental Mark-Sweep and Copying collectors.
 * It can be sandboxed: it's easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It's even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
-- It is simple, but not simplistic: It has a simple, yet powerful syntax which fits on a single page. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. No huge and expensive IDEs and SDKs are needed, any text editor will do. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
+* It is simple, but not simplistic: It has a simple, yet powerful syntax which fits on a single page. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. No huge and expensive IDEs and SDKs are needed, any text editor will do. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
 
 PLANS WITH THE LANGUAGE:
 In the future I want to build a fictional console (like pico-8) that uses this as its coding language. It would have limitations like a display of 127x127px/60fps with 16 colours, 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8 sprites and 128x32 map cels. It would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a collection. Cartridges would be stored as plain text in the console's virtual drive. It would run on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
