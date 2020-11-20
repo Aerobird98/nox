@@ -1,5 +1,5 @@
-#ifndef nox_value_h
-#define nox_value_h
+#ifndef value_h
+#define value_h
 
 #include "common.h"
 

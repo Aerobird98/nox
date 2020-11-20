@@ -1,5 +1,5 @@
-#ifndef nox_parser_h
-#define nox_parser_h
+#ifndef parser_h
+#define parser_h
 
 #include "common.h"
 #include "lexer.h"

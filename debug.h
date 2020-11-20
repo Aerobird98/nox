@@ -1,5 +1,5 @@
-#ifndef nox_debug_h
-#define nox_debug_h
+#ifndef debug_h
+#define debug_h
 
 #include "common.h"
 #include "value.h"
