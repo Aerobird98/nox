@@ -227,7 +227,7 @@ static void literal(bool canAssign)
     switch (parser.previous.type)
     {
     case TOKEN_STRING:
-        // If Nox supported string escape sequences like \n, we’d translate those here.
+        // If Nox supported string escape sequences like \", \n, \\, we’d translate those here.
         // Since it doesn’t, we can take the characters as they are (without the quotes of course).
         emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
         break;
