@@ -652,7 +652,7 @@ static void call(bool canAssign)
     emitBytes(OP_CALL, argCount);
 }
 
-ParseRule rules[] = {
+static ParseRule rules[] = {
     {grouping, call, PREC_CALL},     // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},         // TOKEN_RIGHT_PAREN
     {NULL, NULL, PREC_NONE},         // TOKEN_LEFT_BRACE
