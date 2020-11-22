@@ -222,9 +222,11 @@ static InterpretResult run(ObjFunction *function)
             *frame->closure->upvalues[READ_BYTE()]->location = PEEK(0);
             break;
         case OP_CLOSE_UPVALUE:
+        {
             closeUpvalues(vm.stackTop - 1);
             DROP();
             break;
+        }
         case OP_GET_GLOBAL:
         {
             ObjString *identifier = READ_STRING();
