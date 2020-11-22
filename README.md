@@ -311,11 +311,11 @@ Nox, like most modern languages, uses _lexical scoping_. This means that you can
 ```
 {
   {
-    print a; # Error, "a" doesn't exist yet.
-    var a = "I'm alive!";
-    print a; # "I'm alive!".
+    print a; # Error, "a" doesn’t exist yet.
+    var a = "I’m alive!";
+    print a; # "I’m alive!".
   }
-  print a;   # "a" doesn't exist anymore.
+  print a;   # "a" doesn’t exist anymore.
 }
 ```
 
