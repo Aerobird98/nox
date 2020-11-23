@@ -17,7 +17,7 @@
 - [ ] Maybe print an empty string or `nil` when evaluating a print statement without a value, instead of an error.
 - [ ] Maybe treat every statement as an expression.
   - print statement -> evaluates to the value it prints or `nil`,
-  - block statements -> last expression`s value or `nil`,
+  - block statements -> last expression’s value or `nil`,
   - if/else statements -> `if`s branch expression value, `else`s or `nil`,
   - while statements -> always evaluates to `true`,
   - var declarations -> evaluates to its initial value or `nil` (plays nice with implicit variable declarations),
