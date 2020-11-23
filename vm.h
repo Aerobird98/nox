@@ -34,7 +34,12 @@ typedef enum eInterpretResult
     INTERPRET_RUNTIME_ERROR
 } InterpretResult;
 
-extern VM vm;
+ObjString *takeString(char *chars, int length);
+ObjString *copyString(const char *chars, int length);
+
+ObjUpvalue *newUpvalue(Value *slot);
+ObjFunction *newFunction();
+ObjClosure *newClosure(ObjFunction *function);
 
 void initVM();
 void freeVM();

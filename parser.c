@@ -1,4 +1,5 @@
 #include "parser.h"
+#include "vm.h"
 
 #ifdef DEBUG
 #include "debug.h"

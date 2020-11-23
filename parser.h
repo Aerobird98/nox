@@ -6,15 +6,6 @@
 #include "table.h"
 #include "value.h"
 
-typedef struct sParser
-{
-    Token current;
-    Token previous;
-
-    bool hadError;
-    bool panicMode;
-} Parser;
-
 typedef enum ePrecedence
 {
     PREC_NONE,
@@ -38,6 +29,15 @@ typedef struct sParseRule
     ParseFn infix;
     Precedence precedence;
 } ParseRule;
+
+typedef struct sParser
+{
+    Token current;
+    Token previous;
+
+    bool hadError;
+    bool panicMode;
+} Parser;
 
 typedef struct sLocal
 {
