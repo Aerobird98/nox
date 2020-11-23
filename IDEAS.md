@@ -1,3 +1,5 @@
+# IDEAS
+
 ### MAYBES:
 
 - [x] Maybe use hashtags (`#`) for comments instead of double slashes (`//`) (no block comments like `/\* \*/`).
@@ -44,10 +46,11 @@
 - [ ] Consider writing down the syntax grammar.
 - [x] Consider writing a good, comprehensive test suite (end-to-end).
 - [ ] Consider writing an automated test runner.
-- [ ] Consider optimizing the language implementation to make it faster, more compact and more performant.
+- [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant and more performant.
   - Register based VM,
   - Computed gotos,
   - More specialized instructions,
+    - Dedicated operations for certain constant values,
   - Generational GC with Concurrent Incremental Mark-Sweep and Copying collectors,
   - NAN tagging, a compact value representation,
   - Optimized hash tables,
@@ -98,6 +101,7 @@
 
 - We wrap every function in an `ObjClosure`, even if the function doesn’t actually close over and capture any surrounding local variables. This has a performance cost, but it simplifies the VM because we can always assume that the function we’re calling is an `ObjClosure`.
 - In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the "traversed" mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
+- Error handling is rather... parse. All errors are fatal and immediately halt the interpreter. There’s no way for user code to recover from an error.
 - A quality REPL handles input that spans multiple lines gracefully and doesn’t have a hardcoded line length limit.
 
 ### EXPECTATIONS:
@@ -105,7 +109,7 @@
 - **Extending is easy**: It has been designed to work together with C. The VM offers a small, yet flexible C API. Binding to C libraries is simple, often enough a few lines suffice. Even beginners can write a binding in minutes without studying huge manuals. Compared to other language’s binding mechanisms, it’s C API effectively provides a shield between the internals of the VM and the outer world. One does not have to care about internal structures of the VM or even the garbage collector.
 - **Embeding is easy**: The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. Even custom memory allocation functions can be used. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
 - **It can be sandboxed**: it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
-- **It is simple, but not simplistic**: It has a simple, yet powerful syntax which fits on a single page. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. No huge and expensive **IDE**s and **SDK**s are needed, any text editor will do. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
+- **It is simple, but not simplistic**: It has a simple, yet powerful syntax. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
 
 ### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE:
 
