@@ -437,10 +437,10 @@ void freeVM()
     }
 }
 
-static InterpretResult run(ObjFunction *function)
+static EvalResult run(ObjFunction *function)
 {
     if (function == NULL)
-        return INTERPRET_COMPILE_ERROR;
+        return EVAL_COMPILE_ERROR;
 
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
@@ -456,7 +456,7 @@ static InterpretResult run(ObjFunction *function)
         if (!IS_NUMBER(PEEK(0)) || !IS_NUMBER(PEEK(1))) \
         {                                               \
             runtimeError("Operands must be numbers");   \
-            return INTERPRET_RUNTIME_ERROR;             \
+            return EVAL_RUNTIME_ERROR;                  \
         }                                               \
         double b = AS_NUMBER(POP());                    \
         double a = AS_NUMBER(POP());                    \
@@ -529,7 +529,7 @@ static InterpretResult run(ObjFunction *function)
             if (!tableGet(&vm.globals, identifier, &value))
             {
                 runtimeError("Undefined variable '%s'", identifier->chars);
-                return INTERPRET_RUNTIME_ERROR;
+                return EVAL_RUNTIME_ERROR;
             }
             PUSH(value);
             break;
@@ -548,7 +548,7 @@ static InterpretResult run(ObjFunction *function)
             {
                 tableDelete(&vm.globals, identifier);
                 runtimeError("Undefined variable '%s'", identifier->chars);
-                return INTERPRET_RUNTIME_ERROR;
+                return EVAL_RUNTIME_ERROR;
             }
             break;
         }
@@ -603,7 +603,7 @@ static InterpretResult run(ObjFunction *function)
             else
             {
                 runtimeError("Operands must be strings");
-                return INTERPRET_RUNTIME_ERROR;
+                return EVAL_RUNTIME_ERROR;
             }
             break;
         case OP_NOT:
@@ -618,7 +618,7 @@ static InterpretResult run(ObjFunction *function)
             else
             {
                 runtimeError("Operand must be a number");
-                return INTERPRET_RUNTIME_ERROR;
+                return EVAL_RUNTIME_ERROR;
             }
             break;
         }
@@ -661,7 +661,7 @@ static InterpretResult run(ObjFunction *function)
             int argCount = READ_BYTE();
             if (!callValue(PEEK(argCount), argCount))
             {
-                return INTERPRET_RUNTIME_ERROR;
+                return EVAL_RUNTIME_ERROR;
             }
 
             frame = &vm.frames[vm.frameCount - 1];
@@ -699,7 +699,7 @@ static InterpretResult run(ObjFunction *function)
             if (vm.frameCount == 0)
             {
                 DROP();
-                return INTERPRET_OK;
+                return EVAL_OK;
             }
 
             vm.stackTop = frame->slots;
@@ -722,7 +722,7 @@ static InterpretResult run(ObjFunction *function)
 #undef PUSH
 }
 
-InterpretResult interpret(const char *source)
+EvalResult eval(const char *source)
 {
     return run(compile(source));
 }

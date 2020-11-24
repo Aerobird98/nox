@@ -27,12 +27,12 @@ typedef struct sVM
     ObjUpvalue *upvalues;
 } VM;
 
-typedef enum eInterpretResult
+typedef enum eEvalResult
 {
-    INTERPRET_OK,
-    INTERPRET_COMPILE_ERROR,
-    INTERPRET_RUNTIME_ERROR
-} InterpretResult;
+    EVAL_OK,
+    EVAL_COMPILE_ERROR,
+    EVAL_RUNTIME_ERROR
+} EvalResult;
 
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
@@ -44,6 +44,6 @@ ObjClosure *allocateClosure(ObjFunction *function);
 void initVM();
 void freeVM();
 
-InterpretResult interpret(const char *source);
+EvalResult eval(const char *source);
 
 #endif
