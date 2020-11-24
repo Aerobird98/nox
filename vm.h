@@ -37,9 +37,9 @@ typedef enum eInterpretResult
 ObjString *takeString(char *chars, int length);
 ObjString *copyString(const char *chars, int length);
 
-ObjUpvalue *newUpvalue(Value *slot);
-ObjFunction *newFunction();
-ObjClosure *newClosure(ObjFunction *function);
+ObjUpvalue *allocateUpvalue(Value *slot);
+ObjFunction *allocateFunction();
+ObjClosure *allocateClosure(ObjFunction *function);
 
 void initVM();
 void freeVM();

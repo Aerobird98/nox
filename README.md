@@ -71,7 +71,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-Any value can be used in places where a Boolean is expected. The rule is: `false` and `nil` are falsey and everything else is truthy. This means `0` and empty strings are all considered “true” values.
+Any value can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” values.
 
 ## Expressions
 
@@ -354,6 +354,8 @@ Referencing a variable before it’s defined is not an error, as long as you don
 
 ## Development
 
+Nox is an open source project developed by me and contributors from the open source community.
+
 The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down, then:
@@ -370,11 +372,11 @@ If you run it with a single argument, it expects that to be a path to a `.nox` s
 
 ## Contributing
 
-Altough Nox is just a side project and I do it for my own fun, **every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **make a pull-request**. Ideas — those that push the project forward — are also **welcome**.
+**Every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — are also **welcome**.
 
 # License
 
-It is licenced under the [MIT license][], a short and simple permissive license with conditions _only_ requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
+It is distributed under the [MIT license][], a short and simple permissive license with conditions _only_ requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
 
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html

@@ -163,18 +163,6 @@ static void freeObject(Obj *object)
 
 #define ALLOCATE_OBJ(type, objType) (type *)allocateObject(sizeof(type), objType)
 
-static ObjString *allocateString(char *chars, int length, uint32_t hash)
-{
-    ObjString *string = ALLOCATE_OBJ(ObjString, OBJ_STRING);
-    string->length = length;
-    string->chars = chars;
-    string->hash = hash;
-
-    tableSet(&vm.strings, string, NIL_VAL);
-
-    return string;
-}
-
 static uint32_t hashString(const char *key, int length)
 {
     uint32_t hash = 2166136261u;
@@ -186,6 +174,18 @@ static uint32_t hashString(const char *key, int length)
     }
 
     return hash;
+}
+
+static ObjString *allocateString(char *chars, int length, uint32_t hash)
+{
+    ObjString *string = ALLOCATE_OBJ(ObjString, OBJ_STRING);
+    string->length = length;
+    string->chars = chars;
+    string->hash = hash;
+
+    tableSet(&vm.strings, string, NIL_VAL);
+
+    return string;
 }
 
 ObjString *takeString(char *chars, int length)
@@ -229,7 +229,7 @@ static ObjString *concat(ObjString *a, ObjString *b)
     return result;
 }
 
-ObjUpvalue *newUpvalue(Value *slot)
+ObjUpvalue *allocateUpvalue(Value *slot)
 {
     ObjUpvalue *upvalue = ALLOCATE_OBJ(ObjUpvalue, OBJ_UPVALUE);
     upvalue->location = slot;
@@ -238,7 +238,7 @@ ObjUpvalue *newUpvalue(Value *slot)
     return upvalue;
 }
 
-ObjFunction *newFunction()
+ObjFunction *allocateFunction()
 {
     ObjFunction *function = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
 
@@ -250,7 +250,7 @@ ObjFunction *newFunction()
     return function;
 }
 
-ObjClosure *newClosure(ObjFunction *function)
+ObjClosure *allocateClosure(ObjFunction *function)
 {
     ObjUpvalue **upvalues = ALLOCATE(ObjUpvalue *, function->upvalueCount);
     for (int i = 0; i < function->upvalueCount; i++)
@@ -389,7 +389,7 @@ static ObjUpvalue *captureUpvalue(Value *local)
     if (upvalue != NULL && upvalue->location == local)
         return upvalue;
 
-    ObjUpvalue *createdUpvalue = newUpvalue(local);
+    ObjUpvalue *createdUpvalue = allocateUpvalue(local);
     createdUpvalue->next = upvalue;
 
     if (prevUpvalue == NULL)
@@ -464,7 +464,7 @@ static InterpretResult run(ObjFunction *function)
     } while (false)
 
     PUSH(OBJ_VAL(function));
-    ObjClosure *closure = newClosure(function);
+    ObjClosure *closure = allocateClosure(function);
     DROP();
     PUSH(OBJ_VAL(closure));
     callValue(OBJ_VAL(closure), 0);
@@ -670,7 +670,7 @@ static InterpretResult run(ObjFunction *function)
         case OP_CLOSURE:
         {
             ObjFunction *function = AS_FUNCTION(READ_CONSTANT());
-            ObjClosure *closure = newClosure(function);
+            ObjClosure *closure = allocateClosure(function);
             PUSH(OBJ_VAL(closure));
 
             for (int i = 0; i < closure->upvalueCount; i++)

@@ -2,50 +2,42 @@
 
 ### MAYBES:
 
-- [x] Maybe use hashtags (`#`) for comments instead of double slashes (`//`) (no block comments like `/\* \*/`).
-- [ ] Maybe support only `local` variables.
-  - Globals are handy for defining mutually recursive functions,
-  - Globals play nicer with the REPL,
-  - Globals are resolved at run-time and live as long as needed,
-  - Globals are slower,
-  - Locals have stack-semantics and true block scope which determines their lifetime,
-  - Locals are lexically scoped, therefore can be resolved at compile-time,
-  - Locals are faster.
-- [ ] Maybe allow implicit variable declarations (assignment == declaration, everything is initialized to `nil`)
-- [x] Maybe allow returning from top-level code.
-  - Allowing return at the top-level isn’t the worst idea in the world. It would give us a natural way to terminate a script early. You could maybe even use a returned number to indicate the process’s exit code.
-- [ ] Maybe print an empty string or `nil` when evaluating a print statement without a value, instead of an error.
 - [ ] Maybe treat every statement as an expression.
-  - print statement -> evaluates to the value it prints or `nil`,
+  - print statement -> evaluates to the value it prints or an empty string,
   - block statements -> last expression’s value or `nil`,
   - if/else statements -> `if`s branch expression value, `else`s or `nil`,
   - while statements -> always evaluates to `true`,
   - var declarations -> evaluates to its initial value or `nil` (plays nice with implicit variable declarations),
   - fun declarations -> evaluates to a first-class function (consider having real literals for them),
-- [x] Maybe use the `not` keyword for "logical not" instead of the `!` operator (or allow both, think of `!=`).
-- [ ] Maybe use `&&` and `||` operators for "logical and" and "logical or" in adition to the keywords `and` and `or` (only makes sense if we have bitwise operators as well).
 
 ### CONSIDERS:
 
+- [x] Consider using hashtags (`#`) for comments instead of double slashes (`//`) (if we don’t support block comments like `/* */`).
+- [x] Consider using the `not` keyword for "logical not" instead/in addition to the `!` operator (think of `!=`).
 - [ ] Consider support for the modulo `%` operator.
 - [ ] Consider support for bitwise operators like `&, |, ^, >>, <<` (fix C’s faulty presedence in this regard).
+- [ ] Consider using the `&&` and `||` operators for "logical and" and "logical or" instead/in adition to the keywords `and` and `or` (if we support bitwise operators as well).
 - [ ] Consider support for compound assignment like `+=, -=, \*=, /=, %=, &=, |=, ^=, <<=, >>=`.
 - [ ] Consider support for increment, decrement operators like `++`, `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for anonymus functions (arrow sintax?, support only anonym functions?).
+- [ ] Consider support for anonym functions (arrow sintax?, support only anonym functions?).
 - [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
 - [ ] Consider support for string interpolation like `%(expression)` or `%expression` (instead of `~`, the concatenation operator).
 - [ ] Consider support for formating in string interpolation.
+- [ ] Consider support for signed number literals like `-1` or `-1.0`.
 - [ ] Consider support for hexadecimal number literals like `0xff`.
 - [ ] Consider support for scientific notation in number literals like `0.0314159e02`, `0.0314159e+02` or `314.159e-02`.
 - [ ] Consider support for user declared native functions from C (replace print statments).
-- [ ] Consider writing an embeding API.
-- [ ] Consider writing an embeding guide or a detailed API documentation.
+- [x] Consider allowing `return` at the top-level.
+  - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
+- [ ] Consider allowing implicit variable declarations (assignment == declaration, everything is initialized to `nil`)
+- [ ] Consider writing an embeding API, embeding guide and a detailed API documentation.
 - [ ] Consider writing detailed documentation of the implementation acompanied by useful comments in code.
 - [ ] Consider writing detailed documentation of the scemantics.
 - [ ] Consider writing down the syntax grammar.
 - [x] Consider writing a good, comprehensive test suite (end-to-end).
 - [ ] Consider writing an automated test runner.
+- [ ] Consider maintaining a proper standard library.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant and more performant.
   - Register based VM,
   - Computed gotos,
@@ -56,27 +48,17 @@
   - Optimized hash tables,
     - Robin Hood hashing with backwards shifting,
     - Good hash function,
-      - It must be deterministic. The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
-      - It must be uniform. Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
-      - It must be fast. Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
+      - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
+      - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
+      - **It must be fast.** – Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
   - Single pass compiler,
   - Vaughan Pratt’s “top-down operator precedence parsing”,
   - Function signatures,
   - Well-defined hard-coded limits.
-
-### IT WOULD BE COOL TO HAVE...:
-
-- [ ] It would be cool to have a proper standard library.
-- [ ] It would be cool to have first-class collections.
-  - Like Lua tables, with support for all value types as values (and keys),
-  - Special `for` loop syntax. -> for k, v in collection: {} # Always require a block.
-- [ ] It would be cool to have subscript operators like `[0]` or `[-1]` (for strings and collections) to index into them.
-- [ ] It would be cool to have range-like number literals (like `0..10` and `0...10`)
-  - Allow them inside subscript operators like `[0..2]` or `[2...5]` (for strings and collections) to get a sub-string or sub-collection from them,
-  - `..` -> inclusive range,
-  - `...` -> exclusive or half-inclusive range,
-  - Handle `-10..0`, `0..-10` or `-1..-10`,
-  - Special `for` loop syntax. -> for i in 0..10: {} # Always require a block.
+- [ ] Consider support for first-class collections (like Lua tables, with support for all value types as keys or values).
+- [ ] Consider support for subscript operators like `[0]` or `[-1]`.
+- [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10` or `-1..-10` (usable inside subscript operators like `[0..2]`).
+- [ ] Consider support for a special `for` loop syntax like `for i in 0..10: {}` or `for k, v in collection: {}`.
 
 ### NOTES ON THE IMPLEMENTATION:
 
@@ -106,10 +88,10 @@
 
 ### EXPECTATIONS:
 
-- **Extending is easy**: It has been designed to work together with C. The VM offers a small, yet flexible C API. Binding to C libraries is simple, often enough a few lines suffice. Even beginners can write a binding in minutes without studying huge manuals. Compared to other language’s binding mechanisms, it’s C API effectively provides a shield between the internals of the VM and the outer world. One does not have to care about internal structures of the VM or even the garbage collector.
-- **Embeding is easy**: The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. Even custom memory allocation functions can be used. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
-- **It can be sandboxed**: it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
-- **It is simple, but not simplistic**: It has a simple, yet powerful syntax. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
+- **It is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
+- **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. Binding to C libraries is simple, often enough a few lines suffice. Even beginners can write a binding in minutes without studying huge manuals. Compared to other language’s binding mechanisms, it’s C API effectively provides a shield between the internals of the VM and the outer world. One does not have to care about internal structures of the VM or even the garbage collector.
+- **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. Even custom memory allocation functions can be used. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
+- **It can be sandboxed.** – it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
 ### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE:
 

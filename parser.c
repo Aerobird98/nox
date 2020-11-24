@@ -356,7 +356,7 @@ static void initCompiler(Compiler *compiler)
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
-    compiler->function = newFunction();
+    compiler->function = allocateFunction();
 
     current = compiler;
 
