@@ -1,26 +1,16 @@
 # IDEAS
 
-### MAYBES:
-
-- [ ] Maybe treat every statement as an expression.
-  - print statement -> evaluates to the value it prints or an empty string,
-  - block statements -> last expression’s value or `nil`,
-  - if/else statements -> `if`s branch expression value, `else`s or `nil`,
-  - while statements -> always evaluates to `true`,
-  - var declarations -> evaluates to its initial value or `nil` (plays nice with implicit variable declarations),
-  - fun declarations -> evaluates to a first-class function (consider having real literals for them),
-
 ### CONSIDERS:
 
 - [x] Consider using hashtags (`#`) for comments instead of double slashes (`//`) (if we don’t support block comments like `/* */`).
-- [x] Consider using the `not` keyword for "logical not" instead/in addition to the `!` operator (think of `!=`).
+- [x] Consider using the `not` keyword for "logical not" in addition to the `!` operator (think of `!=`).
 - [ ] Consider support for the modulo `%` operator.
-- [ ] Consider support for bitwise operators like `&, |, ^, >>, <<` (fix C’s faulty presedence in this regard).
-- [ ] Consider using the `&&` and `||` operators for "logical and" and "logical or" instead/in adition to the keywords `and` and `or` (if we support bitwise operators as well).
+- [ ] Consider support for bitwise operators like `&, |, ^, >>, <<` (fix C’s presedence in this regard).
+- [ ] Consider using the `&&` and `||` operators for "logical and" and "logical or" in addition to the keywords `and` and `or` (if we support bitwise operators as well).
 - [ ] Consider support for compound assignment like `+=, -=, \*=, /=, %=, &=, |=, ^=, <<=, >>=`.
 - [ ] Consider support for increment, decrement operators like `++`, `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for anonym functions (arrow sintax?, support only anonym functions?).
+- [ ] Consider support for function *literal*s like `fun() {}` or maybe `()=> {}`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
 - [ ] Consider support for string interpolation like `%(expression)` or `%expression` (instead of `~`, the concatenation operator).
 - [ ] Consider support for formating in string interpolation.
@@ -62,7 +52,7 @@
 
 ### NOTES ON THE IMPLEMENTATION:
 
-- We could construct one big giant DFA that does all of the lexical analysis for us, a single state machine that recognizes and spits out all of the tokens we need.
+- We could construct one big giant _DFA_ that does all of the lexical analysis for us, a single state machine that recognizes and spits out all of the tokens we need.
 - Doing the lexeme to value conversion in the compiler lifts that complexity from the lexer, but it does introduce some redundancy. The work to lex a number literal is awfully similar to the work required to convert a sequence of digit characters to a number value. But there isn’t that much redundancy, it isn’t in anything performance-critical, and it keeps our lexer simpler.
 - Most dynamic array implementations have a minimum threshold. I picked the number 8 somewhat arbitrarily. The right way to pick a value for this is to profile against real-world usage and see which constant makes the best performance trade-off between extra grows versus wasted space.
 - Since C doesn’t have generic data structures, defining a new struct and manipulation functions each time we need a dynamic array of a different type is a chore. We could cobble together some preprocessor macros to fake generics.
@@ -89,7 +79,7 @@
 ### EXPECTATIONS:
 
 - **It is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
-- **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. Binding to C libraries is simple, often enough a few lines suffice. Even beginners can write a binding in minutes without studying huge manuals. Compared to other language’s binding mechanisms, it’s C API effectively provides a shield between the internals of the VM and the outer world. One does not have to care about internal structures of the VM or even the garbage collector.
+- **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. Binding to C libraries is simple, often enough a few lines suffice. Even beginners can write a binding in minutes without studying huge manuals. It’s C API effectively provides a shield between the internals of the VM and the outer world. One does not have to care about internal structures of the VM or even the garbage collector.
 - **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. Even custom memory allocation functions can be used. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
 - **It can be sandboxed.** – it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
