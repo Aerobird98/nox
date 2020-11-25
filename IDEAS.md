@@ -72,8 +72,8 @@
   Then the runtime error will be reported on the wrong line. Here, it would show the error on line 2, even though the - is on line 1. A more robust approach would be to store the token’s line before compiling the operand and then pass that into `emitByte()`.
 
 - We wrap every function in an `ObjClosure`, even if the function doesn’t actually close over and capture any surrounding local variables. This has a performance cost, but it simplifies the VM because we can always assume that the function we’re calling is an `ObjClosure`.
-- In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the "traversed" mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
 - Error handling is rather... parse. All errors are fatal and immediately halt the interpreter. There’s no way for user code to recover from an error.
+- In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the "traversed" mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
 - A quality REPL handles input that spans multiple lines gracefully and doesn’t have a hardcoded line length limit.
 
 ### EXPECTATIONS:
