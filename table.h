@@ -4,14 +4,12 @@
 #include "common.h"
 #include "value.h"
 
-typedef struct sEntry
-{
+typedef struct sEntry {
     ObjString *key;
     Value value;
 } Entry;
 
-typedef struct sTable
-{
+typedef struct sTable {
     int count;
     int capacity;
     Entry *entries;

@@ -3,8 +3,7 @@
 
 #include "common.h"
 
-typedef enum eOpCode
-{
+typedef enum eOpCode {
     OP_CONSTANT,
     OP_NIL,
     OP_TRUE,
@@ -41,48 +40,41 @@ typedef enum eOpCode
     OP_RETURN,
 } OpCode;
 
-typedef enum eObjType
-{
+typedef enum eObjType {
     OBJ_STRING,
     OBJ_UPVALUE,
     OBJ_FUNCTION,
     OBJ_CLOSURE
 } ObjType;
 
-typedef struct sObj
-{
+typedef struct sObj {
     ObjType type;
     struct sObj *next;
 } Obj;
 
-typedef enum eValueType
-{
+typedef enum eValueType {
     VAL_NUMBER,
     VAL_BOOL,
     VAL_NIL,
     VAL_OBJ
 } ValueType;
 
-typedef struct sValue
-{
+typedef struct sValue {
     ValueType type;
-    union uAs
-    {
+    union uAs {
         bool boolean;
         double number;
         Obj *obj;
     } As;
 } Value;
 
-typedef struct sValueArray
-{
+typedef struct sValueArray {
     int count;
     int capacity;
     Value *values;
 } ValueArray;
 
-typedef struct sChunk
-{
+typedef struct sChunk {
     int count;
     int capacity;
     uint8_t *code;
@@ -90,24 +82,21 @@ typedef struct sChunk
     ValueArray constants;
 } Chunk;
 
-typedef struct sObjString
-{
+typedef struct sObjString {
     Obj obj;
     int length;
     char *chars;
     uint32_t hash;
 } ObjString;
 
-typedef struct sObjUpvalue
-{
+typedef struct sObjUpvalue {
     Obj obj;
     Value *location;
     Value closed;
     struct sObjUpvalue *next;
 } ObjUpvalue;
 
-typedef struct sObjFunction
-{
+typedef struct sObjFunction {
     Obj obj;
     int arity;
     Chunk chunk;
@@ -115,8 +104,7 @@ typedef struct sObjFunction
     int upvalueCount;
 } ObjFunction;
 
-typedef struct sObjClosure
-{
+typedef struct sObjClosure {
     Obj obj;
     ObjFunction *function;
     ObjUpvalue **upvalues;
@@ -139,8 +127,7 @@ typedef struct sObjClosure
 
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
 
-static inline bool isObjType(Value value, ObjType type)
-{
+static inline bool isObjType(Value value, ObjType type) {
     return IS_OBJ(value) && OBJ_TYPE(value) == type;
 }
 

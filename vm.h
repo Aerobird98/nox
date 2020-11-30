@@ -5,15 +5,13 @@
 #include "table.h"
 #include "value.h"
 
-typedef struct sCallFrame
-{
+typedef struct sCallFrame {
     ObjClosure *closure;
     uint8_t *ip;
     Value *slots;
 } CallFrame;
 
-typedef struct sVM
-{
+typedef struct sVM {
     CallFrame frames[FRAMES_MAX];
     int frameCount;
 
@@ -27,8 +25,7 @@ typedef struct sVM
     ObjUpvalue *upvalues;
 } VM;
 
-typedef enum eEvalResult
-{
+typedef enum eEvalResult {
     EVAL_OK,
     EVAL_COMPILE_ERROR,
     EVAL_RUNTIME_ERROR

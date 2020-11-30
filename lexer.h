@@ -3,8 +3,7 @@
 
 #include "common.h"
 
-typedef enum eTokenType
-{
+typedef enum eTokenType {
     TOKEN_LEFT_PAREN,
     TOKEN_RIGHT_PAREN,
     TOKEN_LEFT_BRACE,
@@ -46,16 +45,14 @@ typedef enum eTokenType
     TOKEN_EOF
 } TokenType;
 
-typedef struct sToken
-{
+typedef struct sToken {
     TokenType type;
     const char *start;
     int length;
     int line;
 } Token;
 
-typedef struct sLexer
-{
+typedef struct sLexer {
     const char *start;
     const char *current;
     int line;
