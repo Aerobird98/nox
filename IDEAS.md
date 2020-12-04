@@ -10,22 +10,21 @@
 - [ ] Consider support for compound assignment like `+=, -=, \*=, /=, %=, &=, |=, ^=, <<=, >>=`.
 - [ ] Consider support for increment, decrement operators like `++`, `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for function *literal*s like `fun() {}` or maybe `()=> {}`.
+- [ ] Consider support for function *literal*s like `fun () {}` or maybe `() => {}`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
 - [ ] Consider support for string interpolation like `%(expression)` or `%expression` (instead of `~`, the concatenation operator).
 - [ ] Consider support for formating in string interpolation.
-- [ ] Consider support for signed number literals like `-1` or `-1.0`.
+- [ ] Consider support for signed number literals like `-1` or `-1.0` (instead of using `-`, the negation operator).
 - [ ] Consider support for hexadecimal number literals like `0xff`.
-- [ ] Consider support for scientific notation in number literals like `0.0314159e02`, `0.0314159e+02` or `314.159e-02`.
+- [ ] Consider support for scientific notation in number literals like `0.0314159e02`, `0.0314159e+02` or `314.159e-02` and others.
 - [ ] Consider support for user declared native functions from C (replace print statments).
 - [x] Consider allowing `return` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
 - [ ] Consider allowing implicit variable declarations (assignment == declaration, everything is initialized to `nil`)
 - [ ] Consider writing an embeding API, embeding guide and a detailed API documentation.
-- [ ] Consider writing detailed documentation of the implementation acompanied by useful comments in code.
-- [ ] Consider writing detailed documentation of the scemantics.
-- [ ] Consider writing down the syntax grammar.
-- [x] Consider writing a good, comprehensive test suite (end-to-end).
+- [ ] Consider writing detailed documentation of the implementation and write useful comments in the code.
+- [ ] Consider writing detailed documentation of the scemantics (also write down the syntax grammar).
+- [x] Consider writing a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider writing an automated test runner.
 - [ ] Consider maintaining a proper standard library.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant and more performant.
@@ -45,10 +44,19 @@
   - Vaughan Pratt’s “top-down operator precedence parsing”,
   - Function signatures,
   - Well-defined hard-coded limits.
-- [ ] Consider support for first-class collections (like Lua tables, with support for all value types as keys or values).
-- [ ] Consider support for subscript operators like `[0]` or `[-1]`.
+    - 65536 max code jump distance (back and forth),
+    - 255 max constants in one chunk,
+    - 255 max function parameters,
+    - 255 max function arguments,
+    - 32 max consecutive function calls,
+    - 32 max function declaration depth,
+    - 32 max scope depth,
+    - 8192 (32x256) max. values on stack (65536?),
+- [ ] Consider support for first-class collections (like Lua tables, with support for all value types as keys and values).
+- [ ] Consider support for subscript operators like `[0]` or `[-1]` to index into strings and collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10` or `-1..-10` (usable inside subscript operators like `[0..2]`).
-- [ ] Consider support for a special `for` loop syntax like `for i in 0..10: {}` or `for k, v in collection: {}`.
+- [ ] Consider support for special `for` loop syntaxes like `for i in 0..10: {}` or `for k, v in collection: {}`.
+- [ ] Consider support for concurency trough special wren-like *fiber*s. (novel design idea: merge functions, closures and fibers into one runtime representation)
 
 ### NOTES ON THE IMPLEMENTATION:
 
@@ -78,18 +86,18 @@
 
 ### EXPECTATIONS:
 
-- **It is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. Beginners can use it right away. Teaching it is easy. It also has advanced features like closures and lots of finely tuned details. All of these make it attractive for professional developers, too. But none of these features get in the way of beginners.
-- **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. Binding to C libraries is simple, often enough a few lines suffice. Even beginners can write a binding in minutes without studying huge manuals. It’s C API effectively provides a shield between the internals of the VM and the outer world. One does not have to care about internal structures of the VM or even the garbage collector.
-- **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. Even custom memory allocation functions can be used. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
+- **It is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. It also has advanced features like closures and lots of finely tuned details.
+- **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. It’s C API effectively provides a shield between the internals of the VM and the outer world.
+- **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
 - **It can be sandboxed.** – it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
-### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE:
+### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE, LUPUS-9:
 
 In the future I want to build a fictional video-game console (like pico-8) that uses this as its coding language.
 
-It would have limitations like a display of 127x127px/60fps with 16 colours, 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8 sprites and 128x32 map cels.
+It would have hard-coded limitations like a display of 127x127px/60fps with 16 colours, 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8 sprites and 128x32 map cels. Six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
 
-It would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a collection.
+It would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a local collection.
 
 Cartridges would be stored as plain text in the console’s virtual drive.
 
