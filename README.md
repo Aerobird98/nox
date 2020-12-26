@@ -2,9 +2,9 @@
 
 Nox is a simple and compact high-level “scripting” language.
 
-The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
+## Syntax
 
-Scripts are stored in plain text files with a `.nox` file extension.
+The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
 Line comments start with `#` and end at the end of the line:
 
@@ -352,6 +352,63 @@ But declaring a variable with the same identifier in the _same_ scope that is no
 
 Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
 
+## Grammar
+
+The lexical grammar is used by the lexer to group (lex) characters into tokens. The lexical grammar is regular. The syntactic grammar is used by the parser to parse the linear sequence of tokens into bytecode. The syntactic grammar is context free:
+
+```
+DIGIT          -> "0" ... "9" ;
+ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
+IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+STRING         -> "\"" <any char except "\"">* "\"" ;
+NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+```
+
+Expressions produce values. We encode the precedence relationships directly and use a separate rule for each precedence level to make it explicit:
+
+```
+primary        -> "true" | "false" | "nil" | NUMBER | STRING | IDENTIFIER | "(" expression ")" ;
+call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
+unary          -> ( "!" | "not" | "-" ) unary | call ;
+factor         -> unary ( ( "/" | "*" ) unary )* ;
+term           -> factor ( ( "-" | "+" ) factor )* ;
+comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+logic_and      -> equality ( "and" equality )* ;
+logic_or       -> logic_and ( "or" logic_and )* ;
+assignment     -> IDENTIFIER "=" assignment | logic_or ;
+
+expression     -> assignment ;
+```
+
+Statement rules produce side effects, but do not introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal for function bodies:
+
+```
+exprStmt       -> expression ";" ;
+ifStmt         -> "if" expression ":" statement ( "else" statement )? ;
+printStmt      -> "print" expression ";" ;
+returnStmt     -> "return" expression? ";" ;
+whileStmt      -> "while" expression ":" statement ;
+block          -> "{" declaration* "}" ;
+
+statement      -> exprStmt | ifStmt | printStmt | returnStmt | whileStmt | block ;
+```
+
+Declarations are statements that bind new identifiers or any of the other statement types:
+
+```
+funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
+varDecl        -> "var" IDENTIFIER ( "=" expression )? ";" ;
+
+declaration    -> funDecl | varDecl | statement ;
+```
+
+A program is therefore simply a series of declarations:
+
+```
+program        -> declaration* EOF ;
+```
+
 ## Development
 
 Nox is an open source project developed by me and contributors from the open source community.
@@ -368,11 +425,11 @@ Once you’ve got it built and running, you’ll be at the main interpreter prom
 
 If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
 
-If you run it with a single argument, it expects that to be a path to a `.nox` script, and it will load and run that script.
+Scripts are stored in plain text files with a `.nox` file extension. If you run it with a single argument, it expects that to be a path to a script, and it will load and run that script.
 
 ## Contributing
 
-**Every help is appreciated**. If you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — are also **welcome**.
+**Every help is appreciated**. I am not a language designer so if you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — are also **welcome**.
 
 # License
 

@@ -142,12 +142,6 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
 #define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
 
-void initChunk(Chunk *chunk);
-void writeChunk(Chunk *chunk, uint8_t byte, int line);
-void freeChunk(Chunk *chunk);
-
-int addConstant(Chunk *chunk, Value value);
-
 void printValue(Value value);
 bool valuesEqual(Value a, Value b);
 bool valueFalsey(Value value);

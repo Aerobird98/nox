@@ -28,30 +28,31 @@
 - [ ] Consider writing an automated test runner.
 - [ ] Consider maintaining a proper standard library.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant and more performant.
-  - Register based VM,
-  - Computed gotos,
-  - More specialized instructions,
-    - Dedicated operations for certain constant values,
-  - Generational GC with Concurrent Incremental Mark-Sweep and Copying collectors,
-  - NAN tagging, a compact value representation,
-  - Optimized hash tables,
-    - Robin Hood hashing with backwards shifting,
-    - Good hash function,
-      - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
-      - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
-      - **It must be fast.** – Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
-  - Single pass compiler,
-  - Vaughan Pratt’s “top-down operator precedence parsing”,
-  - Function signatures,
-  - Well-defined hard-coded limits.
-    - 65536 max code jump distance (back and forth),
-    - 255 max constants in one chunk,
-    - 255 max function parameters,
-    - 255 max function arguments,
-    - 32 max consecutive function calls,
-    - 32 max function declaration depth,
-    - 32 max scope depth,
-    - 8192 (32x256) max. values on stack (65536?),
+  - Optimizations.
+    - Register based VM,
+    - Computed gotos,
+    - More specialized instructions,
+      - Dedicated operations for certain constant values,
+    - Generational GC with Concurrent Incremental Mark-Sweep and Copying collectors,
+    - NAN tagging, a compact value representation,
+    - Optimized hash tables,
+      - Robin Hood hashing with backwards shifting,
+      - Good hash function,
+        - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
+        - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
+        - **It must be fast.** – Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
+    - Single pass compiler,
+    - Vaughan Pratt’s “top-down operator precedence parsing”,
+    - Function signatures,
+    - Well-defined hard-coded limits.
+      - 65535 max code jump distance (back and forth),
+      - 255 max constants in one chunk,
+      - 255 max function parameters,
+      - 255 max function arguments,
+      - 64 max consecutive function calls,
+      - 64 max function declaration depth (not limited yet),
+      - 64 max scope depth (not limited yet),
+      - 16384 (64x256) max. values on stack (65536?) (limited but not checked yet),
 - [ ] Consider support for first-class collections (like Lua tables, with support for all value types as keys and values).
 - [ ] Consider support for subscript operators like `[0]` or `[-1]` to index into strings and collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10` or `-1..-10` (usable inside subscript operators like `[0..2]`).
@@ -84,20 +85,20 @@
 - In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the "traversed" mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
 - A quality REPL handles input that spans multiple lines gracefully and doesn’t have a hardcoded line length limit.
 
-### EXPECTATIONS:
+### EXPECTATIONS FOR THE LANGUAGE:
 
-- **It is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. It also has advanced features like closures and lots of finely tuned details.
+- **Syntax is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. It also has advanced features like closures and lots of finely tuned details.
 - **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. It’s C API effectively provides a shield between the internals of the VM and the outer world.
 - **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
 - **It can be sandboxed.** – it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
 ### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE, LUPUS-9:
 
-In the future I want to build a fictional video-game console (like pico-8) that uses this as its coding language.
+Later I want to build a fictional video-game console (like pico-8) that uses this as its coding language.
 
-It would have hard-coded limitations like a display of 127x127px/60fps with 16 colours, 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8 sprites and 128x32 map cels. Six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
+It would have hard-coded limitations like a display of 128x128px/60fps with 16 colours, 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8 sprites (2048x2048px spritesheet) and 256x128 8x8 map cels (2048x1024px spritesheet). Six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
 
-It would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a local collection.
+Later, it would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a local collection.
 
 Cartridges would be stored as plain text in the console’s virtual drive.
 

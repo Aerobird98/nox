@@ -1,20 +1,5 @@
 #include "vm.h"
 
-static void repl() {
-    char line[UINT8_COUNT];
-
-    for (;;) {
-        printf("x> ");
-
-        if (!fgets(line, sizeof(line), stdin)) {
-            printf("\n");
-            break;
-        }
-
-        eval(line);
-    }
-}
-
 static char *readFile(const char *path) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
@@ -55,11 +40,26 @@ static void runFile(const char *path) {
         exit(70);
 }
 
+static void repl() {
+    char line[UINT8_COUNT];
+
+    for (;;) {
+        printf("x> ");
+
+        if (!fgets(line, sizeof(line), stdin)) {
+            printf("\n");
+            break;
+        }
+
+        eval(line);
+    }
+}
+
 int main(int argc, const char *argv[]) {
     initVM();
 
     if (argc == 1) {
-        printf("%s 0.30.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
+        printf("%s 0.31.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
         repl();
     } else if (argc == 2) {
         runFile(argv[1]);
