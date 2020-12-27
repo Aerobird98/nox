@@ -83,7 +83,7 @@ typedef struct sVM {
 
 typedef enum eEvalResult {
     EVAL_OK,
-    EVAL_COMPILE_ERROR,
+    EVAL_SYNTAX_ERROR,
     EVAL_RUNTIME_ERROR
 } EvalResult;
 

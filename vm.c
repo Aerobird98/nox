@@ -873,17 +873,6 @@ static void freeObject(Obj *object) {
 
 #define ALLOCATE_OBJ(type, objType) (type *)allocateObject(sizeof(type), objType)
 
-static uint32_t hashString(const char *key, int length) {
-    uint32_t hash = 2166136261u;
-
-    for (int i = 0; i < length; i++) {
-        hash ^= key[i];
-        hash *= 16777619;
-    }
-
-    return hash;
-}
-
 static ObjString *allocateString(char *chars, int length, uint32_t hash) {
     ObjString *string = ALLOCATE_OBJ(ObjString, OBJ_STRING);
     string->length = length;
@@ -896,7 +885,7 @@ static ObjString *allocateString(char *chars, int length, uint32_t hash) {
 }
 
 ObjString *takeString(char *chars, int length) {
-    uint32_t hash = hashString(chars, length);
+    uint32_t hash = tableHashString(chars, length);
     ObjString *interned = tableFindString(&vm.strings, chars, length, hash);
 
     if (interned != NULL) {
@@ -908,7 +897,7 @@ ObjString *takeString(char *chars, int length) {
 }
 
 ObjString *copyString(const char *chars, int length) {
-    uint32_t hash = hashString(chars, length);
+    uint32_t hash = tableHashString(chars, length);
     ObjString *interned = tableFindString(&vm.strings, chars, length, hash);
 
     if (interned != NULL)
@@ -1114,7 +1103,7 @@ void freeVM() {
 
 static EvalResult run(ObjFunction *function) {
     if (function == NULL)
-        return EVAL_COMPILE_ERROR;
+        return EVAL_SYNTAX_ERROR;
 
 #define PUSH(value) (*vm.stackTop++ = value)
 #define POP() (*(--vm.stackTop))
@@ -1211,7 +1200,7 @@ static EvalResult run(ObjFunction *function) {
             case OP_SET_GLOBAL: {
                 ObjString *identifier = READ_STRING();
                 if (tableSet(&vm.globals, identifier, PEEK(0))) {
-                    tableDelete(&vm.globals, identifier);
+                    tableDel(&vm.globals, identifier);
                     runtimeError("Undefined variable '%s'", identifier->chars);
                     return EVAL_RUNTIME_ERROR;
                 }
