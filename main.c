@@ -34,7 +34,7 @@ static void runFile(const char *path) {
     EvalResult result = eval(source);
     free(source);
 
-    if (result == EVAL_COMPILE_ERROR)
+    if (result == EVAL_SYNTAX_ERROR)
         exit(65);
     if (result == EVAL_RUNTIME_ERROR)
         exit(70);
