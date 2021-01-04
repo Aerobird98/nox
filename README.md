@@ -1,6 +1,6 @@
 # Nox
 
-Nox is a simple and compact high-level “scripting” language.
+Nox is a simple and compact high-level “scripting” language. The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
 ## Grammar
 
@@ -63,10 +63,6 @@ A program is therefore simply a series of declarations:
 ```
 program        -> declaration* EOF ;
 ```
-
-## Syntax
-
-The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
 Nox don’t have block comments. Line comments start with `#` and end at the end of the line:
 

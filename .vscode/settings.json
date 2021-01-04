@@ -1,8 +1,0 @@
-{
-  "files.associations": {
-    "*.script": "lua",
-    "*.gui_script": "lua",
-    "*.render_script": "lua",
-    "type_traits": "c"
-  }
-}
