@@ -780,10 +780,10 @@ static void declaration() {
 static ObjFunction *compile(const char *source) {
     initLexer(&lexer, source);
 
+    initParser(&parser);
+
     Compiler compiler;
     initCompiler(&compiler);
-
-    initParser(&parser);
 
     advance();
     while (!match(TOKEN_EOF)) {

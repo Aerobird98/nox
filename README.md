@@ -2,11 +2,73 @@
 
 Nox is a simple and compact high-level “scripting” language.
 
+## Grammar
+
+The lexical grammar is regular and used by the lexer to group (lex) characters into tokens. The syntactic grammar is context free and used by the parser to parse the linear sequence of tokens into bytecode:
+
+```
+DIGIT          -> "0" ... "9" ;
+ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
+IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+
+STRING         -> "\"" <any char except "\"">* "\"" ;
+NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+BOOLEAN        -> "true" | "false" ;
+NIL            -> "nil" ;
+```
+
+Expressions produce values. We encode the precedence relationships directly and use a separate rule for each precedence level to make it explicit:
+
+```
+grouping       -> "(" expression ")" ;
+primary        -> NUMBER | BOOLEAN | STRING | NIL | IDENTIFIER | grouping ;
+call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
+unary          -> ( "!" | "not" | "-" ) unary | call ;
+factor         -> unary ( ( "/" | "*" ) unary )* ;
+term           -> factor ( ( "-" | "+" ) factor )* ;
+comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+logic_and      -> equality ( "and" equality )* ;
+logic_or       -> logic_and ( "or" logic_and )* ;
+assignment     -> IDENTIFIER "=" assignment | logic_or ;
+
+expression     -> assignment ;
+```
+
+Basic statement rules produce side effects, but don’t introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal for function bodies:
+
+```
+exprStmt       -> expression ";" ;
+printStmt      -> "print" expression ";" ;
+returnStmt     -> "return" expression? ";" ;
+ifStmt         -> "if" expression ":" statement ( "else" statement )? ;
+whileStmt      -> "while" expression ":" statement ;
+
+block          -> "{" declaration* "}" ;
+
+statement      -> exprStmt | printStmt | returnStmt | ifStmt | whileStmt | block ;
+```
+
+Declarations are statements that bind new identifiers or any of the other basic statement types:
+
+```
+funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
+varDecl        -> "var" IDENTIFIER ( "=" expression )? ";" ;
+
+declaration    -> funDecl | varDecl | statement ;
+```
+
+A program is therefore simply a series of declarations:
+
+```
+program        -> declaration* EOF ;
+```
+
 ## Syntax
 
 The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
 
-Line comments start with `#` and end at the end of the line:
+Nox don’t have block comments. Line comments start with `#` and end at the end of the line:
 
 ```
 # This is a comment.
@@ -156,7 +218,7 @@ A function call expression looks the same as it does in C:
 makeTea(sugar, milk);
 ```
 
-You can also call a function without passing **argument**s to it. The parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
+You can also call a function without passing **argument**s to it. Remember, functions are first-class in Nox so the parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
 makeTea(); # This is a function call.
@@ -215,8 +277,8 @@ If you want to pack a series of statements where a single one is expected, you c
 
 ```
 {
-  print "One statement.";
-  print "Two statements.";
+  "One statement.";
+  "Two statements.";
 }
 ```
 
@@ -232,9 +294,7 @@ If execution reaches the end of the block without hitting a `return`, it implici
 
 ## Control flow
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All **control flow** are based on _deciding_ whether or not to do something.
-
-Branching statements decide whether or not to execute some code and looping ones execute something more than once.
+It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All **control flow** statements are based on _deciding_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
 An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
@@ -304,9 +364,13 @@ drink = "coffee";
 print drink; # "coffee".
 ```
 
+## Scope
+
+Nox, like most modern languages, uses _lexical scoping_ and true _block scope_.
+
 A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
-Nox, like most modern languages, uses _lexical scoping_. This means that you can figure out which declaration a variable identifier refers to just by reading the code. Nox has true **block scope**: a variable exists from the point where it’s defined until the end of the block where that definition appears:
+A variable exists from the point where it’s defined until the end of the block where that definition appears:
 
 ```
 {
@@ -352,63 +416,6 @@ But declaring a variable with the same identifier in the _same_ scope that is no
 
 Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
 
-## Grammar
-
-The lexical grammar is used by the lexer to group (lex) characters into tokens. The lexical grammar is regular. The syntactic grammar is used by the parser to parse the linear sequence of tokens into bytecode. The syntactic grammar is context free:
-
-```
-DIGIT          -> "0" ... "9" ;
-ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
-IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
-STRING         -> "\"" <any char except "\"">* "\"" ;
-NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
-```
-
-Expressions produce values. We encode the precedence relationships directly and use a separate rule for each precedence level to make it explicit:
-
-```
-primary        -> "true" | "false" | "nil" | NUMBER | STRING | IDENTIFIER | "(" expression ")" ;
-call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
-unary          -> ( "!" | "not" | "-" ) unary | call ;
-factor         -> unary ( ( "/" | "*" ) unary )* ;
-term           -> factor ( ( "-" | "+" ) factor )* ;
-comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
-equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
-logic_and      -> equality ( "and" equality )* ;
-logic_or       -> logic_and ( "or" logic_and )* ;
-assignment     -> IDENTIFIER "=" assignment | logic_or ;
-
-expression     -> assignment ;
-```
-
-Statement rules produce side effects, but do not introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal for function bodies:
-
-```
-exprStmt       -> expression ";" ;
-ifStmt         -> "if" expression ":" statement ( "else" statement )? ;
-printStmt      -> "print" expression ";" ;
-returnStmt     -> "return" expression? ";" ;
-whileStmt      -> "while" expression ":" statement ;
-block          -> "{" declaration* "}" ;
-
-statement      -> exprStmt | ifStmt | printStmt | returnStmt | whileStmt | block ;
-```
-
-Declarations are statements that bind new identifiers or any of the other statement types:
-
-```
-funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
-varDecl        -> "var" IDENTIFIER ( "=" expression )? ";" ;
-
-declaration    -> funDecl | varDecl | statement ;
-```
-
-A program is therefore simply a series of declarations:
-
-```
-program        -> declaration* EOF ;
-```
-
 ## Development
 
 Nox is an open source project developed by me and contributors from the open source community.
@@ -429,7 +436,7 @@ Scripts are stored in plain text files with a `.nox` file extension. If you run 
 
 ## Contributing
 
-**Every help is appreciated**. I am not a language designer so if you want to improve the documentation, the implementation or both, please do not hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — are also **welcome**.
+**Every help is appreciated**. I am not a language designer so if you want to improve the documentation, the implementation or both, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — are also **welcome**.
 
 # License
 

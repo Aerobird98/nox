@@ -5,12 +5,12 @@
 - [x] Consider using hashtags (`#`) for comments instead of double slashes (`//`) (if we don’t support block comments like `/* */`).
 - [x] Consider using the `not` keyword for "logical not" in addition to the `!` operator (think of `!=`).
 - [ ] Consider support for the modulo `%` operator.
-- [ ] Consider support for bitwise operators like `&, |, ^, >>, <<` (fix C’s presedence in this regard).
+- [ ] Consider support for bitwise operators like `&, |, ^, <<, >>` (fix C’s presedence in this regard).
 - [ ] Consider using the `&&` and `||` operators for "logical and" and "logical or" in addition to the keywords `and` and `or` (if we support bitwise operators as well).
 - [ ] Consider support for compound assignment like `+=, -=, \*=, /=, %=, &=, |=, ^=, <<=, >>=`.
 - [ ] Consider support for increment, decrement operators like `++`, `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for function *literal*s like `fun () {}` or maybe `() => {}`.
+- [ ] Consider support for function *literal*s like `fun () {}` or maybe `() => {}` (also handle anonymus functions gracefully).
 - [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
 - [ ] Consider support for string interpolation like `%(expression)` or `%expression` (instead of `~`, the concatenation operator).
 - [ ] Consider support for formating in string interpolation.
@@ -21,9 +21,9 @@
 - [x] Consider allowing `return` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
 - [ ] Consider allowing implicit variable declarations (assignment == declaration, everything is initialized to `nil`)
-- [ ] Consider writing an embeding API, embeding guide and a detailed API documentation.
-- [ ] Consider writing detailed documentation of the implementation and write useful comments in the code.
-- [ ] Consider writing detailed documentation of the scemantics (also write down the syntax grammar).
+- [ ] Consider writing some user-facing APIs.
+- [ ] Consider writing detailed documentation of the implementation and write useful comments in code.
+- [x] Consider writing detailed documentation of the scemantics (syntax, grammar and basic usage).
 - [x] Consider writing a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider writing an automated test runner.
 - [ ] Consider maintaining a proper standard library.
@@ -89,7 +89,7 @@
 
 - **Syntax is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. It also has advanced features like closures and lots of finely tuned details.
 - **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. It’s C API effectively provides a shield between the internals of the VM and the outer world.
-- **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. It’s easy to use multiple completely independent interpreters in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
+- **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. It’s easy to use multiple completely independent VMs in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
 - **It can be sandboxed.** – it’s easy to restrict access to library functions on a function-by-function basis. Memory use as well as CPU usage can be restricted, too. Removing certain dangerous library functions or (better yet) just offering a handful of "safe" functions for use by user-written code is easy. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
 ### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE, LUPUS-9:
@@ -98,8 +98,6 @@ Later I want to build a fictional video-game console (like pico-8) that uses thi
 
 It would have hard-coded limitations like a display of 128x128px/60fps with 16 colours, 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8 sprites (2048x2048px spritesheet) and 256x128 8x8 map cels (2048x1024px spritesheet). Six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
 
-Later, it would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a local collection.
-
-Cartridges would be stored as plain text in the console’s virtual drive.
+Cartridges would be stored as plain text in the console’s virtual drive. Later, it would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a local collection.
 
 It would run on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
