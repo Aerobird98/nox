@@ -59,7 +59,7 @@ int main(int argc, const char *argv[]) {
     initVM();
 
     if (argc == 1) {
-        printf("%s 0.31.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
+        printf("%s 0.34.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
         repl();
     } else if (argc == 2) {
         runFile(argv[1]);

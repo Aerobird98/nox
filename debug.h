@@ -11,7 +11,7 @@
 #define DEBUG_LOG_MEMORY
 #endif
 
-void disassembleChunk(Chunk *chunk, const char *identifier);
 int disassembleInstruction(Chunk *chunk, int offset);
+void disassembleChunk(Chunk *chunk, const char *identifier);
 
 #endif

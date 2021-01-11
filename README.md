@@ -17,10 +17,11 @@ BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
 
-Expressions produce values. We encode the precedence relationships directly and use a separate rule for each precedence level to make it explicit:
+Expressions produce values. Nox encodes the precedence relationships directly and uses a separate rule for each precedence level to make it explicit:
 
 ```
 grouping       -> "(" expression ")" ;
+
 primary        -> NUMBER | BOOLEAN | STRING | NIL | IDENTIFIER | grouping ;
 call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
 unary          -> ( "!" | "not" | "-" ) unary | call ;
@@ -150,11 +151,7 @@ The `-` operator can also be used to negate a number:
 -negateMe;
 ```
 
-All of these operators work on numbers, and it’s an error to pass any other types to them one exeption is the `~` operator which concatenates two strings:
-
-```
-concatenate ~ me;
-```
+All of these operators work on numbers, and it’s an error to pass any other types to them.
 
 Then we have a few more operators that always return a Boolean result. We can compare numbers (and only numbers) using these operators:
 
@@ -176,6 +173,12 @@ Even different types. Values of different types are _never_ equivalent:
 
 ```
 3.14 == "pi"; # false.
+```
+
+The `~` operator is used to concatenate two strings:
+
+```
+concatenate ~ me;
 ```
 
 The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
@@ -202,23 +205,29 @@ false or false; # false.
 true or false;  # true.
 ```
 
-You can assign to variables with the `=` operator. It’s an error to assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+You can access already defined variables trough their identifier:
 
 ```
-drink = "tea"; # Is it defined?
+variable;
+```
+
+You can assign to already defined variables with the `=` operator:
+
+```
+variable = "value";
 ```
 
 A function call expression looks the same as it does in C:
 
 ```
-makeTea(sugar, milk);
+function(a, b);
 ```
 
 You can also call a function without passing **argument**s to it. Remember, functions are first-class in Nox so the parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
-makeTea(); # This is a function call.
-makeTea;   # This is just a reference.
+function(); # This is a function call.
+function;   # This is just a reference.
 ```
 
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from loosest to tightest:
@@ -269,16 +278,16 @@ A `print` statement evaluates a single expression and displays the result to the
 print someExpression;
 ```
 
-If you want to pack a series of statements where a single one is expected, you can wrap them up in a **block**. Nox uses `{}` to define blocks:
+If you want to pack a series of statements where a single one is expected, you can wrap them up in a **block**. Nox uses `{}` for blocks:
 
 ```
 {
-  "One statement.";
-  "Two statements.";
+  print "One statement.";
+  print "Two statements.";
 }
 ```
 
-Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
+Function bodies are always blocks. Inside those blocks, you can return a value or just using a `return` statement:
 
 ```
 {
@@ -290,7 +299,7 @@ If execution reaches the end of the block without hitting a `return`, it implici
 
 ## Control flow
 
-It’s hard to write useful programs if you can’t skip some code, or execute some more than once. All **control flow** statements are based on _deciding_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
+All **control flow** statements are based on _deciding_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
 An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
@@ -344,7 +353,7 @@ while condition:
 
 ## Declarations
 
-You declare variables using `var` statements. They’re named slots for storing values. Variables can store values of any type, and a single variable can even store values of different types at different times. If you omit the initializer, the variable’s value defaults to `nil`:
+You declare variables using `var` declaration statements. They’re named slots for storing values. Variables can store values of any type, and a single variable can even store values of different types at different times. If you omit the initializer, the variable’s value defaults to `nil`:
 
 ```
 var imAVariable = "here is my value";
@@ -355,66 +364,20 @@ Once declared, you can, naturally, access and assign a variable using its identi
 
 ```
 var drink = "tea";
-print drink; # "tea".
+print drink; # Prints "tea".
 drink = "coffee";
-print drink; # "coffee".
+print drink; # Prints "coffee".
 ```
+
+It’s an error to access or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical scoping_ and true _block scope_.
-
-A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
-
-A variable exists from the point where it’s defined until the end of the block where that definition appears:
-
-```
-{
-  {
-    print a; # Error, "a" doesn’t exist yet.
-    var a = "I’m alive!";
-    print a; # "I’m alive!".
-  }
-  print a;   # "a" doesn’t exist anymore.
-}
-```
-
-Redeclaring a variable at the top-level is not an error:
-
-```
-var a = "before";
-print a; # "before".
-var a = "after";
-print a; # "after".
-```
-
-Declaring a variable in an inner scope with the same identifier as an outer one is called _shadowing_ and is not an error:
-
-```
-{
-  var a = "outer";
-  {
-    var a = "inner";
-    print a; # "inner".
-  }
-  print a;   # "outer".
-}
-```
-
-But declaring a variable with the same identifier in the _same_ scope that is not the top level _is_ an error:
-
-```
-{
-  var a = "hi";
-  var a = "again"; # Error, "a" is already declared.
-}
-```
-
-Referencing a variable before it’s defined is not an error, as long as you don’t _evaluate_ the reference.
+Nox, like most modern languages, uses _lexical_ and _block_ scope. A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-Nox is an open source project developed by me and contributors from the open source community.
+Nox is an open source project developed by me and occasional contributors from the open source community.
 
 The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
@@ -426,13 +389,13 @@ Nox lives on [Github](). To play around with it, sync it down, then:
 
 Once you’ve got it built and running, you’ll be at the main interpreter prompt.
 
-If you run it without any arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
+If you run it without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
 
-Scripts are stored in plain text files with a `.nox` file extension. If you run it with a single argument, it expects that to be a path to a script, and it will load and run that script.
+If you run it with a single argument, it expects that to be a path to a script, and it will load and run that script. Scripts are stored in plain text files with a `.nox` file extension.
 
 ## Contributing
 
-**Every help is appreciated**. I am not a language designer so if you want to improve the documentation, the implementation or both, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — are also **welcome**.
+**Every help is appreciated**. I am not a language designer (nor a full-time programer) so if you want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language are also **welcome**.
 
 # License
 

@@ -1,13 +1,5 @@
 #include "debug.h"
 
-void disassembleChunk(Chunk *chunk, const char *identifier) {
-    printf("== %s ==\n", identifier);
-
-    for (int offset = 0; offset < chunk->count;) {
-        offset = disassembleInstruction(chunk, offset);
-    }
-}
-
 static int constantInstruction(const char *identifier, Chunk *chunk, int offset) {
     uint8_t constant = chunk->code[offset + 1];
     printf("%-16s %4d '", identifier, constant);
@@ -118,6 +110,8 @@ int disassembleInstruction(Chunk *chunk, int offset) {
             printf("'\n");
 
             ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
+
+            //int upvalueCount = chunk->code[offset++];
             for (int j = 0; j < function->upvalueCount; j++) {
                 int isLocal = chunk->code[offset++];
                 int index = chunk->code[offset++];
@@ -129,5 +123,13 @@ int disassembleInstruction(Chunk *chunk, int offset) {
         default:
             printf("Unknown opcode %d\n", instruction);
             return offset + 1;
+    }
+}
+
+void disassembleChunk(Chunk *chunk, const char *identifier) {
+    printf("== %s ==\n", identifier);
+
+    for (int offset = 0; offset < chunk->count;) {
+        offset = disassembleInstruction(chunk, offset);
     }
 }

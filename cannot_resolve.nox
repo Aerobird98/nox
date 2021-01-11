@@ -1,0 +1,10 @@
+var a = "global";
+{
+    var a = "local";
+    {
+        var a = "shadowed " ~ a;
+        print a;
+    }
+    print a;
+}
+print a;

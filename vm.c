@@ -199,14 +199,10 @@ static void emitByte(uint8_t byte) {
     writeChunk(&current->function->chunk, byte, parser.previous.line);
 }
 
-static void emitBytes(uint8_t byte1, uint8_t byte2) {
-    emitByte(byte1);
-    emitByte(byte2);
-}
-
 static int emitJump(uint8_t instruction) {
     emitByte(instruction);
-    emitBytes(0xff, 0xff);
+    emitByte(0xff);
+    emitByte(0xff);
     return current->function->chunk.count - 2;
 }
 
@@ -229,11 +225,13 @@ static void emitLoop(int loopStart) {
     if (offset > UINT16_MAX)
         error("Too much code to loop back");
 
-    emitBytes((offset >> 8) & 0xff, offset & 0xff);
+    emitByte((offset >> 8) & 0xff);
+    emitByte(offset & 0xff);
 }
 
 static void emitReturn() {
-    emitBytes(OP_NIL, OP_RETURN);
+    emitByte(OP_NIL);
+    emitByte(OP_RETURN);
 }
 
 static uint8_t makeConstant(Value value) {
@@ -251,7 +249,8 @@ static uint8_t makeIdentifierConstant(Token *identifier) {
 }
 
 static void emitConstant(Value value) {
-    emitBytes(OP_CONSTANT, makeConstant(value));
+    emitByte(OP_CONSTANT);
+    emitByte(makeConstant(value));
 }
 
 static void literal(bool canAssign) {
@@ -364,17 +363,21 @@ static void unary(bool canAssign) {
     }
 }
 
-static void initCompiler(Compiler *compiler) {
+static void initCompiler(Compiler *compiler, ObjString *identifier) {
     compiler->enclosing = current;
 
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
-    compiler->function = allocateFunction();
+    compiler->function = allocateFunction(identifier);
 
     current = compiler;
 
-    // The compiler implicitly claims stack slot zero for the VM’s own internal use.
+    // The compiler implicitly claims stack slot zero,
+    // for the VM's own internal use.
+    // It's holding the function being called.
+    // Since the slot has no name,
+    // the function body never accesses it.
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
@@ -388,7 +391,7 @@ static ObjFunction *closeCompiler() {
 
 #ifdef DEBUG_PRINT_CODE
     if (!parser.hadError) {
-        disassembleChunk(&function->chunk, function->identifier != NULL ? function->identifier->chars : "main");
+        disassembleChunk(&function->chunk, function->identifier->chars);
     }
 #endif
 
@@ -504,10 +507,12 @@ static void variable(bool canAssign) {
 
     if (canAssign && match(TOKEN_EQUAL)) {
         expression();
-        emitBytes(setOp, (uint8_t)arg);
+        emitByte(setOp);
     } else {
-        emitBytes(getOp, (uint8_t)arg);
+        emitByte(getOp);
     }
+
+    emitByte((uint8_t)arg);
 }
 
 static uint8_t parseVariable(Compiler *compiler) {
@@ -533,7 +538,8 @@ static void defineVariable(Compiler *compiler, uint8_t global) {
         return;
     }
 
-    emitBytes(OP_DEFINE_GLOBAL, global);
+    emitByte(OP_DEFINE_GLOBAL);
+    emitByte(global);
 }
 
 static void openScope(Compiler *compiler) {
@@ -553,57 +559,8 @@ static void closeScope(Compiler *compiler) {
     }
 }
 
-static void block() {
-    while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
-        declaration();
-    }
-}
-
-static void function() {
-    Compiler compiler;
-    initCompiler(&compiler);
-
-    // User-defined functions have names.
-    current->function->identifier = copyString(parser.previous.start, parser.previous.length);
-
-    openScope(current);
-
-    // Compile the parameter list.
-    consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
-    if (!check(TOKEN_RIGHT_PAREN)) {
-        do {
-            current->function->arity++;
-            if (current->function->arity > UINT8_MAX) {
-                errorAtCurrent("Cannot have more than 255 parameters");
-            }
-
-            uint8_t paramConstant = parseVariable(current);
-            defineVariable(current, paramConstant);
-        } while (match(TOKEN_COMMA));
-    }
-    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
-
-    // The body.
-    consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
-    block();
-    consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
-
-    // We close Compiler completely when we reach the end of the function body,
-    // so there’s no need to close the lingering outermost scope...
-    // closeScope(current);
-
-    ObjFunction *function = closeCompiler();
-
-    emitBytes(OP_CLOSURE, makeConstant(OBJ_VAL(function)));
-
-    for (int i = 0; i < function->upvalueCount; i++) {
-        emitByte(compiler.upvalues[i].isLocal ? 1 : 0);
-        emitByte(compiler.upvalues[i].index);
-    }
-}
-
 static void call(bool canAssign) {
-    uint8_t argCount = 0;
+    int argCount = 0;
     if (!check(TOKEN_RIGHT_PAREN)) {
         do {
             expression();
@@ -614,7 +571,8 @@ static void call(bool canAssign) {
         } while (match(TOKEN_COMMA));
     }
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
-    emitBytes(OP_CALL, argCount);
+    emitByte(OP_CALL);
+    emitByte(argCount);
 }
 
 static ParseRule rules[39] = {
@@ -673,6 +631,12 @@ static void printStatement() {
     expression();
     consume(TOKEN_SEMICOLON, "Expect ';' after expression");
     emitByte(OP_PRINT);
+}
+
+static void block() {
+    while (!check(TOKEN_RIGHT_BRACE) && !check(TOKEN_EOF)) {
+        declaration();
+    }
 }
 
 static void ifStatement() {
@@ -747,7 +711,47 @@ static void statement() {
 static void funDeclaration() {
     uint8_t global = parseVariable(current);
     markInitialized(current);
-    function();
+
+    Compiler compiler;
+    initCompiler(&compiler, copyString(parser.previous.start, parser.previous.length));
+
+    openScope(current);
+
+    // Compile the parameter list.
+    consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
+    if (!check(TOKEN_RIGHT_PAREN)) {
+        do {
+            current->function->arity++;
+            if (current->function->arity > UINT8_MAX) {
+                errorAtCurrent("Cannot have more than 255 parameters");
+            }
+
+            uint8_t paramConstant = parseVariable(current);
+            defineVariable(current, paramConstant);
+        } while (match(TOKEN_COMMA));
+    }
+    consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
+
+    // The body.
+    consume(TOKEN_LEFT_BRACE, "Expect '{' before function body");
+    block();
+    consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
+
+    // We close Compiler completely when we reach the end of the function body,
+    // so there’s no need to close the lingering outermost scope...
+    // closeScope(current);
+
+    ObjFunction *function = closeCompiler();
+
+    emitByte(OP_CLOSURE);
+    emitByte(makeConstant(OBJ_VAL(function)));
+
+    //emitByte(compiler.upvalueCount);
+    for (int i = 0; i < function->upvalueCount; i++) {
+        emitByte(compiler.upvalues[i].isLocal ? 1 : 0);
+        emitByte(compiler.upvalues[i].index);
+    }
+
     defineVariable(current, global);
 }
 
@@ -783,7 +787,7 @@ static ObjFunction *compile(const char *source) {
     initParser(&parser);
 
     Compiler compiler;
-    initCompiler(&compiler);
+    initCompiler(&compiler, copyString("main", 4));
 
     advance();
     while (!match(TOKEN_EOF)) {
@@ -816,13 +820,7 @@ static void runtimeError(const char *message, ...) {
         // -1 because the IP is sitting on the next instruction to be executed.
         size_t instruction = frame->ip - closure->function->chunk.code - 1;
 
-        fprintf(stderr, "line %d in ", closure->function->chunk.lines[instruction]);
-
-        if (closure->function->identifier == NULL) {
-            fprintf(stderr, "main\n");
-        } else {
-            fprintf(stderr, "%s()\n", closure->function->identifier->chars);
-        }
+        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines[instruction], closure->function->identifier->chars);
     }
 
     resetStack();
@@ -929,12 +927,12 @@ ObjUpvalue *allocateUpvalue(Value *slot) {
     return upvalue;
 }
 
-ObjFunction *allocateFunction() {
+ObjFunction *allocateFunction(ObjString *identifier) {
     ObjFunction *function = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
 
     function->arity = 0;
     function->upvalueCount = 0;
-    function->identifier = NULL;
+    function->identifier = identifier;
     initChunk(&function->chunk);
 
     return function;
@@ -955,7 +953,7 @@ ObjClosure *allocateClosure(ObjFunction *function) {
 }
 
 static void printFunction(ObjFunction *function) {
-    printf("%s", function->identifier == NULL ? "main" : function->identifier->chars);
+    printf("%s", function->identifier->chars);
 }
 
 static void printObject(Value value) {
@@ -1296,7 +1294,7 @@ static EvalResult run(ObjFunction *function) {
                 break;
             }
             case OP_CALL: {
-                int argCount = READ_BYTE();
+                uint8_t argCount = READ_BYTE();
                 if (!callValue(PEEK(argCount), argCount)) {
                     return EVAL_RUNTIME_ERROR;
                 }
@@ -1311,6 +1309,7 @@ static EvalResult run(ObjFunction *function) {
                 DROP();
                 PUSH(OBJ_VAL(closure));
 
+                //uint8_t upvalueCount = READ_BYTE();
                 for (int i = 0; i < closure->upvalueCount; i++) {
                     uint8_t isLocal = READ_BYTE();
                     uint8_t index = READ_BYTE();
