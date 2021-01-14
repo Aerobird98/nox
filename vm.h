@@ -48,9 +48,8 @@ typedef struct sUpvalue {
 } Upvalue;
 
 typedef struct sCompiler {
-    struct sCompiler *enclosing;
-
-    ObjFunction *function;
+    struct sCompiler *enclosing;  // free? -> ??.
+    ObjFunction *function;        // free? -> ??.
 
     Local locals[UINT8_COUNT];
     int localCount;
@@ -62,9 +61,9 @@ typedef struct sCompiler {
 } Compiler;
 
 typedef struct sCallFrame {
-    ObjClosure *closure;
-    uint8_t *ip;
-    Value *slots;
+    ObjClosure *closure;  // free? -> ??.
+    uint8_t *ip;          // free? -> ??.
+    Value *slots;         // free? -> ??.
 } CallFrame;
 
 typedef struct sVM {
@@ -72,13 +71,13 @@ typedef struct sVM {
     int frameCount;
 
     Value stack[STACK_MAX];
-    Value *stackTop;
+    Value *stackTop;  // free? -> ??.
 
     Table globals;
     Table strings;
 
-    Obj *objects;
-    ObjUpvalue *upvalues;
+    Obj *objects;          // free? -> ??.
+    ObjUpvalue *upvalues;  // free? -> ??.
 } VM;
 
 typedef enum eEvalResult {

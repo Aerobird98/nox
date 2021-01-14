@@ -3,7 +3,7 @@
 static char *readFile(const char *path) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
-        fprintf(stderr, "Could not open file \"%s\".\n", path);
+        fprintf(stderr, "Could not open file '%s'.\n", path);
         exit(74);
     }
 
@@ -13,13 +13,13 @@ static char *readFile(const char *path) {
 
     char *buffer = (char *)malloc(fileSize + 1);
     if (buffer == NULL) {
-        fprintf(stderr, "Not enough memory to read \"%s\".\n", path);
+        fprintf(stderr, "Not enough memory to read '%s'.\n", path);
         exit(74);
     }
 
     size_t bytesRead = fread(buffer, sizeof(char), fileSize, file);
     if (bytesRead < fileSize) {
-        fprintf(stderr, "Could not read file \"%s\".\n", path);
+        fprintf(stderr, "Could not read file '%s'.\n", path);
         exit(74);
     }
 
@@ -41,7 +41,7 @@ static void runFile(const char *path) {
 }
 
 static void repl() {
-    char line[UINT8_COUNT];
+    char line[1024];
 
     for (;;) {
         printf("x> ");
@@ -59,7 +59,7 @@ int main(int argc, const char *argv[]) {
     initVM();
 
     if (argc == 1) {
-        printf("%s 0.34.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
+        printf("%s 0.35.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
         repl();
     } else if (argc == 2) {
         runFile(argv[1]);

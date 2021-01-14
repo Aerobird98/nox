@@ -4,7 +4,7 @@ Nox is a simple and compact high-level “scripting” language. The syntax is d
 
 ## Grammar
 
-The lexical grammar is regular and used by the lexer to group (lex) characters into tokens. The syntactic grammar is context free and used by the parser to parse the linear sequence of tokens into bytecode:
+The lexical grammar is regular and used by the lexer to lex (group) characters into tokens. The syntactic grammar is context free and used by the parser to parse the linear sequence of tokens into bytecode:
 
 ```
 DIGIT          -> "0" ... "9" ;
@@ -12,7 +12,7 @@ ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
 
 STRING         -> "\"" <any char except "\"">* "\"" ;
-NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+NUMBER         -> ( "-" )? DIGIT+ ( "." DIGIT+ )? ;
 BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
@@ -36,7 +36,7 @@ assignment     -> IDENTIFIER "=" assignment | logic_or ;
 expression     -> assignment ;
 ```
 
-Basic statement rules produce side effects, but don’t introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal for function bodies:
+Basic statement rules produce side effects, but don’t introduce bindings.
 
 ```
 exprStmt       -> expression ";" ;
@@ -50,7 +50,7 @@ block          -> "{" declaration* "}" ;
 statement      -> exprStmt | printStmt | returnStmt | ifStmt | whileStmt | block ;
 ```
 
-Declarations are statements that bind new identifiers or any of the other basic statement types:
+Declarations are statements that bind new identifiers or any of the other basic statement types. Note that `block` is a basic statement rule, but is also used as a nonterminal for function bodies:
 
 ```
 funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
@@ -108,16 +108,19 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   There are two distinct literals for numbers:
 
   ```
-  1234;  # An integer.
-  12.34; # A decimal number.
+  1234;   # A positive integer.
+  -1234;  # A negative integer.
+  12.34;  # A positive decimal number.
+  -12.34; # A negative decimal number.
   ```
 
 - **Strings** – Like most languages, they’re enclosed in double quotes:
 
   ```
-  "A string"; # A string.
-  "";         # The empty string.
-  "123";      # This is a string, not a number.
+  "A string";       # A string.
+  "";               # The empty string.
+  "123";            # This is a string, not a number.
+  "\\ \n \" \r \t"; # Yet-to-be-supported escapes.
   ```
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
@@ -125,7 +128,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   They’re real values that you can get a reference to, store in variables, pass around, etc. A function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type.
 
   ```
-  fun makeTea() {}
+  fun function() {}
   ```
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
@@ -151,9 +154,7 @@ The `-` operator can also be used to negate a number:
 -negateMe;
 ```
 
-All of these operators work on numbers, and it’s an error to pass any other types to them.
-
-Then we have a few more operators that always return a Boolean result. We can compare numbers (and only numbers) using these operators:
+Then we have a few more operators that always return a Boolean result:
 
 ```
 less < than;
@@ -161,6 +162,8 @@ lessThan <= orEqual;
 greater > than;
 greaterThan >= orEqual;
 ```
+
+All of these operators work on numbers, and it’s an error to pass any other types to them.
 
 We can test two values of any kind for equality or inequality:
 
@@ -173,12 +176,6 @@ Even different types. Values of different types are _never_ equivalent:
 
 ```
 3.14 == "pi"; # false.
-```
-
-The `~` operator is used to concatenate two strings:
-
-```
-concatenate ~ me;
 ```
 
 The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
@@ -203,6 +200,12 @@ And an `or` expression determines if _either_ of two values (or both) are `true`
 ```
 false or false; # false.
 true or false;  # true.
+```
+
+The `~` operator is used to concatenate two strings:
+
+```
+concatenate ~ me;
 ```
 
 You can access already defined variables trough their identifier:
@@ -282,12 +285,12 @@ If you want to pack a series of statements where a single one is expected, you c
 
 ```
 {
-  print "One statement.";
-  print "Two statements.";
+  "A statement.";
+  "Two statements.";
 }
 ```
 
-Function bodies are always blocks. Inside those blocks, you can return a value or just using a `return` statement:
+Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
 
 ```
 {
@@ -296,6 +299,8 @@ Function bodies are always blocks. Inside those blocks, you can return a value o
 ```
 
 If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
+
+The top-level of a script is an implicitly defined function as well, so hitting a `return` there, will end execution early discarding any returned values.
 
 ## Control flow
 
@@ -373,7 +378,7 @@ It’s an error to access or assign to a variable that isn’t defined. Nox does
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ and _block_ scope. A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+Nox, like most modern languages, uses _lexical_ and _block_ scope together with “late-bound” variables at the top-level. A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 

@@ -9,7 +9,7 @@
 static VM vm;
 static Lexer lexer;
 static Parser parser;
-static Compiler *current = NULL;
+static Compiler *current = NULL;  // free? -> ??.
 
 static ParseRule *getRule(TokenType type);
 
@@ -256,7 +256,7 @@ static void emitConstant(Value value) {
 static void literal(bool canAssign) {
     switch (parser.previous.type) {
         case TOKEN_STRING:
-            // If Nox supported string escape sequences like \", \n, \\, we’d translate those here.
+            // If Nox supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
             // Since it doesn’t, we can take the characters as they are (without the quotes of course).
             emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
             break;
@@ -737,8 +737,6 @@ static void funDeclaration() {
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
-    // We close Compiler completely when we reach the end of the function body,
-    // so there’s no need to close the lingering outermost scope...
     // closeScope(current);
 
     ObjFunction *function = closeCompiler();
@@ -1256,12 +1254,11 @@ static EvalResult run(ObjFunction *function) {
                 vm.stackTop[-1] = BOOL_VAL(valueFalsey(PEEK(0)));
                 break;
             case OP_NEGATE: {
-                if (IS_NUMBER(PEEK(0))) {
-                    vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK(0)));
-                } else {
+                if (!IS_NUMBER(PEEK(0))) {
                     runtimeError("Operand must be a number");
                     return EVAL_RUNTIME_ERROR;
                 }
+                vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK(0)));
                 break;
             }
             case OP_PRINT: {
