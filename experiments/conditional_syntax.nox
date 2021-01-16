@@ -1,0 +1,4 @@
+while expression do statement
+do statement while expression
+if condition do statement else statement
+condition ? expression : expression

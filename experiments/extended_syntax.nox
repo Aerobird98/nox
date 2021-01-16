@@ -5,6 +5,14 @@ while i < 10:
     i++;
 }
 
+var i = 0;
+do
+{
+    print i;
+    i++;
+} while i < 10;
+
+
 for index in 0..10:
 {
    print("%(index)\n");
