@@ -7,17 +7,14 @@
 #endif
 
 static VM vm;
-static Lexer lexer;
-static Parser parser;
-static Compiler *current = NULL;  // free? -> ??.
 
 static ParseRule *getRule(TokenType type);
 
 static void errorAt(Token *token, const char *message) {
-    if (parser.panicMode)
+    if (vm.parser.panicMode)
         return;
 
-    parser.panicMode = true;
+    vm.parser.panicMode = true;
 
     fprintf(stderr, "line %d: %s", token->line, message);
 
@@ -31,42 +28,37 @@ static void errorAt(Token *token, const char *message) {
 
     fprintf(stderr, "\n");
 
-    parser.hadError = true;
+    vm.parser.hadError = true;
 }
 
 static void error(const char *message) {
-    errorAt(&parser.previous, message);
+    errorAt(&vm.parser.previous, message);
 }
 
 static void errorAtCurrent(const char *message) {
-    errorAt(&parser.current, message);
+    errorAt(&vm.parser.current, message);
 }
 
 static void advance() {
-    parser.previous = parser.current;
+    vm.parser.previous = vm.parser.current;
 
     for (;;) {
-        parser.current = lexToken(&lexer);
-        if (parser.current.type != TOKEN_ERROR)
+        vm.parser.current = lexToken(&vm.lexer);
+        if (vm.parser.current.type != TOKEN_ERROR)
             break;
 
-        errorAtCurrent(parser.current.start);
+        errorAtCurrent(vm.parser.current.start);
     }
 }
 
-static void initParser(Parser *parser) {
-    parser->hadError = false;
-    parser->panicMode = false;
-}
-
 static void synchronize() {
-    parser.panicMode = false;
+    vm.parser.panicMode = false;
 
-    while (parser.current.type != TOKEN_EOF) {
-        if (parser.previous.type == TOKEN_SEMICOLON)
+    while (vm.parser.current.type != TOKEN_EOF) {
+        if (vm.parser.previous.type == TOKEN_SEMICOLON)
             return;
 
-        switch (parser.current.type) {
+        switch (vm.parser.current.type) {
             case TOKEN_FUN:
             case TOKEN_VAR:
             case TOKEN_IF:
@@ -84,7 +76,7 @@ static void synchronize() {
 }
 
 static bool check(TokenType type) {
-    return parser.current.type == type;
+    return vm.parser.current.type == type;
 }
 
 static void consume(TokenType type, const char *message) {
@@ -107,7 +99,7 @@ static bool match(TokenType type) {
 
 static void parsePrecedence(Precedence precedence) {
     advance();
-    ParseFn prefixRule = getRule(parser.previous.type)->prefix;
+    ParseFn prefixRule = getRule(vm.parser.previous.type)->prefix;
     if (prefixRule == NULL) {
         error("Expect expression");
         return;
@@ -116,9 +108,9 @@ static void parsePrecedence(Precedence precedence) {
     bool canAssign = precedence <= PREC_ASSIGNMENT;
     prefixRule(canAssign);
 
-    while (precedence <= getRule(parser.current.type)->precedence) {
+    while (precedence <= getRule(vm.parser.current.type)->precedence) {
         advance();
-        ParseFn infixRule = getRule(parser.previous.type)->infix;
+        ParseFn infixRule = getRule(vm.parser.previous.type)->infix;
         infixRule(canAssign);
     }
 
@@ -196,31 +188,31 @@ static int addConstant(Chunk *chunk, Value value) {
 }
 
 static void emitByte(uint8_t byte) {
-    writeChunk(&current->function->chunk, byte, parser.previous.line);
+    writeChunk(&vm.compiler->function->chunk, byte, vm.parser.previous.line);
 }
 
 static int emitJump(uint8_t instruction) {
     emitByte(instruction);
     emitByte(0xff);
     emitByte(0xff);
-    return current->function->chunk.count - 2;
+    return vm.compiler->function->chunk.count - 2;
 }
 
 static void patchJump(int offset) {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = current->function->chunk.count - offset - 2;
+    int jump = vm.compiler->function->chunk.count - offset - 2;
 
     if (jump > UINT16_MAX) {
         error("Too much code to jump over");
     }
-    current->function->chunk.code[offset] = (jump >> 8) & 0xff;
-    current->function->chunk.code[offset + 1] = jump & 0xff;
+    vm.compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
+    vm.compiler->function->chunk.code[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(int loopStart) {
     emitByte(OP_LOOP);
 
-    int offset = current->function->chunk.count - loopStart + 2;
+    int offset = vm.compiler->function->chunk.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
         error("Too much code to loop back");
@@ -235,7 +227,7 @@ static void emitReturn() {
 }
 
 static uint8_t makeConstant(Value value) {
-    int constant = addConstant(&current->function->chunk, value);
+    int constant = addConstant(&vm.compiler->function->chunk, value);
     if (constant > UINT8_MAX) {
         error("Too many constants in one chunk");
         return 0;
@@ -254,14 +246,14 @@ static void emitConstant(Value value) {
 }
 
 static void literal(bool canAssign) {
-    switch (parser.previous.type) {
+    switch (vm.parser.previous.type) {
         case TOKEN_STRING:
             // If Nox supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
             // Since it doesn’t, we can take the characters as they are (without the quotes of course).
-            emitConstant(OBJ_VAL(copyString(parser.previous.start + 1, parser.previous.length - 2)));
+            emitConstant(OBJ_VAL(copyString(vm.parser.previous.start + 1, vm.parser.previous.length - 2)));
             break;
         case TOKEN_NUMBER:
-            emitConstant(NUMBER_VAL(strtod(parser.previous.start, NULL)));
+            emitConstant(NUMBER_VAL(strtod(vm.parser.previous.start, NULL)));
             break;
         case TOKEN_TRUE:
             emitByte(OP_TRUE);
@@ -297,7 +289,7 @@ static void or_(bool canAssign) {
 
 static void binary(bool canAssign) {
     // Remember the operator.
-    TokenType operatorType = parser.previous.type;
+    TokenType operatorType = vm.parser.previous.type;
 
     // Compile the right operand.
     ParseRule *rule = getRule(operatorType);
@@ -344,7 +336,7 @@ static void binary(bool canAssign) {
 }
 
 static void unary(bool canAssign) {
-    TokenType operatorType = parser.previous.type;
+    TokenType operatorType = vm.parser.previous.type;
 
     // Compile the operand.
     parsePrecedence(PREC_UNARY);
@@ -364,14 +356,14 @@ static void unary(bool canAssign) {
 }
 
 static void initCompiler(Compiler *compiler, ObjString *identifier) {
-    compiler->enclosing = current;
+    compiler->enclosing = vm.compiler;
 
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->function = allocateFunction(identifier);
 
-    current = compiler;
+    vm.compiler = compiler;
 
     // The compiler implicitly claims stack slot zero,
     // for the VM's own internal use.
@@ -387,15 +379,15 @@ static void initCompiler(Compiler *compiler, ObjString *identifier) {
 
 static ObjFunction *closeCompiler() {
     emitReturn();
-    ObjFunction *function = current->function;
+    ObjFunction *function = vm.compiler->function;
 
 #ifdef DEBUG_PRINT_CODE
-    if (!parser.hadError) {
+    if (!vm.parser.hadError) {
         disassembleChunk(&function->chunk, function->identifier->chars);
     }
 #endif
 
-    current = current->enclosing;
+    vm.compiler = vm.compiler->enclosing;
     return function;
 }
 
@@ -492,15 +484,15 @@ static void declareVariable(Compiler *compiler, Token *identifier) {
 
 static void variable(bool canAssign) {
     uint8_t getOp, setOp;
-    int arg = resolveLocal(current, &parser.previous);
+    int arg = resolveLocal(vm.compiler, &vm.parser.previous);
     if (arg != -1) {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
-    } else if ((arg = resolveUpvalue(current, &parser.previous)) != -1) {
+    } else if ((arg = resolveUpvalue(vm.compiler, &vm.parser.previous)) != -1) {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
     } else {
-        arg = makeIdentifierConstant(&parser.previous);
+        arg = makeIdentifierConstant(&vm.parser.previous);
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
@@ -518,11 +510,11 @@ static void variable(bool canAssign) {
 static uint8_t parseVariable(Compiler *compiler) {
     consume(TOKEN_IDENTIFIER, "Expect an identifier");
 
-    declareVariable(compiler, &parser.previous);
+    declareVariable(compiler, &vm.parser.previous);
     if (compiler->scopeDepth > 0)
         return 0;
 
-    return makeIdentifierConstant(&parser.previous);
+    return makeIdentifierConstant(&vm.parser.previous);
 }
 
 static void markInitialized(Compiler *compiler) {
@@ -669,13 +661,12 @@ static void returnStatement() {
 }
 
 static void whileStatement() {
-    int loopStart = current->function->chunk.count;
+    int loopStart = vm.compiler->function->chunk.count;
 
     expression();
     consume(TOKEN_COLON, "Expect ':' after condition expression");
 
     int exitJump = emitJump(OP_AND);
-
     emitByte(OP_POP);
     statement();
 
@@ -686,10 +677,10 @@ static void whileStatement() {
 }
 
 static void blockStatement() {
-    openScope(current);
+    openScope(vm.compiler);
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
-    closeScope(current);
+    closeScope(vm.compiler);
 }
 
 static void statement() {
@@ -709,25 +700,25 @@ static void statement() {
 }
 
 static void funDeclaration() {
-    uint8_t global = parseVariable(current);
-    markInitialized(current);
+    uint8_t global = parseVariable(vm.compiler);
+    markInitialized(vm.compiler);
 
     Compiler compiler;
-    initCompiler(&compiler, copyString(parser.previous.start, parser.previous.length));
+    initCompiler(&compiler, copyString(vm.parser.previous.start, vm.parser.previous.length));
 
-    openScope(current);
+    openScope(vm.compiler);
 
     // Compile the parameter list.
     consume(TOKEN_LEFT_PAREN, "Expect '(' before parameters");
     if (!check(TOKEN_RIGHT_PAREN)) {
         do {
-            current->function->arity++;
-            if (current->function->arity > UINT8_MAX) {
+            vm.compiler->function->arity++;
+            if (vm.compiler->function->arity > UINT8_MAX) {
                 errorAtCurrent("Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable(current);
-            defineVariable(current, paramConstant);
+            uint8_t paramConstant = parseVariable(vm.compiler);
+            defineVariable(vm.compiler, paramConstant);
         } while (match(TOKEN_COMMA));
     }
     consume(TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
@@ -737,7 +728,7 @@ static void funDeclaration() {
     block();
     consume(TOKEN_RIGHT_BRACE, "Expect '}' after function body");
 
-    // closeScope(current);
+    // closeScope(vm.compiler);
 
     ObjFunction *function = closeCompiler();
 
@@ -750,11 +741,11 @@ static void funDeclaration() {
         emitByte(compiler.upvalues[i].index);
     }
 
-    defineVariable(current, global);
+    defineVariable(vm.compiler, global);
 }
 
 static void varDeclaration() {
-    uint8_t global = parseVariable(current);
+    uint8_t global = parseVariable(vm.compiler);
 
     if (match(TOKEN_EQUAL)) {
         expression();
@@ -763,7 +754,7 @@ static void varDeclaration() {
     }
     consume(TOKEN_SEMICOLON, "Expect ';' after expression");
 
-    defineVariable(current, global);
+    defineVariable(vm.compiler, global);
 }
 
 static void declaration() {
@@ -775,15 +766,21 @@ static void declaration() {
         statement();
     }
 
-    if (parser.panicMode)
+    if (vm.parser.panicMode)
         synchronize();
 }
 
 static ObjFunction *compile(const char *source) {
+    Lexer lexer;
     initLexer(&lexer, source);
+    vm.lexer = lexer;
 
-    initParser(&parser);
+    Parser parser;
+    parser.hadError = false;
+    parser.panicMode = false;
+    vm.parser = parser;
 
+    vm.compiler = NULL;
     Compiler compiler;
     initCompiler(&compiler, copyString("main", 4));
 
@@ -794,7 +791,7 @@ static ObjFunction *compile(const char *source) {
 
     ObjFunction *function = closeCompiler();
 
-    return parser.hadError ? NULL : function;
+    return vm.parser.hadError ? NULL : function;
 }
 
 static void resetStack() {
@@ -906,7 +903,7 @@ ObjString *copyString(const char *chars, int length) {
     return allocateString(heapChars, length, hash);
 }
 
-static ObjString *concat(ObjString *a, ObjString *b) {
+static ObjString *concatString(ObjString *a, ObjString *b) {
     int length = a->length + b->length;
     char *chars = ALLOCATE(char, length + 1);
     memcpy(chars, a->chars, a->length);
@@ -1245,7 +1242,7 @@ static EvalResult run(ObjFunction *function) {
                 }
                 ObjString *b = AS_STRING(PEEK(0));
                 ObjString *a = AS_STRING(PEEK(1));
-                ObjString *c = concat(a, b);
+                ObjString *c = concatString(a, b);
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));

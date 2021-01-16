@@ -67,6 +67,7 @@
   - Lua-like tables, with support for all types both as keys and values.
   - Arrays like `[0, 1, 2, 3];` (ordered number keys (indexes), any types as values).
   - Dictionaries like `{a: 0, b: 1, ["c"]: 2, [d]: 3};` (string keys, any types as values).
+- [ ] Consider support for a field access operator like `.` for Lua-like tables or dictionaries.
 - [ ] Consider support for subscript operators like `[0]` or `[-1]` to index into strings and collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10` (usable inside subscript operators like `[0..2]` and `[0...2]` or with special `for` loops).
 - [ ] Consider support for special `for` loop syntaxes like `for i in 0..10: {}`, `for i in 0...10: {}` or `for k in collection: {}`.
@@ -74,25 +75,31 @@
 - [ ] Consider support for concurency trough special Wren-like *fiber*s. (novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent.)
 - [ ] Consider support for some kind of module system.
 
-  - Novel design idea: every script is a function, just load it into a variable and call it, it can have side effects and a return value like normal functions defined by the user. Treat Cyclic loading gracefully.
+  - Novel design idea: every script is a function, just load it into a variable and call it, it can have side effects and a return value like normal functions defined by the user. Handle Cyclic loading gracefully.
 
   ```
   # B.nox
 
   var A = load("A.nox")();
 
-  A.a();
-  A.b();
-  A.c();
+  A.a(); # Prints "a".
+  A.b(); # Prints "b".
+  A.c(); # Prints "c".
   ```
 
   ```
   # A.nox
 
   return {
-    a() {},
-    b() {},
-    c() {}
+    a() {
+      print "a";
+    },
+    b() {
+      print "b";
+    },
+    c() {
+      print "c";
+    }
   }
   ```
 
@@ -116,7 +123,7 @@
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our interpreter to crash or go into undefined behavior.
 
-- Our simple local array makes it easy to calculate the stack slot of each local variable. But it means that when the compiler resolves a reference to a variable, we have to do a linear scan through the array.
+- Our simple local array is well suited for calculating the stack slot of each local variable. But it means that when the compiler resolves a reference to a variable, we have to do a linear scan through the array.
 
 - When multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. A simple optimization would be to have a specialized `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a specialized `OP_CLOSE_UPVALUES` instruction.
 
@@ -148,15 +155,13 @@ Then the runtime error will be reported on the wrong line. Here, it would show t
 
 - **Syntax is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. It also has advanced features like closures and lots of finely tuned details.
 
-- **Extending is easy.** – It has been designed to work together with C. The VM offers a small, yet flexible C API. It’s C API effectively provides a shield between the internals of the VM and the outer world.
+- **Extending is easy** – It has been designed to work together with C. The VM offers a small, yet flexible C API. It’s C API effectively provides a shield between the internals of the VM and the outer world.
 
-- **Embeding is easy.** – The core uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. It’s easy to use multiple completely independent VMs in a single process if there should be a need. It needs only a handful of ANSI C library functions for operation. And even these can be further reduced. It has excellent portability to even the most restricted embedded environments.
+- **Embeding is easy** – The core is compact and uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. These features allow for multiple completely independent VMs in a single process. It needs only a handful of ANSI C library functions for operation. It has excellent portability to even the most restricted embedded environments.
 
-- **It can be sandboxed.** – Memory use as well as CPU usage can be restricted. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
+- **Allows for _smart_ sandboxing.** – Memory use as well as CPU usage can be restricted. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
-### PLANS WITH THE LANGUAGE
-
-## A FICTIONAL VIDEO-GAME CONSOLE
+### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE
 
 Later I want to build a fictional video-game console (almost like pico-8) that uses this as its coding language.
 
@@ -166,6 +171,10 @@ Cartridges would be stored as plain text in the console’s virtual drive. Later
 
 It would run on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
 
-## A ROGUE-LIKE VIDEO-GAME
+### PLANS WITH THE LANGUAGE – A CONFORTABLE VIDEO-GAME ENGINE
+
+...
+
+### PLANS WITH THE LANGUAGE – AN INOVATIVE ROGUE-LIKE VIDEO-GAME
 
 ...

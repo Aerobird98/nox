@@ -67,6 +67,10 @@ typedef struct sCallFrame {
 } CallFrame;
 
 typedef struct sVM {
+    Lexer lexer;
+    Parser parser;
+    Compiler *compiler;  // free? -> ??.
+
     CallFrame frames[FRAMES_MAX];
     int frameCount;
 
