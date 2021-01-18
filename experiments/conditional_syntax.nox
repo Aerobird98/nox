@@ -1,4 +1,5 @@
-while expression do statement
-do statement while expression
+while condition do statement
+do statement while condition
 if condition do statement else statement
 condition ? expression : expression
+# where condition is an expression

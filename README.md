@@ -50,7 +50,7 @@ block          -> "{" declaration* "}" ;
 statement      -> exprStmt | printStmt | returnStmt | ifStmt | whileStmt | block ;
 ```
 
-Declarations are statements that bind new identifiers or any of the other basic statement types. Note that `block` is a basic statement rule, but is also used as a nonterminal for function bodies:
+Declarations are statements that bind new identifiers or any of the other basic statement types. Note that `block` is a basic statement rule, but is also used as a nonterminal in function bodies:
 
 ```
 funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
@@ -300,7 +300,7 @@ Function bodies are always blocks. Inside those blocks, you can return a value u
 
 If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
 
-The top-level of a script is an implicitly defined function as well, so hitting a `return` there, will end execution early discarding any returned values.
+The top-level of a script is an implicitly defined function as well, so hitting a `return` there, will end execution early, discarding any returned values.
 
 ## Control flow
 
@@ -365,7 +365,7 @@ var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared, you can, naturally, access and assign a variable using its identifier:
+Once declared and initialized it’s considered defined, so you can, naturally, access and assign a variable using its identifier:
 
 ```
 var drink = "tea";
@@ -400,7 +400,7 @@ If you run it with a single argument, it expects that to be a path to a script, 
 
 ## Contributing
 
-**Every help is appreciated**. I am not a language designer (nor a full-time programer) so if you want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language are also **welcome**.
+**Every help is appreciated**. I’m not a language designer nor a full-time developer so if you want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language’s scemantics are also **welcome**.
 
 # License
 

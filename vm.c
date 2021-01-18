@@ -10,7 +10,7 @@ static VM vm;
 
 static ParseRule *getRule(TokenType type);
 
-static void errorAt(Token *token, const char *message) {
+static void syntaxErrorAt(Token *token, const char *message) {
     if (vm.parser.panicMode)
         return;
 
@@ -18,12 +18,16 @@ static void errorAt(Token *token, const char *message) {
 
     fprintf(stderr, "line %d: %s", token->line, message);
 
-    if (token->type == TOKEN_EOF) {
-        fprintf(stderr, " near end.");
-    } else if (token->type == TOKEN_ERROR) {
-        // Nothing.
-    } else {
-        fprintf(stderr, " near '%.*s'.", token->length, token->start);
+    switch (token->type) {
+        case TOKEN_EOF:
+            fprintf(stderr, " near end.");
+            break;
+        case TOKEN_ERROR:
+            // Nothing.
+            break;
+        default:
+            fprintf(stderr, " near '%.*s'.", token->length, token->start);
+            break;
     }
 
     fprintf(stderr, "\n");
@@ -31,12 +35,12 @@ static void errorAt(Token *token, const char *message) {
     vm.parser.hadError = true;
 }
 
-static void error(const char *message) {
-    errorAt(&vm.parser.previous, message);
+static void syntaxErrorAtCurrent(const char *message) {
+    syntaxErrorAt(&vm.parser.current, message);
 }
 
-static void errorAtCurrent(const char *message) {
-    errorAt(&vm.parser.current, message);
+static void syntaxError(const char *message) {
+    syntaxErrorAt(&vm.parser.previous, message);
 }
 
 static void advance() {
@@ -47,7 +51,7 @@ static void advance() {
         if (vm.parser.current.type != TOKEN_ERROR)
             break;
 
-        errorAtCurrent(vm.parser.current.start);
+        syntaxErrorAtCurrent(vm.parser.current.start);
     }
 }
 
@@ -85,7 +89,7 @@ static void consume(TokenType type, const char *message) {
         return;
     }
 
-    errorAtCurrent(message);
+    syntaxErrorAtCurrent(message);
 }
 
 static bool match(TokenType type) {
@@ -101,7 +105,7 @@ static void parsePrecedence(Precedence precedence) {
     advance();
     ParseFn prefixRule = getRule(vm.parser.previous.type)->prefix;
     if (prefixRule == NULL) {
-        error("Expect expression");
+        syntaxError("Expect expression");
         return;
     }
 
@@ -115,7 +119,7 @@ static void parsePrecedence(Precedence precedence) {
     }
 
     if (canAssign && match(TOKEN_EQUAL)) {
-        error("Cannot perform assignment");
+        syntaxError("Cannot perform assignment");
     }
 }
 
@@ -203,7 +207,7 @@ static void patchJump(int offset) {
     int jump = vm.compiler->function->chunk.count - offset - 2;
 
     if (jump > UINT16_MAX) {
-        error("Too much code to jump over");
+        syntaxError("Too much code to jump over");
     }
     vm.compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
     vm.compiler->function->chunk.code[offset + 1] = jump & 0xff;
@@ -215,7 +219,7 @@ static void emitLoop(int loopStart) {
     int offset = vm.compiler->function->chunk.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
-        error("Too much code to loop back");
+        syntaxError("Too much code to loop back");
 
     emitByte((offset >> 8) & 0xff);
     emitByte(offset & 0xff);
@@ -229,7 +233,7 @@ static void emitReturn() {
 static uint8_t makeConstant(Value value) {
     int constant = addConstant(&vm.compiler->function->chunk, value);
     if (constant > UINT8_MAX) {
-        error("Too many constants in one chunk");
+        syntaxError("Too many constants in one chunk");
         return 0;
     }
 
@@ -336,6 +340,7 @@ static void binary(bool canAssign) {
 }
 
 static void unary(bool canAssign) {
+    // Remember the operator.
     TokenType operatorType = vm.parser.previous.type;
 
     // Compile the operand.
@@ -400,7 +405,7 @@ static bool identifiersEqual(Token *a, Token *b) {
 
 static void addLocal(Compiler *compiler, Token identifier) {
     if (compiler->localCount == UINT8_COUNT) {
-        error("Too many variables are in scope");
+        syntaxError("Too many variables are in scope");
         return;
     }
 
@@ -421,7 +426,7 @@ static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal) {
     }
 
     if (upvalueCount == UINT8_COUNT) {
-        error("Too many variables are in scope");
+        syntaxError("Too many variables are in scope");
         return 0;
     }
 
@@ -436,7 +441,7 @@ static int resolveLocal(Compiler *compiler, Token *identifier) {
         Local *local = &compiler->locals[i];
         if (identifiersEqual(identifier, &local->identifier)) {
             if (local->depth == -1) {
-                error("Cannot resolve variable");
+                syntaxError("Cannot resolve variable");
             }
             return i;
         }
@@ -463,25 +468,6 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     return -1;
 }
 
-static void declareVariable(Compiler *compiler, Token *identifier) {
-    // Global variables are implicitly declared.
-    if (compiler->scopeDepth == 0)
-        return;
-
-    for (int i = compiler->localCount - 1; i >= 0; i--) {
-        Local *local = &compiler->locals[i];
-        if (local->depth != -1 && local->depth < compiler->scopeDepth) {
-            break;
-        }
-
-        if (identifiersEqual(identifier, &local->identifier)) {
-            error("Variable already declared in this scope");
-        }
-    }
-
-    addLocal(compiler, *identifier);
-}
-
 static void variable(bool canAssign) {
     uint8_t getOp, setOp;
     int arg = resolveLocal(vm.compiler, &vm.parser.previous);
@@ -505,6 +491,25 @@ static void variable(bool canAssign) {
     }
 
     emitByte((uint8_t)arg);
+}
+
+static void declareVariable(Compiler *compiler, Token *identifier) {
+    // Global variables are implicitly declared.
+    if (compiler->scopeDepth == 0)
+        return;
+
+    for (int i = compiler->localCount - 1; i >= 0; i--) {
+        Local *local = &compiler->locals[i];
+        if (local->depth != -1 && local->depth < compiler->scopeDepth) {
+            break;
+        }
+
+        if (identifiersEqual(identifier, &local->identifier)) {
+            syntaxError("Variable already declared in this scope");
+        }
+    }
+
+    addLocal(compiler, *identifier);
 }
 
 static uint8_t parseVariable(Compiler *compiler) {
@@ -558,7 +563,7 @@ static void call(bool canAssign) {
             expression();
             argCount++;
             if (argCount == UINT8_MAX) {
-                error("Cannot have more than 255 arguments");
+                syntaxError("Cannot have more than 255 arguments");
             }
         } while (match(TOKEN_COMMA));
     }
@@ -714,7 +719,7 @@ static void funDeclaration() {
         do {
             vm.compiler->function->arity++;
             if (vm.compiler->function->arity > UINT8_MAX) {
-                errorAtCurrent("Cannot have more than 255 parameters");
+                syntaxErrorAtCurrent("Cannot have more than 255 parameters");
             }
 
             uint8_t paramConstant = parseVariable(vm.compiler);
@@ -828,15 +833,17 @@ static Obj *allocateObject(size_t size, ObjType type) {
     vm.objects = object;
 
 #ifdef DEBUG_LOG_MEMORY
-    printf("Allocate %ld for %d %p\n", (long int)size, type, (void *)object);
+    printf("Allocate %ld for %p\n", (long int)size, (void *)object);
 #endif
 
     return object;
 }
 
+#define ALLOCATE_OBJ(type, objType) (type *)allocateObject(sizeof(type), objType)
+
 static void freeObject(Obj *object) {
 #ifdef DEBUG_LOG_MEMORY
-    printf("Free %d %p \n", object->type, (void *)object);
+    printf("Free %p \n", (void *)object);
 #endif
 
     switch (object->type) {
@@ -863,8 +870,6 @@ static void freeObject(Obj *object) {
         }
     }
 }
-
-#define ALLOCATE_OBJ(type, objType) (type *)allocateObject(sizeof(type), objType)
 
 static ObjString *allocateString(char *chars, int length, uint32_t hash) {
     ObjString *string = ALLOCATE_OBJ(ObjString, OBJ_STRING);
@@ -1235,7 +1240,18 @@ static EvalResult run(ObjFunction *function) {
             case OP_DIVIDE:
                 BINARY_OP(NUMBER_VAL, /);
                 break;
-            case OP_CONCAT:
+            case OP_NOT:
+                vm.stackTop[-1] = BOOL_VAL(valueFalsey(PEEK(0)));
+                break;
+            case OP_NEGATE: {
+                if (!IS_NUMBER(PEEK(0))) {
+                    runtimeError("Operand must be a number");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK(0)));
+                break;
+            }
+            case OP_CONCAT: {
                 if (!IS_STRING(PEEK(0)) || !IS_STRING(PEEK(1))) {
                     runtimeError("Operands must be strings");
                     return EVAL_RUNTIME_ERROR;
@@ -1246,16 +1262,6 @@ static EvalResult run(ObjFunction *function) {
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));
-                break;
-            case OP_NOT:
-                vm.stackTop[-1] = BOOL_VAL(valueFalsey(PEEK(0)));
-                break;
-            case OP_NEGATE: {
-                if (!IS_NUMBER(PEEK(0))) {
-                    runtimeError("Operand must be a number");
-                    return EVAL_RUNTIME_ERROR;
-                }
-                vm.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK(0)));
                 break;
             }
             case OP_PRINT: {
