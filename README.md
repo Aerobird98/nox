@@ -409,5 +409,5 @@ It is distributed under the [MIT license][], a short and simple permissive licen
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html
 [bob nystrom]: https://github.com/munificent
-[mit license]: https://raw.githubusercontent.com/Aerobird98/clox/master/LICENSE.txt
+[mit license]: https://raw.githubusercontent.com/Aerobird98/nox/master/LICENSE.txt
 [github]: https://github.com/Aerobird98/nox
