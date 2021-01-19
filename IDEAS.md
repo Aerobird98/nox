@@ -73,6 +73,7 @@
 - [ ] Consider support for special `for` loop syntaxes like `for i in 0..10: {}`, `for i in 0...10: {}` or `for k in collection: {}`.
   - Use a `{}` block as a non-terminal here.
 - [ ] Consider support for concurency trough special Wren-like *fiber*s. (novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent.)
+- [ ] Consider support for Wren-like OOP.
 - [ ] Consider support for some kind of module system.
 
   - Novel design idea: every script is a function, just load it into a variable and call it, it can have side effects and a return value like normal functions defined by the user. Handle Cyclic loading gracefully.
@@ -82,24 +83,18 @@
 
   var A = load("A")();
 
-  A.a(); # Prints "a".
-  A.b(); # Prints "b".
-  A.c(); # Prints "c".
+  print A.a; # Prints "1".
+  print A.b; # Prints "2".
+  print A.c; # Prints "3".
   ```
 
   ```
   # A
 
   return {
-    a() {
-      print "a";
-    },
-    b() {
-      print "b";
-    },
-    c() {
-      print "c";
-    }
+    a: 1,
+    b: 2,
+    c: 3
   }
   ```
 
