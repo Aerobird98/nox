@@ -78,9 +78,9 @@
   - Novel design idea: every script is a function, just load it into a variable and call it, it can have side effects and a return value like normal functions defined by the user. Handle Cyclic loading gracefully.
 
   ```
-  # B.nox
+  # B
 
-  var A = load("A.nox")();
+  var A = load("A")();
 
   A.a(); # Prints "a".
   A.b(); # Prints "b".
@@ -88,7 +88,7 @@
   ```
 
   ```
-  # A.nox
+  # A
 
   return {
     a() {
@@ -109,7 +109,7 @@
 
 - Doing the lexeme to value conversion in the compiler lifts that complexity from the lexer, but it does introduce some redundancy. The work to lex a number literal is awfully similar to the work required to convert a sequence of digit characters to a number value.
 
-- To see if two identifiers are the same, it would be a nice little optimization if we could check their hashes, but tokens aren’t full LoxStrings, so we haven’t calculated their hashes yet.
+- To see if two identifiers are the same, it would be a nice little optimization if we could check their hashes, but tokens aren’t full objStrings, so we haven’t calculated their hashes yet.
 
 - Most dynamic array implementations have a minimum threshold. We picked the number 8 somewhat arbitrarily. The right way to pick a value for this is to profile against real-world usage and see which constant makes the best performance trade-off between extra grows versus wasted space.
 
@@ -135,13 +135,13 @@
 
 - Emitting the `OP_NEGATE` or an `OP_NOT` instruction in the compiler after the operands does mean that the current token when the bytecode is written is not the `-`, `!` or `not` token. That _mostly_ doesn’t matter, except that we use that token for the line number to associate with that instruction. This means if we have a multi-line prefix expression, like negation:
 
-```
-1.| print
-2.| -
-3.| true;
-```
+  ```
+  1.| print
+  2.| -
+  3.| true;
+  ```
 
-Then the runtime error will be reported on the wrong line. Here, it would show the error on line 3, even though the `-` is on line 2. A more robust approach would be to store the token’s line before compiling the operand and then pass that into `emitByte()`.
+  Then the runtime error will be reported on the wrong line. Here, it would show the error on line 3, even though the `-` is on line 2. A more robust approach would be to store the token’s line before compiling the operand and then pass that into `emitByte()`.
 
 - We wrap every function in an `ObjClosure`, even if the function doesn’t actually close over and capture any surrounding local variables. This has a performance cost, but it simplifies the VM because we can always assume that the function we’re calling is an `ObjClosure`.
 
@@ -161,20 +161,18 @@ Then the runtime error will be reported on the wrong line. Here, it would show t
 
 - **Allows for _smart_ sandboxing.** – Memory use as well as CPU usage can be restricted. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
 
-### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE
+### PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-Later I want to build a fictional video-game console (almost like pico-8) that uses this as its coding language.
-
-It would have hard-coded limitations like a display of 128x128px/60fps with 16 colours (hard-coded into the cartrige), 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8px sprites (2048x2048px spritesheet) and 256x256 8x8px map cels (forming one 2048x2048px map chunk) running on a pixel-perfect, per-pixel particle physics engine. Six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
+It has been designed with hard-coded limitations in mind like a display of 128x128px/60fps with 16 colours (hard-coded into the console), 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8px sprites (2048x2048px spritesheet) and 256x256 8x8px map cels (forming one 2048x2048px map chunk), six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
 
 Cartridges would be stored as plain text in the console’s virtual drive. Later, it would have tools for editing code, music, sound, sprites and maps built right into the console. It would also have a built-in cartridge browser for searching carts from a local collection.
 
 It would run on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
 
-### PLANS WITH THE LANGUAGE – A CONFORTABLE VIDEO-GAME ENGINE
+### PLANS WITH THE LANGUAGE – A CONFORTABLE VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-...
+It has been designed to provide simple APIs for making games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it should be easy to share!
 
-### PLANS WITH THE LANGUAGE – AN INOVATIVE ROGUE-LIKE VIDEO-GAME
+### PLANS WITH THE LANGUAGE – AN INOVATIVE ROGUE-LIKE VIDEO-GAME WRITTEN IN THIS SCRIPTING LANGUAGE
 
 ...
