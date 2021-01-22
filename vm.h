@@ -6,29 +6,9 @@
 #include "table.h"
 #include "value.h"
 
-typedef enum ePrecedence {
-    PREC_NONE,
-    PREC_ASSIGNMENT,  // =
-    PREC_OR,          // or
-    PREC_AND,         // and
-    PREC_EQUALITY,    // == !=
-    PREC_COMPARISON,  // < > <= >=
-    PREC_TERM,        // + - ~
-    PREC_FACTOR,      // * /
-    PREC_UNARY,       // not ! -
-    PREC_CALL,        // ()
-    PREC_PRIMARY
-} Precedence;
-
-typedef void (*ParseFn)(bool canAssign);
-
-typedef struct sParseRule {
-    ParseFn prefix;
-    ParseFn infix;
-    Precedence precedence;
-} ParseRule;
-
 typedef struct sParser {
+    Lexer lexer;
+
     Token current;
     Token previous;
 
@@ -48,8 +28,8 @@ typedef struct sUpvalue {
 } Upvalue;
 
 typedef struct sCompiler {
-    struct sCompiler *enclosing;  // free? -> ??.
-    ObjFunction *function;        // free? -> ??.
+    struct sCompiler *enclosing;  // clear? -> cleared.
+    ObjFunction *function;        // clear? -> ??.
 
     Local locals[UINT8_COUNT];
     int localCount;
@@ -60,29 +40,87 @@ typedef struct sCompiler {
     int scopeDepth;
 } Compiler;
 
+typedef enum eOpCode {
+    OP_CONSTANT,
+    OP_NIL,
+    OP_TRUE,
+    OP_FALSE,
+    OP_POP,
+    OP_GET_LOCAL,
+    OP_SET_LOCAL,
+    OP_GET_UPVALUE,
+    OP_SET_UPVALUE,
+    OP_CLOSE_UPVALUE,
+    OP_GET_GLOBAL,
+    OP_DEFINE_GLOBAL,
+    OP_SET_GLOBAL,
+    OP_EQUAL,
+    OP_NOT_EQUAL,
+    OP_GREATER,
+    OP_GREATER_EQUAL,
+    OP_LESS,
+    OP_LESS_EQUAL,
+    OP_ADD,
+    OP_SUBTRACT,
+    OP_MULTIPLY,
+    OP_DIVIDE,
+    OP_NOT,
+    OP_NEGATE,
+    OP_CONCAT,
+    OP_PRINT,
+    OP_JUMP,
+    OP_AND,
+    OP_OR,
+    OP_LOOP,
+    OP_CALL,
+    OP_CLOSURE,
+    OP_RETURN,
+} OpCode;
+
 typedef struct sCallFrame {
-    ObjClosure *closure;  // free? -> ??.
-    uint8_t *ip;          // free? -> ??.
-    Value *slots;         // free? -> ??.
+    ObjClosure *closure;  // clear? -> ??.
+    uint8_t *ip;          // clear? -> ??.
+    Value *slots;         // clear? -> ??.
 } CallFrame;
 
 typedef struct sVM {
-    Lexer lexer;
     Parser parser;
-    Compiler *compiler;  // free? -> ??.
+    Compiler *compiler;  // clear? -> cleared.
 
     CallFrame frames[FRAMES_MAX];
     int frameCount;
 
     Value stack[STACK_MAX];
-    Value *stackTop;  // free? -> ??.
+    Value *stackTop;  // crear? -> ??.
 
     Table globals;
     Table strings;
 
-    Obj *objects;          // free? -> ??.
-    ObjUpvalue *upvalues;  // free? -> ??.
+    Obj *objects;          // clear? -> cleared.
+    ObjUpvalue *upvalues;  // clear? -> cleared.
 } VM;
+
+typedef enum ePrecedence {
+    PREC_NONE,
+    PREC_ASSIGNMENT,  // =
+    PREC_OR,          // or
+    PREC_AND,         // and
+    PREC_EQUALITY,    // == !=
+    PREC_COMPARISON,  // < > <= >=
+    PREC_TERM,        // + - ~
+    PREC_FACTOR,      // * /
+    PREC_UNARY,       // not ! -
+    PREC_CALL,        // ()
+    PREC_PRIMARY
+} Precedence;
+
+typedef void (*ParseFn)(VM *vm, bool canAssign);
+
+typedef struct sParseRule {
+    ParseFn prefix;
+    ParseFn infix;
+    Precedence precedence;
+} ParseRule;
 
 typedef enum eEvalResult {
     EVAL_OK,
@@ -90,16 +128,16 @@ typedef enum eEvalResult {
     EVAL_RUNTIME_ERROR
 } EvalResult;
 
-ObjString *takeString(char *chars, int length);
-ObjString *copyString(const char *chars, int length);
+ObjString *takeString(VM *vm, char *chars, int length);
+ObjString *copyString(VM *vm, const char *chars, int length);
 
-ObjUpvalue *allocateUpvalue(Value *slot);
-ObjFunction *allocateFunction();
-ObjClosure *allocateClosure(ObjFunction *function);
+ObjUpvalue *allocateUpvalue(VM *vm, Value *slot);
+ObjFunction *allocateFunction(VM *vm, ObjString *identifier);
+ObjClosure *allocateClosure(VM *vm, ObjFunction *function);
 
-void initVM();
-void freeVM();
+void initVM(VM *vm);
+void freeVM(VM *vm);
 
-EvalResult eval(const char *source);
+EvalResult eval(VM *vm, const char *source);
 
 #endif

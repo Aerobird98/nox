@@ -3,43 +3,6 @@
 
 #include "common.h"
 
-typedef enum eOpCode {
-    OP_CONSTANT,
-    OP_NIL,
-    OP_TRUE,
-    OP_FALSE,
-    OP_POP,
-    OP_GET_LOCAL,
-    OP_SET_LOCAL,
-    OP_GET_UPVALUE,
-    OP_SET_UPVALUE,
-    OP_CLOSE_UPVALUE,
-    OP_GET_GLOBAL,
-    OP_DEFINE_GLOBAL,
-    OP_SET_GLOBAL,
-    OP_EQUAL,
-    OP_NOT_EQUAL,
-    OP_GREATER,
-    OP_GREATER_EQUAL,
-    OP_LESS,
-    OP_LESS_EQUAL,
-    OP_ADD,
-    OP_SUBTRACT,
-    OP_MULTIPLY,
-    OP_DIVIDE,
-    OP_NOT,
-    OP_NEGATE,
-    OP_CONCAT,
-    OP_PRINT,
-    OP_JUMP,
-    OP_AND,
-    OP_OR,
-    OP_LOOP,
-    OP_CALL,
-    OP_CLOSURE,
-    OP_RETURN,
-} OpCode;
-
 typedef enum eObjType {
     OBJ_STRING,
     OBJ_UPVALUE,
@@ -49,7 +12,7 @@ typedef enum eObjType {
 
 typedef struct sObj {
     ObjType type;
-    struct sObj *next;
+    struct sObj *next;  // clear? -> ??.
 } Obj;
 
 typedef enum eValueType {
@@ -64,50 +27,50 @@ typedef struct sValue {
     union uAs {
         bool boolean;
         double number;
-        Obj *obj;
+        Obj *obj;  // clear? -> ??.
     } As;
 } Value;
 
 typedef struct sValueArray {
     int count;
     int capacity;
-    Value *values;
+    Value *values;  // clear? -> ??.
 } ValueArray;
 
 typedef struct sChunk {
     int count;
     int capacity;
-    uint8_t *code;
-    int *lines;
+    uint8_t *code;  // clear? -> ??.
+    int *lines;     // clear? -> ??.
     ValueArray constants;
 } Chunk;
 
 typedef struct sObjString {
     Obj obj;
     int length;
-    char *chars;
+    char *chars;  // clear? -> ??.
     uint32_t hash;
 } ObjString;
 
 typedef struct sObjUpvalue {
     Obj obj;
-    Value *location;
+    Value *location;  // clear? -> ??.
     Value closed;
-    struct sObjUpvalue *next;
+    struct sObjUpvalue *next;  // clear? -> ??.
 } ObjUpvalue;
 
 typedef struct sObjFunction {
     Obj obj;
     int arity;
     Chunk chunk;
-    ObjString *identifier;
+    ObjString *identifier;  // clear? -> ??.
     int upvalueCount;
 } ObjFunction;
 
 typedef struct sObjClosure {
     Obj obj;
-    ObjFunction *function;
-    ObjUpvalue **upvalues;
+    ObjFunction *function;  // clear? -> ??.
+    ObjUpvalue **upvalues;  // clear? -> ??.
     int upvalueCount;
 } ObjClosure;
 

@@ -1,5 +1,10 @@
+if condition: statement else statement
+while condition: statement
+
 while condition do statement
 do statement while condition
 if condition do statement else statement
 condition ? expression : expression
-# where condition is an expression
+
+if condition statement else statement
+while condition statement

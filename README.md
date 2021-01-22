@@ -1,10 +1,10 @@
 # Nox
 
-Nox is a simple and compact high-level “scripting” language. The syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined.
+Nox is a small and compact high-level “scripting” language.
 
 ## Grammar
 
-The lexical grammar is regular and used by the lexer to lex (group) characters into tokens. The syntactic grammar is context free and used by the parser to parse the linear sequence of tokens into bytecode:
+The grammar is compact. The lexical grammar is regular and used by the lexer to lex characters into tokens. The syntactic grammar is context free and used by the parser to parse the linear sequence of tokens into bytecode:
 
 ```
 DIGIT          -> "0" ... "9" ;
@@ -12,7 +12,7 @@ ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
 
 STRING         -> "\"" <any char except "\"">* "\"" ;
-NUMBER         -> ( "-" )? DIGIT+ ( "." DIGIT+ )? ;
+NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
 BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
@@ -36,7 +36,7 @@ assignment     -> IDENTIFIER "=" assignment | logic_or ;
 expression     -> assignment ;
 ```
 
-Basic statement rules produce side effects, but don’t introduce bindings.
+Statement rules produce side effects, but don’t introduce bindings.
 
 ```
 exprStmt       -> expression ";" ;
@@ -50,7 +50,7 @@ block          -> "{" declaration* "}" ;
 statement      -> exprStmt | printStmt | returnStmt | ifStmt | whileStmt | block ;
 ```
 
-Declarations are statements that bind new identifiers or any of the other basic statement types. Note that `block` is a basic statement rule, but is also used as a nonterminal in function bodies:
+Declarations are statements that bind new identifiers or any of the other basic statement types. Note that `block` is a statement rule, but is also used as a nonterminal in function bodies:
 
 ```
 funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
@@ -59,10 +59,10 @@ varDecl        -> "var" IDENTIFIER ( "=" expression )? ";" ;
 declaration    -> funDecl | varDecl | statement ;
 ```
 
-A program is therefore simply a series of declarations:
+A script is therefore simply a series of declarations:
 
 ```
-program        -> declaration* EOF ;
+script        -> declaration* EOF ;
 ```
 
 Nox don’t have block comments. Line comments start with `#` and end at the end of the line:
@@ -103,15 +103,11 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Numbers** – Nox only has one kind of number: double-precision floating point.
 
-  Since floating point numbers can also represent a wide range of integers, that covers a lot of territory, while keeping things simple.
-
-  There are two distinct literals for numbers:
+  Since floating point numbers can also represent a wide range of integers, that covers a lot of territory. There are two few distinct literals for numbers:
 
   ```
-  1234;   # A positive integer.
-  -1234;  # A negative integer.
-  12.34;  # A positive decimal number.
-  -12.34; # A negative decimal number.
+  1234;   # An integer.
+  12.34;  # A decimal number.
   ```
 
 - **Strings** – Like most languages, they’re enclosed in double quotes:
@@ -120,7 +116,6 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "A string";       # A string.
   "";               # The empty string.
   "123";            # This is a string, not a number.
-  "\\ \n \" \r \t"; # Yet-to-be-supported escapes.
   ```
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
@@ -365,13 +360,13 @@ var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared and initialized it’s considered defined, so you can, naturally, access and assign a variable using its identifier:
+Once declared and safely initialized it’s considered defined, so you can, naturally, access and assign a variable using its identifier:
 
 ```
-var drink = "tea";
-print drink; # Prints "tea".
-drink = "coffee";
-print drink; # Prints "coffee".
+var variable = "string";
+print variable; # Prints "string".
+variable = 123;
+print variable; # Prints "123".
 ```
 
 It’s an error to access or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.

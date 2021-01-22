@@ -2,6 +2,6 @@
 
 # In a statement.
 if true: {}
-if false {} else {}
+if false: {} else {}
 
 print "ok"; # expect: ok

@@ -29,9 +29,9 @@ static char *readFile(const char *path) {
     return buffer;
 }
 
-static void runFile(const char *path) {
+static void runFile(VM *vm, const char *path) {
     char *source = readFile(path);
-    EvalResult result = eval(source);
+    EvalResult result = eval(vm, source);
     free(source);
 
     if (result == EVAL_SYNTAX_ERROR)
@@ -40,7 +40,7 @@ static void runFile(const char *path) {
         exit(70);
 }
 
-static void repl() {
+static void repl(VM *vm) {
     char line[1024];
 
     for (;;) {
@@ -51,24 +51,25 @@ static void repl() {
             break;
         }
 
-        eval(line);
+        eval(vm, line);
     }
 }
 
 int main(int argc, const char *argv[]) {
-    initVM();
+    VM vm;
+    initVM(&vm);
 
     if (argc == 1) {
-        printf("%s 0.35.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
-        repl();
+        printf("%s 0.40.0 Copyright (c) 2020 Aerobird98\n", argv[0]);
+        repl(&vm);
     } else if (argc == 2) {
-        runFile(argv[1]);
+        runFile(&vm, argv[1]);
     } else {
         fprintf(stderr, "%s\n", "Too many arguments.");
         exit(64);
     }
 
-    freeVM();
+    freeVM(&vm);
 
     return 0;
 }

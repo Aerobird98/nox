@@ -218,7 +218,7 @@ Token lexToken(Lexer *lexer) {
         case '.':
             return makeToken(lexer, TOKEN_DOT);
         case '-':
-            return isDigit(peek(lexer)) ? number(lexer) : makeToken(lexer, TOKEN_MINUS);
+            return makeToken(lexer, TOKEN_MINUS);
         case '+':
             return makeToken(lexer, TOKEN_PLUS);
         case '/':

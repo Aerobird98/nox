@@ -5,14 +5,14 @@
 #include "value.h"
 
 typedef struct sEntry {
-    ObjString *key;
+    ObjString *key;  // clear? -> ??.
     Value value;
 } Entry;
 
 typedef struct sTable {
     int count;
     int capacity;
-    Entry *entries;
+    Entry *entries;  // clear? -> ??.
 } Table;
 
 void initTable(Table *table);
