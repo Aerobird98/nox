@@ -6,8 +6,6 @@
 - [x] Consider support for functional programing paradigms.
 - [ ] Consider support for object-oriented programing paradigms.
   - Wren-like classes, instances, fields and methods.
-- [ ] Consider support for prototype-based programing paradigms.
-  - Finch-like objects and messages.
 - [ ] Consider support for block comments like `/* */`.
 - [x] Consider using hashtags (`#`) for comments instead of double slashes (`//`) (if we don’t support block comments like `/* */` or need support for integer division like `//`).
 - [x] Consider using the `not` keyword for "logical not" in addition to the `!` operator (think of `!=`).
@@ -18,8 +16,9 @@
 - [ ] Consider support for compound assignment like `+=, -=, \*=, /=, %=, &=, |=, ^=, <<=, >>=`.
 - [ ] Consider support for increment, decrement operators like `++`, `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
+- [ ] Consider support for GDscript-like “short” multiply notation like `2 (2 (2))` which is `2 * 2 * 2`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
-- [ ] Consider support for true signed number literals like `-1` or `-1.0` (instead of using `-`, the negation operator).
+- [ ] Consider support for true signed number literals like `-1` or `-1.0` (instead of relying on `-`, the negation operator as the only way to define signed numbers).
 - [ ] Consider support for hexadecimal number literals like `0xff`.
 - [ ] Consider support for scientific notation and other Go-like features in number literals like `0.0314159e02`, `0.0314159e+02` or `314.159e-02` and others.
 - [ ] Consider printing `nan`, `-nan`, `inf` and `-inf` for the results of operations like `0/0`, `1/0` and `-1/0` respectively (instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF`)
@@ -31,23 +30,29 @@
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
   - It makes sense because the top-level is almost like an implicitly created `main` function.
 - [ ] Consider support for Go-like multi-value returns like `return 1, 2, 3;`.
+- [ ] Consider support for constant variables declared with `const`.
 - [ ] Consider allowing implicit variable declarations (assignment == declaration, everything is initialized to `nil`)
-  - It would give us a natural way to un-declare a variable (in-language sandboxing).
+  - It would give us a natural way to un-declare a variable (a way of safe in-language sandboxing).
   - It would mess up our carefully designed scope rules.
 - [ ] Consider support for Go-like multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
+  - If we have multi-variable declaration then support multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [ ] Consider writing some user-facing APIs.
   - User declared _global_ variables from C.
   - User declared native functions from C (replace print statments).
-- [ ] Consider writing detailed documentation of the implementation (aid it through comments in code), scemantics, syntax, grammar (and basic usage of the user-facing APIs if any).
+- [ ] Consider writing detailed documentation of the implementation, scemantics, syntax, grammar (and basic usage of the user-facing APIs if any) with comments in code.
 - [x] Consider writing a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider writing an automated test runner.
 - [ ] Consider maintaining a proper standard library.
+- [ ] Consider support for prototype-based programing paradigms.
+  - Finch-like objects and messages.
+  - First-class collections, arrays and dictionaries or Lua-like tables.
 - [ ] Consider support for first-class collections.
-  - Lua-like tables, with support for all types both as keys and values.
-  - Arrays like `[0, 1, 2, 3];` (ordered number keys (indexes), any types as values).
+  - Arrays like `[0, 1, 2, 3];` (ordered number keys (indices, numbered from `0`), any types as values).
   - Dictionaries like `{a: 0, b: 1, ["c"]: 2, [d]: 3};` (string keys, any types as values).
-- [ ] Consider support for a field access operator like `.` for Lua-like tables or dictionaries.
-- [ ] Consider support for subscript operators like `[0]` or `[-1]` to index into strings and collections.
+  - Lua-like tables, with support for all types both as keys and values with the syntax of dictionaries.
+- [ ] Consider support for a field access operator like `.` for dictionaries or Lua-like tables.
+- [ ] Consider support for subscript operators like `[0]` or `[-1]` to index into strings and collections like arrays, dictionaries or Lua-like tables.
+  - Negative indices count from the end of strings and collections like arrays.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10` (usable inside subscript operators like `[0..2]` and `[0...2]` or with special `for` loops).
 - [ ] Consider support for special `for` loop statements like `for i in 0..10: {}`, `for i in 0...10: {}` or `for k in collection: {}`.
   - Use a `{}` block as a non-terminal here.
@@ -59,35 +64,35 @@
   - Novel design idea: every script is a function, just load it into a variable and call it. They can have side effects and a return value like normal functions defined by the user.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
   - Zero static data,
-  - Register based VM,
+  - Good lexer,
+  - Good parser,
+    - Function signatures (parameters are part of the function definition).
+  - Good single-pass compiler
+  - Register based bytecode VM,
   - Computed gotos,
   - More specialized instructions,
-    - Dedicated operations for certain constant values,
-    - Fusing several common instruction sequences into one,
+    - Dedicated operations for certain constant values.
+    - Merging several common instruction sequences into one.
   - Smarter memory management,
-    - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors,
-    - NAN tagging, a compact value representation,
+    - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors.
+    - NAN tagging, a compact value representation.
   - Balanced hash tables,
     - Robin Hood hashing with backwards shifting,
     - Good hash function,
       - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
       - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
       - **It must be fast.** – Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
-  - Single pass compiler ((lexer->lex->(parser->parse->compiler->compile)->vm->run) == eval),
-  - *DFA*s,
-  - _Vaughan Pratt_’s “top-down operator precedence parsing”,
-  - Function signatures (parameters are part of the function definition),
   - Well-defined hard-coded limits.
-    - 65535 max code jump distance (back and forth, checked and limited),
-    - 255 max constants in one chunk (checked and limited),
-    - 255 max locals per-scope (checked and limited),
-    - 255 max upvalues (captured/closed locals) per-closures (checked and limited),
-    - 255 max function parameters (checked and limited),
-    - 255 max function arguments (checked and limited),
-    - 255 max consecutive function calls (checked and limited),
-    - 255 max function declaration depth (not limited nor checked yet),
-    - 255 max scope depth (not limited nor checked yet),
-    - 65535 (255x255) max. values on stack (limited but not checked yet),
+    - 65535 max code jump distance (back and forth, checked and limited).
+    - 255 max constants in one chunk (checked and limited).
+    - 255 max locals per-scope (checked and limited).
+    - 255 max upvalues (captured/closed locals) per-closures (checked and limited).
+    - 255 max function parameters (checked and limited).
+    - 255 max function arguments (checked and limited).
+    - 255 max consecutive function calls (checked and limited).
+    - 255 max function declaration depth (not limited nor checked yet).
+    - 255 max scope depth (not limited nor checked yet).
+    - 65535 (255x255) max. values on stack (limited but not checked yet).
 
 ## NOTES
 
@@ -105,7 +110,7 @@
 
 - Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current `CallFrame`. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink. Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will. Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request. This does mean we need to be careful to load and store the local ip back into the correct `CallFrame` when starting and ending function calls.
 
-- Recognizing that a few specific bytecode instructions often occur one after the other and creating a new single instruction that fuses those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Fusing several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower.
+- Recognizing that a few specific bytecode instructions often occur one after the other and creating a new single instruction that fuses those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around (255). Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower.
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
 
@@ -139,19 +144,21 @@
 
 ## EXPECTATIONS FOR THE LANGUAGE
 
-- **Syntax is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent and intuitive. It also has advanced features like closures and lots of finely tuned details.
+- **Its syntax is simple, but not simplistic.** – It has a simple, yet powerful syntax. The semantics are consistent, intuitive and compact. It also has advanced features like closures and lots of finely tuned details.
 
-- **Extending is easy** – It has been designed to work together with C. The VM offers a small, yet flexible C API. It’s C API effectively provides a shield between the internals of the VM and the outer world.
+- **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
 
-- **Embeding is easy** – The core is compact and uses zero static data. All C APIs require a single opaque handle which carries along the complete state of the VM. Memory use is strictly contained. The core does not leak memory. These features allow for multiple completely independent VMs in a single process. It needs only a handful of ANSI C library functions for operation. It has excellent portability to even the most restricted embedded environments.
+- **It’s fast and efficient.** – A fast single-pass compiler to tight bytecode, and a compact value and object representation makes it well suited for games. The core is compact and uses zero static data. Memory use is strictly contained. The core does not leak memory.
 
-- **Allows for _smart_ sandboxing.** – Memory use as well as CPU usage can be restricted. It’s even possible to manage multiple protection domains with different privilege levels in the same VM. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost.
+- **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your program into a flock of communicating coroutines.
+
+- **It’s a scripting language.** – It’s intended for embedding in games. You can have multiple completely independent VMs in a single process. Memory use as well as CPU usage can be restricted. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost. It has no dependencies besides a handful of ANSI C library functions. It offers an easy-to-use, small, yet flexible C API which effectively provides a shield between the internals of the VM and the outer world. All C APIs require a single opaque handle which carries along the complete state of the VM. It compiles cleanly as C99, C++98 or anything later.
 
 ## PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-It has been designed with hard-coded limitations in mind like a display of 128x128px/60fps with 16 colours (hard-coded into the console), 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8px sprites (2048x2048px spritesheet) and 256x256 8x8px map cels (forming one 2048x2048px map chunk), six buttons (+1), four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options.
+It has been designed with hard-coded limitations in mind like a display of 128x128px/60fps with 16 colours (hard-coded into the console), 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8px sprites (2048x2048px spritesheet) and 256 8x8px map cels (forming one 2048x2048px spritesheet), seven buttons, four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options with extended keyboard, mouse and gamepad support trough compiling the console in “overcharge” mode.
 
-Cartridges are stored as plain text in the console’s virtual drive. It has tools for editing code, music, sound, sprites and maps built right into the console. It has a built-in cartridge browser for searching carts from a local collection.
+Cartridges are stored as plain text in the console’s virtual drive. It has tools for editing code, music, sound, sprites and maps built right into the console. It also has a built-in cartridge browser for searching carts from a local collection.
 
 It runs on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
 
@@ -159,6 +166,6 @@ It runs on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
 
 It has been designed to provide simple APIs for making games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share.
 
-## PLANS WITH THE LANGUAGE – AN INOVATIVE ROGUE-LIKE VIDEO-GAME WRITTEN IN THIS SCRIPTING LANGUAGE
+## PLANS WITH THE LANGUAGE – A FEW INOVATIVE VIDEO-GAMES WRITTEN IN THIS SCRIPTING LANGUAGE
 
 ...

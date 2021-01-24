@@ -1,7 +1,8 @@
-  
-fun f()
 {
-  f(); # expect runtime error: Stack overflow.
-}
+  fun f()
+  {
+    f(); # expect runtime error: Stack overflow.
+  }
 
-f();
+  f();
+}
