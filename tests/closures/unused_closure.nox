@@ -4,8 +4,12 @@
 
 {
   var a = "a";
-  if false: {
-    fun f() { a; }
+  if false;
+  {
+    fun f()
+    {
+      a;
+    }
   }
 }
 

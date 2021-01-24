@@ -42,8 +42,8 @@ Statement rules produce side effects, but don’t introduce bindings.
 exprStmt       -> expression ";" ;
 printStmt      -> "print" expression ";" ;
 returnStmt     -> "return" expression? ";" ;
-ifStmt         -> "if" expression ":" statement ( "else" statement )? ;
-whileStmt      -> "while" expression ":" statement ;
+ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
+whileStmt      -> "while" expression ";" statement ;
 
 block          -> "{" declaration* "}" ;
 
@@ -304,13 +304,13 @@ All **control flow** statements are based on _deciding_ whether or not to do som
 An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
 ```
-if condition: print true;
+if condition; print true;
 ```
 
 Instead of a single statement, you can have a block:
 
 ```
-if condition:
+if condition;
 {
   print true;
 }
@@ -319,14 +319,14 @@ if condition:
 You may also provide an else branch. It will be executed if the condition is false:
 
 ```
-if condition: print true;
+if condition; print true;
 else print false;
 ```
 
 And, of course, it can take a block too:
 
 ```
-if condition:
+if condition;
 {
   print true;
 }
@@ -339,13 +339,13 @@ else
 A `while` loop executes the body repeatedly as long as the condition expression evaluates to `true`:
 
 ```
-while condition: print true;
+while condition; print true;
 ```
 
 And, it can take a block as well:
 
 ```
-while condition:
+while condition;
 {
   print true;
 }

@@ -1,1 +1,1 @@
-if true: "ok"; else var v; # expect compile error: Expect expression near 'var'.
+if true; "ok"; else var v; # expect compile error: Expect expression near 'var'.

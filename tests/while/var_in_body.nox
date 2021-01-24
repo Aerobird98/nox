@@ -1,1 +1,1 @@
-while true: var f; # expect compile error: Expect expression near 'var'.
+while true; var f; # expect compile error: Expect expression near 'var'.

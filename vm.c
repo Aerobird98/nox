@@ -636,7 +636,7 @@ static void block(VM *vm) {
 
 static void ifStatement(VM *vm) {
     expression(vm);
-    consume(&vm->parser, TOKEN_COLON, "Expect ':' after condition expression");
+    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
 
     int thenJump = emitJump(vm, OP_AND);
     emitByte(vm, OP_POP);
@@ -667,7 +667,7 @@ static void whileStatement(VM *vm) {
     int loopStart = vm->compiler->function->chunk.count;
 
     expression(vm);
-    consume(&vm->parser, TOKEN_COLON, "Expect ':' after condition expression");
+    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
 
     int exitJump = emitJump(vm, OP_AND);
     emitByte(vm, OP_POP);
