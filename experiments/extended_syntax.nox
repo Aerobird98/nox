@@ -1,5 +1,5 @@
 var i = 0;
-while i < 10:
+while i < 10;
 {
     print i;
     i++;
@@ -10,15 +10,16 @@ do
 {
     print i;
     i++;
-} while i < 10;
+}
+while i < 10;
 
 
-for index in 0..10:
+for index in 0..10
 {
    print("%(index)\n");
 }
 
-for index in 0...11:
+for index in 0...11
 {
    print("%(index)\n");
 }
@@ -35,13 +36,13 @@ var array = array[1..2];        # Error, if out of bounds.
 array[1]; # Error, if out of bounds.
 
 var i = 0;
-while i < 10:
+while i < 10;
 {
     print array[i];
     i++;
 }
 
-for index in array:
+for index in array
 {
     print("%(index): %(array[index])\n");
 }
@@ -59,6 +60,8 @@ var dictionary = {
         }
     },
 
+    luaStyle = nil,
+
     function() {},
     [variable]() {}
     ["functionName"]() {}
@@ -72,7 +75,7 @@ dictionary.function();
 dictionary[variable]();
 dictionary["functionName"]();
 
-for key in dictionary:
+for key in dictionary
 {
     print("%(key): %(dictionary[key])\n");
 }

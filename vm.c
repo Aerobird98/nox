@@ -117,7 +117,7 @@ static void parsePrecedence(VM *vm, Precedence precedence) {
     }
 
     if (canAssign && match(&vm->parser, TOKEN_EQUAL)) {
-        syntaxError(&vm->parser, "Cannot perform assignment");
+        syntaxError(&vm->parser, "Cannot resolve assignment");
     }
 }
 
@@ -231,7 +231,7 @@ static void emitReturn(VM *vm) {
 static uint8_t makeConstant(VM *vm, Value value) {
     int constant = writeConstant(&vm->compiler->function->chunk, value);
     if (constant > UINT8_MAX) {
-        syntaxError(&vm->parser, "Too many constants in one chunk");
+        syntaxError(&vm->parser, "Too many constants in chunk");
         return 0;
     }
 
@@ -267,7 +267,8 @@ static void literal(VM *vm, bool canAssign) {
             emitByte(vm, OP_NIL);
             break;
         default:
-            return;  // Unreachable.
+            // Do nothing.
+            ;
     }
 }
 
@@ -333,7 +334,8 @@ static void binary(VM *vm, bool canAssign) {
             emitByte(vm, OP_DIVIDE);
             break;
         default:
-            return;  // Unreachable.
+            // Do nothing.
+            ;
     }
 }
 
@@ -354,7 +356,8 @@ static void unary(VM *vm, bool canAssign) {
             emitByte(vm, OP_NEGATE);
             break;
         default:
-            return;  // Unreachable.
+            // Do nothing.
+            ;
     }
 }
 
@@ -372,7 +375,7 @@ static void initCompiler(VM *vm, Compiler *compiler, ObjString *identifier) {
     // for the VM's own internal use.
     // It's holding the function being called.
     // Since the slot has no name,
-    // the function body never accesses it.
+    // no one ever accesses it.
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
@@ -491,10 +494,10 @@ static void variable(VM *vm, bool canAssign) {
     emitByte(vm, (uint8_t)arg);
 }
 
-static void declareVariable(VM *vm, Compiler *compiler, Token *identifier) {
+static uint8_t declareVariable(VM *vm, Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
     if (compiler->scopeDepth == 0)
-        return;
+        return makeIdentifierConstant(vm, &vm->parser.previous);
 
     for (int i = compiler->localCount - 1; i >= 0; i--) {
         Local *local = &compiler->locals[i];
@@ -503,24 +506,16 @@ static void declareVariable(VM *vm, Compiler *compiler, Token *identifier) {
         }
 
         if (identifiersEqual(identifier, &local->identifier)) {
-            syntaxError(&vm->parser, "Variable already declared in this scope");
+            syntaxError(&vm->parser, "Variable is already in scope");
         }
     }
 
     addLocal(vm, compiler, *identifier);
+
+    return 0;
 }
 
-static uint8_t parseVariable(VM *vm, Compiler *compiler) {
-    consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-
-    declareVariable(vm, compiler, &vm->parser.previous);
-    if (compiler->scopeDepth > 0)
-        return 0;
-
-    return makeIdentifierConstant(vm, &vm->parser.previous);
-}
-
-static void markInitialized(Compiler *compiler) {
+static void initializeVariable(Compiler *compiler) {
     if (compiler->scopeDepth == 0)
         return;
 
@@ -529,7 +524,7 @@ static void markInitialized(Compiler *compiler) {
 
 static void defineVariable(VM *vm, Compiler *compiler, uint8_t global) {
     if (compiler->scopeDepth > 0) {
-        markInitialized(compiler);
+        initializeVariable(compiler);
         return;
     }
 
@@ -682,7 +677,7 @@ static void whileStatement(VM *vm) {
 static void blockStatement(VM *vm) {
     openScope(vm->compiler);
     block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after block statement");
+    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after statements");
     closeScope(vm, vm->compiler);
 }
 
@@ -703,8 +698,9 @@ static void statement(VM *vm) {
 }
 
 static void funDeclaration(VM *vm) {
-    uint8_t global = parseVariable(vm, vm->compiler);
-    markInitialized(vm->compiler);
+    consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    uint8_t global = declareVariable(vm, vm->compiler, &vm->parser.previous);
+    initializeVariable(vm->compiler);
 
     Compiler compiler;
     initCompiler(vm, &compiler, copyString(vm, vm->parser.previous.start, vm->parser.previous.length));
@@ -720,18 +716,19 @@ static void funDeclaration(VM *vm) {
                 syntaxErrorAtCurrent(&vm->parser, "Cannot have more than 255 parameters");
             }
 
-            uint8_t paramConstant = parseVariable(vm, vm->compiler);
+            consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+            uint8_t paramConstant = declareVariable(vm, vm->compiler, &vm->parser.previous);
             defineVariable(vm, vm->compiler, paramConstant);
         } while (match(&vm->parser, TOKEN_COMMA));
     }
     consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect '{' before function body");
+    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect '{' before statements");
     block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after function body");
+    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after statements");
 
-    // closeScope(vm.compiler);
+    //closeScope(vm.compiler);
 
     ObjFunction *function = closeCompiler(vm);
 
@@ -748,7 +745,8 @@ static void funDeclaration(VM *vm) {
 }
 
 static void varDeclaration(VM *vm) {
-    uint8_t global = parseVariable(vm, vm->compiler);
+    consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    uint8_t global = declareVariable(vm, vm->compiler, &vm->parser.previous);
 
     if (match(&vm->parser, TOKEN_EQUAL)) {
         expression(vm);
@@ -1012,12 +1010,12 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 return callClosure(vm, AS_CLOSURE(callee), argCount);
 
             default:
-                // Non-callable object type.
-                break;
+                // Do nothing.
+                ;
         }
     }
 
-    runtimeError(vm, "Cannot perform call");
+    runtimeError(vm, "Cannot resolve call");
     return false;
 }
 

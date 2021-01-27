@@ -1,1 +1,1 @@
-123(); # expect runtime error: Cannot perform call.
+123(); # expect runtime error: Cannot resolve call.

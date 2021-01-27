@@ -50,5 +50,5 @@ fun f()
   var vf0; var vf1; var vf2; var vf3; var vf4; var vf5; var vf6; var vf7;
   var vf8; var vf9; var vfa; var vfb; var vfc; var vfd; var vfe; var vff;
 
-  var v00; # expect compile error: Too many variables are in scope near 'v00'.
+  var v00; # expect syntax error: Too many variables are in scope near 'v00'.
 }

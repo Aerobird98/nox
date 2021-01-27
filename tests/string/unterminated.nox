@@ -1,1 +1,1 @@
-"this string has no close quote # expect compile error: Unterminated string.
+"this string has no close quote # expect syntax error: Unterminated string.

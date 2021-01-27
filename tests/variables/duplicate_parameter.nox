@@ -2,4 +2,4 @@ fun f(arg, arg)
 {
   "body";
 }
-# expect compile error: Variable already declared in this scope near 'arg'.
+# expect syntax error: Variable is already in scope near 'arg'.

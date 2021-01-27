@@ -1,1 +1,1 @@
-var nil = "value"; # expect compile error: Expect an identifier near 'nil'.
+var nil = "value"; # expect syntax error: Expect an identifier near 'nil'.

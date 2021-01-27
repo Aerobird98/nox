@@ -1,1 +1,1 @@
-nil(); # expect runtime error: Cannot perform call.
+nil(); # expect runtime error: Cannot resolve call.

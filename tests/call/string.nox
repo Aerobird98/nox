@@ -1,1 +1,1 @@
-"string"(); # expect runtime error: Cannot perform call.
+"string"(); # expect runtime error: Cannot resolve call.

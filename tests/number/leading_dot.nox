@@ -1,1 +1,1 @@
-.123; # expect compile error: Expect expression near '.'.
+.123; # expect syntax error: Expect expression near '.'.

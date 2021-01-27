@@ -1,1 +1,1 @@
-f(a | b); # expect compile error: Unexpected character.
+f(a | b); # expect syntax error: Unexpected character.

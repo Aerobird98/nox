@@ -2,7 +2,10 @@ var a = "outer";
 
 {
   var a = "inner";
-  print a; # expect: inner
+  print a;
 }
 
-print a; # expect: outer
+print a;
+
+# expect: inner
+# expect: outer

@@ -1,5 +1,5 @@
-if condition: statement else statement
-while condition: statement
+if condition; statement else statement
+while condition; statement
 
 while condition do statement
 do statement while condition
@@ -8,3 +8,4 @@ condition ? expression : expression
 
 if condition statement else statement
 while condition statement
+statement while condition

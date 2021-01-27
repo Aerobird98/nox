@@ -1,1 +1,1 @@
-var true = "value"; # expect compile error: Expect an identifier near 'true'.
+var true = "value"; # expect syntax error: Expect an identifier near 'true'.

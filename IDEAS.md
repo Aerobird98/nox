@@ -4,61 +4,61 @@
 
 - [x] Consider support for imperative programing paradigms.
 - [x] Consider support for functional programing paradigms.
-- [ ] Consider support for object-oriented programing paradigms.
-  - Wren-like classes, instances, fields and methods.
-- [ ] Consider support for block comments like `/* */`.
-- [x] Consider using hashtags (`#`) for comments instead of double slashes (`//`) (if we don’t support block comments like `/* */` or need support for integer division like `//`).
-- [x] Consider using the `not` keyword for "logical not" in addition to the `!` operator (think of `!=`).
-- [ ] Consider support for the modulo `%` operator.
-- [ ] Consider support for an integer division operator like `//`.
-- [ ] Consider support for bitwise operators like `&, |, ^, <<, >>` (fix C’s presedence in this regard).
-- [ ] Consider using the `&&` and `||` operators for "logical and" and "logical or" in addition to the keywords `and` and `or` (if we support bitwise operators as well).
-- [ ] Consider support for compound assignment like `+=, -=, \*=, /=, %=, &=, |=, ^=, <<=, >>=`.
-- [ ] Consider support for increment, decrement operators like `++`, `--`.
-- [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for GDscript-like “short” multiply notation like `2 (2 (2))` which is `2 * 2 * 2`.
-- [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
-- [ ] Consider support for true signed number literals like `-1` or `-1.0` (instead of relying on `-`, the negation operator as the only way to define signed numbers).
-- [ ] Consider support for hexadecimal number literals like `0xff`.
-- [ ] Consider support for scientific notation and other Go-like features in number literals like `0.0314159e02`, `0.0314159e+02` or `314.159e-02` and others.
-- [ ] Consider printing `nan`, `-nan`, `inf` and `-inf` for the results of operations like `0/0`, `1/0` and `-1/0` respectively (instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF`)
-- [ ] Consider support for real function *literal*s like `fun () {}` or maybe `() => {}`.
-  - Handle anonymus functions gracefully.
-- [ ] Consider support for string interpolation like `%(expression)` or `%expression` (instead of `~`, the concatenation operator).
-  - Allow formating in string interpolation.
-- [x] Consider allowing `return` at the top-level.
-  - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
-  - It makes sense because the top-level is almost like an implicitly created `main` function.
-- [ ] Consider support for Go-like multi-value returns like `return 1, 2, 3;`.
-- [ ] Consider support for constant variables declared with `const`.
-- [ ] Consider allowing implicit variable declarations (assignment == declaration, everything is initialized to `nil`)
-  - It would give us a natural way to un-declare a variable (a way of safe in-language sandboxing).
-  - It would mess up our carefully designed scope rules.
-- [ ] Consider support for Go-like multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
-  - If we have multi-variable declaration then support multi-variable assignment like `a, b, c = 3, 2, 1;`.
-- [ ] Consider writing some user-facing APIs.
-  - User declared _global_ variables from C.
-  - User declared native functions from C (replace print statments).
-- [ ] Consider writing detailed documentation of the implementation, scemantics, syntax, grammar (and basic usage of the user-facing APIs if any) with comments in code.
-- [x] Consider writing a good enough, comprehensive test suite (end-to-end).
-- [ ] Consider writing an automated test runner.
-- [ ] Consider maintaining a proper standard library.
 - [ ] Consider support for prototype-based programing paradigms.
   - Finch-like objects and messages.
-  - First-class collections, arrays and dictionaries or Lua-like tables.
+- [ ] Consider support for object-oriented programing paradigms.
+  - Wren-like classes, instances, fields and methods.
+- [ ] Consider support for block-comments like `/* */`.
+- [x] Consider support for `#` for comments instead of `//`.
+- [x] Consider using the `not` keyword for "logical not" in addition to the `!` operator.
+- [ ] Consider support for the modulo `%` operator.
+- [ ] Consider support for an integer division operator like `//`.
+- [ ] Consider support for bitwise operators like `&`, `|`, `^`, `<<` or `>>` with also fixing C’s presedence.
+- [ ] Consider using the `&&` and `||` operators for "logical and" and "logical or" in addition to the keywords `and` and `or`.
+- [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
+- [ ] Consider support for increment, decrement operators like `++` or `--`.
+- [ ] Consider support for C’s ternary (conditional) `?:` operator.
+- [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
+- [ ] Consider support for escape sequences in strings like `\\`, `\n`, `\"`, `\r`, `\t`, etc...
+- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the `-` operator as the only way to define signed numbers.
+- [ ] Connsider support for allowing the separation of successive digits with a `_` for readability like `10_000` is `10000`.
+- [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0`.
+- [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` for the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency.
+- [ ] Consider support for real function *literal*s like `fun () {}` or maybe `() => {}`.
+  - Handle anonymus functions gracefully.
+- [ ] Consider support for string interpolation like `%(expression)` or `%expression` instead of `~`, the concatenation operator.
+  - Allow formating in string interpolation.
+- [x] Consider support for allowing `return` at the top-level.
+  - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
+  - It makes sense because the top-level is almost like an implicitly created `main` function.
+- [ ] Consider support for allowing implicit variable declarations like assignment == declaration with everything initialized to `nil`
+  - It would give us a natural way to un-declare a variable and provide a way for safe in-language sandboxing.
+  - It would mess up our carefully designed scope rules.
+- [ ] Consider support for constant variables declared with `const`.
+- [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
+- [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
+- [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
+- [ ] Consider support for some user-facing APIs.
+  - User declared _global_ and _constant_ variables from C.
+  - User declared _native_ functions from C.
+- [x] Consider support for a good enough, comprehensive test suite (end-to-end).
+- [ ] Consider support for an automated test runner.
+- [ ] Consider support for a proper standard library.
 - [ ] Consider support for first-class collections.
-  - Arrays like `[0, 1, 2, 3];` (ordered number keys (indices, numbered from `0`), any types as values).
-  - Dictionaries like `{a: 0, b: 1, ["c"]: 2, [d]: 3};` (string keys, any types as values).
-  - Lua-like tables, with support for all types both as keys and values with the syntax of dictionaries.
-- [ ] Consider support for a field access operator like `.` for dictionaries or Lua-like tables.
-- [ ] Consider support for subscript operators like `[0]` or `[-1]` to index into strings and collections like arrays, dictionaries or Lua-like tables.
-  - Negative indices count from the end of strings and collections like arrays.
-- [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10` (usable inside subscript operators like `[0..2]` and `[0...2]` or with special `for` loops).
-- [ ] Consider support for special `for` loop statements like `for i in 0..10: {}`, `for i in 0...10: {}` or `for k in collection: {}`.
+  - Arrays like `[0, 1, 2, 3];` with ordered number keys numbered from `0` and support for any types as values.
+  - Dictionaries like `{a: 0, b: 1, ["c"]: 2, [d]: 3};` with string keys and support for any types as values.
+  - Lua-like tables like dictionaries, with support for all types both as keys and values.
+- [ ] Consider support for a field access operator like `.` for collections.
+- [ ] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
+  - Negative indices count from the end of strings and collections.
+  - Multi indices allow for in-place shuffle of strings and collections and provide a simple way of making sub- strings and collections.
+- [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
+  - Usable with `[]` operators, collections, multi-value returns, multi-variable declarations and assignment or `for` loops.
+- [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}` or `for k in collection {}`.
   - Use a `{}` block as a non-terminal here.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues.
+  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. We need a few keywords or built-in _native_ functions to truly support this like `try`, `yield` and `abort`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
   - Novel design idea: every script is a function, just load it into a variable and call it. They can have side effects and a return value like normal functions defined by the user.
@@ -66,8 +66,8 @@
   - Zero static data,
   - Good lexer,
   - Good parser,
+    - Good single-pass compiler
     - Function signatures (parameters are part of the function definition).
-  - Good single-pass compiler
   - Register based bytecode VM,
   - Computed gotos,
   - More specialized instructions,
@@ -90,9 +90,10 @@
     - 255 max function parameters (checked and limited).
     - 255 max function arguments (checked and limited).
     - 255 max consecutive function calls (checked and limited).
-    - 255 max function declaration depth (not limited nor checked yet).
     - 255 max scope depth (not limited nor checked yet).
+    - 255 max function declaration depth (not limited nor checked yet).
     - 65535 (255x255) max. values on stack (limited but not checked yet).
+- [ ] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the user-facing APIs if any.
 
 ## NOTES
 
@@ -110,13 +111,13 @@
 
 - Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current `CallFrame`. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink. Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will. Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request. This does mean we need to be careful to load and store the local ip back into the correct `CallFrame` when starting and ending function calls.
 
-- Recognizing that a few specific bytecode instructions often occur one after the other and creating a new single instruction that fuses those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around (255). Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower.
+- Recognizing that a few specific bytecode instructions often occur one after the other and creating a new single instruction that fuses those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower.
+
+- When multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. A simple optimization would be to have a specialized `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a specialized `OP_CLOSE_UPVALUES` instruction.
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
 
 - Our simple local array is well suited for calculating the stack slot of each local variable. But it means that when the compiler resolves a reference to a variable, we have to do a linear scan through the array.
-
-- When multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. A simple optimization would be to have a specialized `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a specialized `OP_CLOSE_UPVALUES` instruction.
 
 - There’s nothing preventing us from closing the outermost function scope in the compiler and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so was just unnecessary because the runtime discards all of the stack slots used by the function implicitly when it pops the call frame.
 
@@ -148,7 +149,7 @@
 
 - **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
 
-- **It’s fast and efficient.** – A fast single-pass compiler to tight bytecode, and a compact value and object representation makes it well suited for games. The core is compact and uses zero static data. Memory use is strictly contained. The core does not leak memory.
+- **It’s fast and efficient.** – A fast single-pass compiler to tight bytecode, and a compact value and object representation makes it well suited for games. The core is efficient and uses zero static data. Memory use is strictly contained and it does not leak memory.
 
 - **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your program into a flock of communicating coroutines.
 

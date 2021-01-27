@@ -4,7 +4,7 @@ Nox is a small and compact high-level “scripting” language.
 
 ## Grammar
 
-The grammar is compact. The lexical grammar is regular and used by the lexer to lex characters into tokens. The syntactic grammar is context free and used by the parser to parse the linear sequence of tokens into bytecode:
+Nox’s grammar is simple. The lexical grammar is regular and used by the lexer to lex characters into tokens. While the syntactic grammar is context-free and used by the parser to parse the linear sequence of tokens into bytecode:
 
 ```
 DIGIT          -> "0" ... "9" ;
@@ -15,14 +15,16 @@ STRING         -> "\"" <any char except "\"">* "\"" ;
 NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
 BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
+
+LITERAL        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL ;
 ```
 
-Expressions produce values. Nox encodes the precedence relationships directly and uses a separate rule for each precedence level to make it explicit:
+Expressions produce values in the form of unary and binary operators with different levels of precedence, each as a separate rule:
 
 ```
 grouping       -> "(" expression ")" ;
 
-primary        -> NUMBER | BOOLEAN | STRING | NIL | IDENTIFIER | grouping ;
+primary        -> LITERAL | grouping ;
 call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
 unary          -> ( "!" | "not" | "-" ) unary | call ;
 factor         -> unary ( ( "/" | "*" ) unary )* ;
@@ -50,7 +52,7 @@ block          -> "{" declaration* "}" ;
 statement      -> exprStmt | printStmt | returnStmt | ifStmt | whileStmt | block ;
 ```
 
-Declarations are statements that bind new identifiers or any of the other basic statement types. Note that `block` is a statement rule, but is also used as a nonterminal in function bodies:
+Declarations are the statement rules that bind new identifiers or any of the other statement rules. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
 
 ```
 funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
@@ -65,13 +67,17 @@ A script is therefore simply a series of declarations:
 script        -> declaration* EOF ;
 ```
 
-Nox don’t have block comments. Line comments start with `#` and end at the end of the line:
+## Syntax
+
+Nox’s syntax is pretty clean and it supports mainly functional and imperative programing paradigms.
+
+Line comments start with `#` and end at the end of the line. Nox don’t support block comments:
 
 ```
 # This is a comment.
 ```
 
-One way to get a quick feel for a language’s style is to see what words it reserves. Here’s what Nox has:
+One way to get a quick feel for a language’s style is to see what words it reserves:
 
 ```
 and else false fun if nil not or print return true var while
@@ -103,24 +109,25 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Numbers** – Nox only has one kind of number: double-precision floating point.
 
-  Since floating point numbers can also represent a wide range of integers, that covers a lot of territory. There are two few distinct literals for numbers:
+  Since floating point numbers can also represent a wide range of integers, that covers a lot of territory. There are only two distinct literals for numbers:
 
   ```
   1234;   # An integer.
   12.34;  # A decimal number.
   ```
 
-- **Strings** – Like most languages, they’re enclosed in double quotes:
+- **Strings** – Like most languages, they’re enclosed in double quotes supporting only standard ASCII characters and a handful of escape sequences.
 
   ```
-  "A string";       # A string.
-  "";               # The empty string.
-  "123";            # This is a string, not a number.
+  "A string";           # A string.
+  "";                   # The empty string.
+  "123";                # This is a string, not a number.
+  "\\, \n, \", \r, \t"; # Supported escape sequences.
   ```
 
 - **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
 
-  They’re real values that you can get a reference to, store in variables, pass around, etc. A function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type.
+  They’re real values that you can store in variables, get a reference to, pass around, etc. A function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type but also immediately binds them to a newly defined variable.
 
   ```
   fun function() {}
@@ -197,25 +204,20 @@ false or false; # false.
 true or false;  # true.
 ```
 
-The `~` operator is used to concatenate two strings:
+The `~` operator is used to concatenate values of any kinds into a string, even different types:
 
 ```
 concatenate ~ me;
 ```
 
-You can access already defined variables trough their identifier:
+Variable reference and assignment are also expressions. You can reference already defined variables trough their identifier and assign to them with the `=` operator:
 
 ```
 variable;
-```
-
-You can assign to already defined variables with the `=` operator:
-
-```
 variable = "value";
 ```
 
-A function call expression looks the same as it does in C:
+A function call looks the same as it does in C:
 
 ```
 function(a, b);
@@ -228,21 +230,21 @@ function(); # This is a function call.
 function;   # This is just a reference.
 ```
 
-All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from loosest to tightest:
+All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
 | PREC. | OPERATOR  | DESCRIPTION                | ASSOCIATES |
 | ----- | --------- | -------------------------- | ---------- |
-| 0     | NONE      | NONE                       | NONE       |
-| 1     | =         | Assignment                 | Right      |
-| 2     | or        | Logical or                 | Left       |
-| 3     | and       | Logical and                | Left       |
-| 4     | == !=     | Equality, Inequality       | Left       |
-| 5     | < > <= >= | Comparison                 | Left       |
-| 6     | + - ~     | Add, Subtract, Concatenate | Left       |
-| 7     | \* /      | Multiply, Divide           | Left       |
-| 8     | not ! -   | Logical not, Negate        | Right      |
-| 9     | ()        | Call                       | Left       |
 | 10    | PRIMARY   | PRIMARY                    | PRIMARY    |
+| 9     | ()        | Call                       | Left       |
+| 8     | not ! -   | Logical not, Negate        | Right      |
+| 7     | \* /      | Multiply, Divide           | Left       |
+| 6     | + - ~     | Add, Subtract, Concatenate | Left       |
+| 5     | < > <= >= | Comparison                 | Left       |
+| 4     | == !=     | Equality, Inequality       | Left       |
+| 3     | and       | Logical and                | Left       |
+| 2     | or        | Logical or                 | Left       |
+| 1     | =         | Assignment                 | Right      |
+| 0     | NONE      | NONE                       | NONE       |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
@@ -293,13 +295,13 @@ Function bodies are always blocks. Inside those blocks, you can return a value u
 }
 ```
 
-If execution reaches the end of the block without hitting a `return`, it implicitly returns `nil`.
+If execution reaches the end of that block without hitting a `return`, it implicitly returns `nil`.
 
-The top-level of a script is an implicitly defined function as well, so hitting a `return` there, will end execution early, discarding any returned values.
+The top-level of a script is sort of an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
 
 ## Control flow
 
-All **control flow** statements are based on _deciding_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
+**Control flow** statements are the kinds of statements that _decidide_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
 An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
@@ -360,7 +362,7 @@ var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared and safely initialized it’s considered defined, so you can, naturally, access and assign a variable using its identifier:
+Once declared and safely initialized it’s considered defined, so you can, naturally, reference and assign a variable using its identifier:
 
 ```
 var variable = "string";
@@ -369,15 +371,15 @@ variable = 123;
 print variable; # Prints "123".
 ```
 
-It’s an error to access or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
+It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ and _block_ scope together with “late-bound” variables at the top-level. A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+Nox, like most modern languages, uses _lexical_ and _block_ scope together with “late-bound” variables at the top-level. A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-Nox is an open source project developed by me and occasional contributors from the open source community.
+Nox is an open source language designed and developed by me and contributors from the open source community.
 
 The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
@@ -387,11 +389,11 @@ Nox lives on [Github](). To play around with it, sync it down, then:
 - Run `make MODE=debug` to build in _debug_ mode.
 - Run `make clean` to clean all built files.
 
-Once you’ve got it built and running, you’ll be at the main interpreter prompt.
+Once you’ve got it built and running, without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will evaluate them immediately.
 
-If you run it without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will interpret them immediately.
+If you run it with a single argument, it expects that to be a path to a script, and it will load and run that script. Scripts are usually stored in plain text files with a `.nox` file extension.
 
-If you run it with a single argument, it expects that to be a path to a script, and it will load and run that script. Scripts are stored in plain text files with a `.nox` file extension.
+Otherwise it will signal an error.
 
 ## Contributing
 

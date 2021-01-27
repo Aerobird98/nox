@@ -1,3 +1,3 @@
 fun f(a, b c, d, e, g) {}
-# expect compile error: Expect ')' after parameters near 'c'.
-# expect compile error: Expect '}' after function body near end.
+# expect syntax error: Expect ')' after parameters near 'c'.
+# expect syntax error: Expect '}' after statements near end.
