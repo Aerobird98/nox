@@ -10,6 +10,62 @@ static ParseRule *getRule(TokenType type);
 static void statement(VM *vm);
 static void declaration(VM *vm);
 
+static void initValueArray(ValueArray *array) {
+    array->values = NULL;
+    array->capacity = 0;
+    array->count = 0;
+}
+
+static void writeValueArray(ValueArray *array, Value value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeValueArray(ValueArray *array) {
+    FREE_ARRAY(Value, array->values, array->capacity);
+    initValueArray(array);
+}
+
+static void initChunk(Chunk *chunk) {
+    chunk->count = 0;
+    chunk->capacity = 0;
+    chunk->code = NULL;
+    chunk->lines = NULL;
+    initValueArray(&chunk->constants);
+}
+
+static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
+    if (chunk->capacity < chunk->count + 1) {
+        int oldCapacity = chunk->capacity;
+        chunk->capacity = GROW_CAPACITY(oldCapacity);
+        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
+
+        chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
+    }
+
+    chunk->code[chunk->count] = byte;
+    chunk->lines[chunk->count] = line;
+    chunk->count++;
+}
+
+static void freeChunk(Chunk *chunk) {
+    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
+    FREE_ARRAY(int, chunk->lines, chunk->capacity);
+    freeValueArray(&chunk->constants);
+    initChunk(chunk);
+}
+
+static int writeConstant(Chunk *chunk, Value value) {
+    writeValueArray(&chunk->constants, value);
+    return chunk->constants.count - 1;
+}
+
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
     if (parser->panicMode)
         return;
@@ -101,6 +157,132 @@ static bool match(Parser *parser, TokenType type) {
     return true;
 }
 
+static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
+    Obj *object = (Obj *)reallocate(NULL, 0, size);
+    object->type = type;
+    object->next = vm->objects;
+    vm->objects = object;
+
+#ifdef DEBUG_LOG_MEMORY
+    printf("Allocate %ld %p %d.\n", (long int)size, (void *)object, object->type);
+#endif
+
+    return object;
+}
+
+#define ALLOCATE_OBJ(vm, type, objType) (type *)allocateObject(vm, sizeof(type), objType)
+
+static void freeObject(Obj *object) {
+#ifdef DEBUG_LOG_MEMORY
+    printf("Free %p %d.\n", (void *)object, object->type);
+#endif
+
+    switch (object->type) {
+        case OBJ_STRING: {
+            ObjString *string = (ObjString *)object;
+            FREE_ARRAY(char, string->chars, string->length + 1);
+            FREE(ObjString, object);
+            break;
+        }
+        case OBJ_UPVALUE:
+            FREE(ObjUpvalue, object);
+            break;
+        case OBJ_FUNCTION: {
+            ObjFunction *function = (ObjFunction *)object;
+            freeChunk(&function->chunk);
+            FREE(ObjFunction, object);
+            break;
+        }
+        case OBJ_CLOSURE: {
+            ObjClosure *closure = (ObjClosure *)object;
+            FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
+            FREE(ObjClosure, object);
+            break;
+        }
+    }
+}
+
+static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash) {
+    ObjString *string = ALLOCATE_OBJ(vm, ObjString, OBJ_STRING);
+    string->length = length;
+    string->chars = chars;
+    string->hash = hash;
+
+    tableSet(&vm->strings, string, NIL_VAL);
+
+    return string;
+}
+
+static ObjString *takeString(VM *vm, char *chars, int length) {
+    uint32_t hash = tableHashString(chars, length);
+    ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
+
+    if (interned != NULL) {
+        FREE_ARRAY(char, chars, length + 1);
+        return interned;
+    }
+
+    return allocateString(vm, chars, length, hash);
+}
+
+static ObjString *copyString(VM *vm, const char *chars, int length) {
+    uint32_t hash = tableHashString(chars, length);
+    ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
+
+    if (interned != NULL)
+        return interned;
+
+    char *heapChars = ALLOCATE(char, length + 1);
+    memcpy(heapChars, chars, length);
+    heapChars[length] = '\0';
+
+    return allocateString(vm, heapChars, length, hash);
+}
+
+static ObjString *concatString(VM *vm, ObjString *a, ObjString *b) {
+    int length = a->length + b->length;
+    char *chars = ALLOCATE(char, length + 1);
+    memcpy(chars, a->chars, a->length);
+    memcpy(chars + a->length, b->chars, b->length);
+    chars[length] = '\0';
+
+    ObjString *result = takeString(vm, chars, length);
+    return result;
+}
+
+static ObjUpvalue *allocateUpvalue(VM *vm, Value *slot) {
+    ObjUpvalue *upvalue = ALLOCATE_OBJ(vm, ObjUpvalue, OBJ_UPVALUE);
+    upvalue->location = slot;
+    upvalue->closed = NIL_VAL;
+    upvalue->next = NULL;
+    return upvalue;
+}
+
+static ObjFunction *allocateFunction(VM *vm, ObjString *identifier) {
+    ObjFunction *function = ALLOCATE_OBJ(vm, ObjFunction, OBJ_FUNCTION);
+
+    function->arity = 0;
+    function->upvalueCount = 0;
+    function->identifier = identifier;
+    initChunk(&function->chunk);
+
+    return function;
+}
+
+static ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
+    ObjUpvalue **upvalues = ALLOCATE(ObjUpvalue *, function->upvalueCount);
+    for (int i = 0; i < function->upvalueCount; i++) {
+        upvalues[i] = NULL;
+    }
+
+    ObjClosure *closure = ALLOCATE_OBJ(vm, ObjClosure, OBJ_CLOSURE);
+    closure->function = function;
+    closure->upvalues = upvalues;
+    closure->upvalueCount = function->upvalueCount;
+
+    return closure;
+}
+
 static void parsePrecedence(VM *vm, Precedence precedence) {
     advance(&vm->parser);
     ParseFn prefixRule = getRule(vm->parser.previous.type)->prefix;
@@ -130,62 +312,6 @@ static void expression(VM *vm) {
 static void grouping(VM *vm, bool canAssign) {
     expression(vm);
     consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after expression");
-}
-
-static void initValueArray(ValueArray *array) {
-    array->values = NULL;
-    array->capacity = 0;
-    array->count = 0;
-}
-
-static void writeValueArray(ValueArray *array, Value value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
-    }
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-static void freeValueArray(ValueArray *array) {
-    FREE_ARRAY(Value, array->values, array->capacity);
-    initValueArray(array);
-}
-
-static void initChunk(Chunk *chunk) {
-    chunk->count = 0;
-    chunk->capacity = 0;
-    chunk->code = NULL;
-    chunk->lines = NULL;
-    initValueArray(&chunk->constants);
-}
-
-static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
-    if (chunk->capacity < chunk->count + 1) {
-        int oldCapacity = chunk->capacity;
-        chunk->capacity = GROW_CAPACITY(oldCapacity);
-        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
-
-        chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
-    }
-
-    chunk->code[chunk->count] = byte;
-    chunk->lines[chunk->count] = line;
-    chunk->count++;
-}
-
-static void freeChunk(Chunk *chunk) {
-    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
-    FREE_ARRAY(int, chunk->lines, chunk->capacity);
-    freeValueArray(&chunk->constants);
-    initChunk(chunk);
-}
-
-static int writeConstant(Chunk *chunk, Value value) {
-    writeValueArray(&chunk->constants, value);
-    return chunk->constants.count - 1;
 }
 
 static void emitByte(VM *vm, uint8_t byte) {
@@ -722,7 +848,7 @@ static void funDeclaration(VM *vm) {
     block(vm);
     consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after statements");
 
-    //closeScope(vm.compiler);
+    closeScope(vm, vm->compiler);
 
     ObjFunction *function = closeCompiler(vm);
 
@@ -792,132 +918,6 @@ static void runtimeError(VM *vm, const char *message, ...) {
     resetStack(vm);
 }
 
-static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
-    Obj *object = (Obj *)reallocate(NULL, 0, size);
-    object->type = type;
-    object->next = vm->objects;
-    vm->objects = object;
-
-#ifdef DEBUG_LOG_MEMORY
-    printf("Allocate %ld for %p\n", (long int)size, (void *)object);
-#endif
-
-    return object;
-}
-
-#define ALLOCATE_OBJ(vm, type, objType) (type *)allocateObject(vm, sizeof(type), objType)
-
-static void freeObject(Obj *object) {
-#ifdef DEBUG_LOG_MEMORY
-    printf("Free %p \n", (void *)object);
-#endif
-
-    switch (object->type) {
-        case OBJ_STRING: {
-            ObjString *string = (ObjString *)object;
-            FREE_ARRAY(char, string->chars, string->length + 1);
-            FREE(ObjString, object);
-            break;
-        }
-        case OBJ_UPVALUE:
-            FREE(ObjUpvalue, object);
-            break;
-        case OBJ_FUNCTION: {
-            ObjFunction *function = (ObjFunction *)object;
-            freeChunk(&function->chunk);
-            FREE(ObjFunction, object);
-            break;
-        }
-        case OBJ_CLOSURE: {
-            ObjClosure *closure = (ObjClosure *)object;
-            FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
-            FREE(ObjClosure, object);
-            break;
-        }
-    }
-}
-
-static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash) {
-    ObjString *string = ALLOCATE_OBJ(vm, ObjString, OBJ_STRING);
-    string->length = length;
-    string->chars = chars;
-    string->hash = hash;
-
-    tableSet(&vm->strings, string, NIL_VAL);
-
-    return string;
-}
-
-ObjString *takeString(VM *vm, char *chars, int length) {
-    uint32_t hash = tableHashString(chars, length);
-    ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
-
-    if (interned != NULL) {
-        FREE_ARRAY(char, chars, length + 1);
-        return interned;
-    }
-
-    return allocateString(vm, chars, length, hash);
-}
-
-ObjString *copyString(VM *vm, const char *chars, int length) {
-    uint32_t hash = tableHashString(chars, length);
-    ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
-
-    if (interned != NULL)
-        return interned;
-
-    char *heapChars = ALLOCATE(char, length + 1);
-    memcpy(heapChars, chars, length);
-    heapChars[length] = '\0';
-
-    return allocateString(vm, heapChars, length, hash);
-}
-
-static ObjString *concatString(VM *vm, ObjString *a, ObjString *b) {
-    int length = a->length + b->length;
-    char *chars = ALLOCATE(char, length + 1);
-    memcpy(chars, a->chars, a->length);
-    memcpy(chars + a->length, b->chars, b->length);
-    chars[length] = '\0';
-
-    ObjString *result = takeString(vm, chars, length);
-    return result;
-}
-
-ObjUpvalue *allocateUpvalue(VM *vm, Value *slot) {
-    ObjUpvalue *upvalue = ALLOCATE_OBJ(vm, ObjUpvalue, OBJ_UPVALUE);
-    upvalue->location = slot;
-    upvalue->closed = NIL_VAL;
-    upvalue->next = NULL;
-    return upvalue;
-}
-
-ObjFunction *allocateFunction(VM *vm, ObjString *identifier) {
-    ObjFunction *function = ALLOCATE_OBJ(vm, ObjFunction, OBJ_FUNCTION);
-
-    function->arity = 0;
-    function->upvalueCount = 0;
-    function->identifier = identifier;
-    initChunk(&function->chunk);
-
-    return function;
-}
-
-ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
-    ObjUpvalue **upvalues = ALLOCATE(ObjUpvalue *, function->upvalueCount);
-    for (int i = 0; i < function->upvalueCount; i++) {
-        upvalues[i] = NULL;
-    }
-
-    ObjClosure *closure = ALLOCATE_OBJ(vm, ObjClosure, OBJ_CLOSURE);
-    closure->function = function;
-    closure->upvalues = upvalues;
-    closure->upvalueCount = function->upvalueCount;
-
-    return closure;
-}
-
 static void printFunction(ObjFunction *function) {
     printf("%s", function->identifier->chars);
 }
@@ -956,7 +956,7 @@ void printValue(Value value) {
     }
 }
 
-bool valuesEqual(Value a, Value b) {
+static bool valuesEqual(Value a, Value b) {
     if (a.type != b.type)
         return false;
 
@@ -974,7 +974,7 @@ bool valuesEqual(Value a, Value b) {
     return false;
 }
 
-bool valueFalsey(Value value) {
+static bool valueFalsey(Value value) {
     return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
 }
 

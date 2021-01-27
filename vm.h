@@ -28,8 +28,8 @@ typedef struct sUpvalue {
 } Upvalue;
 
 typedef struct sCompiler {
-    struct sCompiler *enclosing;  // clear? -> cleared.
-    ObjFunction *function;        // clear? -> ??.
+    struct sCompiler *enclosing;
+    ObjFunction *function;
 
     Local locals[UINT8_COUNT];
     int localCount;
@@ -78,26 +78,26 @@ typedef enum eOpCode {
 } OpCode;
 
 typedef struct sCallFrame {
-    ObjClosure *closure;  // clear? -> ??.
-    uint8_t *ip;          // clear? -> ??.
-    Value *slots;         // clear? -> ??.
+    ObjClosure *closure;
+    uint8_t *ip;
+    Value *slots;
 } CallFrame;
 
 typedef struct sVM {
     Parser parser;
-    Compiler *compiler;  // clear? -> cleared.
+    Compiler *compiler;
 
     CallFrame frames[FRAMES_MAX];
     int frameCount;
 
     Value stack[STACK_MAX];
-    Value *stackTop;  // crear? -> ??.
+    Value *stackTop;
 
     Table globals;
     Table strings;
 
-    Obj *objects;          // clear? -> cleared.
-    ObjUpvalue *upvalues;  // clear? -> cleared.
+    Obj *objects;
+    ObjUpvalue *upvalues;
 } VM;
 
 typedef enum ePrecedence {
@@ -127,13 +127,6 @@ typedef enum eEvalResult {
     EVAL_SYNTAX_ERROR,
     EVAL_RUNTIME_ERROR
 } EvalResult;
-
-ObjString *takeString(VM *vm, char *chars, int length);
-ObjString *copyString(VM *vm, const char *chars, int length);
-
-ObjUpvalue *allocateUpvalue(VM *vm, Value *slot);
-ObjFunction *allocateFunction(VM *vm, ObjString *identifier);
-ObjClosure *allocateClosure(VM *vm, ObjFunction *function);
 
 void initVM(VM *vm);
 void freeVM(VM *vm);

@@ -1,10 +1,7 @@
 # Makefile for building a single configuration of the interpreter. It expects
 # some optional variables to be passed in for:
-#
-# MODE         "debug" or "release".
-# NAME         Name of the executable.
 
-MODE ?= release
+MODE ?= nil
 NAME ?= nox
 
 CC ?= gcc
@@ -13,7 +10,7 @@ RM ?= rm -f
 CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 
 # Mode configuration.
-ifeq ($(MODE),debug)
+ifeq ($(MODE),dbg)
 	CFLAGS += -Og -g3 -DDEBUG
 else
 	CFLAGS += -O3

@@ -12,7 +12,7 @@ typedef enum eObjType {
 
 typedef struct sObj {
     ObjType type;
-    struct sObj *next;  // clear? -> ??.
+    struct sObj *next;
 } Obj;
 
 typedef enum eValueType {
@@ -27,50 +27,50 @@ typedef struct sValue {
     union uAs {
         bool boolean;
         double number;
-        Obj *obj;  // clear? -> ??.
+        Obj *obj;
     } As;
 } Value;
 
 typedef struct sValueArray {
     int count;
     int capacity;
-    Value *values;  // clear? -> ??.
+    Value *values;
 } ValueArray;
 
 typedef struct sChunk {
     int count;
     int capacity;
-    uint8_t *code;  // clear? -> ??.
-    int *lines;     // clear? -> ??.
+    uint8_t *code;
+    int *lines;
     ValueArray constants;
 } Chunk;
 
 typedef struct sObjString {
     Obj obj;
     int length;
-    char *chars;  // clear? -> ??.
+    char *chars;
     uint32_t hash;
 } ObjString;
 
 typedef struct sObjUpvalue {
     Obj obj;
-    Value *location;  // clear? -> ??.
+    Value *location;
     Value closed;
-    struct sObjUpvalue *next;  // clear? -> ??.
+    struct sObjUpvalue *next;
 } ObjUpvalue;
 
 typedef struct sObjFunction {
     Obj obj;
     int arity;
     Chunk chunk;
-    ObjString *identifier;  // clear? -> ??.
+    ObjString *identifier;
     int upvalueCount;
 } ObjFunction;
 
 typedef struct sObjClosure {
     Obj obj;
-    ObjFunction *function;  // clear? -> ??.
-    ObjUpvalue **upvalues;  // clear? -> ??.
+    ObjFunction *function;
+    ObjUpvalue **upvalues;
     int upvalueCount;
 } ObjClosure;
 
@@ -106,7 +106,5 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
 
 void printValue(Value value);
-bool valuesEqual(Value a, Value b);
-bool valueFalsey(Value value);
 
 #endif

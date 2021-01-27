@@ -385,9 +385,9 @@ The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() lang
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
-- Run `make` or `make MODE=release` to build in _release_ mode.
-- Run `make MODE=debug` to build in _debug_ mode.
-- Run `make clean` to clean all built files.
+- Run `make` to build like _normal_.
+- Run `make MODE=dbg` to build in _debug_.
+- Run `make clean` to clean built files.
 
 Once you’ve got it built and running, without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will evaluate them immediately.
 
