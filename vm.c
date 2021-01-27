@@ -7,6 +7,8 @@
 #endif
 
 static ParseRule *getRule(TokenType type);
+static void statement(VM *vm);
+static void declaration(VM *vm);
 
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
     if (parser->panicMode)
@@ -129,9 +131,6 @@ static void grouping(VM *vm, bool canAssign) {
     expression(vm);
     consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
-
-static void statement(VM *vm);
-static void declaration(VM *vm);
 
 static void initValueArray(ValueArray *array) {
     array->values = NULL;
@@ -371,11 +370,6 @@ static void initCompiler(VM *vm, Compiler *compiler, ObjString *identifier) {
 
     vm->compiler = compiler;
 
-    // The compiler implicitly claims stack slot zero,
-    // for the VM's own internal use.
-    // It's holding the function being called.
-    // Since the slot has no name,
-    // no one ever accesses it.
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;

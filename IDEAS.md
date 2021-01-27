@@ -101,6 +101,8 @@
 
 - Doing the lexeme to value conversion in the compiler lifts that complexity from the lexer, but it does introduce some redundancy. The work to lex a number literal is awfully similar to the work required to convert a sequence of digit characters to a number value.
 
+- The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called. Since the slot has no name, it cannot be referenced.
+
 - To see if two identifiers are the same, it would be a nice little optimization if we could check their hashes, but tokens aren’t full objStrings, so we haven’t calculated their hashes yet.
 
 - Most dynamic array implementations have a minimum threshold. We picked the number 8 somewhat arbitrarily. The right way to pick a value for this is to profile against real-world usage and see which constant makes the best performance trade-off between extra grows versus wasted space.
@@ -151,21 +153,13 @@
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight bytecode, and a compact value and object representation makes it well suited for games. The core is efficient and uses zero static data. Memory use is strictly contained and it does not leak memory.
 
-- **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your program into a flock of communicating coroutines.
+- **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your code into a flock of communicating coroutines.
 
-- **It’s a scripting language.** – It’s intended for embedding in games. You can have multiple completely independent VMs in a single process. Memory use as well as CPU usage can be restricted. It can be sandboxed _in_ itself and with standard in-language calls, providing for maximum flexibility at minimum cost. It has no dependencies besides a handful of ANSI C library functions. It offers an easy-to-use, small, yet flexible C API which effectively provides a shield between the internals of the VM and the outer world. All C APIs require a single opaque handle which carries along the complete state of the VM. It compiles cleanly as C99, C++98 or anything later.
+- **It’s a scripting language.** – It’s intended for embedding in games. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, small, yet flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
-## PLANS WITH THE LANGUAGE – A FICTIONAL VIDEO-GAME CONSOLE WITH THIS AS ITS SCRIPTING LANGUAGE
+## PLANS WITH THE LANGUAGE – A CONFORTABLE 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-It has been designed with hard-coded limitations in mind like a display of 128x128px/60fps with 16 colours (hard-coded into the console), 32kb of cartridge size, 4-channel chip-blerps, a maximum of 256 8x8px sprites (2048x2048px spritesheet) and 256 8x8px map cels (forming one 2048x2048px spritesheet), seven buttons, four movement, 2 for actions (X & Y or A & B) and one branded _console_ button for accesing other options with extended keyboard, mouse and gamepad support trough compiling the console in “overcharge” mode.
-
-Cartridges are stored as plain text in the console’s virtual drive. It has tools for editing code, music, sound, sprites and maps built right into the console. It also has a built-in cartridge browser for searching carts from a local collection.
-
-It runs on anything with a ~700MHz CPU (like on a Raspberry PI Zero).
-
-## PLANS WITH THE LANGUAGE – A CONFORTABLE VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
-
-It has been designed to provide simple APIs for making games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share.
+It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share.
 
 ## PLANS WITH THE LANGUAGE – A FEW INOVATIVE VIDEO-GAMES WRITTEN IN THIS SCRIPTING LANGUAGE
 
