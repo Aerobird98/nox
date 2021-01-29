@@ -1,2 +1,2 @@
 return;
-print "bad";
+print("bad");

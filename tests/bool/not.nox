@@ -1,7 +1,7 @@
-print !true; # expect: false
-print !false; # expect: true
-print !!true; # expect: true
+print(!true);  # Expect: false
+print(!false); # Expect: true
+print(!!true); # Expect: true
 
-print not true; # expect: false
-print not false; # expect: true
-print not not true; # expect: true
+print(not true);     # Expect: false
+print(not false);    # Expect: true
+print(not not true); # Expect: true

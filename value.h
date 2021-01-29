@@ -5,9 +5,10 @@
 
 typedef enum eObjType {
     OBJ_STRING,
-    OBJ_UPVALUE,
+    OBJ_NATIVE,
     OBJ_FUNCTION,
-    OBJ_CLOSURE
+    OBJ_UPVALUE,
+    OBJ_CLOSURE,
 } ObjType;
 
 typedef struct sObj {
@@ -31,24 +32,10 @@ typedef struct sValue {
     } As;
 } Value;
 
-typedef struct sValueArray {
-    int count;
-    int capacity;
-    Value *values;
-} ValueArray;
-
-typedef struct sChunk {
-    int count;
-    int capacity;
-    uint8_t *code;
-    int *lines;
-    ValueArray constants;
-} Chunk;
-
 typedef struct sObjString {
     Obj obj;
-    int length;
     char *chars;
+    int length;
     uint32_t hash;
 } ObjString;
 
@@ -59,11 +46,35 @@ typedef struct sObjUpvalue {
     struct sObjUpvalue *next;
 } ObjUpvalue;
 
+typedef struct sValueArray {
+    int count;
+    int capacity;
+    Value *values;
+} ValueArray;
+
+typedef struct sByteArray {
+    int count;
+    int capacity;
+    uint8_t *values;
+} ByteArray;
+
+typedef struct sIntArray {
+    int count;
+    int capacity;
+    int *values;
+} IntArray;
+
+typedef struct sChunk {
+    ByteArray bytes;
+    IntArray lines;
+    ValueArray constants;
+} Chunk;
+
 typedef struct sObjFunction {
     Obj obj;
-    int arity;
-    Chunk chunk;
     ObjString *identifier;
+    Chunk chunk;
+    int arity;
     int upvalueCount;
 } ObjFunction;
 
@@ -73,6 +84,15 @@ typedef struct sObjClosure {
     ObjUpvalue **upvalues;
     int upvalueCount;
 } ObjClosure;
+
+typedef Value (*NativeFn)(int argCount, Value *args);
+
+typedef struct sObjNative {
+    Obj obj;
+    ObjString *identifier;
+    int arity;
+    NativeFn function;
+} ObjNative;
 
 #define IS_NUMBER(value) ((value).type == VAL_NUMBER)
 #define IS_BOOL(value) ((value).type == VAL_BOOL)
@@ -97,11 +117,13 @@ static inline bool isObjType(Value value, ObjType type) {
 #define IS_OBJ_TYPE(value, type) (isObjType(value, type))
 
 #define IS_STRING(value) (IS_OBJ_TYPE(value, OBJ_STRING))
+#define IS_NATIVE(value) (IS_OBJ_TYPE(value, OBJ_NATIVE))
 #define IS_FUNCTION(value) (IS_OBJ_TYPE(value, OBJ_FUNCTION))
 #define IS_CLOSURE(value) (IS_OBJ_TYPE(value, OBJ_CLOSURE))
 
 #define AS_STRING(value) ((ObjString *)AS_OBJ(value))
 #define AS_CSTRING(value) (((ObjString *)AS_OBJ(value))->chars)
+#define AS_NATIVE(value) (((ObjNative *)AS_OBJ(value)))
 #define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
 #define AS_CLOSURE(value) ((ObjClosure *)AS_OBJ(value))
 

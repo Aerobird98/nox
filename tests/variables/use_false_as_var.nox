@@ -1,1 +1,0 @@
-var false = "value"; # expect syntax error: Expect an identifier near 'false'.

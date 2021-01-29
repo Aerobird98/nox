@@ -1,4 +1,0 @@
-var a = "outer";
-{
-  var a = a; # expect syntax error: Cannot resolve variable near 'a'.
-}

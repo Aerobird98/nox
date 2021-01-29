@@ -2,6 +2,14 @@
 
 Nox is a small and compact high-level “scripting” language.
 
+- **It’s clean and reasonal.** – It has a clean, yet powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
+
+- **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
+
+- **It’s fast and efficient.** – A fast single-pass compiler to tight bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
+
+- **It’s a scripting language.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
+
 ## Grammar
 
 Nox’s grammar is simple. The lexical grammar is regular and used by the lexer to lex characters into tokens. While the syntactic grammar is context-free and used by the parser to parse the linear sequence of tokens into bytecode:
@@ -19,7 +27,7 @@ NIL            -> "nil" ;
 LITERAL        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL ;
 ```
 
-Expressions produce values in the form of unary and binary operators with different levels of precedence, each as a separate rule:
+Expressions produce values in the form of unary and binary operators with different levels of precedence. In the grammar each has its separate rule:
 
 ```
 grouping       -> "(" expression ")" ;
@@ -38,21 +46,20 @@ assignment     -> IDENTIFIER "=" assignment | logic_or ;
 expression     -> assignment ;
 ```
 
-Statement rules produce side effects, but don’t introduce bindings.
+Statement rules produce side effects, but don’t introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
 
 ```
 exprStmt       -> expression ";" ;
-printStmt      -> "print" expression ";" ;
 returnStmt     -> "return" expression? ";" ;
 ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
 whileStmt      -> "while" expression ";" statement ;
 
 block          -> "{" declaration* "}" ;
 
-statement      -> exprStmt | printStmt | returnStmt | ifStmt | whileStmt | block ;
+statement      -> exprStmt | returnStmt | ifStmt | whileStmt | block ;
 ```
 
-Declarations are the statement rules that bind new identifiers or any of the other statement rules. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
+Declarations are statement rules that bind new identifiers:
 
 ```
 funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
@@ -77,10 +84,10 @@ Line comments start with `#` and end at the end of the line. Nox don’t support
 # This is a comment.
 ```
 
-One way to get a quick feel for a language’s style is to see what words it reserves:
+One way to get a quick feel for a language’s style is to see what keywords it reserves:
 
 ```
-and else false fun if nil not or print return true var while
+and else false fun if nil not or return true var while
 ```
 
 Naming rules are similar to other programming languages. Identifiers start with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
@@ -262,40 +269,35 @@ Nox has both expressions and **statement**s. Where an expression’s main job is
 A `;` is used to separate statements:
 
 ```
-someStatement; anotherStatement;
-thirdStatement;
+statement; statement;
+statement;
 ```
 
 An expression followed by a `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
 
 ```
-"some expression";
+"string expression";
 ```
 
-A `print` statement evaluates a single expression and displays the result to the user.
-
-```
-print someExpression;
-```
-
-If you want to pack a series of statements where a single one is expected, you can wrap them up in a **block**. Nox uses `{}` for blocks:
+If you want to pack a series of statements where a single one is expected wrap them up in a **block**. Nox uses `{}` for blocks:
 
 ```
 {
-  "A statement.";
-  "Two statements.";
+  statement;
+  statement;
 }
 ```
 
 Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
 
 ```
+fun f()
 {
-  return someValue;
+  return value;
 }
 ```
 
-If execution reaches the end of that block without hitting a `return`, it implicitly returns `nil`.
+If called and execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`.
 
 The top-level of a script is sort of an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
 
@@ -303,10 +305,11 @@ The top-level of a script is sort of an implicitly defined `main` function, thus
 
 **Control flow** statements are the kinds of statements that _decidide_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
-An `if` statement executes one of two statements based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
+An `if` statement executes the next statement based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
 ```
-if condition; print true;
+if condition;
+statement;
 ```
 
 Instead of a single statement, you can have a block:
@@ -314,15 +317,18 @@ Instead of a single statement, you can have a block:
 ```
 if condition;
 {
-  print true;
+  statement;
+  statement;
 }
 ```
 
-You may also provide an else branch. It will be executed if the condition is false:
+If you also provide an else branch, it will be executed when the condition is false:
 
 ```
-if condition; print true;
-else print false;
+if condition;
+statement;
+else
+statement;
 ```
 
 And, of course, it can take a block too:
@@ -330,18 +336,21 @@ And, of course, it can take a block too:
 ```
 if condition;
 {
-  print true;
+  statement;
+  statement;
 }
 else
 {
-  print false;
+  statement;
+  statement;
 }
 ```
 
-A `while` loop executes the body repeatedly as long as the condition expression evaluates to `true`:
+A `while` loop executes the next statement repeatedly as long as the condition expression evaluates to `true`:
 
 ```
-while condition; print true;
+while condition;
+statement;
 ```
 
 And, it can take a block as well:
@@ -349,33 +358,34 @@ And, it can take a block as well:
 ```
 while condition;
 {
-  print true;
+  statement;
 }
 ```
 
 ## Declarations
 
-You declare variables using `var` declaration statements. They’re named slots for storing values. Variables can store values of any type, and a single variable can even store values of different types at different times. If you omit the initializer, the variable’s value defaults to `nil`:
+We declare variables using `var` declaration statements. They’re named slots for storing values. Variables can store values of any type, and a single variable can even store values of different types at different times. If the initializer is omited, the variable’s value defaults to `nil`:
 
 ```
 var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared and safely initialized it’s considered defined, so you can, naturally, reference and assign a variable using its identifier:
+Once declared and safely initialized it’s considered defined, then you can, naturally, reference and assign a variable using its identifier:
 
 ```
 var variable = "string";
-print variable; # Prints "string".
+print(variable); # Prints string.
+
 variable = 123;
-print variable; # Prints "123".
+print(variable); # Prints 123.
 ```
 
 It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ and _block_ scope together with “late-bound” variables at the top-level. A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+Nox, like most modern languages, uses _lexical_ and true _block_ scope with dynamicaly resolved variables at the top-level. A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
@@ -385,8 +395,8 @@ The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() lang
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
-- Run `make` to build like _normal_.
-- Run `make MODE=dbg` to build in _debug_.
+- Run `make` or `make GG=0` to build like _normal_.
+- Run `make GG=1` to build in _debug_.
 - Run `make clean` to clean built files.
 
 Once you’ve got it built and running, without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will evaluate them immediately.

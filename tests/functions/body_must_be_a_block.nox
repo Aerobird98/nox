@@ -1,3 +1,0 @@
-fun f() 123;
-# expect syntax error: Expect '{' before statements near '123'.
-# expect syntax error: Expect '}' after statements near end.

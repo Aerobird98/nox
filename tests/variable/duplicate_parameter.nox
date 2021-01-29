@@ -1,0 +1,5 @@
+fun f(arg, arg)
+{
+  "body";
+}
+# Expect syntax error: Variable is already in scope near 'arg'.

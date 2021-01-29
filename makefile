@@ -1,16 +1,15 @@
 # Makefile for building a single configuration of the interpreter. It expects
 # some optional variables to be passed in for:
 
-MODE ?= nil
-NAME ?= nox
-
+GG ?= 0
+NM ?= nox
 CC ?= gcc
-RM ?= rm -f
+RM ?= rm
 
 CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 
-# Mode configuration.
-ifeq ($(MODE),dbg)
+# DEBUG configuration.
+ifeq ($(GG),1)
 	CFLAGS += -Og -g3 -DDEBUG
 else
 	CFLAGS += -O3
@@ -26,7 +25,7 @@ OBJECTS := $(notdir $(SOURCES:.c=.o))
 .PHONY: clean
 
 # Link the interpreter.
-$(NAME): $(OBJECTS)
+$(NM): $(OBJECTS)
 	@ $(CC) $(CFLAGS) $^ -o $@
 
 # Compile object files.
@@ -36,4 +35,4 @@ $(NAME): $(OBJECTS)
 # Clean all built files.
 clean:
 	@ $(RM) $(OBJECTS)
-	@ $(RM) $(NAME)
+	@ $(RM) $(NM)

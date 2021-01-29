@@ -1,8 +1,8 @@
 var a = "before";
-print a; # expect: before
+print(a); # Expect: before
 
 a = "after";
-print a; # expect: after
+print(a); # Expect: after
 
-print a = "arg"; # expect: arg
-print a; # expect: arg
+print(a = "arg"); # Expect: arg
+print(a);         # Expect: arg

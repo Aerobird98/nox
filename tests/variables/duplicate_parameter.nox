@@ -1,5 +1,0 @@
-fun f(arg, arg)
-{
-  "body";
-}
-# expect syntax error: Variable is already in scope near 'arg'.

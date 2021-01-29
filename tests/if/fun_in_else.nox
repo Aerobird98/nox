@@ -1,1 +1,1 @@
-if true; "ok"; else fun f() {} # expect syntax error: Expect expression near 'fun'.
+if true; "ok"; else fun f() {} # Expect syntax error: Expect expression near 'fun'.

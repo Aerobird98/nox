@@ -1,1 +1,1 @@
-while true; var f; # expect syntax error: Expect expression near 'var'.
+while true; var f; # Expect syntax error: Expect expression near 'var'.

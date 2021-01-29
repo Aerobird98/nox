@@ -1,1 +1,1 @@
-true(); # expect runtime error: Cannot resolve call.
+true(); # Expect runtime error: Cannot resolve call.

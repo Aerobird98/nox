@@ -1,4 +1,0 @@
-fun f(a)
-{
-  var a; # expect syntax error: Variable is already in scope near 'a'.
-}

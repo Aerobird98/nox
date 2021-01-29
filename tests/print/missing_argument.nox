@@ -1,1 +1,0 @@
-print; # expect syntax error: Expect expression near ';'.

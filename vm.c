@@ -10,62 +10,6 @@ static ParseRule *getRule(TokenType type);
 static void statement(VM *vm);
 static void declaration(VM *vm);
 
-static void initValueArray(ValueArray *array) {
-    array->values = NULL;
-    array->capacity = 0;
-    array->count = 0;
-}
-
-static void writeValueArray(ValueArray *array, Value value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
-    }
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-static void freeValueArray(ValueArray *array) {
-    FREE_ARRAY(Value, array->values, array->capacity);
-    initValueArray(array);
-}
-
-static void initChunk(Chunk *chunk) {
-    chunk->count = 0;
-    chunk->capacity = 0;
-    chunk->code = NULL;
-    chunk->lines = NULL;
-    initValueArray(&chunk->constants);
-}
-
-static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
-    if (chunk->capacity < chunk->count + 1) {
-        int oldCapacity = chunk->capacity;
-        chunk->capacity = GROW_CAPACITY(oldCapacity);
-        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
-
-        chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
-    }
-
-    chunk->code[chunk->count] = byte;
-    chunk->lines[chunk->count] = line;
-    chunk->count++;
-}
-
-static void freeChunk(Chunk *chunk) {
-    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
-    FREE_ARRAY(int, chunk->lines, chunk->capacity);
-    freeValueArray(&chunk->constants);
-    initChunk(chunk);
-}
-
-static int writeConstant(Chunk *chunk, Value value) {
-    writeValueArray(&chunk->constants, value);
-    return chunk->constants.count - 1;
-}
-
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
     if (parser->panicMode)
         return;
@@ -123,7 +67,6 @@ static void synchronize(Parser *parser) {
             case TOKEN_VAR:
             case TOKEN_IF:
             case TOKEN_WHILE:
-            case TOKEN_PRINT:
             case TOKEN_RETURN:
                 return;
             default:
@@ -157,6 +100,95 @@ static bool match(Parser *parser, TokenType type) {
     return true;
 }
 
+static void initByteArray(ByteArray *array) {
+    array->count = 0;
+    array->capacity = 0;
+    array->values = NULL;
+}
+
+static void byteArrayAdd(ByteArray *array, uint8_t value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+        array->values = GROW_ARRAY(uint8_t, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeByteArray(ByteArray *array) {
+    FREE_ARRAY(uint8_t, array->values, array->capacity);
+    initByteArray(array);
+}
+
+static void initIntArray(IntArray *array) {
+    array->count = 0;
+    array->capacity = 0;
+    array->values = NULL;
+}
+
+static void intArrayAdd(IntArray *array, int value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+        array->values = GROW_ARRAY(int, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeIntArray(IntArray *array) {
+    FREE_ARRAY(uint8_t, array->values, array->capacity);
+    initIntArray(array);
+}
+
+static void initValueArray(ValueArray *array) {
+    array->count = 0;
+    array->capacity = 0;
+    array->values = NULL;
+}
+
+static void valueArrayAdd(ValueArray *array, Value value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeValueArray(ValueArray *array) {
+    FREE_ARRAY(Value, array->values, array->capacity);
+    initValueArray(array);
+}
+
+static void initChunk(Chunk *chunk) {
+    initByteArray(&chunk->bytes);
+    initIntArray(&chunk->lines);
+    initValueArray(&chunk->constants);
+}
+
+static void chunkAdd(Chunk *chunk, uint8_t byte, int line) {
+    byteArrayAdd(&chunk->bytes, byte);
+    intArrayAdd(&chunk->lines, line);
+}
+
+static int chunkAddConstant(Chunk *chunk, Value value) {
+    valueArrayAdd(&chunk->constants, value);
+    return chunk->constants.count - 1;
+}
+
+static void freeChunk(Chunk *chunk) {
+    freeByteArray(&chunk->bytes);
+    freeIntArray(&chunk->lines);
+    freeValueArray(&chunk->constants);
+    //initChunk(chunk);
+}
+
 static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)reallocate(NULL, 0, size);
     object->type = type;
@@ -171,36 +203,6 @@ static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
 }
 
 #define ALLOCATE_OBJ(vm, type, objType) (type *)allocateObject(vm, sizeof(type), objType)
-
-static void freeObject(Obj *object) {
-#ifdef DEBUG_LOG_MEMORY
-    printf("Free %p %d.\n", (void *)object, object->type);
-#endif
-
-    switch (object->type) {
-        case OBJ_STRING: {
-            ObjString *string = (ObjString *)object;
-            FREE_ARRAY(char, string->chars, string->length + 1);
-            FREE(ObjString, object);
-            break;
-        }
-        case OBJ_UPVALUE:
-            FREE(ObjUpvalue, object);
-            break;
-        case OBJ_FUNCTION: {
-            ObjFunction *function = (ObjFunction *)object;
-            freeChunk(&function->chunk);
-            FREE(ObjFunction, object);
-            break;
-        }
-        case OBJ_CLOSURE: {
-            ObjClosure *closure = (ObjClosure *)object;
-            FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
-            FREE(ObjClosure, object);
-            break;
-        }
-    }
-}
 
 static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash) {
     ObjString *string = ALLOCATE_OBJ(vm, ObjString, OBJ_STRING);
@@ -232,7 +234,7 @@ static ObjString *copyString(VM *vm, const char *chars, int length) {
     if (interned != NULL)
         return interned;
 
-    char *heapChars = ALLOCATE(char, length + 1);
+    char *heapChars = ALLOCATE_ARRAY(char, length + 1);
     memcpy(heapChars, chars, length);
     heapChars[length] = '\0';
 
@@ -241,7 +243,7 @@ static ObjString *copyString(VM *vm, const char *chars, int length) {
 
 static ObjString *concatString(VM *vm, ObjString *a, ObjString *b) {
     int length = a->length + b->length;
-    char *chars = ALLOCATE(char, length + 1);
+    char *chars = ALLOCATE_ARRAY(char, length + 1);
     memcpy(chars, a->chars, a->length);
     memcpy(chars + a->length, b->chars, b->length);
     chars[length] = '\0';
@@ -250,12 +252,14 @@ static ObjString *concatString(VM *vm, ObjString *a, ObjString *b) {
     return result;
 }
 
-static ObjUpvalue *allocateUpvalue(VM *vm, Value *slot) {
-    ObjUpvalue *upvalue = ALLOCATE_OBJ(vm, ObjUpvalue, OBJ_UPVALUE);
-    upvalue->location = slot;
-    upvalue->closed = NIL_VAL;
-    upvalue->next = NULL;
-    return upvalue;
+static ObjNative *allocateNative(VM *vm, NativeFn function, ObjString *identifier, int arity) {
+    ObjNative *native = ALLOCATE_OBJ(vm, ObjNative, OBJ_NATIVE);
+
+    native->identifier = identifier;
+    native->arity = arity;
+    native->function = function;
+
+    return native;
 }
 
 static ObjFunction *allocateFunction(VM *vm, ObjString *identifier) {
@@ -269,8 +273,16 @@ static ObjFunction *allocateFunction(VM *vm, ObjString *identifier) {
     return function;
 }
 
+static ObjUpvalue *allocateUpvalue(VM *vm, Value *slot) {
+    ObjUpvalue *upvalue = ALLOCATE_OBJ(vm, ObjUpvalue, OBJ_UPVALUE);
+    upvalue->location = slot;
+    upvalue->closed = NIL_VAL;
+    upvalue->next = NULL;
+    return upvalue;
+}
+
 static ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
-    ObjUpvalue **upvalues = ALLOCATE(ObjUpvalue *, function->upvalueCount);
+    ObjUpvalue **upvalues = ALLOCATE_ARRAY(ObjUpvalue *, function->upvalueCount);
     for (int i = 0; i < function->upvalueCount; i++) {
         upvalues[i] = NULL;
     }
@@ -281,6 +293,39 @@ static ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
     closure->upvalueCount = function->upvalueCount;
 
     return closure;
+}
+
+static void freeObject(Obj *object) {
+#ifdef DEBUG_LOG_MEMORY
+    printf("Free %p %d.\n", (void *)object, object->type);
+#endif
+
+    switch (object->type) {
+        case OBJ_STRING: {
+            ObjString *string = (ObjString *)object;
+            FREE_ARRAY(char, string->chars, string->length + 1);
+            FREE(ObjString, object);
+            break;
+        }
+        case OBJ_UPVALUE:
+            FREE(ObjUpvalue, object);
+            break;
+        case OBJ_FUNCTION: {
+            ObjFunction *function = (ObjFunction *)object;
+            freeChunk(&function->chunk);
+            FREE(ObjFunction, object);
+            break;
+        }
+        case OBJ_CLOSURE: {
+            ObjClosure *closure = (ObjClosure *)object;
+            FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
+            FREE(ObjClosure, object);
+            break;
+        }
+        case OBJ_NATIVE:
+            FREE(ObjNative, object);
+            break;
+    }
 }
 
 static void parsePrecedence(VM *vm, Precedence precedence) {
@@ -315,31 +360,31 @@ static void grouping(VM *vm, bool canAssign) {
 }
 
 static void emitByte(VM *vm, uint8_t byte) {
-    writeChunk(&vm->compiler->function->chunk, byte, vm->parser.previous.line);
+    chunkAdd(&vm->compiler->function->chunk, byte, vm->parser.previous.line);
 }
 
 static int emitJump(VM *vm, uint8_t instruction) {
     emitByte(vm, instruction);
     emitByte(vm, 0xff);
     emitByte(vm, 0xff);
-    return vm->compiler->function->chunk.count - 2;
+    return vm->compiler->function->chunk.bytes.count - 2;
 }
 
 static void patchJump(VM *vm, int offset) {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = vm->compiler->function->chunk.count - offset - 2;
+    int jump = vm->compiler->function->chunk.bytes.count - offset - 2;
 
     if (jump > UINT16_MAX) {
         syntaxError(&vm->parser, "Too much code to jump over");
     }
-    vm->compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
-    vm->compiler->function->chunk.code[offset + 1] = jump & 0xff;
+    vm->compiler->function->chunk.bytes.values[offset] = (jump >> 8) & 0xff;
+    vm->compiler->function->chunk.bytes.values[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(VM *vm, int loopStart) {
     emitByte(vm, OP_LOOP);
 
-    int offset = vm->compiler->function->chunk.count - loopStart + 2;
+    int offset = vm->compiler->function->chunk.bytes.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
         syntaxError(&vm->parser, "Too much code to loop back");
@@ -354,7 +399,7 @@ static void emitReturn(VM *vm) {
 }
 
 static uint8_t makeConstant(VM *vm, Value value) {
-    int constant = writeConstant(&vm->compiler->function->chunk, value);
+    int constant = chunkAddConstant(&vm->compiler->function->chunk, value);
     if (constant > UINT8_MAX) {
         syntaxError(&vm->parser, "Too many constants in chunk");
         return 0;
@@ -392,8 +437,7 @@ static void literal(VM *vm, bool canAssign) {
             emitByte(vm, OP_NIL);
             break;
         default:
-            // Do nothing.
-            ;
+            return;  // Unreachable.
     }
 }
 
@@ -459,8 +503,7 @@ static void binary(VM *vm, bool canAssign) {
             emitByte(vm, OP_DIVIDE);
             break;
         default:
-            // Do nothing.
-            ;
+            return;  // Unreachable.
     }
 }
 
@@ -481,8 +524,7 @@ static void unary(VM *vm, bool canAssign) {
             emitByte(vm, OP_NEGATE);
             break;
         default:
-            // Do nothing.
-            ;
+            return;  // Unreachable.
     }
 }
 
@@ -676,7 +718,7 @@ static void call(VM *vm, bool canAssign) {
             expression(vm);
             argCount++;
             if (argCount == UINT8_MAX) {
-                syntaxError(&vm->parser, "Cannot have more than 255 arguments");
+                syntaxError(&vm->parser, "Too many arguments");
             }
         } while (match(&vm->parser, TOKEN_COMMA));
     }
@@ -718,7 +760,6 @@ static ParseRule rules[39] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_IF
     {literal, NULL, PREC_NONE},       // TOKEN_NIL
     {NULL, or_, PREC_OR},             // TOKEN_OR
-    {NULL, NULL, PREC_NONE},          // TOKEN_PRINT
     {NULL, NULL, PREC_NONE},          // TOKEN_RETURN
     {literal, NULL, PREC_NONE},       // TOKEN_TRUE
     {NULL, NULL, PREC_NONE},          // TOKEN_VAR
@@ -735,12 +776,6 @@ static void expressionStatement(VM *vm) {
     expression(vm);
     consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
     emitByte(vm, OP_POP);
-}
-
-static void printStatement(VM *vm) {
-    expression(vm);
-    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
-    emitByte(vm, OP_PRINT);
 }
 
 static void block(VM *vm) {
@@ -779,7 +814,7 @@ static void returnStatement(VM *vm) {
 }
 
 static void whileStatement(VM *vm) {
-    int loopStart = vm->compiler->function->chunk.count;
+    int loopStart = vm->compiler->function->chunk.bytes.count;
 
     expression(vm);
     consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
@@ -797,14 +832,12 @@ static void whileStatement(VM *vm) {
 static void blockStatement(VM *vm) {
     openScope(vm->compiler);
     block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after statements");
+    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after unterminated block");
     closeScope(vm, vm->compiler);
 }
 
 static void statement(VM *vm) {
-    if (match(&vm->parser, TOKEN_PRINT)) {
-        printStatement(vm);
-    } else if (match(&vm->parser, TOKEN_IF)) {
+    if (match(&vm->parser, TOKEN_IF)) {
         ifStatement(vm);
     } else if (match(&vm->parser, TOKEN_RETURN)) {
         returnStatement(vm);
@@ -833,7 +866,7 @@ static void funDeclaration(VM *vm) {
         do {
             vm->compiler->function->arity++;
             if (vm->compiler->function->arity > UINT8_MAX) {
-                syntaxErrorAtCurrent(&vm->parser, "Cannot have more than 255 parameters");
+                syntaxErrorAtCurrent(&vm->parser, "Too many parameters");
             }
 
             consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
@@ -844,18 +877,17 @@ static void funDeclaration(VM *vm) {
     consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect '{' before statements");
+    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect '{' before body");
     block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after statements");
+    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after body");
 
-    closeScope(vm, vm->compiler);
+    //closeScope(vm, vm->compiler);
 
     ObjFunction *function = closeCompiler(vm);
 
     emitByte(vm, OP_CLOSURE);
     emitByte(vm, makeConstant(vm, OBJ_VAL(function)));
 
-    //emitByte(compiler.upvalueCount);
     for (int i = 0; i < function->upvalueCount; i++) {
         emitByte(vm, compiler.upvalues[i].isLocal ? 1 : 0);
         emitByte(vm, compiler.upvalues[i].index);
@@ -910,16 +942,12 @@ static void runtimeError(VM *vm, const char *message, ...) {
         ObjClosure *closure = frame->closure;
 
         // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - closure->function->chunk.code - 1;
+        size_t instruction = frame->ip - closure->function->chunk.bytes.values - 1;
 
-        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines[instruction], closure->function->identifier->chars);
+        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines.values[instruction], closure->function->identifier->chars);
     }
 
     resetStack(vm);
-}
-
-static void printFunction(ObjFunction *function) {
-    printf("%s", function->identifier->chars);
 }
 
 static void printObject(Value value) {
@@ -927,28 +955,31 @@ static void printObject(Value value) {
         case OBJ_STRING:
             printf("%s", AS_CSTRING(value));
             break;
+        case OBJ_NATIVE:
+            printf("%s", AS_NATIVE(value)->identifier->chars);
+            break;
+        case OBJ_FUNCTION:
+            printf("%s", AS_FUNCTION(value)->identifier->chars);
+            break;
         case OBJ_UPVALUE:
             printf("upvalue");
             break;
-        case OBJ_FUNCTION:
-            printFunction(AS_FUNCTION(value));
-            break;
         case OBJ_CLOSURE:
-            printFunction(AS_CLOSURE(value)->function);
+            printf("%s", AS_CLOSURE(value)->function->identifier->chars);
             break;
     }
 }
 
 void printValue(Value value) {
     switch (value.type) {
+        case VAL_NUMBER:
+            printf("%g", AS_NUMBER(value));
+            break;
         case VAL_BOOL:
             printf(AS_BOOL(value) ? "true" : "false");
             break;
         case VAL_NIL:
             printf("nil");
-            break;
-        case VAL_NUMBER:
-            printf("%g", AS_NUMBER(value));
             break;
         case VAL_OBJ:
             printObject(value);
@@ -961,12 +992,12 @@ static bool valuesEqual(Value a, Value b) {
         return false;
 
     switch (a.type) {
+        case VAL_NUMBER:
+            return AS_NUMBER(a) == AS_NUMBER(b);
         case VAL_BOOL:
             return AS_BOOL(a) == AS_BOOL(b);
         case VAL_NIL:
             return true;
-        case VAL_NUMBER:
-            return AS_NUMBER(a) == AS_NUMBER(b);
         case VAL_OBJ:
             return AS_OBJ(a) == AS_OBJ(b);
     }
@@ -978,20 +1009,34 @@ static bool valueFalsey(Value value) {
     return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
 }
 
-static bool callClosure(VM *vm, ObjClosure *closure, int argCount) {
-    if (argCount != closure->function->arity) {
-        runtimeError(vm, "Expected %d arguments but got %d", closure->function->arity, argCount);
+static bool callNative(VM *vm, ObjNative *callee, int argCount) {
+    if (argCount != callee->arity) {
+        runtimeError(vm, "Expected %d arguments but got %d", callee->arity, argCount);
+        return false;
+    }
+
+    NativeFn native = callee->function;
+    Value result = native(argCount, vm->stackTop - argCount);
+
+    vm->stackTop -= argCount + 1;
+
+    *vm->stackTop++ = result;  // TODO: PUSH
+    return true;
+}
+
+static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
+    if (argCount != callee->function->arity) {
+        runtimeError(vm, "Expected %d arguments but got %d", callee->function->arity, argCount);
         return false;
     }
 
     if (vm->frameCount == FRAMES_MAX) {
-        runtimeError(vm, "Stack overflow");
+        runtimeError(vm, "Too many callframes");
         return false;
     }
-
     CallFrame *frame = &vm->frames[vm->frameCount++];
-    frame->closure = closure;
-    frame->ip = closure->function->chunk.code;
+    frame->closure = callee;
+    frame->ip = callee->function->chunk.bytes.values;
 
     frame->slots = vm->stackTop - argCount - 1;
     return true;
@@ -1000,11 +1045,13 @@ static bool callClosure(VM *vm, ObjClosure *closure, int argCount) {
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
+            case OBJ_NATIVE:
+                return callNative(vm, AS_NATIVE(callee), argCount);
             case OBJ_CLOSURE:
                 return callClosure(vm, AS_CLOSURE(callee), argCount);
 
             default:
-                // Do nothing.
+                // Non callable object type.
                 ;
         }
     }
@@ -1046,11 +1093,27 @@ static void closeUpvalues(VM *vm, Value *last) {
     }
 }
 
+static void defineNative(VM *vm, const char *identifier, NativeFn native, int arity) {
+    *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));         // TODO: PUSH
+    *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]), arity));  // TODO: PUSH
+    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
+    vm->stackTop--;  // TODO: DROP
+    vm->stackTop--;  // TODO: DROP
+}
+
+static Value printNative(int argCount, Value *args) {
+    printValue(args[0]);
+    printf("\n");
+    return NIL_VAL;
+}
+
 void initVM(VM *vm) {
     resetStack(vm);
     vm->objects = NULL;
     initTable(&vm->globals);
     initTable(&vm->strings);
+
+    defineNative(vm, "print", printNative, 1);
 }
 
 void freeVM(VM *vm) {
@@ -1133,8 +1196,9 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         }
         printf("\n");
 #endif
+
 #ifdef DEBUG_TRACE_EXECUTION
-        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code));
+        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.bytes.values));
 #endif
 
         uint8_t instruction;
@@ -1256,11 +1320,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 PUSH(OBJ_VAL(c));
                 break;
             }
-            case OP_PRINT: {
-                printValue(POP());
-                printf("\n");
-                break;
-            }
             case OP_JUMP: {
                 uint16_t offset = READ_SHORT();
                 frame->ip += offset;
@@ -1301,7 +1360,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 DROP();
                 PUSH(OBJ_VAL(closure));
 
-                //uint8_t upvalueCount = READ_BYTE();
                 for (int i = 0; i < closure->upvalueCount; i++) {
                     uint8_t isLocal = READ_BYTE();
                     uint8_t index = READ_BYTE();
