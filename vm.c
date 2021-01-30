@@ -10,6 +10,62 @@ static ParseRule *getRule(TokenType type);
 static void statement(VM *vm);
 static void declaration(VM *vm);
 
+static void initValueArray(ValueArray *array) {
+    array->values = NULL;
+    array->capacity = 0;
+    array->count = 0;
+}
+
+static void writeValueArray(ValueArray *array, Value value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeValueArray(ValueArray *array) {
+    FREE_ARRAY(Value, array->values, array->capacity);
+    initValueArray(array);
+}
+
+static void initChunk(Chunk *chunk) {
+    chunk->count = 0;
+    chunk->capacity = 0;
+    chunk->bytes = NULL;
+    chunk->lines = NULL;
+    initValueArray(&chunk->constants);
+}
+
+static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
+    if (chunk->capacity < chunk->count + 1) {
+        int oldCapacity = chunk->capacity;
+        chunk->capacity = GROW_CAPACITY(oldCapacity);
+        chunk->bytes = GROW_ARRAY(uint8_t, chunk->bytes, oldCapacity, chunk->capacity);
+
+        chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
+    }
+
+    chunk->bytes[chunk->count] = byte;
+    chunk->lines[chunk->count] = line;
+    chunk->count++;
+}
+
+static void freeChunk(Chunk *chunk) {
+    FREE_ARRAY(uint8_t, chunk->bytes, chunk->capacity);
+    FREE_ARRAY(int, chunk->lines, chunk->capacity);
+    freeValueArray(&chunk->constants);
+    initChunk(chunk);
+}
+
+static int writeConstant(Chunk *chunk, Value value) {
+    writeValueArray(&chunk->constants, value);
+    return chunk->constants.count - 1;
+}
+
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
     if (parser->panicMode)
         return;
@@ -100,95 +156,6 @@ static bool match(Parser *parser, TokenType type) {
     return true;
 }
 
-static void initByteArray(ByteArray *array) {
-    array->count = 0;
-    array->capacity = 0;
-    array->values = NULL;
-}
-
-static void byteArrayAdd(ByteArray *array, uint8_t value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-        array->values = GROW_ARRAY(uint8_t, array->values, oldCapacity, array->capacity);
-    }
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-static void freeByteArray(ByteArray *array) {
-    FREE_ARRAY(uint8_t, array->values, array->capacity);
-    initByteArray(array);
-}
-
-static void initIntArray(IntArray *array) {
-    array->count = 0;
-    array->capacity = 0;
-    array->values = NULL;
-}
-
-static void intArrayAdd(IntArray *array, int value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-        array->values = GROW_ARRAY(int, array->values, oldCapacity, array->capacity);
-    }
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-static void freeIntArray(IntArray *array) {
-    FREE_ARRAY(uint8_t, array->values, array->capacity);
-    initIntArray(array);
-}
-
-static void initValueArray(ValueArray *array) {
-    array->count = 0;
-    array->capacity = 0;
-    array->values = NULL;
-}
-
-static void valueArrayAdd(ValueArray *array, Value value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
-    }
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-static void freeValueArray(ValueArray *array) {
-    FREE_ARRAY(Value, array->values, array->capacity);
-    initValueArray(array);
-}
-
-static void initChunk(Chunk *chunk) {
-    initByteArray(&chunk->bytes);
-    initIntArray(&chunk->lines);
-    initValueArray(&chunk->constants);
-}
-
-static void chunkAdd(Chunk *chunk, uint8_t byte, int line) {
-    byteArrayAdd(&chunk->bytes, byte);
-    intArrayAdd(&chunk->lines, line);
-}
-
-static int chunkAddConstant(Chunk *chunk, Value value) {
-    valueArrayAdd(&chunk->constants, value);
-    return chunk->constants.count - 1;
-}
-
-static void freeChunk(Chunk *chunk) {
-    freeByteArray(&chunk->bytes);
-    freeIntArray(&chunk->lines);
-    freeValueArray(&chunk->constants);
-    //initChunk(chunk);
-}
-
 static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)reallocate(NULL, 0, size);
     object->type = type;
@@ -256,8 +223,8 @@ static ObjNative *allocateNative(VM *vm, NativeFn function, ObjString *identifie
     ObjNative *native = ALLOCATE_OBJ(vm, ObjNative, OBJ_NATIVE);
 
     native->identifier = identifier;
-    native->arity = arity;
     native->function = function;
+    native->arity = arity;
 
     return native;
 }
@@ -265,10 +232,10 @@ static ObjNative *allocateNative(VM *vm, NativeFn function, ObjString *identifie
 static ObjFunction *allocateFunction(VM *vm, ObjString *identifier) {
     ObjFunction *function = ALLOCATE_OBJ(vm, ObjFunction, OBJ_FUNCTION);
 
-    function->arity = 0;
-    function->upvalueCount = 0;
     function->identifier = identifier;
     initChunk(&function->chunk);
+    function->arity = 0;
+    function->upvalueCount = 0;
 
     return function;
 }
@@ -307,8 +274,8 @@ static void freeObject(Obj *object) {
             FREE(ObjString, object);
             break;
         }
-        case OBJ_UPVALUE:
-            FREE(ObjUpvalue, object);
+        case OBJ_NATIVE:
+            FREE(ObjNative, object);
             break;
         case OBJ_FUNCTION: {
             ObjFunction *function = (ObjFunction *)object;
@@ -316,15 +283,15 @@ static void freeObject(Obj *object) {
             FREE(ObjFunction, object);
             break;
         }
+        case OBJ_UPVALUE:
+            FREE(ObjUpvalue, object);
+            break;
         case OBJ_CLOSURE: {
             ObjClosure *closure = (ObjClosure *)object;
             FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
             FREE(ObjClosure, object);
             break;
         }
-        case OBJ_NATIVE:
-            FREE(ObjNative, object);
-            break;
     }
 }
 
@@ -360,34 +327,34 @@ static void grouping(VM *vm, bool canAssign) {
 }
 
 static void emitByte(VM *vm, uint8_t byte) {
-    chunkAdd(&vm->compiler->function->chunk, byte, vm->parser.previous.line);
+    writeChunk(&vm->compiler->function->chunk, byte, vm->parser.previous.line);
 }
 
 static int emitJump(VM *vm, uint8_t instruction) {
     emitByte(vm, instruction);
     emitByte(vm, 0xff);
     emitByte(vm, 0xff);
-    return vm->compiler->function->chunk.bytes.count - 2;
+    return vm->compiler->function->chunk.count - 2;
 }
 
 static void patchJump(VM *vm, int offset) {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = vm->compiler->function->chunk.bytes.count - offset - 2;
+    int jump = vm->compiler->function->chunk.count - offset - 2;
 
     if (jump > UINT16_MAX) {
-        syntaxError(&vm->parser, "Too much code to jump over");
+        syntaxError(&vm->parser, "Too much bytes to jump over");
     }
-    vm->compiler->function->chunk.bytes.values[offset] = (jump >> 8) & 0xff;
-    vm->compiler->function->chunk.bytes.values[offset + 1] = jump & 0xff;
+    vm->compiler->function->chunk.bytes[offset] = (jump >> 8) & 0xff;
+    vm->compiler->function->chunk.bytes[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(VM *vm, int loopStart) {
     emitByte(vm, OP_LOOP);
 
-    int offset = vm->compiler->function->chunk.bytes.count - loopStart + 2;
+    int offset = vm->compiler->function->chunk.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
-        syntaxError(&vm->parser, "Too much code to loop back");
+        syntaxError(&vm->parser, "Too much bytes to loop back");
 
     emitByte(vm, (offset >> 8) & 0xff);
     emitByte(vm, offset & 0xff);
@@ -399,7 +366,7 @@ static void emitReturn(VM *vm) {
 }
 
 static uint8_t makeConstant(VM *vm, Value value) {
-    int constant = chunkAddConstant(&vm->compiler->function->chunk, value);
+    int constant = writeConstant(&vm->compiler->function->chunk, value);
     if (constant > UINT8_MAX) {
         syntaxError(&vm->parser, "Too many constants in chunk");
         return 0;
@@ -814,7 +781,7 @@ static void returnStatement(VM *vm) {
 }
 
 static void whileStatement(VM *vm) {
-    int loopStart = vm->compiler->function->chunk.bytes.count;
+    int loopStart = vm->compiler->function->chunk.count;
 
     expression(vm);
     consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
@@ -942,9 +909,9 @@ static void runtimeError(VM *vm, const char *message, ...) {
         ObjClosure *closure = frame->closure;
 
         // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - closure->function->chunk.bytes.values - 1;
+        size_t instruction = frame->ip - closure->function->chunk.bytes - 1;
 
-        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines.values[instruction], closure->function->identifier->chars);
+        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines[instruction], closure->function->identifier->chars);
     }
 
     resetStack(vm);
@@ -1034,9 +1001,10 @@ static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
         runtimeError(vm, "Too many callframes");
         return false;
     }
+
     CallFrame *frame = &vm->frames[vm->frameCount++];
     frame->closure = callee;
-    frame->ip = callee->function->chunk.bytes.values;
+    frame->ip = callee->function->chunk.bytes;
 
     frame->slots = vm->stackTop - argCount - 1;
     return true;
@@ -1196,9 +1164,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         }
         printf("\n");
 #endif
-
 #ifdef DEBUG_TRACE_EXECUTION
-        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.bytes.values));
+        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.bytes));
 #endif
 
         uint8_t instruction;

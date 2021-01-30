@@ -8,7 +8,7 @@ typedef enum eObjType {
     OBJ_NATIVE,
     OBJ_FUNCTION,
     OBJ_UPVALUE,
-    OBJ_CLOSURE,
+    OBJ_CLOSURE
 } ObjType;
 
 typedef struct sObj {
@@ -32,43 +32,35 @@ typedef struct sValue {
     } As;
 } Value;
 
-typedef struct sObjString {
-    Obj obj;
-    char *chars;
-    int length;
-    uint32_t hash;
-} ObjString;
-
-typedef struct sObjUpvalue {
-    Obj obj;
-    Value *location;
-    Value closed;
-    struct sObjUpvalue *next;
-} ObjUpvalue;
-
 typedef struct sValueArray {
     int count;
     int capacity;
     Value *values;
 } ValueArray;
 
-typedef struct sByteArray {
-    int count;
-    int capacity;
-    uint8_t *values;
-} ByteArray;
-
-typedef struct sIntArray {
-    int count;
-    int capacity;
-    int *values;
-} IntArray;
-
 typedef struct sChunk {
-    ByteArray bytes;
-    IntArray lines;
+    int count;
+    int capacity;
+    uint8_t *bytes;
+    int *lines;
     ValueArray constants;
 } Chunk;
+
+typedef struct sObjString {
+    Obj obj;
+    int length;
+    char *chars;
+    uint32_t hash;
+} ObjString;
+
+typedef Value (*NativeFn)(int argCount, Value *args);
+
+typedef struct sObjNative {
+    Obj obj;
+    ObjString *identifier;
+    NativeFn function;
+    int arity;
+} ObjNative;
 
 typedef struct sObjFunction {
     Obj obj;
@@ -78,21 +70,19 @@ typedef struct sObjFunction {
     int upvalueCount;
 } ObjFunction;
 
+typedef struct sObjUpvalue {
+    Obj obj;
+    Value *location;
+    Value closed;
+    struct sObjUpvalue *next;
+} ObjUpvalue;
+
 typedef struct sObjClosure {
     Obj obj;
     ObjFunction *function;
     ObjUpvalue **upvalues;
     int upvalueCount;
 } ObjClosure;
-
-typedef Value (*NativeFn)(int argCount, Value *args);
-
-typedef struct sObjNative {
-    Obj obj;
-    ObjString *identifier;
-    int arity;
-    NativeFn function;
-} ObjNative;
 
 #define IS_NUMBER(value) ((value).type == VAL_NUMBER)
 #define IS_BOOL(value) ((value).type == VAL_BOOL)
