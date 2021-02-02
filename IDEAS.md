@@ -62,11 +62,11 @@
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0];` reverses the array.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
   - Usable with `[]` operators, collections, multi-value returns, multi-variable declarations and assignment or `for` loops.
-- [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}` or `for k in collection {}`.
+- [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - Use a `{}` block as a non-terminal here.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. We need a few keywords to truly support this like `return`, `yield` and `abort`.
+  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. We need a few keywords to truly support this like `try`, `yield` and `abort`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
   - Novel design idea: every script is a function, just load it into a variable and call it. They are like normal functions defined by the user.

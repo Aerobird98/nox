@@ -46,13 +46,13 @@ typedef enum eTokenType {
 
 typedef struct sToken {
     TokenType type;
-    const char *start;
+    const char *begin;
     int length;
     int line;
 } Token;
 
 typedef struct sLexer {
-    const char *start;
+    const char *begin;
     const char *current;
     int line;
 } Lexer;

@@ -162,6 +162,12 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   fun function() {}
   ```
 
+  You can also declare a function with *parameter*s:
+
+  ```
+  fun function(a, b) {}
+  ```
+
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
 Any value can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” values.
@@ -257,7 +263,7 @@ A function call looks the same as it does in C:
 function(a, b);
 ```
 
-You can also call a function without passing **argument**s to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
+You can also call a function without passing *argument*s to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
 
 ```
 function(); // This is a function call.

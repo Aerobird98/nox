@@ -20,6 +20,7 @@ static void writeValueArray(ValueArray *array, Value value) {
     if (array->capacity < array->count + 1) {
         int oldCapacity = array->capacity;
         array->capacity = GROW_CAPACITY(oldCapacity);
+
         array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
     }
 
@@ -35,6 +36,7 @@ static void freeValueArray(ValueArray *array) {
 static void initChunk(Chunk *chunk) {
     chunk->count = 0;
     chunk->capacity = 0;
+
     chunk->code = NULL;
     chunk->lines = NULL;
     initValueArray(&chunk->constants);
@@ -44,8 +46,8 @@ static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
     if (chunk->capacity < chunk->count + 1) {
         int oldCapacity = chunk->capacity;
         chunk->capacity = GROW_CAPACITY(oldCapacity);
-        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
 
+        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
         chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
     }
 
@@ -67,23 +69,27 @@ static int writeConstant(Chunk *chunk, Value value) {
 }
 
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
-    if (parser->panic)
+    if (parser->panic) {
         return;
+    }
 
     parser->panic = true;
 
     fprintf(stderr, "line %d: %s", token->line, message);
 
     switch (token->type) {
-        case TOKEN_EOF:
+        case TOKEN_EOF: {
             fprintf(stderr, " near end.");
             break;
-        case TOKEN_ERROR:
+        }
+        case TOKEN_ERROR: {
             // Nothing.
             break;
-        default:
-            fprintf(stderr, " near '%.*s'.", token->length, token->start);
+        }
+        default: {
+            fprintf(stderr, " near '%.*s'.", token->length, token->begin);
             break;
+        }
     }
 
     fprintf(stderr, "\n");
@@ -104,10 +110,11 @@ static void advance(Parser *parser) {
 
     for (;;) {
         parser->current = lexToken(&parser->lexer);
-        if (parser->current.type != TOKEN_ERROR)
+        if (parser->current.type != TOKEN_ERROR) {
             break;
+        }
 
-        syntaxErrorAtCurrent(parser, parser->current.start);
+        syntaxErrorAtCurrent(parser, parser->current.begin);
     }
 }
 
@@ -115,19 +122,22 @@ static void synchronize(Parser *parser) {
     parser->panic = false;
 
     while (parser->current.type != TOKEN_EOF) {
-        if (parser->previous.type == TOKEN_SEMICOLON)
+        if (parser->previous.type == TOKEN_SEMICOLON) {
             return;
+        }
 
         switch (parser->current.type) {
             case TOKEN_FUN:
             case TOKEN_VAR:
             case TOKEN_IF:
             case TOKEN_WHILE:
-            case TOKEN_RETURN:
+            case TOKEN_RETURN: {
                 return;
-            default:
+            }
+            default: {
                 // Do nothing.
                 ;
+            }
         }
 
         advance(parser);
@@ -148,8 +158,9 @@ static void consume(Parser *parser, TokenType type, const char *message) {
 }
 
 static bool match(Parser *parser, TokenType type) {
-    if (!check(parser, type))
+    if (!check(parser, type)) {
         return false;
+    }
 
     advance(parser);
 
@@ -198,8 +209,9 @@ static ObjString *copyString(VM *vm, const char *chars, int length) {
     uint32_t hash = tableHashString(chars, length);
     ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
 
-    if (interned != NULL)
+    if (interned != NULL) {
         return interned;
+    }
 
     char *heapChars = ALLOCATE_ARRAY(char, length + 1);
     memcpy(heapChars, chars, length);
@@ -250,6 +262,7 @@ static ObjUpvalue *allocateUpvalue(VM *vm, Value *slot) {
 
 static ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
     ObjUpvalue **upvalues = ALLOCATE_ARRAY(ObjUpvalue *, function->upvalueCount);
+
     for (int i = 0; i < function->upvalueCount; i++) {
         upvalues[i] = NULL;
     }
@@ -274,18 +287,20 @@ static void freeObject(Obj *object) {
             FREE(ObjString, object);
             break;
         }
-        case OBJ_NATIVE:
+        case OBJ_NATIVE: {
             FREE(ObjNative, object);
             break;
+        }
         case OBJ_FUNCTION: {
             ObjFunction *function = (ObjFunction *)object;
             freeChunk(&function->chunk);
             FREE(ObjFunction, object);
             break;
         }
-        case OBJ_UPVALUE:
+        case OBJ_UPVALUE: {
             FREE(ObjUpvalue, object);
             break;
+        }
         case OBJ_CLOSURE: {
             ObjClosure *closure = (ObjClosure *)object;
             FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
@@ -341,8 +356,9 @@ static void patchJump(VM *vm, int offset) {
     // -2 to adjust for the bytecode for the jump offset itself.
     int jump = vm->compiler->function->chunk.count - offset - 2;
 
-    if (jump > UINT16_MAX)
+    if (jump > UINT16_MAX) {
         syntaxError(&vm->parser, "Too much code to jump over");
+    }
 
     vm->compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
     vm->compiler->function->chunk.code[offset + 1] = jump & 0xff;
@@ -353,8 +369,9 @@ static void emitLoop(VM *vm, int loopStart) {
 
     int offset = vm->compiler->function->chunk.count - loopStart + 2;
 
-    if (offset > UINT16_MAX)
+    if (offset > UINT16_MAX) {
         syntaxError(&vm->parser, "Too much code to loop back");
+    }
 
     emitByte(vm, (offset >> 8) & 0xff);
     emitByte(vm, offset & 0xff);
@@ -377,7 +394,7 @@ static uint8_t makeConstant(VM *vm, Value value) {
 }
 
 static uint8_t makeIdentifierConstant(VM *vm, Token *identifier) {
-    return makeConstant(vm, OBJ_VAL(copyString(vm, identifier->start, identifier->length)));
+    return makeConstant(vm, OBJ_VAL(copyString(vm, identifier->begin, identifier->length)));
 }
 
 static void emitConstant(VM *vm, Value value) {
@@ -387,25 +404,31 @@ static void emitConstant(VM *vm, Value value) {
 
 static void literal(VM *vm, bool canAssign) {
     switch (vm->parser.previous.type) {
-        case TOKEN_STRING:
+        case TOKEN_STRING: {
             // If Nox supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
             // Since it doesn’t, we can take the characters as they are (without the quotes of course).
-            emitConstant(vm, OBJ_VAL(copyString(vm, vm->parser.previous.start + 1, vm->parser.previous.length - 2)));
+            emitConstant(vm, OBJ_VAL(copyString(vm, vm->parser.previous.begin + 1, vm->parser.previous.length - 2)));
             break;
-        case TOKEN_NUMBER:
-            emitConstant(vm, NUMBER_VAL(strtod(vm->parser.previous.start, NULL)));
+        }
+        case TOKEN_NUMBER: {
+            emitConstant(vm, NUMBER_VAL(strtod(vm->parser.previous.begin, NULL)));
             break;
-        case TOKEN_TRUE:
+        }
+        case TOKEN_TRUE: {
             emitByte(vm, OP_TRUE);
             break;
-        case TOKEN_FALSE:
+        }
+        case TOKEN_FALSE: {
             emitByte(vm, OP_FALSE);
             break;
-        case TOKEN_NIL:
+        }
+        case TOKEN_NIL: {
             emitByte(vm, OP_NIL);
             break;
-        default:
+        }
+        default: {
             return;  // Unreachable.
+        }
     }
 }
 
@@ -437,41 +460,53 @@ static void binary(VM *vm, bool canAssign) {
 
     // Emit the operator instruction.
     switch (operatorType) {
-        case TOKEN_BANG_EQUAL:
+        case TOKEN_BANG_EQUAL: {
             emitByte(vm, OP_NOT_EQUAL);
             break;
-        case TOKEN_EQUAL_EQUAL:
+        }
+        case TOKEN_EQUAL_EQUAL: {
             emitByte(vm, OP_EQUAL);
             break;
-        case TOKEN_GREATER:
+        }
+        case TOKEN_GREATER: {
             emitByte(vm, OP_GREATER);
             break;
-        case TOKEN_GREATER_EQUAL:
+        }
+        case TOKEN_GREATER_EQUAL: {
             emitByte(vm, OP_GREATER_EQUAL);
             break;
-        case TOKEN_LESS:
+        }
+        case TOKEN_LESS: {
             emitByte(vm, OP_LESS);
             break;
-        case TOKEN_LESS_EQUAL:
+        }
+        case TOKEN_LESS_EQUAL: {
             emitByte(vm, OP_LESS_EQUAL);
             break;
-        case TOKEN_TILDE:
+        }
+        case TOKEN_TILDE: {
             emitByte(vm, OP_CONCAT);
             break;
-        case TOKEN_PLUS:
+        }
+        case TOKEN_PLUS: {
             emitByte(vm, OP_ADD);
             break;
-        case TOKEN_MINUS:
+        }
+        case TOKEN_MINUS: {
             emitByte(vm, OP_SUBTRACT);
             break;
-        case TOKEN_STAR:
+        }
+        case TOKEN_STAR: {
             emitByte(vm, OP_MULTIPLY);
             break;
-        case TOKEN_SLASH:
+        }
+        case TOKEN_SLASH: {
             emitByte(vm, OP_DIVIDE);
             break;
-        default:
+        }
+        default: {
             return;  // Unreachable.
+        }
     }
 }
 
@@ -485,14 +520,17 @@ static void unary(VM *vm, bool canAssign) {
     // Emit the operator instruction.
     switch (operatorType) {
         case TOKEN_NOT:
-        case TOKEN_BANG:
+        case TOKEN_BANG: {
             emitByte(vm, OP_NOT);
             break;
-        case TOKEN_MINUS:
+        }
+        case TOKEN_MINUS: {
             emitByte(vm, OP_NEGATE);
             break;
-        default:
+        }
+        default: {
             return;  // Unreachable.
+        }
     }
 }
 
@@ -509,7 +547,7 @@ static void initCompiler(VM *vm, Compiler *compiler, ObjString *identifier) {
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
-    local->identifier.start = "";
+    local->identifier.begin = "";
     local->identifier.length = 0;
 }
 
@@ -528,10 +566,11 @@ static ObjFunction *closeCompiler(VM *vm) {
 }
 
 static bool identifiersEqual(Token *a, Token *b) {
-    if (a->length != b->length)
+    if (a->length != b->length) {
         return false;
+    }
 
-    return memcmp(a->start, b->start, a->length) == 0;
+    return memcmp(a->begin, b->begin, a->length) == 0;
 }
 
 static void addLocal(VM *vm, Compiler *compiler, Token identifier) {
@@ -582,8 +621,9 @@ static int resolveLocal(VM *vm, Compiler *compiler, Token *identifier) {
 }
 
 static int resolveUpvalue(VM *vm, Compiler *compiler, Token *identifier) {
-    if (compiler->enclosing == NULL)
+    if (compiler->enclosing == NULL) {
         return -1;
+    }
 
     int local = resolveLocal(vm, compiler->enclosing, identifier);
     if (local != -1) {
@@ -626,8 +666,9 @@ static void variable(VM *vm, bool canAssign) {
 
 static uint8_t declareVariable(VM *vm, Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
-    if (compiler->scopeDepth == 0)
+    if (compiler->scopeDepth == 0) {
         return makeIdentifierConstant(vm, &vm->parser.previous);
+    }
 
     for (int i = compiler->localCount - 1; i >= 0; i--) {
         Local *local = &compiler->locals[i];
@@ -646,8 +687,9 @@ static uint8_t declareVariable(VM *vm, Compiler *compiler, Token *identifier) {
 }
 
 static void initializeVariable(Compiler *compiler) {
-    if (compiler->scopeDepth == 0)
+    if (compiler->scopeDepth == 0) {
         return;
+    }
 
     compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
 }
@@ -765,8 +807,9 @@ static void ifStatement(VM *vm) {
     patchJump(vm, thenJump);
     emitByte(vm, OP_POP);
 
-    if (match(&vm->parser, TOKEN_ELSE))
+    if (match(&vm->parser, TOKEN_ELSE)) {
         statement(vm);
+    }
 
     patchJump(vm, elseJump);
 }
@@ -824,7 +867,7 @@ static void funDeclaration(VM *vm) {
     initializeVariable(vm->compiler);
 
     Compiler compiler;
-    initCompiler(vm, &compiler, copyString(vm, vm->parser.previous.start, vm->parser.previous.length));
+    initCompiler(vm, &compiler, copyString(vm, vm->parser.previous.begin, vm->parser.previous.length));
 
     openScope(vm->compiler);
 
@@ -887,8 +930,9 @@ static void declaration(VM *vm) {
         statement(vm);
     }
 
-    if (vm->parser.panic)
+    if (vm->parser.panic) {
         synchronize(&vm->parser);
+    }
 }
 
 static void resetStack(VM *vm) {
@@ -920,38 +964,47 @@ static void runtimeError(VM *vm, const char *message, ...) {
 
 static void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
-        case OBJ_STRING:
+        case OBJ_STRING: {
             printf("%s", AS_CSTRING(value));
             break;
-        case OBJ_NATIVE:
+        }
+        case OBJ_NATIVE: {
             printf("%s", AS_NATIVE(value)->identifier->chars);
             break;
-        case OBJ_FUNCTION:
+        }
+        case OBJ_FUNCTION: {
             printf("%s", AS_FUNCTION(value)->identifier->chars);
             break;
-        case OBJ_UPVALUE:
+        }
+        case OBJ_UPVALUE: {
             printf("upvalue");
             break;
-        case OBJ_CLOSURE:
+        }
+        case OBJ_CLOSURE: {
             printf("%s", AS_CLOSURE(value)->function->identifier->chars);
             break;
+        }
     }
 }
 
 void printValue(Value value) {
     switch (value.type) {
-        case VAL_NUMBER:
+        case VAL_NUMBER: {
             printf("%g", AS_NUMBER(value));
             break;
-        case VAL_BOOL:
+        }
+        case VAL_BOOL: {
             printf(AS_BOOL(value) ? "true" : "false");
             break;
-        case VAL_NIL:
+        }
+        case VAL_NIL: {
             printf("nil");
             break;
-        case VAL_OBJ:
+        }
+        case VAL_OBJ: {
             printObject(value);
             break;
+        }
     }
 }
 
@@ -960,14 +1013,18 @@ static bool valuesEqual(Value a, Value b) {
         return false;
 
     switch (a.type) {
-        case VAL_NUMBER:
+        case VAL_NUMBER: {
             return AS_NUMBER(a) == AS_NUMBER(b);
-        case VAL_BOOL:
+        }
+        case VAL_BOOL: {
             return AS_BOOL(a) == AS_BOOL(b);
-        case VAL_NIL:
+        }
+        case VAL_NIL: {
             return true;
-        case VAL_OBJ:
+        }
+        case VAL_OBJ: {
             return AS_OBJ(a) == AS_OBJ(b);
+        }
     }
 
     return false;
@@ -1014,14 +1071,17 @@ static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
-            case OBJ_NATIVE:
+            case OBJ_NATIVE: {
                 return callNative(vm, AS_NATIVE(callee), argCount);
-            case OBJ_CLOSURE:
+            }
+            case OBJ_CLOSURE: {
                 return callClosure(vm, AS_CLOSURE(callee), argCount);
+            }
 
-            default:
+            default: {
                 // Non callable object type.
                 ;
+            }
         }
     }
 
@@ -1115,8 +1175,9 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
 }
 
 static EvalResult run(VM *vm, ObjFunction *function) {
-    if (function == NULL)
+    if (function == NULL) {
         return EVAL_SYNTAX_ERROR;
+    }
 
 #define PUSH(value) (*vm->stackTop++ = value)
 #define POP() (*(--vm->stackTop))
@@ -1163,33 +1224,42 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 
         uint8_t instruction;
         switch (instruction = READ_BYTE()) {
-            case OP_CONSTANT:
+            case OP_CONSTANT: {
                 PUSH(READ_CONSTANT());
                 break;
-            case OP_NIL:
+            }
+            case OP_NIL: {
                 PUSH(NIL_VAL);
                 break;
-            case OP_TRUE:
+            }
+            case OP_TRUE: {
                 PUSH(BOOL_VAL(true));
                 break;
-            case OP_FALSE:
+            }
+            case OP_FALSE: {
                 PUSH(BOOL_VAL(false));
                 break;
-            case OP_POP:
+            }
+            case OP_POP: {
                 DROP();
                 break;
-            case OP_GET_LOCAL:
+            }
+            case OP_GET_LOCAL: {
                 PUSH(frame->slots[READ_BYTE()]);
                 break;
-            case OP_SET_LOCAL:
+            }
+            case OP_SET_LOCAL: {
                 frame->slots[READ_BYTE()] = PEEK1();
                 break;
-            case OP_GET_UPVALUE:
+            }
+            case OP_GET_UPVALUE: {
                 PUSH(*frame->closure->upvalues[READ_BYTE()]->location);
                 break;
-            case OP_SET_UPVALUE:
+            }
+            case OP_SET_UPVALUE: {
                 *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
                 break;
+            }
             case OP_CLOSE_UPVALUE: {
                 closeUpvalues(vm, vm->stackTop - 1);
                 DROP();
@@ -1232,33 +1302,42 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 PUSH(BOOL_VAL(!valuesEqual(a, b)));
                 break;
             }
-            case OP_GREATER:
+            case OP_GREATER: {
                 BINARY_OP(BOOL_VAL, >);
                 break;
-            case OP_GREATER_EQUAL:
+            }
+            case OP_GREATER_EQUAL: {
                 BINARY_OP(BOOL_VAL, >=);
                 break;
-            case OP_LESS:
+            }
+            case OP_LESS: {
                 BINARY_OP(BOOL_VAL, <);
                 break;
-            case OP_LESS_EQUAL:
+            }
+            case OP_LESS_EQUAL: {
                 BINARY_OP(BOOL_VAL, <=);
                 break;
-            case OP_ADD:
+            }
+            case OP_ADD: {
                 BINARY_OP(NUMBER_VAL, +);
                 break;
-            case OP_SUBTRACT:
+            }
+            case OP_SUBTRACT: {
                 BINARY_OP(NUMBER_VAL, -);
                 break;
-            case OP_MULTIPLY:
+            }
+            case OP_MULTIPLY: {
                 BINARY_OP(NUMBER_VAL, *);
                 break;
-            case OP_DIVIDE:
+            }
+            case OP_DIVIDE: {
                 BINARY_OP(NUMBER_VAL, /);
                 break;
-            case OP_NOT:
+            }
+            case OP_NOT: {
                 vm->stackTop[-1] = BOOL_VAL(valueFalsey(PEEK1()));
                 break;
+            }
             case OP_NEGATE: {
                 if (!IS_NUMBER(PEEK1())) {
                     runtimeError(vm, "Operand must be a number");
