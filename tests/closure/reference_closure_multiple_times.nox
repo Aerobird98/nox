@@ -11,5 +11,5 @@ var f;
 }
 
 f();
-# Expect: a
-# Expect: a
+// Expect: a
+// Expect: a

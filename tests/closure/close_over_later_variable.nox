@@ -1,7 +1,9 @@
-# This is a regression test. There was a bug where if an upvalue for an
-# earlier local (here "a") was captured *after* a later one ("b"), then it
-# would crash because it walked to the end of the upvalue list (correct), but
-# then didn't handle not finding the variable.
+/*
+  This is a regression test. There was a bug where if an upvalue for an
+  earlier local (here "a") was captured *after* a later one ("b"), then it
+  would crash because it walked to the end of the upvalue list (correct), but
+  then didn't handle not finding the variable.
+*/
 
 fun f()
 {
@@ -9,8 +11,8 @@ fun f()
   var b = "b";
   fun g()
   {
-    print(b); # Expect: b
-    print(a); # Expect: a
+    print(b); // Expect: b
+    print(a); // Expect: a
   }
   g();
 }

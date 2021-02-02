@@ -4,4 +4,4 @@ fun f()
   print("bad");
 }
 
-print(f()); # Expect: nil
+print(f()); // Expect: nil

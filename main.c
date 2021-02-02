@@ -31,7 +31,7 @@ static char *readFile(const char *path) {
 
 static void runFile(VM *vm, const char *path) {
     char *source = readFile(path);
-    EvalResult result = eval(vm, source);
+    EvalResult result = eval(vm, "script", source);
     free(source);
 
     if (result == EVAL_SYNTAX_ERROR)
@@ -51,16 +51,24 @@ static void repl(VM *vm) {
             break;
         }
 
-        eval(vm, line);
+        eval(vm, "repl", line);
     }
+}
+
+static Value printNative(int argCount, Value *args) {
+    printValue(args[0]);
+    printf("\n");
+    return NIL_VAL;
 }
 
 int main(int argc, const char *argv[]) {
     VM vm;
     initVM(&vm);
 
+    defineNative(&vm, "print", printNative, 1);
+
     if (argc == 1) {
-        printf("%s 0.65.0 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
+        printf("%s 0.7.0 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
         repl(&vm);
     } else if (argc == 2) {
         runFile(&vm, argv[1]);

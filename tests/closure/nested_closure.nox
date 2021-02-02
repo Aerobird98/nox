@@ -24,6 +24,6 @@ fun f1()
 f1();
 
 f();
-# Expect: a
-# Expect: b
-# Expect: c
+// Expect: a
+// Expect: b
+// Expect: c

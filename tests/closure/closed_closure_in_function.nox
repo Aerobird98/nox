@@ -9,4 +9,4 @@ var f;
   f = f_;
 }
 
-f(); # Expect: local
+f(); // Expect: local

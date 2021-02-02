@@ -8,7 +8,7 @@ var a = "global";
 
   var a = "inner";
   assign();
-  print(a); # Expect: inner
+  print(a); // Expect: inner
 }
 
-print(a); # Expect: assigned
+print(a); // Expect: assigned

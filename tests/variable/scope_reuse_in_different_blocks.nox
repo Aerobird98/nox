@@ -1,9 +1,9 @@
 {
   var a = "first";
-  print(a); # Expect: first
+  print(a); // Expect: first
 }
 
 {
   var a = "second";
-  print(a); # Expect: second
+  print(a); // Expect: second
 }

@@ -10,4 +10,4 @@ fun g(param)
 }
 g("param");
 
-f(); # Expect: param
+f(); // Expect: param

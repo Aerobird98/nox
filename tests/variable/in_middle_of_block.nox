@@ -1,10 +1,10 @@
 {
   var a = "a";
-  print(a); # Expect: a
+  print(a); // Expect: a
   var b = a ~ " b";
-  print(b); # Expect: a b
+  print(b); // Expect: a b
   var c = a ~ " c";
-  print(c); # Expect: a c
+  print(c); // Expect: a c
   var d = b ~ " d";
-  print(d); # Expect: a b d
+  print(d); // Expect: a b d
 }

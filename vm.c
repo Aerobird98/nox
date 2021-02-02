@@ -35,7 +35,7 @@ static void freeValueArray(ValueArray *array) {
 static void initChunk(Chunk *chunk) {
     chunk->count = 0;
     chunk->capacity = 0;
-    chunk->bytes = NULL;
+    chunk->code = NULL;
     chunk->lines = NULL;
     initValueArray(&chunk->constants);
 }
@@ -44,18 +44,18 @@ static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
     if (chunk->capacity < chunk->count + 1) {
         int oldCapacity = chunk->capacity;
         chunk->capacity = GROW_CAPACITY(oldCapacity);
-        chunk->bytes = GROW_ARRAY(uint8_t, chunk->bytes, oldCapacity, chunk->capacity);
+        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
 
         chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
     }
 
-    chunk->bytes[chunk->count] = byte;
+    chunk->code[chunk->count] = byte;
     chunk->lines[chunk->count] = line;
     chunk->count++;
 }
 
 static void freeChunk(Chunk *chunk) {
-    FREE_ARRAY(uint8_t, chunk->bytes, chunk->capacity);
+    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
     FREE_ARRAY(int, chunk->lines, chunk->capacity);
     freeValueArray(&chunk->constants);
     initChunk(chunk);
@@ -67,10 +67,10 @@ static int writeConstant(Chunk *chunk, Value value) {
 }
 
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
-    if (parser->panicMode)
+    if (parser->panic)
         return;
 
-    parser->panicMode = true;
+    parser->panic = true;
 
     fprintf(stderr, "line %d: %s", token->line, message);
 
@@ -112,7 +112,7 @@ static void advance(Parser *parser) {
 }
 
 static void synchronize(Parser *parser) {
-    parser->panicMode = false;
+    parser->panic = false;
 
     while (parser->current.type != TOKEN_EOF) {
         if (parser->previous.type == TOKEN_SEMICOLON)
@@ -321,7 +321,7 @@ static void expression(VM *vm) {
     parsePrecedence(vm, PREC_ASSIGNMENT);
 }
 
-static void grouping(VM *vm, bool canAssign) {
+static void group(VM *vm, bool canAssign) {
     expression(vm);
     consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after expression");
 }
@@ -341,11 +341,11 @@ static void patchJump(VM *vm, int offset) {
     // -2 to adjust for the bytecode for the jump offset itself.
     int jump = vm->compiler->function->chunk.count - offset - 2;
 
-    if (jump > UINT16_MAX) {
-        syntaxError(&vm->parser, "Too much bytes to jump over");
-    }
-    vm->compiler->function->chunk.bytes[offset] = (jump >> 8) & 0xff;
-    vm->compiler->function->chunk.bytes[offset + 1] = jump & 0xff;
+    if (jump > UINT16_MAX)
+        syntaxError(&vm->parser, "Too much code to jump over");
+
+    vm->compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
+    vm->compiler->function->chunk.code[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(VM *vm, int loopStart) {
@@ -354,7 +354,7 @@ static void emitLoop(VM *vm, int loopStart) {
     int offset = vm->compiler->function->chunk.count - loopStart + 2;
 
     if (offset > UINT16_MAX)
-        syntaxError(&vm->parser, "Too much bytes to loop back");
+        syntaxError(&vm->parser, "Too much code to loop back");
 
     emitByte(vm, (offset >> 8) & 0xff);
     emitByte(vm, offset & 0xff);
@@ -367,6 +367,7 @@ static void emitReturn(VM *vm) {
 
 static uint8_t makeConstant(VM *vm, Value value) {
     int constant = writeConstant(&vm->compiler->function->chunk, value);
+
     if (constant > UINT8_MAX) {
         syntaxError(&vm->parser, "Too many constants in chunk");
         return 0;
@@ -408,7 +409,7 @@ static void literal(VM *vm, bool canAssign) {
     }
 }
 
-static void and_(VM *vm, bool canAssign) {
+static void logicalAnd(VM *vm, bool canAssign) {
     int endJump = emitJump(vm, OP_AND);
 
     emitByte(vm, OP_POP);
@@ -417,7 +418,7 @@ static void and_(VM *vm, bool canAssign) {
     patchJump(vm, endJump);
 }
 
-static void or_(VM *vm, bool canAssign) {
+static void logicalOr(VM *vm, bool canAssign) {
     int endJump = emitJump(vm, OP_OR);
 
     emitByte(vm, OP_POP);
@@ -695,7 +696,7 @@ static void call(VM *vm, bool canAssign) {
 }
 
 static ParseRule rules[39] = {
-    {grouping, call, PREC_CALL},      // TOKEN_LEFT_PAREN
+    {group, call, PREC_CALL},         // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_PAREN
     {NULL, NULL, PREC_NONE},          // TOKEN_LEFT_BRACE
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACE
@@ -720,13 +721,13 @@ static ParseRule rules[39] = {
     {variable, NULL, PREC_NONE},      // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},       // TOKEN_STRING
     {literal, NULL, PREC_NONE},       // TOKEN_NUMBER
-    {NULL, and_, PREC_AND},           // TOKEN_AND
+    {NULL, logicalAnd, PREC_AND},     // TOKEN_AND
     {NULL, NULL, PREC_NONE},          // TOKEN_ELSE
     {literal, NULL, PREC_NONE},       // TOKEN_FALSE
     {NULL, NULL, PREC_NONE},          // TOKEN_FUN
     {NULL, NULL, PREC_NONE},          // TOKEN_IF
     {literal, NULL, PREC_NONE},       // TOKEN_NIL
-    {NULL, or_, PREC_OR},             // TOKEN_OR
+    {NULL, logicalOr, PREC_OR},       // TOKEN_OR
     {NULL, NULL, PREC_NONE},          // TOKEN_RETURN
     {literal, NULL, PREC_NONE},       // TOKEN_TRUE
     {NULL, NULL, PREC_NONE},          // TOKEN_VAR
@@ -799,7 +800,7 @@ static void whileStatement(VM *vm) {
 static void blockStatement(VM *vm) {
     openScope(vm->compiler);
     block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after unterminated block");
+    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
     closeScope(vm, vm->compiler);
 }
 
@@ -844,9 +845,9 @@ static void funDeclaration(VM *vm) {
     consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect '{' before body");
+    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect block");
     block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Expect '}' after body");
+    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
     //closeScope(vm, vm->compiler);
 
@@ -886,7 +887,7 @@ static void declaration(VM *vm) {
         statement(vm);
     }
 
-    if (vm->parser.panicMode)
+    if (vm->parser.panic)
         synchronize(&vm->parser);
 }
 
@@ -909,7 +910,7 @@ static void runtimeError(VM *vm, const char *message, ...) {
         ObjClosure *closure = frame->closure;
 
         // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - closure->function->chunk.bytes - 1;
+        size_t instruction = frame->ip - closure->function->chunk.code - 1;
 
         fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines[instruction], closure->function->identifier->chars);
     }
@@ -1004,7 +1005,7 @@ static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
 
     CallFrame *frame = &vm->frames[vm->frameCount++];
     frame->closure = callee;
-    frame->ip = callee->function->chunk.bytes;
+    frame->ip = callee->function->chunk.code;
 
     frame->slots = vm->stackTop - argCount - 1;
     return true;
@@ -1061,27 +1062,19 @@ static void closeUpvalues(VM *vm, Value *last) {
     }
 }
 
-static void defineNative(VM *vm, const char *identifier, NativeFn native, int arity) {
-    *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));         // TODO: PUSH
-    *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]), arity));  // TODO: PUSH
-    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
-    vm->stackTop--;  // TODO: DROP
-    vm->stackTop--;  // TODO: DROP
-}
-
-static Value printNative(int argCount, Value *args) {
-    printValue(args[0]);
-    printf("\n");
-    return NIL_VAL;
-}
-
 void initVM(VM *vm) {
     resetStack(vm);
     vm->objects = NULL;
     initTable(&vm->globals);
     initTable(&vm->strings);
+}
 
-    defineNative(vm, "print", printNative, 1);
+void defineNative(VM *vm, const char *identifier, NativeFn native, int arity) {
+    *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));         // TODO: PUSH
+    *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]), arity));  // TODO: PUSH
+    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
+    vm->stackTop--;  // TODO: DROP
+    vm->stackTop--;  // TODO: DROP
 }
 
 void freeVM(VM *vm) {
@@ -1096,20 +1089,20 @@ void freeVM(VM *vm) {
     }
 }
 
-static ObjFunction *compile(VM *vm, const char *source) {
+static ObjFunction *compile(VM *vm, const char *identifier, const char *source) {
     Lexer lexer;
     initLexer(&lexer, source);
 
     Parser parser;
     parser.lexer = lexer;
     parser.hadError = false;
-    parser.panicMode = false;
+    parser.panic = false;
 
     vm->parser = parser;
 
     vm->compiler = NULL;
     Compiler compiler;
-    initCompiler(vm, &compiler, copyString(vm, "main", 4));
+    initCompiler(vm, &compiler, copyString(vm, identifier, (int)strlen(identifier)));
 
     advance(&vm->parser);
     while (!match(&vm->parser, TOKEN_EOF)) {
@@ -1165,7 +1158,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         printf("\n");
 #endif
 #ifdef DEBUG_TRACE_EXECUTION
-        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.bytes));
+        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code));
 #endif
 
         uint8_t instruction;
@@ -1372,6 +1365,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #undef PUSH
 }
 
-EvalResult eval(VM *vm, const char *source) {
-    return run(vm, compile(vm, source));
+EvalResult eval(VM *vm, const char *identifier, const char *source) {
+    return run(vm, compile(vm, identifier, source));
 }

@@ -1,2 +1,2 @@
 fun f() { print("ok") }
-f(); # Expect: "ok"
+f(); // Expect: "ok"

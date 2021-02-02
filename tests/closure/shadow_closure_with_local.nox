@@ -3,11 +3,11 @@
   fun f()
   {
     {
-      print(g); # Expect: closure
+      print(g); // Expect: closure
       var g = "shadow";
-      print(g); # Expect: shadow
+      print(g); // Expect: shadow
     }
-    print(g);   # Expect: closure
+    print(g);   // Expect: closure
   }
   f();
 }

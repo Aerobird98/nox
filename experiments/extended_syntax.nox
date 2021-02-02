@@ -29,11 +29,11 @@ var array = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 var array = [0..10];
 var array = [0...11];
 
-var array = array[1, 6, 8, 10]; # Error, if (any) index(es) is/are incorrect.
-var array = array[4, 2, 3];     # Error, if (any) index(es) is/are incorrect.
-var array = array[1..2];        # Error, if out of bounds.
+var array = array[1, 6, 8, 10]; // Error, if (any) index(es) is/are incorrect.
+var array = array[4, 2, 3];     // Error, if (any) index(es) is/are incorrect.
+var array = array[1..2];        // Error, if out of bounds.
 
-array[1]; # Error, if out of bounds.
+array[1]; // Error, if out of bounds.
 
 var i = 0;
 while i < 10;
@@ -51,7 +51,7 @@ var variable = "variable";
 
 var dictionary = {
     ["string"]: nil,
-    [variable]: nil,   # Error, if 'variable' is not a string.
+    [variable]: nil,   // Error, if 'variable' is not a string.
     field: nil,
 
     nest: {

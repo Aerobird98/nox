@@ -1,1 +1,1 @@
-while true; fun f() {} # Expect syntax error: Expect expression near 'fun'.
+while true; fun f() {} // Expect syntax error: Expect expression near 'fun'.

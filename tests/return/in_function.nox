@@ -4,4 +4,4 @@ fun f()
   print("bad");
 }
 
-print(f()); # Expect: ok
+print(f()); // Expect: ok

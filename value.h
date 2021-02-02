@@ -41,7 +41,7 @@ typedef struct sValueArray {
 typedef struct sChunk {
     int count;
     int capacity;
-    uint8_t *bytes;
+    uint8_t *code;
     int *lines;
     ValueArray constants;
 } Chunk;

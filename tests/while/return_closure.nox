@@ -7,4 +7,4 @@ fun f() {
 }
 
 var h = f();
-h(); # Expect: i
+h(); // Expect: i

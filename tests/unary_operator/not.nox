@@ -1,25 +1,25 @@
-print(!true);  # Expect: false
-print(!false); # Expect: true
-print(!!true); # Expect: true
+print(!true);  // Expect: false
+print(!false); // Expect: true
+print(!!true); // Expect: true
 
-print(!123); # Expect: false
-print(!0);   # Expect: false
+print(!123); // Expect: false
+print(!0);   // Expect: false
 
-print(!nil); # Expect: true
+print(!nil); // Expect: true
 
-print(!""); # Expect: false
+print(!""); // Expect: false
 
-print(not true);     # Expect: false
-print(not false);    # Expect: true
-print(not not true); # Expect: true
+print(not true);     // Expect: false
+print(not false);    // Expect: true
+print(not not true); // Expect: true
 
-print(not 123); # Expect: false
-print(not 0);   # Expect: false
+print(not 123); // Expect: false
+print(not 0);   // Expect: false
 
-print(not nil); # Expect: true
+print(not nil); // Expect: true
 
-print(not ""); # Expect: false
+print(not ""); // Expect: false
 
 fun f() {}
-print(!f);    # Expect: false
-print(not f); # Expect: false
+print(!f);    // Expect: false
+print(not f); // Expect: false

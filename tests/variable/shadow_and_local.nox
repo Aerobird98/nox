@@ -1,8 +1,8 @@
 {
   var a = "outer";
   {
-    print(a); # Expect: outer
+    print(a); // Expect: outer
     var a = "inner";
-    print(a); # Expect: inner
+    print(a); // Expect: inner
   }
 }

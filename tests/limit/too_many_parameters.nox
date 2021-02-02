@@ -253,4 +253,4 @@ fun f(
     a252,
     a253,
     a254,
-    a255, a256) {} # Expect compile error: Too many parameters near 'a256'.
+    a255, a256) {} // Expect compile error: Too many parameters near 'a256'.

@@ -13,7 +13,7 @@ typedef struct sParser {
     Token previous;
 
     bool hadError;
-    bool panicMode;
+    bool panic;
 } Parser;
 
 typedef struct sLocal {
@@ -128,8 +128,9 @@ typedef enum eEvalResult {
 } EvalResult;
 
 void initVM(VM *vm);
+void defineNative(VM *vm, const char *identifier, NativeFn native, int arity);
 void freeVM(VM *vm);
 
-EvalResult eval(VM *vm, const char *source);
+EvalResult eval(VM *vm, const char *identifier, const char *source);
 
 #endif

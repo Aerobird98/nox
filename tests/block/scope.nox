@@ -6,5 +6,5 @@ var a = "outer";
 }
 
 print(a);
-# Expect: inner
-# Expect: outer
+// Expect: inner
+// Expect: outer

@@ -1,1 +1,1 @@
-print("str" ~ "ing"); # Expect: string
+print("str" ~ "ing"); // Expect: string

@@ -2,17 +2,17 @@
 
 Nox is a small and compact high-level “scripting” language.
 
-- **It’s clean and reasonal.** – It has a clean, yet powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
+- **It’s simple but not simplistic.** – It has a clean but powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
 - **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
 
-- **It’s fast and efficient.** – A fast single-pass compiler to tight bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
+- **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
-- **It’s a scripting language.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
+- **It’s flexible with low requirements.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
 ## Grammar
 
-Nox’s grammar is simple. The lexical grammar is regular and used by the lexer to lex characters into tokens. While the syntactic grammar is context-free and used by the parser to parse the linear sequence of tokens into bytecode:
+The lexical grammar is regular and used by the lexer to lex characters into tokens. While the syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode:
 
 ```
 DIGIT          -> "0" ... "9" ;
@@ -23,30 +23,29 @@ STRING         -> "\"" <any char except "\"">* "\"" ;
 NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
 BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
-
-LITERAL        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL ;
 ```
 
-Expressions produce values in the form of unary and binary operators with different levels of precedence. In the grammar each has its separate rule:
+Expressions produce values in the form of unary and binary operators with different levels of precedence. In the grammar each has its own separate rule:
 
 ```
-grouping       -> "(" expression ")" ;
+group          -> "(" expression ")" ;
+literal        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL ;
 
-primary        -> LITERAL | grouping ;
+primary        ->  group | literal ;
 call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
 unary          -> ( "!" | "not" | "-" ) unary | call ;
 factor         -> unary ( ( "/" | "*" ) unary )* ;
 term           -> factor ( ( "-" | "+" ) factor )* ;
 comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
-logic_and      -> equality ( "and" equality )* ;
-logic_or       -> logic_and ( "or" logic_and )* ;
-assignment     -> IDENTIFIER "=" assignment | logic_or ;
+Logical_and    -> equality ( "and" equality )* ;
+Logical_or     -> Logical_and ( "or" Logical_and )* ;
+assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 
 expression     -> assignment ;
 ```
 
-Statement rules produce side effects, but don’t introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
+Statement rules produce side effects, but don’t introduce bindings.
 
 ```
 exprStmt       -> expression ";" ;
@@ -54,12 +53,12 @@ returnStmt     -> "return" expression? ";" ;
 ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
 whileStmt      -> "while" expression ";" statement ;
 
-block          -> "{" declaration* "}" ;
+block          -> "{" ( declaration* )? "}" ;
 
 statement      -> exprStmt | returnStmt | ifStmt | whileStmt | block ;
 ```
 
-Declarations are statement rules that bind new identifiers:
+Declarations are statement rules that bind new identifiers. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
 
 ```
 funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
@@ -76,13 +75,35 @@ script        -> declaration* EOF ;
 
 ## Syntax
 
-Nox’s syntax is pretty clean and it supports mainly functional and imperative programing paradigms.
+I like to think that Nox’s syntax is pretty clean. It is designed to be familiar to people coming from C-like languages while being a bit simpler and more reasonal. It supports mainly functional and imperative programing paradigms.
 
-Line comments start with `#` and end at the end of the line. Nox don’t support block comments:
+## Comments
+
+As a proud member of the C-family, line-comments begin with `//` and end at the end of the line:
 
 ```
-# This is a comment.
+// This is a line-comment.
 ```
+
+Block-comments begin with `/*` and end with `*/`. They can span multiple lines:
+
+```
+/* This
+   is
+   a
+   multi-line
+   block-comment. */
+```
+
+Unlike C, block comments can nest in Nox:
+
+```
+/* This is /* a nested */ block-comment. */
+```
+
+This is handy because it lets us easily comment out an entire block of code, even if the code already contains block-comments.
+
+## Keywords
 
 One way to get a quick feel for a language’s style is to see what keywords it reserves:
 
@@ -90,7 +111,9 @@ One way to get a quick feel for a language’s style is to see what keywords it 
 and else false fun if nil not or return true var while
 ```
 
-Naming rules are similar to other programming languages. Identifiers start with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
+## Identifiers
+
+The rules are similar to other programming languages. Identifiers begin with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
 
 ```
 hi
@@ -110,31 +133,30 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   There are two Boolean values, obviously, and a literal for each one:
 
   ```
-  true;  # Not false.
-  false; # Not *not* false.
+  true;  // Not false.
+  false; // Not *not* false.
   ```
 
-- **Numbers** – Nox only has one kind of number: double-precision floating point.
+- **Numbers** – Nox only has one kind of number: double-precision floating point. Since they can also represent a wide range of integers, that covers a lot of territory.
 
-  Since floating point numbers can also represent a wide range of integers, that covers a lot of territory. There are only two distinct literals for numbers:
-
-  ```
-  1234;   # An integer.
-  12.34;  # A decimal number.
-  ```
-
-- **Strings** – Like most languages, they’re enclosed in double quotes supporting only standard ASCII characters and a handful of escape sequences.
+  There are only two distinct literals for numbers:
 
   ```
-  "A string";           # A string.
-  "";                   # The empty string.
-  "123";                # This is a string, not a number.
-  "\\, \n, \", \r, \t"; # Supported escape sequences.
+  1234;   // An integer.
+  12.34;  // A decimal number.
   ```
 
-- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code
+- **Strings** – Like most languages, they’re enclosed in double quotes:
 
-  They’re real values that you can store in variables, get a reference to, pass around, etc. A function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type but also immediately binds them to a newly defined variable.
+  ```
+  "A string";           // A string.
+  "";                   // The empty string.
+  "123";                // This is a string, not a number.
+  ```
+
+- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code. They’re real values that you can store in variables, get a reference to, pass around, etc.
+
+  In Nox a function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type:
 
   ```
   fun function() {}
@@ -177,50 +199,55 @@ All of these operators work on numbers, and it’s an error to pass any other ty
 We can test two values of any kind for equality or inequality:
 
 ```
-1 == 2;         # false.
-"cat" != "dog"; # true.
+1 == 2;         // false.
+"cat" != "dog"; // true.
 ```
 
-Even different types. Values of different types are _never_ equivalent:
+Even different types. Values of different types are _never_ equivalent. Nox dislikes implicit type conversions:
 
 ```
-3.14 == "pi"; # false.
+3.14 == "pi"; // false.
 ```
 
 The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
 
 ```
-not true;  # false.
-not false; # true.
+not true;  // false.
+not false; // true.
 
-!true;     # false.
-!false;    # true.
+!true;     // false.
+!false;    // true.
 ```
 
 An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
 ```
-true and false; # false.
-true and true;  # true.
+true and false; // false.
+true and true;  // true.
 ```
 
 And an `or` expression determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
 ```
-false or false; # false.
-true or false;  # true.
+false or false; // false.
+true or false;  // true.
 ```
 
-The `~` operator is used to concatenate values of any kinds into a string, even different types:
+The `~` operator is used to concatenate two strings into a third:
 
 ```
 concatenate ~ me;
 ```
 
-Variable reference and assignment are also expressions. You can reference already defined variables trough their identifier and assign to them with the `=` operator:
+Variable reference and assignment are also expressions. You can reference already defined variables trough their identifier:
 
 ```
 variable;
+```
+
+And assign to them with the `=` operator:
+
+```
 variable = "value";
 ```
 
@@ -230,11 +257,16 @@ A function call looks the same as it does in C:
 function(a, b);
 ```
 
-You can also call a function without passing **argument**s to it. Remember, functions are first-class in Nox so the parentheses are mandatory in this case. If you leave them off, it doesn’t call the function, it just refers to it:
+You can also call a function without passing **argument**s to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
 
 ```
-function(); # This is a function call.
-function;   # This is just a reference.
+function(); // This is a function call.
+```
+
+If you leave them off, it doesn’t call the function, it just refers to it:
+
+```
+function;   // This is just a reference.
 ```
 
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
@@ -258,8 +290,8 @@ It shows which expressions have higher precedence — which ones bind more tight
 In cases where the precedence isn’t what you want, you can use `()` to group stuff:
 
 ```
-12 + 12 / 2;   # "18".
-(12 + 12) / 2; # "12".
+12 + 12 / 2;   // "18".
+(12 + 12) / 2; // "12".
 ```
 
 ## Statements
@@ -309,7 +341,7 @@ An `if` statement executes the next statement based on some condition. The condi
 
 ```
 if condition;
-statement;
+  statement;
 ```
 
 Instead of a single statement, you can have a block:
@@ -326,9 +358,9 @@ If you also provide an else branch, it will be executed when the condition is fa
 
 ```
 if condition;
-statement;
+  statement;
 else
-statement;
+  statement;
 ```
 
 And, of course, it can take a block too:
@@ -350,7 +382,7 @@ A `while` loop executes the next statement repeatedly as long as the condition e
 
 ```
 while condition;
-statement;
+  statement;
 ```
 
 And, it can take a block as well:
@@ -375,23 +407,21 @@ Once declared and safely initialized it’s considered defined, then you can, na
 
 ```
 var variable = "string";
-print(variable); # Prints string.
+print(variable); // Prints string.
 
 variable = 123;
-print(variable); # Prints 123.
+print(variable); // Prints 123.
 ```
 
 It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ and true _block_ scope with dynamicaly resolved variables at the top-level. A variable usage refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+Nox, like most modern languages, uses _lexical_ and true _block_ scope. A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-Nox is an open source language designed and developed by me and contributors from the open source community.
-
-The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]() with additional features inspired from his other great language [Wren](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
@@ -407,7 +437,9 @@ Otherwise it will signal an error.
 
 ## Contributing
 
-**Every help is appreciated**. I’m not a language designer nor a full-time developer so if you want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language’s scemantics are also **welcome**.
+**Every help is appreciated**. I’m not a language designer nor a full-time developer so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language’s scemantics are also **welcome**.
+
+I would be glad if this could be usuful for someone.
 
 # License
 
@@ -416,5 +448,6 @@ It is distributed under the [MIT license][], a short and simple permissive licen
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html
 [bob nystrom]: https://github.com/munificent
+[wren]: https://wren.io
 [mit license]: https://raw.githubusercontent.com/Aerobird98/nox/master/LICENSE.txt
 [github]: https://github.com/Aerobird98/nox

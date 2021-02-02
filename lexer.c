@@ -65,25 +65,71 @@ static Token errorToken(Lexer *lexer, const char *message) {
     return token;
 }
 
+// Skips the rest of a line-comment.
+static void skipLineComment(Lexer *lexer) {
+    // A line-comment goes until the end of the line.
+    while (peek(lexer) != '\n' && !isAtEnd(lexer))
+        advance(lexer);
+}
+
+// Skips the rest of a block-comment.
+static void skipBlockComment(Lexer *lexer) {
+    int nesting = 1;
+    while (nesting > 0) {
+        if (isAtEnd(lexer))
+            return;  // Should return an error like: Unterminated block comment.
+
+        if (peek(lexer) == '\n')
+            lexer->line++;
+
+        if (peek(lexer) == '/' && peekNext(lexer) == '*') {
+            advance(lexer);
+            advance(lexer);
+            nesting++;
+            continue;
+        }
+
+        if (peek(lexer) == '*' && peekNext(lexer) == '/') {
+            advance(lexer);
+            advance(lexer);
+            nesting--;
+            continue;
+        }
+
+        // Regular comment character.
+        advance(lexer);
+    }
+}
+
 static void skipWhitespace(Lexer *lexer) {
     for (;;) {
-        char c = peek(lexer);
-        switch (c) {
+        switch (peek(lexer)) {
             case ' ':
             case '\r':
             case '\t':
                 advance(lexer);
                 break;
-            case '\n':
+            case '\n': {
                 lexer->line++;
                 advance(lexer);
                 break;
-            case '#':
-                // A comment goes until the end of the line.
-                while (peek(lexer) != '\n' && !isAtEnd(lexer))
+            }
+            case '/': {
+                if (peekNext(lexer) == '/') {
                     advance(lexer);
-
+                    advance(lexer);
+                    skipLineComment(lexer);
+                    break;
+                } else if (peekNext(lexer) == '*') {
+                    advance(lexer);
+                    advance(lexer);
+                    skipBlockComment(lexer);
+                    break;
+                } else {
+                    return;
+                }
                 break;
+            }
             default:
                 return;
         }
@@ -177,6 +223,7 @@ static Token string(Lexer *lexer) {
 
     // The closing quote.
     advance(lexer);
+
     return makeToken(lexer, TOKEN_STRING);
 }
 

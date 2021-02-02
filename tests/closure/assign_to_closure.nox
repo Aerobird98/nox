@@ -21,9 +21,9 @@ var g;
 }
 
 f();
-# Expect: local
-# Expect: after f
+// Expect: local
+// Expect: after f
 
 g();
-# Expect: after f
-# Expect: after g
+// Expect: after f
+// Expect: after g

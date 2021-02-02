@@ -1,21 +1,21 @@
-# Single-expression body.
+// Single-expression body.
 var c = 0;
 while c < 3; print(c = c + 1);
-# Expect: 1
-# Expect: 2
-# Expect: 3
+// Expect: 1
+// Expect: 2
+// Expect: 3
 
-# Block body.
+// Block body.
 var a = 0;
 while a < 3;
 {
   print(a);
   a = a + 1;
 }
-# Expect: 0
-# Expect: 1
-# Expect: 2
+// Expect: 0
+// Expect: 1
+// Expect: 2
 
-# Statement bodies.
+// Statement bodies.
 while false; if true; 1; else 2;
 while false; while true; 1;

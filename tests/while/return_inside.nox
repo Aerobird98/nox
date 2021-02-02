@@ -5,4 +5,4 @@ fun f() {
   }
 }
 
-print(f()); # Expect: i
+print(f()); // Expect: i

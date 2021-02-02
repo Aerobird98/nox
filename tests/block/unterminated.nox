@@ -1,1 +1,1 @@
-{ # Expect syntax error: Expect '}' after unterminated block near end.
+{ // Expect syntax error: Unterminated block near end.
