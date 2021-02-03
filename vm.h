@@ -6,8 +6,10 @@
 #include "table.h"
 #include "value.h"
 
+struct sVM;
+
 typedef struct sParser {
-    Lexer lexer;
+    Lexer *lexer;
 
     Token current;
     Token previous;
@@ -29,6 +31,10 @@ typedef struct sUpvalue {
 
 typedef struct sCompiler {
     struct sCompiler *enclosing;
+
+    struct sVM *vm;
+    Parser *parser;
+
     ObjFunction *function;
 
     Local locals[UINT8_COUNT];
@@ -39,6 +45,28 @@ typedef struct sCompiler {
 
     int scopeDepth;
 } Compiler;
+
+typedef enum ePrecedence {
+    PREC_NONE,
+    PREC_ASSIGNMENT,  // =
+    PREC_OR,          // or
+    PREC_AND,         // and
+    PREC_EQUALITY,    // == !=
+    PREC_COMPARISON,  // < > <= >=
+    PREC_TERM,        // + - ~
+    PREC_FACTOR,      // * /
+    PREC_UNARY,       // not ! -
+    PREC_CALL,        // ()
+    PREC_PRIMARY
+} Precedence;
+
+typedef void (*ParseFn)(Compiler *compiler, bool canAssign);
+
+typedef struct sParseRule {
+    ParseFn prefix;
+    ParseFn infix;
+    Precedence precedence;
+} ParseRule;
 
 typedef enum eOpCode {
     OP_CONSTANT,
@@ -83,7 +111,6 @@ typedef struct sCallFrame {
 } CallFrame;
 
 typedef struct sVM {
-    Parser parser;
     Compiler *compiler;
 
     CallFrame frames[FRAMES_MAX];
@@ -98,28 +125,6 @@ typedef struct sVM {
     Obj *objects;
     ObjUpvalue *upvalues;
 } VM;
-
-typedef enum ePrecedence {
-    PREC_NONE,
-    PREC_ASSIGNMENT,  // =
-    PREC_OR,          // or
-    PREC_AND,         // and
-    PREC_EQUALITY,    // == !=
-    PREC_COMPARISON,  // < > <= >=
-    PREC_TERM,        // + - ~
-    PREC_FACTOR,      // * /
-    PREC_UNARY,       // not ! -
-    PREC_CALL,        // ()
-    PREC_PRIMARY
-} Precedence;
-
-typedef void (*ParseFn)(VM *vm, bool canAssign);
-
-typedef struct sParseRule {
-    ParseFn prefix;
-    ParseFn infix;
-    Precedence precedence;
-} ParseRule;
 
 typedef enum eEvalResult {
     EVAL_OK,

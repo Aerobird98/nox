@@ -6,9 +6,13 @@
 #include "debug.h"
 #endif
 
+/* Forward Declarations */
+
 static ParseRule *getRule(TokenType type);
-static void statement(VM *vm);
-static void declaration(VM *vm);
+static void statement(Compiler *compiler);
+static void declaration(Compiler *compiler);
+
+/* Data Structures */
 
 static void initValueArray(ValueArray *array) {
     array->values = NULL;
@@ -68,6 +72,8 @@ static int writeConstant(Chunk *chunk, Value value) {
     return chunk->constants.count - 1;
 }
 
+/* Parser */
+
 static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
     if (parser->panic) {
         return;
@@ -109,7 +115,7 @@ static void advance(Parser *parser) {
     parser->previous = parser->current;
 
     for (;;) {
-        parser->current = lexToken(&parser->lexer);
+        parser->current = lexToken(parser->lexer);
         if (parser->current.type != TOKEN_ERROR) {
             break;
         }
@@ -166,6 +172,8 @@ static bool match(Parser *parser, TokenType type) {
 
     return true;
 }
+
+/* Runtime Objects */
 
 static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)reallocate(NULL, 0, size);
@@ -310,239 +318,78 @@ static void freeObject(Obj *object) {
     }
 }
 
-static void parsePrecedence(VM *vm, Precedence precedence) {
-    advance(&vm->parser);
-    ParseFn prefixRule = getRule(vm->parser.previous.type)->prefix;
-    if (prefixRule == NULL) {
-        syntaxError(&vm->parser, "Expect expression");
-        return;
-    }
+/* Compiler */
 
-    bool canAssign = precedence <= PREC_ASSIGNMENT;
-    prefixRule(vm, canAssign);
-
-    while (precedence <= getRule(vm->parser.current.type)->precedence) {
-        advance(&vm->parser);
-        ParseFn infixRule = getRule(vm->parser.previous.type)->infix;
-        infixRule(vm, canAssign);
-    }
-
-    if (canAssign && match(&vm->parser, TOKEN_EQUAL)) {
-        syntaxError(&vm->parser, "Cannot resolve assignment");
-    }
+static void emitByte(Compiler *compiler, uint8_t byte) {
+    writeChunk(&compiler->function->chunk, byte, compiler->parser->previous.line);
 }
 
-static void expression(VM *vm) {
-    parsePrecedence(vm, PREC_ASSIGNMENT);
-}
-
-static void group(VM *vm, bool canAssign) {
-    expression(vm);
-    consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after expression");
-}
-
-static void emitByte(VM *vm, uint8_t byte) {
-    writeChunk(&vm->compiler->function->chunk, byte, vm->parser.previous.line);
-}
-
-static int emitJump(VM *vm, uint8_t instruction) {
-    emitByte(vm, instruction);
-    emitByte(vm, 0xff);
-    emitByte(vm, 0xff);
-    return vm->compiler->function->chunk.count - 2;
-}
-
-static void patchJump(VM *vm, int offset) {
-    // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = vm->compiler->function->chunk.count - offset - 2;
-
-    if (jump > UINT16_MAX) {
-        syntaxError(&vm->parser, "Too much code to jump over");
-    }
-
-    vm->compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
-    vm->compiler->function->chunk.code[offset + 1] = jump & 0xff;
-}
-
-static void emitLoop(VM *vm, int loopStart) {
-    emitByte(vm, OP_LOOP);
-
-    int offset = vm->compiler->function->chunk.count - loopStart + 2;
-
-    if (offset > UINT16_MAX) {
-        syntaxError(&vm->parser, "Too much code to loop back");
-    }
-
-    emitByte(vm, (offset >> 8) & 0xff);
-    emitByte(vm, offset & 0xff);
-}
-
-static void emitReturn(VM *vm) {
-    emitByte(vm, OP_NIL);
-    emitByte(vm, OP_RETURN);
-}
-
-static uint8_t makeConstant(VM *vm, Value value) {
-    int constant = writeConstant(&vm->compiler->function->chunk, value);
+static uint8_t makeConstant(Compiler *compiler, Value value) {
+    int constant = writeConstant(&compiler->function->chunk, value);
 
     if (constant > UINT8_MAX) {
-        syntaxError(&vm->parser, "Too many constants in chunk");
+        syntaxError(compiler->parser, "Too many constants in chunk");
         return 0;
     }
 
     return (uint8_t)constant;
 }
 
-static uint8_t makeIdentifierConstant(VM *vm, Token *identifier) {
-    return makeConstant(vm, OBJ_VAL(copyString(vm, identifier->begin, identifier->length)));
+static uint8_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
+    return makeConstant(compiler, OBJ_VAL(copyString(compiler->vm, identifier->begin, identifier->length)));
 }
 
-static void emitConstant(VM *vm, Value value) {
-    emitByte(vm, OP_CONSTANT);
-    emitByte(vm, makeConstant(vm, value));
+static void emitConstant(Compiler *compiler, Value value) {
+    emitByte(compiler, OP_CONSTANT);
+    emitByte(compiler, makeConstant(compiler, value));
 }
 
-static void literal(VM *vm, bool canAssign) {
-    switch (vm->parser.previous.type) {
-        case TOKEN_STRING: {
-            // If Nox supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
-            // Since it doesn’t, we can take the characters as they are (without the quotes of course).
-            emitConstant(vm, OBJ_VAL(copyString(vm, vm->parser.previous.begin + 1, vm->parser.previous.length - 2)));
-            break;
-        }
-        case TOKEN_NUMBER: {
-            emitConstant(vm, NUMBER_VAL(strtod(vm->parser.previous.begin, NULL)));
-            break;
-        }
-        case TOKEN_TRUE: {
-            emitByte(vm, OP_TRUE);
-            break;
-        }
-        case TOKEN_FALSE: {
-            emitByte(vm, OP_FALSE);
-            break;
-        }
-        case TOKEN_NIL: {
-            emitByte(vm, OP_NIL);
-            break;
-        }
-        default: {
-            return;  // Unreachable.
-        }
+static int emitJump(Compiler *compiler, uint8_t instruction) {
+    emitByte(compiler, instruction);
+    emitByte(compiler, 0xff);
+    emitByte(compiler, 0xff);
+    return compiler->function->chunk.count - 2;
+}
+
+static void patchJump(Compiler *compiler, int offset) {
+    // -2 to adjust for the bytecode for the jump offset itself.
+    int jump = compiler->function->chunk.count - offset - 2;
+
+    if (jump > UINT16_MAX) {
+        syntaxError(compiler->parser, "Too much code to jump over");
     }
+
+    compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
+    compiler->function->chunk.code[offset + 1] = jump & 0xff;
 }
 
-static void logicalAnd(VM *vm, bool canAssign) {
-    int endJump = emitJump(vm, OP_AND);
+static void emitLoop(Compiler *compiler, int loopStart) {
+    emitByte(compiler, OP_LOOP);
 
-    emitByte(vm, OP_POP);
-    parsePrecedence(vm, PREC_AND);
+    int offset = compiler->function->chunk.count - loopStart + 2;
 
-    patchJump(vm, endJump);
-}
-
-static void logicalOr(VM *vm, bool canAssign) {
-    int endJump = emitJump(vm, OP_OR);
-
-    emitByte(vm, OP_POP);
-    parsePrecedence(vm, PREC_OR);
-
-    patchJump(vm, endJump);
-}
-
-static void binary(VM *vm, bool canAssign) {
-    // Remember the operator.
-    TokenType operatorType = vm->parser.previous.type;
-
-    // Compile the right operand.
-    ParseRule *rule = getRule(operatorType);
-    parsePrecedence(vm, (Precedence)(rule->precedence + 1));
-
-    // Emit the operator instruction.
-    switch (operatorType) {
-        case TOKEN_BANG_EQUAL: {
-            emitByte(vm, OP_NOT_EQUAL);
-            break;
-        }
-        case TOKEN_EQUAL_EQUAL: {
-            emitByte(vm, OP_EQUAL);
-            break;
-        }
-        case TOKEN_GREATER: {
-            emitByte(vm, OP_GREATER);
-            break;
-        }
-        case TOKEN_GREATER_EQUAL: {
-            emitByte(vm, OP_GREATER_EQUAL);
-            break;
-        }
-        case TOKEN_LESS: {
-            emitByte(vm, OP_LESS);
-            break;
-        }
-        case TOKEN_LESS_EQUAL: {
-            emitByte(vm, OP_LESS_EQUAL);
-            break;
-        }
-        case TOKEN_TILDE: {
-            emitByte(vm, OP_CONCAT);
-            break;
-        }
-        case TOKEN_PLUS: {
-            emitByte(vm, OP_ADD);
-            break;
-        }
-        case TOKEN_MINUS: {
-            emitByte(vm, OP_SUBTRACT);
-            break;
-        }
-        case TOKEN_STAR: {
-            emitByte(vm, OP_MULTIPLY);
-            break;
-        }
-        case TOKEN_SLASH: {
-            emitByte(vm, OP_DIVIDE);
-            break;
-        }
-        default: {
-            return;  // Unreachable.
-        }
+    if (offset > UINT16_MAX) {
+        syntaxError(compiler->parser, "Too much code to loop back");
     }
+
+    emitByte(compiler, (offset >> 8) & 0xff);
+    emitByte(compiler, offset & 0xff);
 }
 
-static void unary(VM *vm, bool canAssign) {
-    // Remember the operator.
-    TokenType operatorType = vm->parser.previous.type;
-
-    // Compile the operand.
-    parsePrecedence(vm, PREC_UNARY);
-
-    // Emit the operator instruction.
-    switch (operatorType) {
-        case TOKEN_NOT:
-        case TOKEN_BANG: {
-            emitByte(vm, OP_NOT);
-            break;
-        }
-        case TOKEN_MINUS: {
-            emitByte(vm, OP_NEGATE);
-            break;
-        }
-        default: {
-            return;  // Unreachable.
-        }
-    }
+static void emitReturn(Compiler *compiler) {
+    emitByte(compiler, OP_NIL);
+    emitByte(compiler, OP_RETURN);
 }
 
-static void initCompiler(VM *vm, Compiler *compiler, ObjString *identifier) {
-    compiler->enclosing = vm->compiler;
-
+static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *identifier) {
+    compiler->parser = parser;
+    compiler->vm = vm;
+    compiler->enclosing = compiler->vm->compiler;
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->function = allocateFunction(vm, identifier);
-
-    vm->compiler = compiler;
+    compiler->vm->compiler = compiler;
 
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
@@ -551,17 +398,17 @@ static void initCompiler(VM *vm, Compiler *compiler, ObjString *identifier) {
     local->identifier.length = 0;
 }
 
-static ObjFunction *closeCompiler(VM *vm) {
-    emitReturn(vm);
-    ObjFunction *function = vm->compiler->function;
+static ObjFunction *closeCompiler(Compiler *compiler) {
+    emitReturn(compiler);
+    ObjFunction *function = compiler->function;
 
 #ifdef DEBUG_PRINT_CODE
-    if (!vm->parser.hadError) {
+    if (!compiler->parser->hadError) {
         disassembleChunk(&function->chunk, function->identifier->chars);
     }
 #endif
 
-    vm->compiler = vm->compiler->enclosing;
+    compiler->vm->compiler = compiler->vm->compiler->enclosing;
     return function;
 }
 
@@ -573,9 +420,59 @@ static bool identifiersEqual(Token *a, Token *b) {
     return memcmp(a->begin, b->begin, a->length) == 0;
 }
 
-static void addLocal(VM *vm, Compiler *compiler, Token identifier) {
+static void openScope(Compiler *compiler) {
+    compiler->scopeDepth++;
+}
+
+static void closeScope(Compiler *compiler) {
+    compiler->scopeDepth--;
+
+    while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth) {
+        if (compiler->locals[compiler->localCount - 1].isUpvalue) {
+            emitByte(compiler, OP_CLOSE_UPVALUE);
+        } else {
+            emitByte(compiler, OP_POP);
+        }
+        compiler->localCount--;
+    }
+}
+
+/* Compiler -> Expressions */
+
+static void parsePrecedence(Compiler *compiler, Precedence precedence) {
+    advance(compiler->parser);
+    ParseFn prefixRule = getRule(compiler->parser->previous.type)->prefix;
+    if (prefixRule == NULL) {
+        syntaxError(compiler->parser, "Expect expression");
+        return;
+    }
+
+    bool canAssign = precedence <= PREC_ASSIGNMENT;
+    prefixRule(compiler, canAssign);
+
+    while (precedence <= getRule(compiler->parser->current.type)->precedence) {
+        advance(compiler->parser);
+        ParseFn infixRule = getRule(compiler->parser->previous.type)->infix;
+        infixRule(compiler, canAssign);
+    }
+
+    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+        syntaxError(compiler->parser, "Cannot resolve assignment");
+    }
+}
+
+static void expression(Compiler *compiler) {
+    parsePrecedence(compiler, PREC_ASSIGNMENT);
+}
+
+static void group(Compiler *compiler, bool canAssign) {
+    expression(compiler);
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after expression");
+}
+
+static void addLocal(Compiler *compiler, Token identifier) {
     if (compiler->localCount == UINT8_COUNT) {
-        syntaxError(&vm->parser, "Too many variables are in scope");
+        syntaxError(compiler->parser, "Too many variables are in scope");
         return;
     }
 
@@ -585,7 +482,7 @@ static void addLocal(VM *vm, Compiler *compiler, Token identifier) {
     local->identifier = identifier;
 }
 
-static int addUpvalue(VM *vm, Compiler *compiler, uint8_t index, bool isLocal) {
+static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal) {
     int upvalueCount = compiler->function->upvalueCount;
 
     for (int i = 0; i < upvalueCount; i++) {
@@ -596,7 +493,7 @@ static int addUpvalue(VM *vm, Compiler *compiler, uint8_t index, bool isLocal) {
     }
 
     if (upvalueCount == UINT8_COUNT) {
-        syntaxError(&vm->parser, "Too many variables are in scope");
+        syntaxError(compiler->parser, "Too many variables are in scope");
         return 0;
     }
 
@@ -606,12 +503,12 @@ static int addUpvalue(VM *vm, Compiler *compiler, uint8_t index, bool isLocal) {
     return compiler->function->upvalueCount++;
 }
 
-static int resolveLocal(VM *vm, Compiler *compiler, Token *identifier) {
+static int resolveLocal(Compiler *compiler, Token *identifier) {
     for (int i = compiler->localCount - 1; i >= 0; i--) {
         Local *local = &compiler->locals[i];
         if (identifiersEqual(identifier, &local->identifier)) {
             if (local->depth == -1) {
-                syntaxError(&vm->parser, "Cannot resolve variable");
+                syntaxError(compiler->parser, "Cannot resolve variable");
             }
             return i;
         }
@@ -620,121 +517,198 @@ static int resolveLocal(VM *vm, Compiler *compiler, Token *identifier) {
     return -1;
 }
 
-static int resolveUpvalue(VM *vm, Compiler *compiler, Token *identifier) {
+static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     if (compiler->enclosing == NULL) {
         return -1;
     }
 
-    int local = resolveLocal(vm, compiler->enclosing, identifier);
+    int local = resolveLocal(compiler->enclosing, identifier);
     if (local != -1) {
         compiler->enclosing->locals[local].isUpvalue = true;
-        return addUpvalue(vm, compiler, (uint8_t)local, true);
+        return addUpvalue(compiler, (uint8_t)local, true);
     }
 
-    int upvalue = resolveUpvalue(vm, compiler->enclosing, identifier);
+    int upvalue = resolveUpvalue(compiler->enclosing, identifier);
     if (upvalue != -1) {
-        return addUpvalue(vm, compiler, (uint8_t)upvalue, false);
+        return addUpvalue(compiler, (uint8_t)upvalue, false);
     }
 
     return -1;
 }
 
-static void variable(VM *vm, bool canAssign) {
+static void variable(Compiler *compiler, bool canAssign) {
     uint8_t getOp, setOp;
-    int arg = resolveLocal(vm, vm->compiler, &vm->parser.previous);
+    int arg = resolveLocal(compiler, &compiler->parser->previous);
     if (arg != -1) {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
-    } else if ((arg = resolveUpvalue(vm, vm->compiler, &vm->parser.previous)) != -1) {
+    } else if ((arg = resolveUpvalue(compiler, &compiler->parser->previous)) != -1) {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
     } else {
-        arg = makeIdentifierConstant(vm, &vm->parser.previous);
+        arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
 
-    if (canAssign && match(&vm->parser, TOKEN_EQUAL)) {
-        expression(vm);
-        emitByte(vm, setOp);
+    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+        expression(compiler);
+        emitByte(compiler, setOp);
     } else {
-        emitByte(vm, getOp);
+        emitByte(compiler, getOp);
     }
 
-    emitByte(vm, (uint8_t)arg);
+    emitByte(compiler, (uint8_t)arg);
 }
 
-static uint8_t declareVariable(VM *vm, Compiler *compiler, Token *identifier) {
-    // Global variables are implicitly declared.
-    if (compiler->scopeDepth == 0) {
-        return makeIdentifierConstant(vm, &vm->parser.previous);
-    }
-
-    for (int i = compiler->localCount - 1; i >= 0; i--) {
-        Local *local = &compiler->locals[i];
-        if (local->depth != -1 && local->depth < compiler->scopeDepth) {
+static void literal(Compiler *compiler, bool canAssign) {
+    switch (compiler->parser->previous.type) {
+        case TOKEN_STRING: {
+            /*
+                If Nox supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
+                Since it doesn’t, we can take the characters as they are without the quotes of course.
+            */
+            emitConstant(compiler, OBJ_VAL(copyString(compiler->vm, compiler->parser->previous.begin + 1, compiler->parser->previous.length - 2)));
             break;
         }
-
-        if (identifiersEqual(identifier, &local->identifier)) {
-            syntaxError(&vm->parser, "Variable is already in scope");
+        case TOKEN_NUMBER: {
+            emitConstant(compiler, NUMBER_VAL(strtod(compiler->parser->previous.begin, NULL)));
+            break;
+        }
+        case TOKEN_TRUE: {
+            emitByte(compiler, OP_TRUE);
+            break;
+        }
+        case TOKEN_FALSE: {
+            emitByte(compiler, OP_FALSE);
+            break;
+        }
+        case TOKEN_NIL: {
+            emitByte(compiler, OP_NIL);
+            break;
+        }
+        default: {
+            return;  // Unreachable.
         }
     }
-
-    addLocal(vm, compiler, *identifier);
-
-    return 0;
 }
 
-static void initializeVariable(Compiler *compiler) {
-    if (compiler->scopeDepth == 0) {
-        return;
-    }
-
-    compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
-}
-
-static void defineVariable(VM *vm, Compiler *compiler, uint8_t global) {
-    if (compiler->scopeDepth > 0) {
-        initializeVariable(compiler);
-        return;
-    }
-
-    emitByte(vm, OP_DEFINE_GLOBAL);
-    emitByte(vm, global);
-}
-
-static void openScope(Compiler *compiler) {
-    compiler->scopeDepth++;
-}
-
-static void closeScope(VM *vm, Compiler *compiler) {
-    compiler->scopeDepth--;
-
-    while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth) {
-        if (compiler->locals[compiler->localCount - 1].isUpvalue) {
-            emitByte(vm, OP_CLOSE_UPVALUE);
-        } else {
-            emitByte(vm, OP_POP);
-        }
-        compiler->localCount--;
-    }
-}
-
-static void call(VM *vm, bool canAssign) {
+static void call(Compiler *compiler, bool canAssign) {
     int argCount = 0;
-    if (!check(&vm->parser, TOKEN_RIGHT_PAREN)) {
+    if (!check(compiler->parser, TOKEN_RIGHT_PAREN)) {
         do {
-            expression(vm);
+            expression(compiler);
             argCount++;
             if (argCount == UINT8_MAX) {
-                syntaxError(&vm->parser, "Too many arguments");
+                syntaxError(compiler->parser, "Too many arguments");
             }
-        } while (match(&vm->parser, TOKEN_COMMA));
+        } while (match(compiler->parser, TOKEN_COMMA));
     }
-    consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
-    emitByte(vm, OP_CALL);
-    emitByte(vm, argCount);
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
+    emitByte(compiler, OP_CALL);
+    emitByte(compiler, argCount);
+}
+
+static void unary(Compiler *compiler, bool canAssign) {
+    // Remember the operator.
+    TokenType operatorType = compiler->parser->previous.type;
+
+    // Compile the operand.
+    parsePrecedence(compiler, PREC_UNARY);
+
+    // Emit the operator instruction.
+    switch (operatorType) {
+        case TOKEN_NOT:
+        case TOKEN_BANG: {
+            emitByte(compiler, OP_NOT);
+            break;
+        }
+        case TOKEN_MINUS: {
+            emitByte(compiler, OP_NEGATE);
+            break;
+        }
+        default: {
+            return;  // Unreachable.
+        }
+    }
+}
+
+static void binary(Compiler *compiler, bool canAssign) {
+    // Remember the operator.
+    TokenType operatorType = compiler->parser->previous.type;
+
+    // Compile the right operand.
+    ParseRule *rule = getRule(operatorType);
+    parsePrecedence(compiler, (Precedence)(rule->precedence + 1));
+
+    // Emit the operator instruction.
+    switch (operatorType) {
+        case TOKEN_BANG_EQUAL: {
+            emitByte(compiler, OP_NOT_EQUAL);
+            break;
+        }
+        case TOKEN_EQUAL_EQUAL: {
+            emitByte(compiler, OP_EQUAL);
+            break;
+        }
+        case TOKEN_GREATER: {
+            emitByte(compiler, OP_GREATER);
+            break;
+        }
+        case TOKEN_GREATER_EQUAL: {
+            emitByte(compiler, OP_GREATER_EQUAL);
+            break;
+        }
+        case TOKEN_LESS: {
+            emitByte(compiler, OP_LESS);
+            break;
+        }
+        case TOKEN_LESS_EQUAL: {
+            emitByte(compiler, OP_LESS_EQUAL);
+            break;
+        }
+        case TOKEN_TILDE: {
+            emitByte(compiler, OP_CONCAT);
+            break;
+        }
+        case TOKEN_PLUS: {
+            emitByte(compiler, OP_ADD);
+            break;
+        }
+        case TOKEN_MINUS: {
+            emitByte(compiler, OP_SUBTRACT);
+            break;
+        }
+        case TOKEN_STAR: {
+            emitByte(compiler, OP_MULTIPLY);
+            break;
+        }
+        case TOKEN_SLASH: {
+            emitByte(compiler, OP_DIVIDE);
+            break;
+        }
+        default: {
+            return;  // Unreachable.
+        }
+    }
+}
+
+static void logicalAnd(Compiler *compiler, bool canAssign) {
+    int endJump = emitJump(compiler, OP_AND);
+
+    emitByte(compiler, OP_POP);
+    parsePrecedence(compiler, PREC_AND);
+
+    patchJump(compiler, endJump);
+}
+
+static void logicalOr(Compiler *compiler, bool canAssign) {
+    int endJump = emitJump(compiler, OP_OR);
+
+    emitByte(compiler, OP_POP);
+    parsePrecedence(compiler, PREC_OR);
+
+    patchJump(compiler, endJump);
 }
 
 static ParseRule rules[39] = {
@@ -782,158 +756,204 @@ static ParseRule *getRule(TokenType type) {
     return &rules[type];
 }
 
-static void expressionStatement(VM *vm) {
-    expression(vm);
-    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
-    emitByte(vm, OP_POP);
+/* Compiler -> Statements */
+
+static void expressionStatement(Compiler *compiler) {
+    expression(compiler);
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    emitByte(compiler, OP_POP);
 }
 
-static void block(VM *vm) {
-    while (!check(&vm->parser, TOKEN_RIGHT_BRACE) && !check(&vm->parser, TOKEN_EOF)) {
-        declaration(vm);
+static void block(Compiler *compiler) {
+    while (!check(compiler->parser, TOKEN_RIGHT_BRACE) && !check(compiler->parser, TOKEN_EOF)) {
+        declaration(compiler);
     }
 }
 
-static void ifStatement(VM *vm) {
-    expression(vm);
-    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+static void ifStatement(Compiler *compiler) {
+    expression(compiler);
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
 
-    int thenJump = emitJump(vm, OP_AND);
-    emitByte(vm, OP_POP);
-    statement(vm);
+    int thenJump = emitJump(compiler, OP_AND);
+    emitByte(compiler, OP_POP);
+    statement(compiler);
 
-    int elseJump = emitJump(vm, OP_JUMP);
+    int elseJump = emitJump(compiler, OP_JUMP);
 
-    patchJump(vm, thenJump);
-    emitByte(vm, OP_POP);
+    patchJump(compiler, thenJump);
+    emitByte(compiler, OP_POP);
 
-    if (match(&vm->parser, TOKEN_ELSE)) {
-        statement(vm);
+    if (match(compiler->parser, TOKEN_ELSE)) {
+        statement(compiler);
     }
 
-    patchJump(vm, elseJump);
+    patchJump(compiler, elseJump);
 }
 
-static void returnStatement(VM *vm) {
-    if (match(&vm->parser, TOKEN_SEMICOLON)) {
-        emitReturn(vm);
+static void returnStatement(Compiler *compiler) {
+    if (match(compiler->parser, TOKEN_SEMICOLON)) {
+        emitReturn(compiler);
     } else {
-        expression(vm);
-        consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
-        emitByte(vm, OP_RETURN);
+        expression(compiler);
+        consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+        emitByte(compiler, OP_RETURN);
     }
 }
 
-static void whileStatement(VM *vm) {
-    int loopStart = vm->compiler->function->chunk.count;
+static void whileStatement(Compiler *compiler) {
+    int loopStart = compiler->function->chunk.count;
 
-    expression(vm);
-    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    expression(compiler);
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
 
-    int exitJump = emitJump(vm, OP_AND);
-    emitByte(vm, OP_POP);
-    statement(vm);
+    int exitJump = emitJump(compiler, OP_AND);
+    emitByte(compiler, OP_POP);
+    statement(compiler);
 
-    emitLoop(vm, loopStart);
+    emitLoop(compiler, loopStart);
 
-    patchJump(vm, exitJump);
-    emitByte(vm, OP_POP);
+    patchJump(compiler, exitJump);
+    emitByte(compiler, OP_POP);
 }
 
-static void blockStatement(VM *vm) {
-    openScope(vm->compiler);
-    block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
-    closeScope(vm, vm->compiler);
+static void blockStatement(Compiler *compiler) {
+    openScope(compiler);
+    block(compiler);
+    consume(compiler->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
+    closeScope(compiler);
 }
 
-static void statement(VM *vm) {
-    if (match(&vm->parser, TOKEN_IF)) {
-        ifStatement(vm);
-    } else if (match(&vm->parser, TOKEN_RETURN)) {
-        returnStatement(vm);
-    } else if (match(&vm->parser, TOKEN_WHILE)) {
-        whileStatement(vm);
-    } else if (match(&vm->parser, TOKEN_LEFT_BRACE)) {
-        blockStatement(vm);
+static void statement(Compiler *compiler) {
+    if (match(compiler->parser, TOKEN_IF)) {
+        ifStatement(compiler);
+    } else if (match(compiler->parser, TOKEN_RETURN)) {
+        returnStatement(compiler);
+    } else if (match(compiler->parser, TOKEN_WHILE)) {
+        whileStatement(compiler);
+    } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
+        blockStatement(compiler);
     } else {
-        expressionStatement(vm);
+        expressionStatement(compiler);
     }
 }
 
-static void funDeclaration(VM *vm) {
-    consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-    uint8_t global = declareVariable(vm, vm->compiler, &vm->parser.previous);
-    initializeVariable(vm->compiler);
+/* Compiler -> Declarations */
 
-    Compiler compiler;
-    initCompiler(vm, &compiler, copyString(vm, vm->parser.previous.begin, vm->parser.previous.length));
+static uint8_t declareVariable(Compiler *compiler, Token *identifier) {
+    // Global variables are implicitly declared.
+    if (compiler->scopeDepth == 0) {
+        return makeIdentifierConstant(compiler, &compiler->parser->previous);
+    }
 
-    openScope(vm->compiler);
+    for (int i = compiler->localCount - 1; i >= 0; i--) {
+        Local *local = &compiler->locals[i];
+        if (local->depth != -1 && local->depth < compiler->scopeDepth) {
+            break;
+        }
 
-    // Compile the parameter list.
-    consume(&vm->parser, TOKEN_LEFT_PAREN, "Expect '(' before parameters");
-    if (!check(&vm->parser, TOKEN_RIGHT_PAREN)) {
+        if (identifiersEqual(identifier, &local->identifier)) {
+            syntaxError(compiler->parser, "Variable is already in scope");
+        }
+    }
+
+    addLocal(compiler, *identifier);
+
+    return 0;
+}
+
+static void initializeVariable(Compiler *compiler) {
+    if (compiler->scopeDepth == 0) {
+        return;
+    }
+
+    compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+}
+
+static void defineVariable(Compiler *compiler, uint8_t global) {
+    if (compiler->scopeDepth > 0) {
+        initializeVariable(compiler);
+        return;
+    }
+
+    emitByte(compiler, OP_DEFINE_GLOBAL);
+    emitByte(compiler, global);
+}
+
+static void funDeclaration(Compiler *compiler) {
+    consume(compiler->vm->compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    uint8_t global = declareVariable(compiler->vm->compiler, &compiler->vm->compiler->parser->previous);
+    initializeVariable(compiler->vm->compiler);
+
+    Compiler functionCompiler;
+    initCompiler(compiler->vm, compiler->vm->compiler->parser, &functionCompiler, copyString(compiler->vm, compiler->vm->compiler->parser->previous.begin, compiler->vm->compiler->parser->previous.length));
+
+    openScope(compiler->vm->compiler);
+
+    // The parameter list.
+    consume(compiler->vm->compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before parameters");
+    if (!check(compiler->vm->compiler->parser, TOKEN_RIGHT_PAREN)) {
         do {
-            vm->compiler->function->arity++;
-            if (vm->compiler->function->arity > UINT8_MAX) {
-                syntaxErrorAtCurrent(&vm->parser, "Too many parameters");
+            compiler->vm->compiler->function->arity++;
+            if (compiler->vm->compiler->function->arity > UINT8_MAX) {
+                syntaxErrorAtCurrent(compiler->vm->compiler->parser, "Too many parameters");
             }
 
-            consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-            uint8_t paramConstant = declareVariable(vm, vm->compiler, &vm->parser.previous);
-            defineVariable(vm, vm->compiler, paramConstant);
-        } while (match(&vm->parser, TOKEN_COMMA));
+            consume(compiler->vm->compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+            uint8_t paramConstant = declareVariable(compiler->vm->compiler, &compiler->vm->compiler->parser->previous);
+            defineVariable(compiler->vm->compiler, paramConstant);
+        } while (match(compiler->vm->compiler->parser, TOKEN_COMMA));
     }
-    consume(&vm->parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
+    consume(compiler->vm->compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(&vm->parser, TOKEN_LEFT_BRACE, "Expect block");
-    block(vm);
-    consume(&vm->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
+    consume(compiler->vm->compiler->parser, TOKEN_LEFT_BRACE, "Expect block");
+    block(compiler->vm->compiler);
+    consume(compiler->vm->compiler->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
-    //closeScope(vm, vm->compiler);
+    closeScope(compiler->vm->compiler);
 
-    ObjFunction *function = closeCompiler(vm);
+    ObjFunction *function = closeCompiler(compiler->vm->compiler);
 
-    emitByte(vm, OP_CLOSURE);
-    emitByte(vm, makeConstant(vm, OBJ_VAL(function)));
+    emitByte(compiler->vm->compiler, OP_CLOSURE);
+    emitByte(compiler->vm->compiler, makeConstant(compiler->vm->compiler, OBJ_VAL(function)));
 
     for (int i = 0; i < function->upvalueCount; i++) {
-        emitByte(vm, compiler.upvalues[i].isLocal ? 1 : 0);
-        emitByte(vm, compiler.upvalues[i].index);
+        emitByte(compiler->vm->compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);
+        emitByte(compiler->vm->compiler, functionCompiler.upvalues[i].index);
     }
 
-    defineVariable(vm, vm->compiler, global);
+    defineVariable(compiler->vm->compiler, global);
 }
 
-static void varDeclaration(VM *vm) {
-    consume(&vm->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-    uint8_t global = declareVariable(vm, vm->compiler, &vm->parser.previous);
+static void varDeclaration(Compiler *compiler) {
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
 
-    if (match(&vm->parser, TOKEN_EQUAL)) {
-        expression(vm);
+    if (match(compiler->parser, TOKEN_EQUAL)) {
+        expression(compiler);
     } else {
-        emitByte(vm, OP_NIL);
+        emitByte(compiler, OP_NIL);
     }
-    consume(&vm->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
 
-    defineVariable(vm, vm->compiler, global);
+    defineVariable(compiler, global);
 }
 
-static void declaration(VM *vm) {
-    if (match(&vm->parser, TOKEN_FUN)) {
-        funDeclaration(vm);
-    } else if (match(&vm->parser, TOKEN_VAR)) {
-        varDeclaration(vm);
+static void declaration(Compiler *compiler) {
+    if (match(compiler->parser, TOKEN_FUN)) {
+        funDeclaration(compiler);
+    } else if (match(compiler->parser, TOKEN_VAR)) {
+        varDeclaration(compiler);
     } else {
-        statement(vm);
+        statement(compiler);
     }
 
-    if (vm->parser.panic) {
-        synchronize(&vm->parser);
+    if (compiler->parser->panic) {
+        synchronize(compiler->parser);
     }
 }
+
+/* VM */
 
 static void resetStack(VM *vm) {
     vm->stackTop = vm->stack;
@@ -1036,7 +1056,7 @@ static bool valueFalsey(Value value) {
 
 static bool callNative(VM *vm, ObjNative *callee, int argCount) {
     if (argCount != callee->arity) {
-        runtimeError(vm, "Expected %d arguments but got %d", callee->arity, argCount);
+        runtimeError(vm, "Expect %d arguments but got %d", callee->arity, argCount);
         return false;
     }
 
@@ -1051,7 +1071,7 @@ static bool callNative(VM *vm, ObjNative *callee, int argCount) {
 
 static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
     if (argCount != callee->function->arity) {
-        runtimeError(vm, "Expected %d arguments but got %d", callee->function->arity, argCount);
+        runtimeError(vm, "Expect %d arguments but got %d", callee->function->arity, argCount);
         return false;
     }
 
@@ -1098,8 +1118,9 @@ static ObjUpvalue *captureUpvalue(VM *vm, Value *local) {
         upvalue = upvalue->next;
     }
 
-    if (upvalue != NULL && upvalue->location == local)
+    if (upvalue != NULL && upvalue->location == local) {
         return upvalue;
+    }
 
     ObjUpvalue *createdUpvalue = allocateUpvalue(vm, local);
     createdUpvalue->next = upvalue;
@@ -1154,24 +1175,21 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
     initLexer(&lexer, source);
 
     Parser parser;
-    parser.lexer = lexer;
+    parser.lexer = &lexer;
     parser.hadError = false;
     parser.panic = false;
 
-    vm->parser = parser;
-
-    vm->compiler = NULL;
     Compiler compiler;
-    initCompiler(vm, &compiler, copyString(vm, identifier, (int)strlen(identifier)));
+    initCompiler(vm, &parser, &compiler, copyString(vm, identifier, (int)strlen(identifier)));
 
-    advance(&vm->parser);
-    while (!match(&vm->parser, TOKEN_EOF)) {
-        declaration(vm);
+    advance(vm->compiler->parser);
+    while (!match(vm->compiler->parser, TOKEN_EOF)) {
+        declaration(vm->compiler);
     }
 
-    ObjFunction *function = closeCompiler(vm);
+    ObjFunction *function = closeCompiler(vm->compiler);
 
-    return vm->parser.hadError ? NULL : function;
+    return compiler.parser->hadError ? NULL : function;
 }
 
 static EvalResult run(VM *vm, ObjFunction *function) {
@@ -1199,7 +1217,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
 #define READ_STRING() AS_STRING(READ_CONSTANT())
 #define BINARY_OP(valueType, op)                          \
-    do {                                                  \
+    {                                                     \
         if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) { \
             runtimeError(vm, "Operands must be numbers"); \
             return EVAL_RUNTIME_ERROR;                    \
@@ -1207,7 +1225,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         double b = AS_NUMBER(POP());                      \
         double a = AS_NUMBER(POP());                      \
         PUSH(valueType(a op b));                          \
-    } while (false)
+    }
 
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
@@ -1303,35 +1321,35 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 break;
             }
             case OP_GREATER: {
-                BINARY_OP(BOOL_VAL, >);
+                BINARY_OP(BOOL_VAL, >)
                 break;
             }
             case OP_GREATER_EQUAL: {
-                BINARY_OP(BOOL_VAL, >=);
+                BINARY_OP(BOOL_VAL, >=)
                 break;
             }
             case OP_LESS: {
-                BINARY_OP(BOOL_VAL, <);
+                BINARY_OP(BOOL_VAL, <)
                 break;
             }
             case OP_LESS_EQUAL: {
-                BINARY_OP(BOOL_VAL, <=);
+                BINARY_OP(BOOL_VAL, <=)
                 break;
             }
             case OP_ADD: {
-                BINARY_OP(NUMBER_VAL, +);
+                BINARY_OP(NUMBER_VAL, +)
                 break;
             }
             case OP_SUBTRACT: {
-                BINARY_OP(NUMBER_VAL, -);
+                BINARY_OP(NUMBER_VAL, -)
                 break;
             }
             case OP_MULTIPLY: {
-                BINARY_OP(NUMBER_VAL, *);
+                BINARY_OP(NUMBER_VAL, *)
                 break;
             }
             case OP_DIVIDE: {
-                BINARY_OP(NUMBER_VAL, /);
+                BINARY_OP(NUMBER_VAL, /)
                 break;
             }
             case OP_NOT: {
@@ -1443,6 +1461,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #undef POP
 #undef PUSH
 }
+
+/* Interpreter */
 
 EvalResult eval(VM *vm, const char *identifier, const char *source) {
     return run(vm, compile(vm, identifier, source));
