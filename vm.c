@@ -181,7 +181,7 @@ static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
     object->next = vm->objects;
     vm->objects = object;
 
-#ifdef DEBUG_LOG_MEMORY
+#ifdef DEBUG_TRACE_MEMORY
     printf("Allocate %ld %p %d.\n", (long int)size, (void *)object, object->type);
 #endif
 
@@ -284,7 +284,7 @@ static ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
 }
 
 static void freeObject(Obj *object) {
-#ifdef DEBUG_LOG_MEMORY
+#ifdef DEBUG_TRACE_MEMORY
     printf("Free %p %d.\n", (void *)object, object->type);
 #endif
 
