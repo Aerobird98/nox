@@ -320,8 +320,12 @@ static void freeObject(Obj *object) {
 
 /* Compiler */
 
+static void emitByteAtLine(Compiler *compiler, uint8_t byte, int line) {
+    writeChunk(&compiler->function->chunk, byte, line);
+}
+
 static void emitByte(Compiler *compiler, uint8_t byte) {
-    writeChunk(&compiler->function->chunk, byte, compiler->parser->previous.line);
+    emitByteAtLine(compiler, byte, compiler->parser->previous.line);
 }
 
 static uint8_t makeConstant(Compiler *compiler, Value value) {
@@ -536,43 +540,36 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     return -1;
 }
 
-static void variable(Compiler *compiler, bool canAssign) {
-    uint8_t getOp, setOp;
-    int arg = resolveLocal(compiler, &compiler->parser->previous);
-    if (arg != -1) {
-        getOp = OP_GET_LOCAL;
-        setOp = OP_SET_LOCAL;
-    } else if ((arg = resolveUpvalue(compiler, &compiler->parser->previous)) != -1) {
-        getOp = OP_GET_UPVALUE;
-        setOp = OP_SET_UPVALUE;
-    } else {
-        arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
-        getOp = OP_GET_GLOBAL;
-        setOp = OP_SET_GLOBAL;
-    }
-
-    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
-        expression(compiler);
-        emitByte(compiler, setOp);
-    } else {
-        emitByte(compiler, getOp);
-    }
-
-    emitByte(compiler, (uint8_t)arg);
-}
-
 static void literal(Compiler *compiler, bool canAssign) {
     switch (compiler->parser->previous.type) {
-        case TOKEN_STRING: {
-            /*
-                If Nox supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
-                Since it doesn’t, we can take the characters as they are without the quotes of course.
-            */
-            emitConstant(compiler, OBJ_VAL(copyString(compiler->vm, compiler->parser->previous.begin + 1, compiler->parser->previous.length - 2)));
+        case TOKEN_IDENTIFIER: {
+            uint8_t getOp, setOp;
+            int arg = resolveLocal(compiler, &compiler->parser->previous);
+            if (arg != -1) {
+                getOp = OP_GET_LOCAL;
+                setOp = OP_SET_LOCAL;
+            } else if ((arg = resolveUpvalue(compiler, &compiler->parser->previous)) != -1) {
+                getOp = OP_GET_UPVALUE;
+                setOp = OP_SET_UPVALUE;
+            } else {
+                arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
+                getOp = OP_GET_GLOBAL;
+                setOp = OP_SET_GLOBAL;
+            }
+
+            if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+                expression(compiler);
+                emitByte(compiler, setOp);
+            } else {
+                emitByte(compiler, getOp);
+            }
+
+            emitByte(compiler, (uint8_t)arg);
             break;
         }
         case TOKEN_NUMBER: {
-            emitConstant(compiler, NUMBER_VAL(strtod(compiler->parser->previous.begin, NULL)));
+            double number = strtod(compiler->parser->previous.begin, NULL);
+            emitConstant(compiler, NUMBER_VAL(number));
             break;
         }
         case TOKEN_TRUE: {
@@ -581,6 +578,15 @@ static void literal(Compiler *compiler, bool canAssign) {
         }
         case TOKEN_FALSE: {
             emitByte(compiler, OP_FALSE);
+            break;
+        }
+        case TOKEN_STRING: {
+            /*
+                If our language supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
+                Since it doesn’t, we can take the characters as they are without the quotes of course.
+            */
+            ObjString *string = copyString(compiler->vm, compiler->parser->previous.begin + 1, compiler->parser->previous.length - 2);
+            emitConstant(compiler, OBJ_VAL(string));
             break;
         }
         case TOKEN_NIL: {
@@ -612,6 +618,8 @@ static void call(Compiler *compiler, bool canAssign) {
 static void unary(Compiler *compiler, bool canAssign) {
     // Remember the operator.
     TokenType operatorType = compiler->parser->previous.type;
+    // Remember the line the operator is at.
+    int operatorLine = compiler->parser->previous.line;
 
     // Compile the operand.
     parsePrecedence(compiler, PREC_UNARY);
@@ -620,11 +628,11 @@ static void unary(Compiler *compiler, bool canAssign) {
     switch (operatorType) {
         case TOKEN_NOT:
         case TOKEN_BANG: {
-            emitByte(compiler, OP_NOT);
+            emitByteAtLine(compiler, OP_NOT, operatorLine);
             break;
         }
         case TOKEN_MINUS: {
-            emitByte(compiler, OP_NEGATE);
+            emitByteAtLine(compiler, OP_NEGATE, operatorLine);
             break;
         }
         default: {
@@ -636,6 +644,8 @@ static void unary(Compiler *compiler, bool canAssign) {
 static void binary(Compiler *compiler, bool canAssign) {
     // Remember the operator.
     TokenType operatorType = compiler->parser->previous.type;
+    // Remember the line the operator is at.
+    int operatorLine = compiler->parser->previous.line;
 
     // Compile the right operand.
     ParseRule *rule = getRule(operatorType);
@@ -644,47 +654,47 @@ static void binary(Compiler *compiler, bool canAssign) {
     // Emit the operator instruction.
     switch (operatorType) {
         case TOKEN_BANG_EQUAL: {
-            emitByte(compiler, OP_NOT_EQUAL);
+            emitByteAtLine(compiler, OP_NOT_EQUAL, operatorLine);
             break;
         }
         case TOKEN_EQUAL_EQUAL: {
-            emitByte(compiler, OP_EQUAL);
+            emitByteAtLine(compiler, OP_EQUAL, operatorLine);
             break;
         }
         case TOKEN_GREATER: {
-            emitByte(compiler, OP_GREATER);
+            emitByteAtLine(compiler, OP_GREATER, operatorLine);
             break;
         }
         case TOKEN_GREATER_EQUAL: {
-            emitByte(compiler, OP_GREATER_EQUAL);
+            emitByteAtLine(compiler, OP_GREATER_EQUAL, operatorLine);
             break;
         }
         case TOKEN_LESS: {
-            emitByte(compiler, OP_LESS);
+            emitByteAtLine(compiler, OP_LESS, operatorLine);
             break;
         }
         case TOKEN_LESS_EQUAL: {
-            emitByte(compiler, OP_LESS_EQUAL);
+            emitByteAtLine(compiler, OP_LESS_EQUAL, operatorLine);
             break;
         }
         case TOKEN_TILDE: {
-            emitByte(compiler, OP_CONCAT);
+            emitByteAtLine(compiler, OP_CONCAT, operatorLine);
             break;
         }
         case TOKEN_PLUS: {
-            emitByte(compiler, OP_ADD);
+            emitByteAtLine(compiler, OP_ADD, operatorLine);
             break;
         }
         case TOKEN_MINUS: {
-            emitByte(compiler, OP_SUBTRACT);
+            emitByteAtLine(compiler, OP_SUBTRACT, operatorLine);
             break;
         }
         case TOKEN_STAR: {
-            emitByte(compiler, OP_MULTIPLY);
+            emitByteAtLine(compiler, OP_MULTIPLY, operatorLine);
             break;
         }
         case TOKEN_SLASH: {
-            emitByte(compiler, OP_DIVIDE);
+            emitByteAtLine(compiler, OP_DIVIDE, operatorLine);
             break;
         }
         default: {
@@ -711,7 +721,7 @@ static void logicalOr(Compiler *compiler, bool canAssign) {
     patchJump(compiler, endJump);
 }
 
-static ParseRule rules[39] = {
+static ParseRule rules[] = {
     {group, call, PREC_CALL},         // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_PAREN
     {NULL, NULL, PREC_NONE},          // TOKEN_LEFT_BRACE
@@ -734,7 +744,7 @@ static ParseRule rules[39] = {
     {NULL, binary, PREC_COMPARISON},  // TOKEN_GREATER_EQUAL
     {NULL, binary, PREC_COMPARISON},  // TOKEN_LESS
     {NULL, binary, PREC_COMPARISON},  // TOKEN_LESS_EQUAL
-    {variable, NULL, PREC_NONE},      // TOKEN_IDENTIFIER
+    {literal, NULL, PREC_NONE},       // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},       // TOKEN_STRING
     {literal, NULL, PREC_NONE},       // TOKEN_NUMBER
     {NULL, logicalAnd, PREC_AND},     // TOKEN_AND
@@ -880,49 +890,49 @@ static void defineVariable(Compiler *compiler, uint8_t global) {
 }
 
 static void funDeclaration(Compiler *compiler) {
-    consume(compiler->vm->compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-    uint8_t global = declareVariable(compiler->vm->compiler, &compiler->vm->compiler->parser->previous);
-    initializeVariable(compiler->vm->compiler);
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
+    initializeVariable(compiler);
 
     Compiler functionCompiler;
-    initCompiler(compiler->vm, compiler->vm->compiler->parser, &functionCompiler, copyString(compiler->vm, compiler->vm->compiler->parser->previous.begin, compiler->vm->compiler->parser->previous.length));
+    initCompiler(compiler->vm, compiler->parser, &functionCompiler, copyString(compiler->vm, compiler->parser->previous.begin, compiler->parser->previous.length));
 
-    openScope(compiler->vm->compiler);
+    openScope(&functionCompiler);
 
     // The parameter list.
-    consume(compiler->vm->compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before parameters");
-    if (!check(compiler->vm->compiler->parser, TOKEN_RIGHT_PAREN)) {
+    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect '(' before parameters");
+    if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
         do {
-            compiler->vm->compiler->function->arity++;
-            if (compiler->vm->compiler->function->arity > UINT8_MAX) {
-                syntaxErrorAtCurrent(compiler->vm->compiler->parser, "Too many parameters");
+            functionCompiler.function->arity++;
+            if (functionCompiler.function->arity > UINT8_MAX) {
+                syntaxErrorAtCurrent(functionCompiler.parser, "Too many parameters");
             }
 
-            consume(compiler->vm->compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-            uint8_t paramConstant = declareVariable(compiler->vm->compiler, &compiler->vm->compiler->parser->previous);
-            defineVariable(compiler->vm->compiler, paramConstant);
-        } while (match(compiler->vm->compiler->parser, TOKEN_COMMA));
+            consume(functionCompiler.parser, TOKEN_IDENTIFIER, "Expect an identifier");
+            uint8_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
+            defineVariable(&functionCompiler, paramConstant);
+        } while (match(functionCompiler.parser, TOKEN_COMMA));
     }
-    consume(compiler->vm->compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
+    consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(compiler->vm->compiler->parser, TOKEN_LEFT_BRACE, "Expect block");
-    block(compiler->vm->compiler);
-    consume(compiler->vm->compiler->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
+    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect block");
+    block(&functionCompiler);
+    consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
-    closeScope(compiler->vm->compiler);
+    //closeScope(&functionCompiler);
 
-    ObjFunction *function = closeCompiler(compiler->vm->compiler);
+    ObjFunction *function = closeCompiler(&functionCompiler);
 
-    emitByte(compiler->vm->compiler, OP_CLOSURE);
-    emitByte(compiler->vm->compiler, makeConstant(compiler->vm->compiler, OBJ_VAL(function)));
+    emitByte(compiler, OP_CLOSURE);
+    emitByte(compiler, makeConstant(compiler, OBJ_VAL(function)));
 
     for (int i = 0; i < function->upvalueCount; i++) {
-        emitByte(compiler->vm->compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);
-        emitByte(compiler->vm->compiler, functionCompiler.upvalues[i].index);
+        emitByte(compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);
+        emitByte(compiler, functionCompiler.upvalues[i].index);
     }
 
-    defineVariable(compiler->vm->compiler, global);
+    defineVariable(compiler, global);
 }
 
 static void varDeclaration(Compiler *compiler) {

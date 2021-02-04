@@ -22,10 +22,11 @@
 - [ ] Consider support for bitwise operators like `&`, `|`, `^`, `<<` or `>>` while fixing C’s presedence.
 - [ ] Consider support for the `&&` and `||` operators for "logical and" and "logical or" alongside the keywords `and` and `or`.
 - [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
+- [ ] Consider support for a `:=` operator as a shortcut that allows for declaring and assigning to a variable in one line like `a := 123;` is `var a = 123;`.
 - [ ] Consider support for increment, decrement operators like `++` or `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
-- [ ] Consider support for chained comparison operators like `a < b < c`.
+- [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\n`, `\r`, `\t`, `\v`, etc...
 - [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the `-` operator as the only way to produce signed numbers.
 - [ ] Consider support for allowing the separation of successive digits with a `_` for readability like `10_000` is `10000`.
@@ -50,7 +51,7 @@
 - [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
 - [x] Consider support for some user-facing APIs.
-  - User declared _global_ and _constant_ variables from C.
+  - User declared _global_ variables from C.
   - User declared _native_ functions from C.
 - [ ] Consider support for first-class collections.
   - Arrays like `[0, 1, 2, 3];` with ordered number keys numbered from `0` and support for any types as values.
@@ -66,7 +67,7 @@
   - Use a `{}` block as a non-terminal here.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. We need a few keywords to truly support this like `try`, `yield` and `abort`.
+  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. Here are a few keywords for this like `try`, `yield` and `abort`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
   - Novel design idea: every script is a function, just load it into a variable and call it. They are like normal functions defined by the user.
@@ -82,7 +83,7 @@
   - Good VM,
     - Register-based or Stack-based bytecode VM,
     - Computed gotos,
-    - More specialized instructions,
+    - More dedicated instructions,
       - Dedicated operations for certain constant values.
       - Merging several common instruction sequences into one.
     - Smarter memory management,
@@ -107,9 +108,7 @@
 
 ## NOTES
 
-- Doing the lexeme to value conversion in the compiler lifts that complexity from the lexer, but it does introduce some redundancy. The work to lex a number literal is awfully similar to the work required to convert a sequence of digit characters to a number value.
-
-- To see if two identifiers are the same, it would be a nice little optimization if we could check their hashes, but tokens aren’t full objStrings, so we haven’t calculated their hashes yet.
+- Doing the lexeme to value conversion in the compiler lifts that complexity from the lexer, but it does introduce some redundancy. The work to lex a number literal is awfully similar to the work required to convert a sequence of digit characters to a number value. Likewise when we are comparing identifiers it would be a nice little optimization if we could check their hashes, but tokens aren’t full objStrings, so we haven’t calculated their hashes yet.
 
 - The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called but since the slot has no name, it cannot be referenced.
 
@@ -123,7 +122,7 @@
 
 - Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current `CallFrame`. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink. Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will. Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request. This does mean we need to be careful to load and store the local ip back into the correct `CallFrame` when starting and ending function calls.
 
-- Recognizing that a few specific bytecode instructions often occur one after the other, creating a new single instruction that merges those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower. When multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. It would be a good to have a specialized `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a specialized `OP_CLOSE_UPVALUES` instruction.
+- Recognizing that a few specific bytecode instructions often occur one after the other, creating a new single instruction that merges those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower. However when multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. It would be good to have a dedicated `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a dedicated `OP_CLOSE_UPVALUES` instruction.
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
 
@@ -136,16 +135,6 @@
 - There’s nothing preventing us from closing the outermost function scope in the compiler and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so was just unnecessary because the runtime discards all of the stack slots used by the function implicitly when it pops the call frame.
 
 - Using the native stack for compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and we could overflow the C stack. Consider artificially limiting this.
-
-- Emitting the `OP_NEGATE` or an `OP_NOT` instruction in the compiler after the operands does mean that the current token when the bytecode is written is not the `-`, `!` or `not` token. That _mostly_ doesn’t matter, except that we use that token for the line number to associate with that instruction. This means if we have a multi-line prefix expression, like negation:
-
-  ```
-  1.| print(
-  2.|   -
-  3.|   true);
-  ```
-
-  Then the runtime error will be reported on the wrong line. Here, it would show the error on line 3, even though the `-` is on line 2. A more robust approach would be to store the token’s line before compiling the operand and then pass that into `emitByte()`.
 
 - When capturing upvalues, there is a shorter implementation that handles updating either the head pointer or the previous upvalue’s next pointer uniformly by using a pointer to a pointer.
 
