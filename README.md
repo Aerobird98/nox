@@ -409,12 +409,16 @@ var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared and safely initialized it’s considered defined, then you can, naturally, reference and assign a variable using its identifier:
+Once declared and safely initialized it’s considered defined. Then you can naturaly reference:
 
 ```
 var variable = "string";
 print(variable); // Prints string.
+```
 
+And assign a variable using its identifier.
+
+```
 variable = 123;
 print(variable); // Prints 123.
 ```
@@ -423,7 +427,9 @@ It’s an error to reference or assign to a variable that isn’t defined. Nox d
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ and true _block_ scope. A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+Nox, like most modern languages, uses _lexical_ and true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for *global*s declared at the top-level.
+
+A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
@@ -445,7 +451,7 @@ Otherwise it will signal an error.
 
 **Every help is appreciated**. I’m not a language designer nor a full-time developer so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language’s scemantics are also **welcome**.
 
-I would be glad if this could be usuful for someone.
+I would be glad if this could be useful for someone.
 
 # License
 
