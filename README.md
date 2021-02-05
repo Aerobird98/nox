@@ -1,6 +1,6 @@
 # Nox
 
-Nox is a small and compact high-level “scripting” language.
+Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s simple but not simplistic.** – It has a clean but powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
@@ -11,6 +11,8 @@ Nox is a small and compact high-level “scripting” language.
 - **It’s flexible with low requirements.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
 ## Grammar
+
+Here is Nox’s entire grammar in all of its glory.
 
 The lexical grammar is regular and used by the lexer to lex characters into tokens. While the syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode:
 
@@ -75,11 +77,11 @@ script        -> declaration* EOF ;
 
 ## Syntax
 
-I like to think that Nox’s syntax is pretty clean. It is designed to be familiar to people coming from C-like languages while being a bit simpler and more reasonal. It supports mainly functional and imperative programing paradigms.
+Nox’s is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programing paradigms.
 
 ## Comments
 
-As a proud member of the C-family, line-comments begin with `//` and end at the end of the line:
+Line-comments begin with `//` and end at the end of the line:
 
 ```
 // This is a line-comment.
@@ -154,19 +156,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";                // This is a string, not a number.
   ```
 
-- **Functions** – No self-respecting language today can get by without functions — first-class little bundles of code. They’re real values that you can store in variables, get a reference to, pass around, etc.
-
-  In Nox a function declaration statement is a kind of _literal_ — a notation that produces values of a built-in type:
-
-  ```
-  fun function() {}
-  ```
-
-  You can also declare a function with *parameter*s:
-
-  ```
-  fun function(a, b) {}
-  ```
+- **Functions** – Nox has first-class functions which are real values, can be stored in variables, passed around etc.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
@@ -175,6 +165,8 @@ Any value can be used in places where a Boolean is expected. The rule is: `false
 ## Expressions
 
 If built-in values and their literals are atoms, then **expression**s must be the molecules. Most of these will be familiar.
+
+### Arithmetic
 
 Nox features the basic arithmetic **operator**s we know and love from C and other languages:
 
@@ -190,6 +182,8 @@ The `-` operator can also be used to negate a number:
 ```
 -negateMe;
 ```
+
+### Comparison and Equality
 
 Then we have a few more operators that always return a Boolean result:
 
@@ -215,6 +209,8 @@ Even different types. Values of different types are _never_ equivalent. Nox disl
 3.14 == "pi"; // false.
 ```
 
+### Logical
+
 The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
 
 ```
@@ -225,19 +221,21 @@ not false; // true.
 !false;    // true.
 ```
 
-An `and` expression determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
+An `and` logical operator determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
 ```
 true and false; // false.
 true and true;  // true.
 ```
 
-And an `or` expression determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
+And an `or` logical operator determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
 ```
 false or false; // false.
 true or false;  // true.
 ```
+
+### Misc.
 
 The `~` operator is used to concatenate two strings into a third:
 
@@ -245,35 +243,7 @@ The `~` operator is used to concatenate two strings into a third:
 concatenate ~ me;
 ```
 
-Variable reference and assignment are also expressions. You can reference already defined variables trough their identifier:
-
-```
-variable;
-```
-
-And assign to them with the `=` operator:
-
-```
-variable = "value";
-```
-
-A function call looks the same as it does in C:
-
-```
-function(a, b);
-```
-
-You can also call a function without passing *argument*s to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
-
-```
-function(); // This is a function call.
-```
-
-If you leave them off, it doesn’t call the function, it just refers to it:
-
-```
-function;   // This is just a reference.
-```
+### Precedence and associativity
 
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
@@ -314,7 +284,7 @@ statement;
 An expression followed by a `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
 
 ```
-"string expression";
+"expression";
 ```
 
 If you want to pack a series of statements where a single one is expected wrap them up in a **block**. Nox uses `{}` for blocks:
@@ -326,22 +296,11 @@ If you want to pack a series of statements where a single one is expected wrap t
 }
 ```
 
-Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
-
-```
-fun f()
-{
-  return value;
-}
-```
-
-If called and execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`.
-
-The top-level of a script is sort of an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
-
 ## Control flow
 
-**Control flow** statements are the kinds of statements that _decidide_ whether or not to do something. Branching statements decide whether or not to execute some code and looping ones execute something more than once.
+**Control flow** statements are the kinds of statements that _decidide_ whether or not to do something.
+
+Branching statements decide whether or not to execute some code and looping ones execute something more than once.
 
 An `if` statement executes the next statement based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
@@ -397,48 +356,94 @@ And, it can take a block as well:
 while condition;
 {
   statement;
+  statement;
 }
 ```
 
 ## Declarations
 
-We declare variables using `var` declaration statements. They’re named slots for storing values. Variables can store values of any type, and a single variable can even store values of different types at different times. If the initializer is omited, the variable’s value defaults to `nil`:
+We declare variables using `var` declaration statements. They’re named slots for storing values.
+
+Since Nox is dynamicaly typed, variables can store values of any type, and a single variable can even store values of different types at different times.
+
+If the initializer is omited, the variable’s value defaults to `nil`:
 
 ```
-var imAVariable = "here is my value";
-var iAmNil;
+var variable = "value";
+var variable;
 ```
 
-Once declared and safely initialized it’s considered defined. Then you can naturaly reference:
+You can reference already defined variables trough their identifier:
 
 ```
-var variable = "string";
-print(variable); // Prints string.
+variable;
 ```
 
-And assign a variable using its identifier.
+And assign to them with the `=` operator:
 
 ```
-variable = 123;
-print(variable); // Prints 123.
+variable = "value";
 ```
 
 It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
 
+We declare functions with `fun` declaration statements. It is a kind of _literal_ — a notation that produces values of a built-in type:
+
+```
+fun function() {}
+```
+
+You can also declare a function with *parameter*s:
+
+```
+fun function(a, b) {}
+```
+
+Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
+
+```
+fun function()
+{
+  return value;
+}
+```
+
+A function call looks the same as it does in C:
+
+```
+function(a, b);
+```
+
+You can also call a function without passing *argument*s to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
+
+```
+function(); // This is a function call.
+```
+
+If you leave them off, it doesn’t call the function, it just refers to it:
+
+```
+function;   // This is just a reference.
+```
+
+If called and execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`.
+
+The top-level of a script is sort of an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
+
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ and true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for *global*s declared at the top-level.
+Nox, like most modern languages, uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s with support for closures and dynamic resolution for late-bound *global*s declared at the top-level.
 
 A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-The implementation presented here is based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]() with additional features inspired from his other great language [Wren](). Written in clean C with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+Nox’s based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]() with some scemantics borrowed from [Wren](). It looks most like JavaScript, mainly because most C-syntax languages do with closures wrom Lisp while it’s approach to scoping hews closely to Scheme. Written in clean C with a **hand-written** lexer and parser heavily indebted to [Lua]()’s clean, efficient implementation. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
 - Run `make` or `make GG=0` to build like _normal_.
-- Run `make GG=1` to build in _debug_.
+- Run `make GG=1` to build in verbose _debug_.
 - Run `make clean` to clean built files.
 
 Once you’ve got it built and running, without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will evaluate them immediately.
@@ -457,9 +462,10 @@ I would be glad if this could be useful for someone.
 
 It is distributed under the [MIT license][], a short and simple permissive license with conditions _only_ requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
 
+[github]: https://github.com/Aerobird98/nox
+[bob nystrom]: https://github.com/munificent
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html
-[bob nystrom]: https://github.com/munificent
 [wren]: https://wren.io
+[lua]: http://www.lua.org
 [mit license]: https://raw.githubusercontent.com/Aerobird98/nox/master/LICENSE.txt
-[github]: https://github.com/Aerobird98/nox
