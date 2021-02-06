@@ -30,43 +30,50 @@ NIL            -> "nil" ;
 Expressions produce values in the form of unary and binary operators with different levels of precedence. In the grammar each has its own separate rule:
 
 ```
-group          -> "(" expression ")" ;
-literal        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL ;
+arguments      -> expression ( "," expression )* ;
 
-primary        ->  group | literal ;
-call           -> primary ( "(" ( ( "," expression )* )? ")" )* ;
-unary          -> ( "!" | "not" | "-" ) unary | call ;
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
+call           -> primary ( "(" arguments? ")" )* ;
+unary          -> ( "not" | "!" | "-" ) unary | call ;
 factor         -> unary ( ( "/" | "*" ) unary )* ;
 term           -> factor ( ( "-" | "+" ) factor )* ;
 comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
-Logical_and    -> equality ( "and" equality )* ;
-Logical_or     -> Logical_and ( "or" Logical_and )* ;
+Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
+Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
 assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 
 expression     -> assignment ;
 ```
 
-Statement rules produce side effects, but don’t introduce bindings.
+Statement rules produce side effects, but don’t introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
 
 ```
+block          -> "{" ( declaration* )? "}" ;
 exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
+
+statement      -> block | exprStmt | returnStmt | controlFlow ;
+```
+
+Control flow statement rules are the kinds of rules that _decide_ whether or not to do; or how many times to repeat something:
+
+```
 ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
 whileStmt      -> "while" expression ";" statement ;
 
-block          -> "{" ( declaration* )? "}" ;
-
-statement      -> exprStmt | returnStmt | ifStmt | whileStmt | block ;
+controlFlow    -> ifStmt | whileStmt ;
 ```
 
-Declarations are statement rules that bind new identifiers. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
+Declarations are statement rules that bind new identifiers:
 
 ```
-funDecl        -> "fun" IDENTIFIER "(" ( IDENTIFIER ( "," IDENTIFIER )* )? ")" block ;
-varDecl        -> "var" IDENTIFIER ( "=" expression )? ";" ;
+parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
-declaration    -> funDecl | varDecl | statement ;
+funDeclStmt    -> "fun" "(" parameters? ")" block ;
+varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+
+declaration    -> funDeclStmt | varDeclStmt | statement ;
 ```
 
 A script is therefore simply a series of declarations:
@@ -77,17 +84,17 @@ script        -> declaration* EOF ;
 
 ## Syntax
 
-Nox’s is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programing paradigms.
+Nox’s designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programing paradigms.
 
 ## Comments
 
-Line-comments begin with `//` and end at the end of the line:
+Line-comments begin with slashes `//` and end at the end of the line:
 
 ```
 // This is a line-comment.
 ```
 
-Block-comments begin with `/*` and end with `*/`. They can span multiple lines:
+Block-comments begin with slash-asterisk `/*` and end with asterisk-slash `*/`. They can span multiple lines:
 
 ```
 /* This
@@ -177,7 +184,7 @@ multiply * me;
 divide / me;
 ```
 
-The `-` operator can also be used to negate a number:
+The minus `-` operator can also be used to negate a number:
 
 ```
 -negateMe;
@@ -211,7 +218,7 @@ Even different types. Values of different types are _never_ equivalent. Nox disl
 
 ### Logical
 
-The `not` logical operator or a prefix `!`, returns `false` if its operand is `true`, and vice versa:
+The `not` logical operator or a prefix bang `!` returns `false` if its operand is `true`, and vice versa:
 
 ```
 not true;  // false.
@@ -221,23 +228,29 @@ not false; // true.
 !false;    // true.
 ```
 
-An `and` logical operator determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
+An `and` logical operator or ampersands `&&` determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
 ```
 true and false; // false.
 true and true;  // true.
+
+true && false; // false.
+true && true;  // true.
 ```
 
-And an `or` logical operator determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
+And an `or` logical operator or pipes `||` determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
 ```
 false or false; // false.
-true or false;  // true.
+false or true;  // true.
+
+false || false; // false.
+false || true;  // true.
 ```
 
-### Misc.
+### Other
 
-The `~` operator is used to concatenate two strings into a third:
+The tilde `~` operator is used to concatenate two strings into a third:
 
 ```
 concatenate ~ me;
@@ -263,7 +276,7 @@ All of these operators have the same precedence and associativity that you’d e
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
-In cases where the precedence isn’t what you want, you can use `()` to group stuff:
+In cases where the precedence isn’t what you want, you can use parentheses `( )` to group stuff:
 
 ```
 12 + 12 / 2;   // "18".
@@ -274,20 +287,20 @@ In cases where the precedence isn’t what you want, you can use `()` to group s
 
 Nox has both expressions and **statement**s. Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
 
-A `;` is used to separate statements:
+A semi-colon `;` is used to separate statements:
 
 ```
 statement; statement;
 statement;
 ```
 
-An expression followed by a `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
+An expression followed by a semi-colon `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
 
 ```
 "expression";
 ```
 
-If you want to pack a series of statements where a single one is expected wrap them up in a **block**. Nox uses `{}` for blocks:
+If you want to pack a series of statements where a single one is expected wrap them up in a **block**. Nox uses braces `{ }` for blocks:
 
 ```
 {
@@ -298,11 +311,7 @@ If you want to pack a series of statements where a single one is expected wrap t
 
 ## Control flow
 
-**Control flow** statements are the kinds of statements that _decidide_ whether or not to do something.
-
-Branching statements decide whether or not to execute some code and looping ones execute something more than once.
-
-An `if` statement executes the next statement based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
+An `if` statement executes a statement based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
 ```
 if condition;
@@ -343,7 +352,7 @@ else
 }
 ```
 
-A `while` loop executes the next statement repeatedly as long as the condition expression evaluates to `true`:
+A `while` statement executes a statement repeatedly as long as the condition expression evaluates to `true`:
 
 ```
 while condition;
@@ -379,7 +388,7 @@ You can reference already defined variables trough their identifier:
 variable;
 ```
 
-And assign to them with the `=` operator:
+And assign to them with the equality `=` operator:
 
 ```
 variable = "value";
@@ -426,19 +435,19 @@ If you leave them off, it doesn’t call the function, it just refers to it:
 function;   // This is just a reference.
 ```
 
-If called and execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`.
+If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`.
 
-The top-level of a script is sort of an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
+The top-level of a script is sort of like an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
 
 ## Scope
 
-Nox, like most modern languages, uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s with support for closures and dynamic resolution for late-bound *global*s declared at the top-level.
+Nox, like most modern languages, uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for top-level *global*s.
 
 A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-Nox’s based upon [Bob Nystrom]()’s [Lox]() language found in his awesome book: [Crafting Interpreters]() with some scemantics borrowed from [Wren](). It looks most like JavaScript, mainly because most C-syntax languages do with closures wrom Lisp while it’s approach to scoping hews closely to Scheme. Written in clean C with a **hand-written** lexer and parser heavily indebted to [Lua]()’s clean, efficient implementation. It has **NO** dependencies other than the C standard library.
+Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). It looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to Scheme. Written in clean C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down, then:
 
@@ -467,5 +476,6 @@ It is distributed under the [MIT license][], a short and simple permissive licen
 [crafting interpreters]: http://www.craftinginterpreters.com
 [lox]: http://craftinginterpreters.com/the-lox-language.html
 [wren]: https://wren.io
+[go]: https://golang.org
 [lua]: http://www.lua.org
 [mit license]: https://raw.githubusercontent.com/Aerobird98/nox/master/LICENSE.txt

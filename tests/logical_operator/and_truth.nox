@@ -6,3 +6,12 @@ print(nil and "bad");   // Expect: nil
 print(true and "ok"); // Expect: ok
 print(0 and "ok");    // Expect: ok
 print("" and "ok");   // Expect: ok
+
+// False and nil are false.
+print(false && "bad"); // Expect: false
+print(nil && "bad");   // Expect: nil
+
+// Everything else is true.
+print(true && "ok"); // Expect: ok
+print(0 && "ok");    // Expect: ok
+print("" && "ok");   // Expect: ok

@@ -9,32 +9,32 @@
 - [ ] Consider support for declarative programming paradigms.
   - Have “pure” functions, no statements with side effects only expressions.
 - [ ] Consider support for prototype-based programing paradigms.
-  - Have Finch-like objects — instances without classes with messages as operators.
+  - Have Finch-like objects with messages as operators.
+  - Everithing is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
   - Have Wren-like classes, instances, fields and methods.
   - Everything is a class, even built-in types.
-- [ ] Consider support for `#` comments instead of `//`.
-- [x] Consider support for block-comments like `/* */`.
-- [x] Consider support for proper nesting in block-comments like `/* /* /* */ */ */`.
-- [x] Consider support for the `not` keyword for "logical not" alongside the `!` operator.
-- [ ] Consider support for the modulo `%` operator.
+- [ ] Consider support for hashtag `#` instead of slashes `//` for comments.
+- [x] Consider support for block-comments like `/* comment */`.
+- [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
+- [x] Consider support for the `not` keyword for “logical not” alongside the prefix bang `!`.
+- [ ] Consider support for the modulo operator like `%`.
 - [ ] Consider support for an integer division operator like `//`.
-- [ ] Consider support for bitwise operators like `&`, `|`, `^`, `<<` or `>>` while fixing C’s presedence.
-- [ ] Consider support for the `&&` and `||` operators for "logical and" and "logical or" alongside the keywords `and` and `or`.
+- [ ] Consider support for bitwise operators like `&`, `|`, `^`, `~`, `<<` or `>>` while fixing C’s presedence.
+- [x] Consider support for the ampersands `&&` and pipes `||` for “logical and” and “logical or” alongside the keywords `and` and `or`.
 - [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
-- [ ] Consider support for a `:=` operator as a shortcut that allows for declaring and assigning to a variable in one line like `a := 123;` is `var a = 123;`.
 - [ ] Consider support for increment, decrement operators like `++` or `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\n`, `\r`, `\t`, `\v`, etc...
-- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the `-` operator as the only way to produce signed numbers.
-- [ ] Consider support for allowing the separation of successive digits with a `_` for readability like `10_000` is `10000`.
+- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the minus `-` negate operator as the only way to produce signed numbers.
+- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`.
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0`.
 - [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency.
 - [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully.
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of `~`, the concatenation operator.
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the tilde `~` concatenation operator.
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
@@ -46,7 +46,7 @@
   - No arity checking, if we pass more, the rest are discarded, when less, the rest are `nil`.
   - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil`.
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
-- [ ] Consider support for in-mutable constant variables declared with `const`.
+- [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
 - [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
 - [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
@@ -57,7 +57,7 @@
   - Arrays like `[0, 1, 2, 3];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `{a: 0, b: 1, ["c"]: 2, [d]: 3, e() {}, ["f"]() {}, [g]() {}};` with string keys and support for any types as values.
   - Lua-like tables like dictionaries, with support for all types both as keys and values.
-- [ ] Consider support for a field access operator like `.` for collections.
+- [ ] Consider support for an entry access operator like `.` for collections and maybe for strings like `"ASCII".A;`.
 - [ ] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
   - Negative-indices count from the end of strings and collections.
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0];` reverses the array.
@@ -67,14 +67,14 @@
   - Use a `{}` block as a non-terminal here.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. Here are a few keywords for this like `try`, `yield` and `abort`.
+  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. Here are a few keywords to think on like `try`, `yield` and `abort`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
   - Novel design idea: every script is a function, just load it into a variable and call it. They are like normal functions defined by the user.
 - [ ] Consider support for a proper standard library.
 - [x] Consider support for a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider support for an automated test runner.
-- [ ] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
+- [x] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
   - Zero static data,
   - Good lexer,
@@ -130,7 +130,7 @@
 
 - The compiler compiles local variables to direct slot access. The local variable’s name never leaves the compiler to make it into the chunk at all. That’s great for performance, but not so great for introspection. When we disassemble these instructions, we can’t show the variable’s name like we could with globals. Instead, we just show the slot number. Erasing local variable names in the compiler is a real issue if we ever want to implement a debugger for our VM. When users step through code, they expect to see the values of local variables organized by their names. To support that, we’d need to output some additional information that tracks the name of each local variable at each stack slot.
 
-- Our simple local array is well suited for calculating the stack slot of each local variable. But it means that when the compiler resolves a reference to a variable, we have to search through the array, this also applies to upvalues.
+- Our simple local array is well suited for calculating the stack slot of each local variable. But it means that when the compiler resolves a reference to a variable, we have to search through the array, this also applies more-or-less to upvalues.
 
 - There’s nothing preventing us from closing the outermost function scope in the compiler and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so was just unnecessary because the runtime discards all of the stack slots used by the function implicitly when it pops the call frame.
 
@@ -142,7 +142,7 @@
 
 - Right now, there’s no way for a native function to signal a runtime error. In a real implementation, this is something we’d need to support because native functions live in a statically-typed world but are called from a dynamically-typed one. If a user, say, tries to pass a string to `sqrt()`, that native function needs to report a runtime error.
 
-- In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the "traversed" mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
+- In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the “traversed” mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
 
 - Our error handling is rather... parse. All errors are fatal and immediately halt the VM. There’s no way for user code to recover from an error.
 

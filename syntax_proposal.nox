@@ -1,0 +1,97 @@
+/*
+    C's “while” is spelled `for` in Nox
+    which is its only looping statement.
+    Unlike C, there are no parentheses surrounding
+    the condtition of `for` statements and
+    the braces `{ }` are always required.
+*/
+
+
+for condition {
+    statement;
+    statement;
+}
+
+
+// If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
+
+
+for {
+    statement;
+    statement;
+}
+
+
+/*
+    Nox's if statements are like its `for` loops;
+    the expression need not be surrounded by parentheses `( )`
+    but the braces `{ }` are required. The clauses; `elif` and `else` are optional.
+*/
+
+
+if condition
+{
+    statement;
+    statement;
+}
+elif condition
+{
+    statement;
+    statement;
+}
+elif condition
+{
+    statement;
+    statement;
+}
+else
+{
+    statement;
+    statement;
+}
+
+
+DIGIT          -> "0" ... "9" ;
+ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
+IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+
+STRING         -> "\"" <any char except "\"">* "\"" ;
+NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+BOOLEAN        -> "true" | "false" ;
+NIL            -> "nil" ;
+
+arguments      -> expression ( "," expression )* ;
+
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
+call           -> primary ( "(" arguments? ")" )* ;
+unary          -> ( "!" | "not" | "-" ) unary | call ;
+factor         -> unary ( ( "/" | "*" ) unary )* ;
+term           -> factor ( ( "-" | "+" ) factor )* ;
+comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+Logical_and    -> equality ( "and" equality )* ;
+Logical_or     -> Logical_and ( "or" Logical_and )* ;
+assignment     -> IDENTIFIER "=" assignment | Logical_or ;
+
+expression     -> assignment ;
+
+block          -> "{" ( statement* )? "}" ;
+
+exprStmt       -> expression ";" ;
+
+ifStmt         -> "if" expression block ( ( "elif" expression block )* )? ( "else" block )? ;
+forStmt        -> "for" ( expression )? block ;
+
+returnStmt     -> "return" expression? ";" ;
+
+parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
+
+funDeclStmt    -> "fun" "(" parameters? ")" block ;
+varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+
+statement      -> block | exprStmt | ifStmt | forStmt | returnStmt | funDeclStmt | varDeclStmt ;
+
+script        -> statement* EOF ;
+
+
+keywords      -> and elif else false for fun if nil not or return true var

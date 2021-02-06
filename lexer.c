@@ -280,6 +280,12 @@ Token lexToken(Lexer *lexer) {
         case '}': {
             return makeToken(lexer, TOKEN_RIGHT_BRACE);
         }
+        case '[': {
+            return makeToken(lexer, TOKEN_LEFT_BRACKET);
+        }
+        case ']': {
+            return makeToken(lexer, TOKEN_RIGHT_BRACKET);
+        }
         case ';': {
             return makeToken(lexer, TOKEN_SEMICOLON);
         }
@@ -318,6 +324,12 @@ Token lexToken(Lexer *lexer) {
         }
         case '>': {
             return makeToken(lexer, match(lexer, '=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
+        }
+        case '&': {
+            return makeToken(lexer, match(lexer, '&') ? TOKEN_AMP_AMP : TOKEN_AMP);
+        }
+        case '|': {
+            return makeToken(lexer, match(lexer, '|') ? TOKEN_PIPE_PIPE : TOKEN_PIPE);
         }
         case '"': {
             return string(lexer);

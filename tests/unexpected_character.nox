@@ -1,1 +1,1 @@
-f(a | b); // Expect syntax error: Unexpected character.
+f(a % b); // Expect syntax error: Unexpected character.

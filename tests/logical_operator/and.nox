@@ -15,3 +15,19 @@ var b = "before";
 (a = true) and (b = false) and (a = "bad");
 print(a); // Expect: true
 print(b); // Expect: false
+
+// Return the first non-true argument.
+print(false && 1);       // Expect: false
+print(true && 1);        // Expect: 1
+print(1 && 2 && false); // Expect: false
+
+// Return the last argument if all are true.
+print(1 && true);    // Expect: true
+print(1 && 2 && 3); // Expect: 3
+
+// Short-circuit at the first false argument.
+var a = "before";
+var b = "before";
+(a = true) && (b = false) && (a = "bad");
+print(a); // Expect: true
+print(b); // Expect: false

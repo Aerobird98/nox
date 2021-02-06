@@ -726,6 +726,8 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_PAREN
     {NULL, NULL, PREC_NONE},          // TOKEN_LEFT_BRACE
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACE
+    {NULL, NULL, PREC_NONE},          // TOKEN_LEFT_BRACKET
+    {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACKET
     {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
     {NULL, NULL, PREC_NONE},          // TOKEN_DOT
     {unary, binary, PREC_TERM},       // TOKEN_MINUS
@@ -744,6 +746,10 @@ static ParseRule rules[] = {
     {NULL, binary, PREC_COMPARISON},  // TOKEN_GREATER_EQUAL
     {NULL, binary, PREC_COMPARISON},  // TOKEN_LESS
     {NULL, binary, PREC_COMPARISON},  // TOKEN_LESS_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_AMP
+    {NULL, logicalAnd, PREC_AND},     // TOKEN_AMP_AMP
+    {NULL, NULL, PREC_NONE},          // TOKEN_PIPE
+    {NULL, logicalOr, PREC_OR},       // TOKEN_PIPE_PIPE
     {literal, NULL, PREC_NONE},       // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},       // TOKEN_STRING
     {literal, NULL, PREC_NONE},       // TOKEN_NUMBER
@@ -780,6 +786,23 @@ static void block(Compiler *compiler) {
     }
 }
 
+static void blockStatement(Compiler *compiler) {
+    openScope(compiler);
+    block(compiler);
+    consume(compiler->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
+    closeScope(compiler);
+}
+
+static void returnStatement(Compiler *compiler) {
+    if (match(compiler->parser, TOKEN_SEMICOLON)) {
+        emitReturn(compiler);
+    } else {
+        expression(compiler);
+        consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+        emitByte(compiler, OP_RETURN);
+    }
+}
+
 static void ifStatement(Compiler *compiler) {
     expression(compiler);
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
@@ -800,16 +823,6 @@ static void ifStatement(Compiler *compiler) {
     patchJump(compiler, elseJump);
 }
 
-static void returnStatement(Compiler *compiler) {
-    if (match(compiler->parser, TOKEN_SEMICOLON)) {
-        emitReturn(compiler);
-    } else {
-        expression(compiler);
-        consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
-        emitByte(compiler, OP_RETURN);
-    }
-}
-
 static void whileStatement(Compiler *compiler) {
     int loopStart = compiler->function->chunk.count;
 
@@ -824,13 +837,6 @@ static void whileStatement(Compiler *compiler) {
 
     patchJump(compiler, exitJump);
     emitByte(compiler, OP_POP);
-}
-
-static void blockStatement(Compiler *compiler) {
-    openScope(compiler);
-    block(compiler);
-    consume(compiler->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
-    closeScope(compiler);
 }
 
 static void statement(Compiler *compiler) {
@@ -1218,7 +1224,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
     ObjClosure *closure = allocateClosure(vm, function);
     DROP();
     PUSH(OBJ_VAL(closure));
-    callValue(vm, OBJ_VAL(closure), 0);
+    callClosure(vm, closure, 0);
 
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
 
