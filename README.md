@@ -371,16 +371,14 @@ while condition;
 
 ## Declarations
 
-We declare variables using `var` declaration statements. They’re named slots for storing values.
-
-Since Nox is dynamicaly typed, variables can store values of any type, and a single variable can even store values of different types at different times.
-
-If the initializer is omited, the variable’s value defaults to `nil`:
+We declare variables using `var` declaration statements. They’re named slots for storing values. If the initializer is omited, the variable’s value defaults to `nil`:
 
 ```
 var variable = "value";
 var variable;
 ```
+
+Since Nox is dynamicaly typed, variables can store values of any type, and a single variable can even store values of different types at different times.
 
 You can reference already defined variables trough their identifier:
 
