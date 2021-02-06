@@ -269,8 +269,8 @@ All of these operators have the same precedence and associativity that you’d e
 | 6     | + - ~     | Add, Subtract, Concatenate | Left       |
 | 5     | < > <= >= | Comparison                 | Left       |
 | 4     | == !=     | Equality, Inequality       | Left       |
-| 3     | and       | Logical and                | Left       |
-| 2     | or        | Logical or                 | Left       |
+| 3     | && and    | Logical and                | Left       |
+| 2     | \|\| or   | Logical or                 | Left       |
 | 1     | =         | Assignment                 | Right      |
 | 0     | NONE      | NONE                       | NONE       |
 
@@ -408,7 +408,7 @@ You can also declare a function with *parameter*s:
 fun function(a, b) {}
 ```
 
-Function bodies are always blocks. Inside those blocks, you can return a value using a `return` statement:
+The body of a function is always a block. Inside it, you can return a value using a `return` statement. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
 
 ```
 fun function()
@@ -434,10 +434,6 @@ If you leave them off, it doesn’t call the function, it just refers to it:
 ```
 function;   // This is just a reference.
 ```
-
-If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`.
-
-The top-level of a script is sort of like an implicitly defined `main` function, thus hitting a `return` there, will end execution early while discarding any returned values.
 
 ## Scope
 
