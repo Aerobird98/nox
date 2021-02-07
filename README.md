@@ -46,38 +46,38 @@ assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 expression     -> assignment ;
 ```
 
-Statement rules produce side effects, but don’t introduce bindings. Note that `blockStmt` is a statement rule, but is also used as a nonterminal in a couple of other rules:
+Statements produce side effects, but don’t introduce bindings. Note that `blockStmt` is a statement rule, but is also used as a nonterminal in a couple of other rules:
 
 ```
-blockStmt          -> "{" ( declaration* )? "}" ;
+blockStmt      -> "{" ( declaration* )? "}" ;
 exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
 ```
 
-Branching and looping statement rules are the kinds of rules that _decide_ whether or not to do; or how many times to loop something:
+Branching and looping statements are the kind of rules that _decide_ whether or not to do; or how many times to loop something:
 
 ```
 ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
-forStmt      -> "for" expression ";" statement ;
+forStmt        -> "for" expression ";" statement ;
 
-statement      -> blockStmt | exprStmt | returnStmt | ifStmt | forStmt ;
+statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt ;
 ```
 
-Declarations are statement rules that bind new identifiers:
+Declarations are statements that bind new identifiers, or any of the other statement types:
 
 ```
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
-funDeclStmt    -> "fun" "(" parameters? ")" blockStmt ;
-varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+funStmt    -> "fun" "(" parameters? ")" blockStmt ;
 
-declaration    -> funDeclStmt | varDeclStmt | statement ;
+declaration    -> funStmt | varStmt | statement ;
 ```
 
 A script is therefore simply a series of declarations:
 
 ```
-script        -> declaration* EOF ;
+script         -> declaration* EOF ;
 ```
 
 ## Syntax
@@ -350,7 +350,7 @@ else
 }
 ```
 
-C's “while” is spelled `for` in Nox which is its only looping statement. A `for` statement executes a statement repeatedly as long as the condition expression evaluates to `true`:
+C's “while” is spelled `for` in Nox which is its only looping statement. It executes a statement repeatedly as long as the condition expression evaluates to `true`:
 
 ```
 for (condition)
@@ -369,7 +369,7 @@ for (condition)
 
 ### Declarations
 
-We declare variables using `var` declaration statements. They’re named slots for storing values. If the initializer is omited, the variable’s value defaults to `nil`. Since Nox is dynamicaly typed, variables can store values of any type and a single variable can even store values of different types at different times:
+We declare variables using `var` statements. They’re named slots for storing values. If the initializer is omited, the variable’s value defaults to `nil`. Since Nox is dynamicaly typed, variables can store values of any type and a single variable can even store values of different types at different times:
 
 ```
 var variable = "value";
@@ -388,7 +388,7 @@ And assign to them with the equality `=` operator. It’s an error to reference 
 variable = "value";
 ```
 
-We declare functions with `fun` declaration statements. They are kinds of *literal*s — notations that produce values of a built-in type:
+We declare functions with `fun` statements. They are kinds of *literal*s — notations that produce values of a built-in type:
 
 ```
 fun function() {}

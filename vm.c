@@ -774,7 +774,7 @@ static ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
-static void expressionStatement(Compiler *compiler) {
+static void exprStmt(Compiler *compiler) {
     expression(compiler);
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
     emitByte(compiler, OP_POP);
@@ -786,14 +786,14 @@ static void block(Compiler *compiler) {
     }
 }
 
-static void blockStatement(Compiler *compiler) {
+static void blockStmt(Compiler *compiler) {
     openScope(compiler);
     block(compiler);
     consume(compiler->parser, TOKEN_RIGHT_BRACE, "Unterminated block");
     closeScope(compiler);
 }
 
-static void returnStatement(Compiler *compiler) {
+static void returnStmt(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_SEMICOLON)) {
         emitReturn(compiler);
     } else {
@@ -803,7 +803,7 @@ static void returnStatement(Compiler *compiler) {
     }
 }
 
-static void ifStatement(Compiler *compiler) {
+static void ifStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before condition");
     expression(compiler);
     consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after condition");
@@ -825,7 +825,7 @@ static void ifStatement(Compiler *compiler) {
     patchJump(compiler, elseJump);
 }
 
-static void forStatement(Compiler *compiler) {
+static void forStmt(Compiler *compiler) {
     int loopStart = compiler->function->chunk.count;
 
     consume(compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before condition");
@@ -845,15 +845,15 @@ static void forStatement(Compiler *compiler) {
 
 static void statement(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_IF)) {
-        ifStatement(compiler);
+        ifStmt(compiler);
     } else if (match(compiler->parser, TOKEN_RETURN)) {
-        returnStatement(compiler);
+        returnStmt(compiler);
     } else if (match(compiler->parser, TOKEN_FOR)) {
-        forStatement(compiler);
+        forStmt(compiler);
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
-        blockStatement(compiler);
+        blockStmt(compiler);
     } else {
-        expressionStatement(compiler);
+        exprStmt(compiler);
     }
 }
 
@@ -899,7 +899,21 @@ static void defineVariable(Compiler *compiler, uint8_t global) {
     emitByte(compiler, global);
 }
 
-static void funDeclaration(Compiler *compiler) {
+static void varStmt(Compiler *compiler) {
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
+
+    if (match(compiler->parser, TOKEN_EQUAL)) {
+        expression(compiler);
+    } else {
+        emitByte(compiler, OP_NIL);
+    }
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+
+    defineVariable(compiler, global);
+}
+
+static void funStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
     uint8_t global = declareVariable(compiler, &compiler->parser->previous);
     initializeVariable(compiler);
@@ -945,25 +959,11 @@ static void funDeclaration(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
-static void varDeclaration(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
-    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
-
-    if (match(compiler->parser, TOKEN_EQUAL)) {
-        expression(compiler);
-    } else {
-        emitByte(compiler, OP_NIL);
-    }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
-
-    defineVariable(compiler, global);
-}
-
 static void declaration(Compiler *compiler) {
-    if (match(compiler->parser, TOKEN_FUN)) {
-        funDeclaration(compiler);
-    } else if (match(compiler->parser, TOKEN_VAR)) {
-        varDeclaration(compiler);
+    if (match(compiler->parser, TOKEN_VAR)) {
+        varStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_FUN)) {
+        funStmt(compiler);
     } else {
         statement(compiler);
     }

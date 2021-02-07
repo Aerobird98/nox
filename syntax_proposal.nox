@@ -29,7 +29,7 @@ for {
 */
 
 
-if condition
+if   condition
 {
     statement;
     statement;
@@ -87,10 +87,10 @@ else
 
     parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
-    funDeclStmt    -> "fun" "(" parameters? ")" blockStmt ;
-    varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+    varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+    funStmt    -> "fun" "(" parameters? ")" blockStmt ;
 
-    declaration    -> funDeclStmt | varDeclStmt | statement ;
+    declaration    -> funStmt | varStmt | statement ;
 
     script         -> declaration* EOF ;
 */
