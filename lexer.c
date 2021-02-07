@@ -162,10 +162,15 @@ static TokenType identifierType(Lexer *lexer) {
         case 'f': {
             if (lexer->current - lexer->begin > 1) {
                 switch (lexer->begin[1]) {
-                    case 'a':
+                    case 'a': {
                         return checkKeyword(lexer, 2, 3, "lse", TOKEN_FALSE);
-                    case 'u':
+                    }
+                    case 'o': {
+                        return checkKeyword(lexer, 2, 1, "r", TOKEN_FOR);
+                    }
+                    case 'u': {
                         return checkKeyword(lexer, 2, 1, "n", TOKEN_FUN);
+                    }
                 }
             }
             break;
@@ -176,10 +181,12 @@ static TokenType identifierType(Lexer *lexer) {
         case 'n': {
             if (lexer->current - lexer->begin > 1) {
                 switch (lexer->begin[1]) {
-                    case 'i':
+                    case 'i': {
                         return checkKeyword(lexer, 2, 1, "l", TOKEN_NIL);
-                    case 'o':
+                    }
+                    case 'o': {
                         return checkKeyword(lexer, 2, 1, "t", TOKEN_NOT);
+                    }
                 }
             }
             break;
@@ -195,9 +202,6 @@ static TokenType identifierType(Lexer *lexer) {
         }
         case 'v': {
             return checkKeyword(lexer, 1, 2, "ar", TOKEN_VAR);
-        }
-        case 'w': {
-            return checkKeyword(lexer, 1, 4, "hile", TOKEN_WHILE);
         }
     }
 

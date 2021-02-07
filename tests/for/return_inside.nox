@@ -1,5 +1,6 @@
 fun f() {
-  while true; {
+  for (true)
+  {
     var i = "i";
     return i;
   }

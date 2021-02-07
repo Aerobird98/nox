@@ -38,6 +38,7 @@ typedef enum eTokenType {
     TOKEN_AND,
     TOKEN_ELSE,
     TOKEN_FALSE,
+    TOKEN_FOR,
     TOKEN_FUN,
     TOKEN_IF,
     TOKEN_NIL,
@@ -45,7 +46,6 @@ typedef enum eTokenType {
     TOKEN_RETURN,
     TOKEN_TRUE,
     TOKEN_VAR,
-    TOKEN_WHILE,
     TOKEN_ERROR,
     TOKEN_EOF
 } TokenType;

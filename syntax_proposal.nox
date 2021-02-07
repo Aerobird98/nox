@@ -51,47 +51,52 @@ else
 }
 
 
-DIGIT          -> "0" ... "9" ;
-ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
-IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+/*
+    DIGIT          -> "0" ... "9" ;
+    ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
+    IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
 
-STRING         -> "\"" <any char except "\"">* "\"" ;
-NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
-BOOLEAN        -> "true" | "false" ;
-NIL            -> "nil" ;
+    STRING         -> "\"" <any char except "\"">* "\"" ;
+    NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+    BOOLEAN        -> "true" | "false" ;
+    NIL            -> "nil" ;
 
-arguments      -> expression ( "," expression )* ;
+    arguments      -> expression ( "," expression )* ;
 
-primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
-call           -> primary ( "(" arguments? ")" )* ;
-unary          -> ( "!" | "not" | "-" ) unary | call ;
-factor         -> unary ( ( "/" | "*" ) unary )* ;
-term           -> factor ( ( "-" | "+" ) factor )* ;
-comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
-equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
-Logical_and    -> equality ( "and" equality )* ;
-Logical_or     -> Logical_and ( "or" Logical_and )* ;
-assignment     -> IDENTIFIER "=" assignment | Logical_or ;
+    primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
+    call           -> primary ( "(" arguments? ")" )* ;
+    unary          -> ( "!" | "not" | "-" ) unary | call ;
+    factor         -> unary ( ( "/" | "*" ) unary )* ;
+    term           -> factor ( ( "-" | "+" ) factor )* ;
+    comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+    equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+    Logical_and    -> equality ( "and" equality )* ;
+    Logical_or     -> Logical_and ( "or" Logical_and )* ;
+    assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 
-expression     -> assignment ;
+    expression     -> assignment ;
 
-block          -> "{" ( statement* )? "}" ;
+    exprStmt       -> expression ";" ;
+    blockStmt      -> "{" ( declaration* )? "}" ;
+    returnStmt     -> "return" expression? ";" ;
 
-exprStmt       -> expression ";" ;
+    ifStmt         -> "if" expression blockStmt ( ( "elif" expression blockStmt )* )? ( "else" blockStmt )? ;
+    forStmt        -> "for" ( expression )? blockStmt ;
 
-ifStmt         -> "if" expression block ( ( "elif" expression block )* )? ( "else" block )? ;
-forStmt        -> "for" ( expression )? block ;
+    statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt ;
 
-returnStmt     -> "return" expression? ";" ;
+    parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
-parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
+    funDeclStmt    -> "fun" "(" parameters? ")" blockStmt ;
+    varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
 
-funDeclStmt    -> "fun" "(" parameters? ")" block ;
-varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+    declaration    -> funDeclStmt | varDeclStmt | statement ;
 
-statement      -> block | exprStmt | ifStmt | forStmt | returnStmt | funDeclStmt | varDeclStmt ;
-
-script        -> statement* EOF ;
+    script         -> declaration* EOF ;
+*/
 
 
-keywords      -> and elif else false for fun if nil not or return true var
+// and elif else false for fun if nil not or return true var
+
+
+// Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.

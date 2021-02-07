@@ -136,7 +136,7 @@ static void synchronize(Parser *parser) {
             case TOKEN_FUN:
             case TOKEN_VAR:
             case TOKEN_IF:
-            case TOKEN_WHILE:
+            case TOKEN_FOR:
             case TOKEN_RETURN: {
                 return;
             }
@@ -756,6 +756,7 @@ static ParseRule rules[] = {
     {NULL, logicalAnd, PREC_AND},     // TOKEN_AND
     {NULL, NULL, PREC_NONE},          // TOKEN_ELSE
     {literal, NULL, PREC_NONE},       // TOKEN_FALSE
+    {NULL, NULL, PREC_NONE},          // TOKEN_FOR
     {NULL, NULL, PREC_NONE},          // TOKEN_FUN
     {NULL, NULL, PREC_NONE},          // TOKEN_IF
     {literal, NULL, PREC_NONE},       // TOKEN_NIL
@@ -763,7 +764,6 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_RETURN
     {literal, NULL, PREC_NONE},       // TOKEN_TRUE
     {NULL, NULL, PREC_NONE},          // TOKEN_VAR
-    {NULL, NULL, PREC_NONE},          // TOKEN_WHILE
     {NULL, NULL, PREC_NONE},          // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},          // TOKEN_EOF
 };
@@ -804,11 +804,13 @@ static void returnStatement(Compiler *compiler) {
 }
 
 static void ifStatement(Compiler *compiler) {
+    consume(compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before condition");
     expression(compiler);
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after condition");
 
     int thenJump = emitJump(compiler, OP_AND);
     emitByte(compiler, OP_POP);
+
     statement(compiler);
 
     int elseJump = emitJump(compiler, OP_JUMP);
@@ -823,14 +825,16 @@ static void ifStatement(Compiler *compiler) {
     patchJump(compiler, elseJump);
 }
 
-static void whileStatement(Compiler *compiler) {
+static void forStatement(Compiler *compiler) {
     int loopStart = compiler->function->chunk.count;
 
+    consume(compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before condition");
     expression(compiler);
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after condition");
 
     int exitJump = emitJump(compiler, OP_AND);
     emitByte(compiler, OP_POP);
+
     statement(compiler);
 
     emitLoop(compiler, loopStart);
@@ -844,8 +848,8 @@ static void statement(Compiler *compiler) {
         ifStatement(compiler);
     } else if (match(compiler->parser, TOKEN_RETURN)) {
         returnStatement(compiler);
-    } else if (match(compiler->parser, TOKEN_WHILE)) {
-        whileStatement(compiler);
+    } else if (match(compiler->parser, TOKEN_FOR)) {
+        forStatement(compiler);
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         blockStatement(compiler);
     } else {
@@ -922,7 +926,7 @@ static void funDeclaration(Compiler *compiler) {
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect block");
+    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect '{' after parameters");
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 

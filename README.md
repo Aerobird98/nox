@@ -46,23 +46,21 @@ assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 expression     -> assignment ;
 ```
 
-Statement rules produce side effects, but don’t introduce bindings. Note that `block` is a statement rule, but is also used as a nonterminal in a couple of other rules:
+Statement rules produce side effects, but don’t introduce bindings. Note that `blockStmt` is a statement rule, but is also used as a nonterminal in a couple of other rules:
 
 ```
-block          -> "{" ( declaration* )? "}" ;
+blockStmt          -> "{" ( declaration* )? "}" ;
 exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
-
-statement      -> block | exprStmt | returnStmt | controlFlow ;
 ```
 
-Control flow statement rules are the kinds of rules that _decide_ whether or not to do; or how many times to repeat something:
+Branching and looping statement rules are the kinds of rules that _decide_ whether or not to do; or how many times to loop something:
 
 ```
 ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
-whileStmt      -> "while" expression ";" statement ;
+forStmt      -> "for" expression ";" statement ;
 
-controlFlow    -> ifStmt | whileStmt ;
+statement      -> blockStmt | exprStmt | returnStmt | ifStmt | forStmt ;
 ```
 
 Declarations are statement rules that bind new identifiers:
@@ -70,7 +68,7 @@ Declarations are statement rules that bind new identifiers:
 ```
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
-funDeclStmt    -> "fun" "(" parameters? ")" block ;
+funDeclStmt    -> "fun" "(" parameters? ")" blockStmt ;
 varDeclStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
 
 declaration    -> funDeclStmt | varDeclStmt | statement ;
@@ -117,7 +115,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves:
 
 ```
-and else false fun if nil not or return true var while
+and else false for fun if nil not or return true var
 ```
 
 ## Identifiers
@@ -309,19 +307,19 @@ If you want to pack a series of statements where a single one is expected wrap t
 }
 ```
 
-## Control flow
+### Branching and looping
 
 An `if` statement executes a statement based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
 
 ```
-if condition;
+if (condition)
   statement;
 ```
 
 Instead of a single statement, you can have a block:
 
 ```
-if condition;
+if (condition)
 {
   statement;
   statement;
@@ -331,16 +329,16 @@ if condition;
 If you also provide an else branch, it will be executed when the condition is false:
 
 ```
-if condition;
+if (condition)
   statement;
 else
   statement;
 ```
 
-And, of course, it can take a block too:
+And of course, it can take a block too:
 
 ```
-if condition;
+if (condition)
 {
   statement;
   statement;
@@ -352,33 +350,31 @@ else
 }
 ```
 
-A `while` statement executes a statement repeatedly as long as the condition expression evaluates to `true`:
+C's “while” is spelled `for` in Nox which is its only looping statement. A `for` statement executes a statement repeatedly as long as the condition expression evaluates to `true`:
 
 ```
-while condition;
+for (condition)
   statement;
 ```
 
-And, it can take a block as well:
+And it can take a block as well:
 
 ```
-while condition;
+for (condition)
 {
   statement;
   statement;
 }
 ```
 
-## Declarations
+### Declarations
 
-We declare variables using `var` declaration statements. They’re named slots for storing values. If the initializer is omited, the variable’s value defaults to `nil`:
+We declare variables using `var` declaration statements. They’re named slots for storing values. If the initializer is omited, the variable’s value defaults to `nil`. Since Nox is dynamicaly typed, variables can store values of any type and a single variable can even store values of different types at different times:
 
 ```
 var variable = "value";
 var variable;
 ```
-
-Since Nox is dynamicaly typed, variables can store values of any type, and a single variable can even store values of different types at different times.
 
 You can reference already defined variables trough their identifier:
 
@@ -386,15 +382,13 @@ You can reference already defined variables trough their identifier:
 variable;
 ```
 
-And assign to them with the equality `=` operator:
+And assign to them with the equality `=` operator. It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
 ```
 variable = "value";
 ```
 
-It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition.
-
-We declare functions with `fun` declaration statements. It is a kind of _literal_ — a notation that produces values of a built-in type:
+We declare functions with `fun` declaration statements. They are kinds of *literal*s — notations that produce values of a built-in type:
 
 ```
 fun function() {}
@@ -406,7 +400,7 @@ You can also declare a function with *parameter*s:
 fun function(a, b) {}
 ```
 
-The body of a function is always a block. Inside it, you can return a value using a `return` statement. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
+The body of a function is surrouded by braces `{ }`. Inside them you can return a value using a `return` statement. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
 
 ```
 fun function()
@@ -415,13 +409,13 @@ fun function()
 }
 ```
 
-A function call looks the same as it does in C:
+A function call with *argument*s looks the same as it does in C:
 
 ```
 function(a, b);
 ```
 
-You can also call a function without passing *argument*s to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
+You can also call a function without passing anything to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
 
 ```
 function(); // This is a function call.
@@ -433,25 +427,27 @@ If you leave them off, it doesn’t call the function, it just refers to it:
 function;   // This is just a reference.
 ```
 
-## Scope
+#### Scope
 
-Nox, like most modern languages, uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for top-level *global*s.
+Nox, like most modern languages uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for top-level *global*s.
+
+Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures**.
 
 A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). It looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to Scheme. Written in clean C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to Scheme. Written in clean C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
-Nox lives on [Github](). To play around with it, sync it down, then:
+Nox lives on [Github](). To play around with it, sync it down then:
 
 - Run `make` or `make GG=0` to build like _normal_.
 - Run `make GG=1` to build in verbose _debug_.
 - Run `make clean` to clean built files.
 
-Once you’ve got it built and running, without arguments, it drops you into a **REPL**, an interactive session. You can type in chunks of code and it will evaluate them immediately.
+Once you’ve got it built and running without arguments, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
 
-If you run it with a single argument, it expects that to be a path to a script, and it will load and run that script. Scripts are usually stored in plain text files with a `.nox` file extension.
+If you run it with a single argument, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension.
 
 Otherwise it will signal an error.
 

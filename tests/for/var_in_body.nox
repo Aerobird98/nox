@@ -1,0 +1,2 @@
+for (true)
+  var f; // Expect syntax error: Expect expression near 'var'.

@@ -1,6 +1,7 @@
 fun f()
 {
-  while true; return "ok";
+  for (true)
+    return "ok";
 }
 
 print(f()); // Expect: ok
