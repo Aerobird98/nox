@@ -1,3 +1,3 @@
 for true 123;
-// Expect syntax error: Expect "{" after condition near '123'.
+// Expect syntax error: Expect a left brace "{" after condition near '123'.
 // Expect syntax error: Unterminated block near end.

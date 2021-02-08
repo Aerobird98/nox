@@ -10,7 +10,6 @@
 
 static ParseRule *getRule(TokenType type);
 static void statement(Compiler *compiler);
-static void declaration(Compiler *compiler);
 
 /* Data Structures */
 
@@ -471,7 +470,7 @@ static void expression(Compiler *compiler) {
 
 static void group(Compiler *compiler, bool canAssign) {
     expression(compiler);
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after expression");
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect a right paren ')' after expression");
 }
 
 static void addLocal(Compiler *compiler, Token identifier) {
@@ -540,36 +539,53 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     return -1;
 }
 
+static void variableLiteral(Compiler *compiler, bool canAssign) {
+    uint8_t getOp, setOp;
+    int arg = resolveLocal(compiler, &compiler->parser->previous);
+    if (arg != -1) {
+        getOp = OP_GET_LOCAL;
+        setOp = OP_SET_LOCAL;
+    } else if ((arg = resolveUpvalue(compiler, &compiler->parser->previous)) != -1) {
+        getOp = OP_GET_UPVALUE;
+        setOp = OP_SET_UPVALUE;
+    } else {
+        arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
+        getOp = OP_GET_GLOBAL;
+        setOp = OP_SET_GLOBAL;
+    }
+
+    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+        expression(compiler);
+        emitByte(compiler, setOp);
+    } else {
+        emitByte(compiler, getOp);
+    }
+
+    emitByte(compiler, (uint8_t)arg);
+}
+
+static void numberLiteral(Compiler *compiler, bool canAssign) {
+    double num = strtod(compiler->parser->previous.begin, NULL);
+    emitConstant(compiler, NUMBER_VAL(num));
+}
+
+static void stringLiteral(Compiler *compiler, bool canAssign) {
+    /*
+        If our language supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
+        Since it doesn’t, we can take the characters as they are without the quotes of course.
+    */
+    ObjString *string = copyString(compiler->vm, compiler->parser->previous.begin + 1, compiler->parser->previous.length - 2);
+    emitConstant(compiler, OBJ_VAL(string));
+}
+
 static void literal(Compiler *compiler, bool canAssign) {
     switch (compiler->parser->previous.type) {
         case TOKEN_IDENTIFIER: {
-            uint8_t getOp, setOp;
-            int arg = resolveLocal(compiler, &compiler->parser->previous);
-            if (arg != -1) {
-                getOp = OP_GET_LOCAL;
-                setOp = OP_SET_LOCAL;
-            } else if ((arg = resolveUpvalue(compiler, &compiler->parser->previous)) != -1) {
-                getOp = OP_GET_UPVALUE;
-                setOp = OP_SET_UPVALUE;
-            } else {
-                arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
-                getOp = OP_GET_GLOBAL;
-                setOp = OP_SET_GLOBAL;
-            }
-
-            if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
-                expression(compiler);
-                emitByte(compiler, setOp);
-            } else {
-                emitByte(compiler, getOp);
-            }
-
-            emitByte(compiler, (uint8_t)arg);
+            variableLiteral(compiler, canAssign);
             break;
         }
         case TOKEN_NUMBER: {
-            double number = strtod(compiler->parser->previous.begin, NULL);
-            emitConstant(compiler, NUMBER_VAL(number));
+            numberLiteral(compiler, canAssign);
             break;
         }
         case TOKEN_TRUE: {
@@ -581,12 +597,7 @@ static void literal(Compiler *compiler, bool canAssign) {
             break;
         }
         case TOKEN_STRING: {
-            /*
-                If our language supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
-                Since it doesn’t, we can take the characters as they are without the quotes of course.
-            */
-            ObjString *string = copyString(compiler->vm, compiler->parser->previous.begin + 1, compiler->parser->previous.length - 2);
-            emitConstant(compiler, OBJ_VAL(string));
+            stringLiteral(compiler, canAssign);
             break;
         }
         case TOKEN_NIL: {
@@ -610,7 +621,7 @@ static void call(Compiler *compiler, bool canAssign) {
             }
         } while (match(compiler->parser, TOKEN_COMMA));
     }
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after arguments");
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect a right paren ')' after arguments");
     emitByte(compiler, OP_CALL);
     emitByte(compiler, argCount);
 }
@@ -776,13 +787,13 @@ static ParseRule *getRule(TokenType type) {
 
 static void exprStmt(Compiler *compiler) {
     expression(compiler);
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect a semicolon ';' after expression");
     emitByte(compiler, OP_POP);
 }
 
 static void block(Compiler *compiler) {
     while (!check(compiler->parser, TOKEN_RIGHT_BRACE) && !check(compiler->parser, TOKEN_EOF)) {
-        declaration(compiler);
+        statement(compiler);
     }
 }
 
@@ -798,14 +809,14 @@ static void returnStmt(Compiler *compiler) {
         emitReturn(compiler);
     } else {
         expression(compiler);
-        consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+        consume(compiler->parser, TOKEN_SEMICOLON, "Expect a semicolon ';' after expression");
         emitByte(compiler, OP_RETURN);
     }
 }
 
 static void ifStmt(Compiler *compiler) {
     expression(compiler);
-    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect '{' after condition");
+    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' after condition");
 
     int thenJump = emitJump(compiler, OP_AND);
     emitByte(compiler, OP_POP);
@@ -821,7 +832,7 @@ static void ifStmt(Compiler *compiler) {
         if (match(compiler->parser, TOKEN_IF)) {
             ifStmt(compiler);
         } else {
-            consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect '{' after 'else'");
+            consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' after 'else'");
             blockStmt(compiler);
         }
     }
@@ -836,7 +847,7 @@ static void forStmt(Compiler *compiler) {
         emitByte(compiler, OP_TRUE);
     } else {
         expression(compiler);
-        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect '{' after condition");
+        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' after condition");
     }
 
     int exitJump = emitJump(compiler, OP_AND);
@@ -849,22 +860,6 @@ static void forStmt(Compiler *compiler) {
     patchJump(compiler, exitJump);
     emitByte(compiler, OP_POP);
 }
-
-static void statement(Compiler *compiler) {
-    if (match(compiler->parser, TOKEN_IF)) {
-        ifStmt(compiler);
-    } else if (match(compiler->parser, TOKEN_RETURN)) {
-        returnStmt(compiler);
-    } else if (match(compiler->parser, TOKEN_FOR)) {
-        forStmt(compiler);
-    } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
-        blockStmt(compiler);
-    } else {
-        exprStmt(compiler);
-    }
-}
-
-/* Compiler -> Declarations */
 
 static uint8_t declareVariable(Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
@@ -915,7 +910,7 @@ static void varStmt(Compiler *compiler) {
     } else {
         emitByte(compiler, OP_NIL);
     }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect ';' after expression");
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect a semicolon ';' after expression");
 
     defineVariable(compiler, global);
 }
@@ -931,7 +926,7 @@ static void funStmt(Compiler *compiler) {
     openScope(&functionCompiler);
 
     // The parameter list.
-    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect '(' before parameters");
+    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect a left paren '(' before parameters");
     if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
         do {
             functionCompiler.function->arity++;
@@ -944,10 +939,10 @@ static void funStmt(Compiler *compiler) {
             defineVariable(&functionCompiler, paramConstant);
         } while (match(functionCompiler.parser, TOKEN_COMMA));
     }
-    consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
+    consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect a right paren ')' after parameters");
 
     // The body.
-    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect '{' before body");
+    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' before body");
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
@@ -966,13 +961,21 @@ static void funStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
-static void declaration(Compiler *compiler) {
-    if (match(compiler->parser, TOKEN_VAR)) {
-        varStmt(compiler);
-    } else if (match(compiler->parser, TOKEN_FUN)) {
+static void statement(Compiler *compiler) {
+    if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_VAR)) {
+        varStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_FOR)) {
+        forStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_IF)) {
+        ifStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_RETURN)) {
+        returnStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
+        blockStmt(compiler);
     } else {
-        statement(compiler);
+        exprStmt(compiler);
     }
 
     if (compiler->parser->panic) {
@@ -1211,7 +1214,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
 
     advance(vm->compiler->parser);
     while (!match(vm->compiler->parser, TOKEN_EOF)) {
-        declaration(vm->compiler);
+        statement(vm->compiler);
     }
 
     ObjFunction *function = closeCompiler(vm->compiler);

@@ -10,6 +10,7 @@ if false
 
 // Assignment in if condition.
 var a = false;
-if (a = true) {
+if a = true
+{
     print(a); // Expect: true
 }

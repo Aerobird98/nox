@@ -1,7 +1,0 @@
-fun f()
-{
-  for (true)
-    return "ok";
-}
-
-print(f()); // Expect: ok

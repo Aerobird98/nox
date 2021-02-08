@@ -30,6 +30,7 @@ blockStmt      -> "{" ( statement* )? "}" ;
 returnStmt     -> "return" expression? ";" ;
 
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
+matchStmt      -> "match" ( expression )? "{" ( ( expression blockStmt )* )? "}" ;
 forStmt        -> "for" ( expression )? blockStmt ;
 
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
@@ -37,7 +38,7 @@ parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
 funStmt    -> "fun" "(" parameters? ")" blockStmt ;
 
-statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | funStmt | varStmt ;
+statement      -> exprStmt | blockStmt | returnStmt | ifStmt | matchStmt | forStmt | funStmt | varStmt ;
 
 script         -> statement* EOF ;
 

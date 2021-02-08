@@ -22,5 +22,5 @@ if false
 }
 else if true
 {
-    print("if"); // Expect: if
+    print("else if"); // Expect: else if
 }

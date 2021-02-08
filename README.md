@@ -64,13 +64,13 @@ Declarations are statements that bind new identifiers:
 ```
 varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
 funStmt        -> "fun" "(" parameters? ")" blockStmt ;
-
-statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | funStmt | varStmt ;
 ```
 
 A script is therefore simply a series of statements:
 
 ```
+statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | varStmt | funStmt ;
+
 script         -> statement* EOF ;
 ```
 
