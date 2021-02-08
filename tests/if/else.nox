@@ -3,7 +3,7 @@ if (true)
     print("good");
 else
     print("bad"); // Expect: good
-if (false;)
+if (false)
     print("bad");
 else
     print("good"); // Expect: good
