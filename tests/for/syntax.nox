@@ -1,14 +1,5 @@
-// Single-expression body.
-var c = 0;
-for (c < 3)
-  print(c = c + 1);
-// Expect: 1
-// Expect: 2
-// Expect: 3
-
-// Block body.
 var a = 0;
-for (a < 3)
+for a < 3
 {
   print(a);
   a = a + 1;
@@ -16,13 +7,3 @@ for (a < 3)
 // Expect: 0
 // Expect: 1
 // Expect: 2
-
-// Statement bodies.
-for (false)
-  if (true)
-    1;
-  else
-    2;
-for (false)
-  for (true)
-    1;

@@ -1,4 +1,0 @@
-if (true)
-    "ok";
-else
-    var v; // Expect syntax error: Expect expression near 'var'.

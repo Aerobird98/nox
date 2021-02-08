@@ -6,7 +6,7 @@
 
 {
   var a = "a";
-  if (false)
+  if false
   {
     fun f()
     {

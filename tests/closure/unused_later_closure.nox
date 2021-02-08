@@ -20,7 +20,7 @@ var closure;
 
     closure = returnA;
 
-    if (false)
+    if false
     {
       fun returnB()
       {

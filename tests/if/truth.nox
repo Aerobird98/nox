@@ -1,17 +1,31 @@
 // False and nil are false.
-if (false)
+if false
+{
     print("bad");
+}
 else
+{
     print("false"); // Expect: false
-if (nil)
+}
+if nil
+{
     print("bad");
+}
 else
+{
     print("nil"); // Expect: nil
+}
 
 // Everything else is true.
-if (true)
+if true
+{
     print(true); // Expect: true
-if (0)
+}
+if 0
+{
     print(0); // Expect: 0
-if ("")
+}
+if ""
+{
     print("empty"); // Expect: empty
+}

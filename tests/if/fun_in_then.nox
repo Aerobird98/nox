@@ -1,2 +1,0 @@
-if (true)
-    fun f() {} // Expect syntax error: Expect expression near 'fun'.

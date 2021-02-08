@@ -1,4 +1,0 @@
-if (true)
-    "ok";
-else
-    fun f() {} // Expect syntax error: Expect expression near 'fun'.
