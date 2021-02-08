@@ -1,10 +1,54 @@
-/*
-    C's “while” is spelled `for` in Nox
-    which is its only looping statement.
-    Unlike C, there are no parentheses surrounding
-    the condtition of `for` statements and
-    the braces `{ }` are always required.
-*/
+Here is Nox’s entire grammar in all of its glory:
+
+
+DIGIT          -> "0" ... "9" ;
+ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
+IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+
+NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+BOOLEAN        -> "true" | "false" ;
+STRING         -> "\"" <any char except "\"">* "\"" ;
+NIL            -> "nil" ;
+
+arguments      -> expression ( "," expression )* ;
+
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
+call           -> primary ( "(" arguments? ")" )* ;
+unary          -> ( "!" | "not" | "-" ) unary | call ;
+factor         -> unary ( ( "/" | "*" ) unary )* ;
+term           -> factor ( ( "-" | "+" ) factor )* ;
+comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+Logical_and    -> equality ( "and" equality )* ;
+Logical_or     -> Logical_and ( "or" Logical_and )* ;
+assignment     -> IDENTIFIER "=" assignment | Logical_or ;
+
+expression     -> assignment ;
+
+exprStmt       -> expression ";" ;
+blockStmt      -> "{" ( statement* )? "}" ;
+returnStmt     -> "return" expression? ";" ;
+
+ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
+forStmt        -> "for" ( expression )? blockStmt ;
+
+parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
+
+varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+funStmt    -> "fun" "(" parameters? ")" blockStmt ;
+
+statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | funStmt | varStmt ;
+
+script         -> statement* EOF ;
+
+
+The following are all of the twelve reserved keywords:
+
+
+and else false for fun if nil not or return true var
+
+
+C's “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
 
 
 for condition {
@@ -13,7 +57,7 @@ for condition {
 }
 
 
-// If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
+If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
 
 
 for {
@@ -22,24 +66,20 @@ for {
 }
 
 
-/*
-    Nox's if statements are like its `for` loops;
-    the expression need not be surrounded by parentheses `( )`
-    but the braces `{ }` are required. The clauses; `elif` and `else` are optional.
-*/
+Nox's `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
 
-if   condition
+if condition
 {
     statement;
     statement;
 }
-elif condition
+else if condition
 {
     statement;
     statement;
 }
-elif condition
+else if condition
 {
     statement;
     statement;
@@ -51,52 +91,71 @@ else
 }
 
 
-/*
-    DIGIT          -> "0" ... "9" ;
-    ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
-    IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
-
-    STRING         -> "\"" <any char except "\"">* "\"" ;
-    NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
-    BOOLEAN        -> "true" | "false" ;
-    NIL            -> "nil" ;
-
-    arguments      -> expression ( "," expression )* ;
-
-    primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
-    call           -> primary ( "(" arguments? ")" )* ;
-    unary          -> ( "!" | "not" | "-" ) unary | call ;
-    factor         -> unary ( ( "/" | "*" ) unary )* ;
-    term           -> factor ( ( "-" | "+" ) factor )* ;
-    comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
-    equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
-    Logical_and    -> equality ( "and" equality )* ;
-    Logical_or     -> Logical_and ( "or" Logical_and )* ;
-    assignment     -> IDENTIFIER "=" assignment | Logical_or ;
-
-    expression     -> assignment ;
-
-    exprStmt       -> expression ";" ;
-    blockStmt      -> "{" ( declaration* )? "}" ;
-    returnStmt     -> "return" expression? ";" ;
-
-    ifStmt         -> "if" expression blockStmt ( ( "elif" expression blockStmt )* )? ( "else" blockStmt )? ;
-    forStmt        -> "for" ( expression )? blockStmt ;
-
-    statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt ;
-
-    parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
-
-    varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
-    funStmt    -> "fun" "(" parameters? ")" blockStmt ;
-
-    declaration    -> funStmt | varStmt | statement ;
-
-    script         -> declaration* EOF ;
-*/
+C's “switch” statement is spelled `match` in Nox. A `match` statement is a shorter way to write a sequence of `if` statements. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds. The deafult case is denoted by an underscore `_`.
 
 
-// and elif else false for fun if nil not or return true var
+match condition {
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    _ {
+        statement;
+        statement;
+    }
+}
 
 
-// Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
+A `match` statement without a condition is the same as `match true`. This construct can be a clean way to write long `if` chains.
+
+
+match {
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    _ {
+        statement;
+        statement;
+    }
+}
+
+
+Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
+
+
+fun someFun(a, b, c, d) {}
+someFun(1, 2); // Here 'c' and 'd' will be nil.
+someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored.

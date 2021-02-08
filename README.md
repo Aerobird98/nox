@@ -27,11 +27,9 @@ BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
 
-Expressions produce values in the form of unary and binary operators with different levels of precedence. In the grammar each has its own separate rule:
+Expressions produce values and come in the form of unary and binary operators with different levels of precedence. In the grammar each has its own separate rule:
 
 ```
-arguments      -> expression ( "," expression )* ;
-
 primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
 call           -> primary ( "(" arguments? ")" )* ;
 unary          -> ( "not" | "!" | "-" ) unary | call ;
@@ -46,43 +44,46 @@ assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 expression     -> assignment ;
 ```
 
-Statements produce side effects, but don’t introduce bindings. Note that `blockStmt` is a statement rule, but is also used as a nonterminal in a couple of other rules:
+Statements produce side effects, but don’t introduce bindings:
 
 ```
-blockStmt      -> "{" ( declaration* )? "}" ;
+blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
 ```
 
-Branching and looping statements are the kind of rules that _decide_ whether or not to do; or how many times to loop something:
+Branching and looping statements _decide_ whether or not to do; or how many times to loop something:
 
 ```
-ifStmt         -> "if" expression ";" statement ( "else" statement )? ;
-forStmt        -> "for" expression ";" statement ;
-
-statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt ;
+ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
+forStmt        -> "for" ( expression )? blockStmt ;
 ```
 
-Declarations are statements that bind new identifiers, or any of the other statement types:
+Declarations are statements that bind new identifiers:
+
+```
+varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
+funStmt        -> "fun" "(" parameters? ")" blockStmt ;
+
+statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | funStmt | varStmt ;
+```
+
+A script is therefore simply a series of statements:
+
+```
+script         -> statement* EOF ;
+```
+
+In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules.
 
 ```
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
-
-varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
-funStmt    -> "fun" "(" parameters? ")" blockStmt ;
-
-declaration    -> funStmt | varStmt | statement ;
-```
-
-A script is therefore simply a series of declarations:
-
-```
-script         -> declaration* EOF ;
+arguments      -> expression ( "," expression )* ;
 ```
 
 ## Syntax
 
-Nox’s designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programing paradigms.
+Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programing paradigms.
 
 ## Comments
 
@@ -102,7 +103,7 @@ Block-comments begin with slash-asterisk `/*` and end with asterisk-slash `*/`. 
    block-comment. */
 ```
 
-Unlike C, block comments can nest in Nox:
+Unlike C and others, block comments can nest in Nox:
 
 ```
 /* This is /* a nested */ block-comment. */
@@ -112,7 +113,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 
 ## Keywords
 
-One way to get a quick feel for a language’s style is to see what keywords it reserves:
+One way to get a quick feel for a language’s style is to see what keywords it reserves. Currently there are twelve of them:
 
 ```
 and else false for fun if nil not or return true var
@@ -258,19 +259,19 @@ concatenate ~ me;
 
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
-| PREC. | OPERATOR  | DESCRIPTION                | ASSOCIATES |
-| ----- | --------- | -------------------------- | ---------- |
-| 10    | PRIMARY   | PRIMARY                    | PRIMARY    |
-| 9     | ()        | Call                       | Left       |
-| 8     | not ! -   | Logical not, Negate        | Right      |
-| 7     | \* /      | Multiply, Divide           | Left       |
-| 6     | + - ~     | Add, Subtract, Concatenate | Left       |
-| 5     | < > <= >= | Comparison                 | Left       |
-| 4     | == !=     | Equality, Inequality       | Left       |
-| 3     | && and    | Logical and                | Left       |
-| 2     | \|\| or   | Logical or                 | Left       |
-| 1     | =         | Assignment                 | Right      |
-| 0     | NONE      | NONE                       | NONE       |
+| PREC. | OPERATOR                            | DESCRIPTION                | ASSOCIATES |
+| ----- | ----------------------------------- | -------------------------- | ---------- |
+| 10    | someVar nil true false "string" 123 | Identifier, Literal        | Left       |
+| 9     | ()                                  | Call                       | Left       |
+| 8     | ! not -                             | Logical not, Negate        | Right      |
+| 7     | \* /                                | Multiply, Divide           | Left       |
+| 6     | + - ~                               | Add, Subtract, Concatenate | Left       |
+| 5     | < > <= >=                           | Comparison                 | Left       |
+| 4     | == !=                               | Equality, Inequality       | Left       |
+| 3     | && and                              | Logical and                | Left       |
+| 2     | \|\| or                             | Logical or                 | Left       |
+| 1     | =                                   | Assignment                 | Right      |
+| 0     |                                     |                            |            |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
@@ -298,7 +299,7 @@ An expression followed by a semi-colon `;` promotes the expression to _statement
 "expression";
 ```
 
-If you want to pack a series of statements where a single one is expected wrap them up in a **block**. Nox uses braces `{ }` for blocks:
+If you want to pack a series of statements where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for blocks:
 
 ```
 {
@@ -307,137 +308,118 @@ If you want to pack a series of statements where a single one is expected wrap t
 }
 ```
 
-### Branching and looping
-
-An `if` statement executes a statement based on some condition. The condition is always an expression. If it’s true, then the statement after the condition is evaluated. Otherwise it’s skipped:
+C's “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C and others, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
 
 ```
-if (condition)
-  statement;
-```
-
-Instead of a single statement, you can have a block:
-
-```
-if (condition)
-{
-  statement;
-  statement;
+for condition {
+    statement;
+    statement;
 }
 ```
 
-If you also provide an else branch, it will be executed when the condition is false:
+If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
 
 ```
-if (condition)
-  statement;
-else
-  statement;
-```
-
-And of course, it can take a block too:
-
-```
-if (condition)
-{
-  statement;
-  statement;
-}
-else
-{
-  statement;
-  statement;
+for {
+    statement;
+    statement;
 }
 ```
 
-C's “while” is spelled `for` in Nox which is its only looping statement. It executes a statement repeatedly as long as the condition expression evaluates to `true`:
+Nox's `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
 ```
-for (condition)
-  statement;
-```
-
-And it can take a block as well:
-
-```
-for (condition)
-{
-  statement;
-  statement;
+if condition {
+    statement;
+    statement;
+}
+else if condition {
+    statement;
+    statement;
+}
+else if condition {
+    statement;
+    statement;
+}
+else {
+    statement;
+    statement;
 }
 ```
 
-### Declarations
-
-We declare variables using `var` statements. They’re named slots for storing values. If the initializer is omited, the variable’s value defaults to `nil`. Since Nox is dynamicaly typed, variables can store values of any type and a single variable can even store values of different types at different times:
+We declare variables using `var` statements. Variables are named slots for storing values and since Nox is dynamicaly typed, they can store values of any type and a single one can even store values of different types at different times:
 
 ```
-var variable = "value";
-var variable;
+var someVar = "value";
 ```
 
-You can reference already defined variables trough their identifier:
+If the initializer is omited, the variable’s value defaults to `nil`.
 
 ```
-variable;
+var nilVar;
+```
+
+We can reference already defined variables trough their identifier:
+
+```
+someVar;
 ```
 
 And assign to them with the equality `=` operator. It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
 ```
-variable = "value";
+someVar = "value";
 ```
 
 We declare functions with `fun` statements. They are kinds of *literal*s — notations that produce values of a built-in type:
 
 ```
-fun function() {}
+fun someFun() {}
 ```
 
 You can also declare a function with *parameter*s:
 
 ```
-fun function(a, b) {}
+fun someFun(a, b) {}
 ```
 
 The body of a function is surrouded by braces `{ }`. Inside them you can return a value using a `return` statement. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
 
 ```
-fun function()
-{
+fun someFun() {
   return value;
 }
 ```
 
-A function call with *argument*s looks the same as it does in C:
+A function call with *argument*s looks the same as it does in C and others:
 
 ```
-function(a, b);
+someFun(a, b);
 ```
 
 You can also call a function without passing anything to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
 
 ```
-function(); // This is a function call.
+someFun(); // This is a function call.
 ```
 
 If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
-function;   // This is just a reference.
+someFun;   // This is just a reference.
 ```
 
 #### Scope
 
 Nox, like most modern languages uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for top-level *global*s.
 
-Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures**.
+Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures** and Nox has dedicated support for them which spices up block scope a bit.
 
 A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
 
 ## Development
 
-Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to Scheme. Written in clean C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to Scheme. Written in ANSI C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down then:
 

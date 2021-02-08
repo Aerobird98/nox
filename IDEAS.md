@@ -67,7 +67,7 @@
   - Use a `{}` block as a non-terminal here.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. Here are a few keywords to think on like `try`, `yield` and `abort`.
+  - Novel design idea: merge functions, closures and fibers into one runtime representation. In other words let all functions be concurent and capture upvalues. Here are a few keywords to think on like `go`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
   - Novel design idea: every script is a function, just load it into a variable and call it. They are like normal functions defined by the user.

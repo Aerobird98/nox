@@ -804,14 +804,13 @@ static void returnStmt(Compiler *compiler) {
 }
 
 static void ifStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before condition");
     expression(compiler);
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after condition");
+    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect '{' after condition");
 
     int thenJump = emitJump(compiler, OP_AND);
     emitByte(compiler, OP_POP);
 
-    statement(compiler);
+    blockStmt(compiler);
 
     int elseJump = emitJump(compiler, OP_JUMP);
 
@@ -819,7 +818,12 @@ static void ifStmt(Compiler *compiler) {
     emitByte(compiler, OP_POP);
 
     if (match(compiler->parser, TOKEN_ELSE)) {
-        statement(compiler);
+        if (match(compiler->parser, TOKEN_IF)) {
+            ifStmt(compiler);
+        } else {
+            consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect '{' after 'else'");
+            blockStmt(compiler);
+        }
     }
 
     patchJump(compiler, elseJump);
@@ -828,14 +832,17 @@ static void ifStmt(Compiler *compiler) {
 static void forStmt(Compiler *compiler) {
     int loopStart = compiler->function->chunk.count;
 
-    consume(compiler->parser, TOKEN_LEFT_PAREN, "Expect '(' before condition");
-    expression(compiler);
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect ')' after condition");
+    if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
+        emitByte(compiler, OP_TRUE);
+    } else {
+        expression(compiler);
+        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect '{' after condition");
+    }
 
     int exitJump = emitJump(compiler, OP_AND);
     emitByte(compiler, OP_POP);
 
-    statement(compiler);
+    blockStmt(compiler);
 
     emitLoop(compiler, loopStart);
 
@@ -940,11 +947,11 @@ static void funStmt(Compiler *compiler) {
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect ')' after parameters");
 
     // The body.
-    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect '{' after parameters");
+    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect '{' before body");
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
-    //closeScope(&functionCompiler);
+    closeScope(&functionCompiler);
 
     ObjFunction *function = closeCompiler(&functionCompiler);
 
