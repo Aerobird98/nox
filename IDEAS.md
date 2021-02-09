@@ -79,6 +79,8 @@
   - Zero static data,
   - Good lexer,
   - Good parser and compiler,
+    - Pratt parser
+    - See: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/
     - Good single-pass compiler
   - Good VM,
     - Register-based or Stack-based bytecode VM,
@@ -90,7 +92,8 @@
       - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors.
       - NAN tagging, a compact value representation.
     - Balanced hash tables,
-      - Robin Hood hashing with backwards shifting,
+      - Robin Hood hashing with backwards shifting and cache friendly linear probing while keeping track of the global min and max PSL to minimize probe length,
+      - See: https://programming.guide/robin-hood-hashing.html
       - Good hash function,
         - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
         - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
@@ -125,8 +128,6 @@
 - Recognizing that a few specific bytecode instructions often occur one after the other, creating a new single instruction that merges those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower. However when multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. It would be good to have a dedicated `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a dedicated `OP_CLOSE_UPVALUES` instruction.
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
-
-- When emiting an `OP_GET_LOCAL` instruction, it seems redundant to push the local’s value onto the stack since it’s already on the stack lower down somewhere. The problem is that the other bytecode instructions only look for data at the top of the stack. This is the core aspect that makes our bytecode instruction set stack-based. Register-based bytecode instruction sets avoid this stack juggling at the cost of having larger instructions with more operands.
 
 - The compiler compiles local variables to direct slot access. The local variable’s name never leaves the compiler to make it into the chunk at all. That’s great for performance, but not so great for introspection. When we disassemble these instructions, we can’t show the variable’s name like we could with globals. Instead, we just show the slot number. Erasing local variable names in the compiler is a real issue if we ever want to implement a debugger for our VM. When users step through code, they expect to see the values of local variables organized by their names. To support that, we’d need to output some additional information that tracks the name of each local variable at each stack slot.
 
