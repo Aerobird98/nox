@@ -160,3 +160,118 @@ Regarding function arguments, if you pass too many, the extra ones will be ignor
 fun someFun(a, b, c, d) {}
 someFun(1, 2); // Here 'c' and 'd' will be nil.
 someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored.
+
+
+Other syntax Nox should support. Tables, arrays, subscript and field access operators.
+
+
+table someTbl {
+    a = 0,
+    b = 1,
+    c = 2,
+}
+
+print(someTbl.a);
+print(someTbl.b);
+print(someTbl.c);
+
+someTbl.a = someFun;
+someTbl.b = "string";
+someTbl.c = 123;
+
+print(someTbl.a);
+print(someTbl.b);
+print(someTbl.c);
+
+someTbl.a(1, 2, 3, 4);
+
+
+table someTbl {
+    ["a"] = 0,
+    ["b"] = 1,
+    ["c"] = 2,
+}
+
+print(someTbl["a"]);
+print(someTbl["b"]);
+print(someTbl["c"]);
+
+someTbl["a"] = someFun;
+someTbl["b"] = "string";
+someTbl["c"] = 123;
+
+print(someTbl["a"]);
+print(someTbl["b"]);
+print(someTbl["c"]);
+
+someTbl["a"](1, 2, 3, 4);
+
+
+var a = "a";
+var b = "b";
+var c = "c";
+
+table someTbl {
+    [a] = 0,
+    [b] = 1,
+    [c] = 2,
+}
+
+print(someTbl[a]);
+print(someTbl[b]);
+print(someTbl[c]);
+
+someTbl[a] = someFun;
+someTbl[b] = "string";
+someTbl[c] = 123;
+
+print(someTbl[a]);
+print(someTbl[b]);
+print(someTbl[c]);
+
+someTbl[a](1, 2, 3, 4);
+
+table someTbl {
+    a() {},
+    b() {},
+    c() {},
+}
+
+table someTbl {
+    ["a"]() {},
+    ["b"]() {},
+    ["c"]() {},
+}
+
+table someTbl {
+    [a]() {},
+    [b]() {},
+    [c]() {},
+}
+
+
+var someString = "abc";
+
+print(someString[0]);  // a
+print(someString[1]);  // b
+print(someString[2]);  // c
+print(someString[-1]); // c
+print(someString[-2]); // b
+print(someString[-3]); // a
+
+print("abc"[0]);  // a
+print("abc"[1]);  // b
+print("abc"[2]);  // c
+print("abc"[-1]); // c
+print("abc"[-2]); // b
+print("abc"[-3]); // a
+
+
+var someArray = ["a", "b", "c"];
+
+print(someArray[0]);  // a
+print(someArray[1]);  // b
+print(someArray[2]);  // c
+print(someArray[-1]); // c
+print(someArray[-2]); // b
+print(someArray[-3]); // a
