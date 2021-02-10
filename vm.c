@@ -59,16 +59,16 @@ static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
     chunk->count++;
 }
 
+static int writeChunkConstant(Chunk *chunk, Value value) {
+    writeValueArray(&chunk->constants, value);
+    return chunk->constants.count - 1;
+}
+
 static void freeChunk(Chunk *chunk) {
     FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
     FREE_ARRAY(int, chunk->lines, chunk->capacity);
     freeValueArray(&chunk->constants);
     initChunk(chunk);
-}
-
-static int writeConstant(Chunk *chunk, Value value) {
-    writeValueArray(&chunk->constants, value);
-    return chunk->constants.count - 1;
 }
 
 /* Parser */
@@ -328,7 +328,7 @@ static void emitByte(Compiler *compiler, uint8_t byte) {
 }
 
 static uint8_t makeConstant(Compiler *compiler, Value value) {
-    int constant = writeConstant(&compiler->function->chunk, value);
+    int constant = writeChunkConstant(&compiler->function->chunk, value);
 
     if (constant > UINT8_MAX) {
         syntaxError(compiler->parser, "Too many constants in chunk");
