@@ -470,7 +470,7 @@ static void expression(Compiler *compiler) {
 
 static void group(Compiler *compiler, bool canAssign) {
     expression(compiler);
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect a right paren ')' after expression");
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after expression");
 }
 
 static void addLocal(Compiler *compiler, Token identifier) {
@@ -621,7 +621,7 @@ static void call(Compiler *compiler, bool canAssign) {
             }
         } while (match(compiler->parser, TOKEN_COMMA));
     }
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect a right paren ')' after arguments");
+    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
     emitByte(compiler, OP_CALL);
     emitByte(compiler, argCount);
 }
@@ -787,7 +787,7 @@ static ParseRule *getRule(TokenType type) {
 
 static void exprStmt(Compiler *compiler) {
     expression(compiler);
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect a semicolon ';' after expression");
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
     emitByte(compiler, OP_POP);
 }
 
@@ -809,14 +809,14 @@ static void returnStmt(Compiler *compiler) {
         emitReturn(compiler);
     } else {
         expression(compiler);
-        consume(compiler->parser, TOKEN_SEMICOLON, "Expect a semicolon ';' after expression");
+        consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
         emitByte(compiler, OP_RETURN);
     }
 }
 
 static void ifStmt(Compiler *compiler) {
     expression(compiler);
-    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' after condition");
+    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
 
     int thenJump = emitJump(compiler, OP_AND);
     emitByte(compiler, OP_POP);
@@ -832,7 +832,7 @@ static void ifStmt(Compiler *compiler) {
         if (match(compiler->parser, TOKEN_IF)) {
             ifStmt(compiler);
         } else {
-            consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' after 'else'");
+            consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
             blockStmt(compiler);
         }
     }
@@ -847,7 +847,7 @@ static void forStmt(Compiler *compiler) {
         emitByte(compiler, OP_TRUE);
     } else {
         expression(compiler);
-        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' after condition");
+        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
     }
 
     int exitJump = emitJump(compiler, OP_AND);
@@ -902,7 +902,7 @@ static void defineVariable(Compiler *compiler, uint8_t global) {
 }
 
 static void varStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
     uint8_t global = declareVariable(compiler, &compiler->parser->previous);
 
     if (match(compiler->parser, TOKEN_EQUAL)) {
@@ -910,13 +910,13 @@ static void varStmt(Compiler *compiler) {
     } else {
         emitByte(compiler, OP_NIL);
     }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect a semicolon ';' after expression");
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
 
     defineVariable(compiler, global);
 }
 
 static void funStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect an identifier");
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
     uint8_t global = declareVariable(compiler, &compiler->parser->previous);
     initializeVariable(compiler);
 
@@ -926,7 +926,7 @@ static void funStmt(Compiler *compiler) {
     openScope(&functionCompiler);
 
     // The parameter list.
-    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect a left paren '(' before parameters");
+    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect left paren '(' before parameters");
     if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
         do {
             functionCompiler.function->arity++;
@@ -934,15 +934,15 @@ static void funStmt(Compiler *compiler) {
                 syntaxErrorAtCurrent(functionCompiler.parser, "Too many parameters");
             }
 
-            consume(functionCompiler.parser, TOKEN_IDENTIFIER, "Expect an identifier");
+            consume(functionCompiler.parser, TOKEN_IDENTIFIER, "Expect identifier");
             uint8_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
             defineVariable(&functionCompiler, paramConstant);
         } while (match(functionCompiler.parser, TOKEN_COMMA));
     }
-    consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect a right paren ')' after parameters");
+    consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
 
     // The body.
-    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect a left brace '{' before body");
+    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before body");
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
