@@ -58,10 +58,11 @@
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `{ a = 0, b = 1, ["c"] = 2, [d] = 3, e() {}, ["f"]() {}, [g]() {} };` with string keys and support for any types as values.
   - Lua-like tables like dictionaries, with support for all types both as keys and values.
-- [ ] Consider support for an field access operator like `.` for collections and maybe for strings like `"ASCII".A;`.
+- [ ] Consider support for a length operator like `#` for strings and collections.
 - [ ] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
   - Negative-indices count from the end of strings and collections.
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
+- [ ] Consider support for a field access operator like `.` for collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
   - Usable with field access `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops.
 - [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
