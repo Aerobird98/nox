@@ -259,19 +259,19 @@ concatenate ~ me;
 
 All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
-| PREC. | OPERATOR                            | DESCRIPTION                | ASSOCIATES |
-| ----- | ----------------------------------- | -------------------------- | ---------- |
-| 10    | someVar nil true false "string" 123 | Identifier, Literal        | Left       |
-| 9     | ()                                  | Call                       | Left       |
-| 8     | ! not -                             | Logical not, Negate        | Right      |
-| 7     | \* /                                | Multiply, Divide           | Left       |
-| 6     | + - ~                               | Add, Subtract, Concatenate | Left       |
-| 5     | < > <= >=                           | Comparison                 | Left       |
-| 4     | == !=                               | Equality, Inequality       | Left       |
-| 3     | && and                              | Logical and                | Left       |
-| 2     | \|\| or                             | Logical or                 | Left       |
-| 1     | =                                   | Assignment                 | Right      |
-| 0     |                                     |                            |            |
+| PREC. | OPERATOR                              | DESCRIPTION                | ASSOCIATES |
+| ----- | ------------------------------------- | -------------------------- | ---------- |
+| `10`  | `someVar nil true false "string" 123` | Identifier, Literal        | Left       |
+| `9`   | `()`                                  | Call                       | Left       |
+| `8`   | `! not -`                             | Logical not, Negate        | Right      |
+| `7`   | `\* /`                                | Multiply, Divide           | Left       |
+| `6`   | `+ - ~`                               | Add, Subtract, Concatenate | Left       |
+| `5`   | `< > <= >=`                           | Comparison                 | Left       |
+| `4`   | `== !=`                               | Equality, Inequality       | Left       |
+| `3`   | `&& and`                              | Logical and                | Left       |
+| `2`   | `\|\| or`                             | Logical or                 | Left       |
+| `1`   | `=`                                   | Assignment                 | Right      |
+| `0`   |                                       |                            |            |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
@@ -435,7 +435,7 @@ Otherwise it will signal an error.
 
 ## Contributing
 
-**Every help is appreciated**. I’m not a language designer nor a full-time developer so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones — regarding the language’s scemantics are also **welcome**.
+**Every help is appreciated**. I’m not a language designer nor a full-time developer so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones, regarding the language’s scemantics are also **welcome**.
 
 I would be glad if this could be useful for someone.
 
