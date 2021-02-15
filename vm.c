@@ -926,7 +926,7 @@ static void funStmt(Compiler *compiler) {
     openScope(&functionCompiler);
 
     // The parameter list.
-    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect left paren '(' before parameters");
+    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after identifier");
     if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
         do {
             functionCompiler.function->arity++;
@@ -942,7 +942,7 @@ static void funStmt(Compiler *compiler) {
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
 
     // The body.
-    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before body");
+    consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after right paren ')'");
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 

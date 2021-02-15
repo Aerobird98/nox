@@ -1,3 +1,3 @@
 fun f() 123;
-// Expect syntax error: Expect left brace '{' before body near '123'.
+// Expect syntax error: Expect left brace '{' after right paren ')' near '123'.
 // Expect syntax error: Unterminated block near end.

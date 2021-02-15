@@ -72,9 +72,9 @@ typedef struct sObjFunction {
 
 typedef struct sObjUpvalue {
     Obj obj;
+    struct sObjUpvalue *next;
     Value *location;
     Value closed;
-    struct sObjUpvalue *next;
 } ObjUpvalue;
 
 typedef struct sObjClosure {
