@@ -1,0 +1,9 @@
+var a = 0;
+for a < 3
+{
+  print(a);
+  a = a + 1;
+}
+// Expect: 0
+// Expect: 1
+// Expect: 2

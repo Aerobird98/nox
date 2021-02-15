@@ -1,0 +1,1 @@
+123.; // Expect syntax error: Expect semicolon ';' after expression near '.'.

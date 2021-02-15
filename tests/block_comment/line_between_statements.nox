@@ -1,0 +1,3 @@
+print("ok"); // Expect: ok
+/* comment */
+print("ok"); // Expect: ok

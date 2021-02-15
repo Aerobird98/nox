@@ -1,0 +1,1 @@
+123(); // Expect runtime error: Cannot resolve call.

@@ -1,0 +1,4 @@
+fun f(a)
+{
+  var a; // Expect syntax error: Variable is already in scope near 'a'.
+}

@@ -1,0 +1,4 @@
+{
+  var a = "value";
+  var a = "other"; // Expect syntax error: Variable is already in scope near 'a'.
+}

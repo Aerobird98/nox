@@ -1,0 +1,1 @@
+var nil = "value"; // Expect syntax error: Expect identifier near 'nil'.

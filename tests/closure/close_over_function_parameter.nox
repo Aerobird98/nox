@@ -1,0 +1,13 @@
+var f;
+
+fun g(param)
+{
+  fun f_()
+  {
+    print(param);
+  }
+  f = f_;
+}
+g("param");
+
+f(); // Expect: param

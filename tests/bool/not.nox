@@ -1,0 +1,7 @@
+print(!true);  // Expect: false
+print(!false); // Expect: true
+print(!!true); // Expect: true
+
+print(not true);     // Expect: false
+print(not false);    // Expect: true
+print(not not true); // Expect: true

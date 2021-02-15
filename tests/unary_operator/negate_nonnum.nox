@@ -1,0 +1,1 @@
+-"s"; // Expect runtime error: Operand must be a number.

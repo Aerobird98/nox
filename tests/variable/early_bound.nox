@@ -1,0 +1,11 @@
+var a = "outer";
+{
+  fun f()
+  {
+    print(a);
+  }
+
+  f(); // Expect: outer
+  var a = "inner";
+  f(); // Expect: outer
+}

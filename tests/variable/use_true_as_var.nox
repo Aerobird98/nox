@@ -1,0 +1,1 @@
+var true = "value"; // Expect syntax error: Expect identifier near 'true'.

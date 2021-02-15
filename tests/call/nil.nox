@@ -1,0 +1,1 @@
+nil(); // Expect runtime error: Cannot resolve call.

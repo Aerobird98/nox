@@ -1,0 +1,8 @@
+{
+  var local = "local";
+  fun f()
+  {
+    print(local); // Expect: local
+  }
+  f();
+}

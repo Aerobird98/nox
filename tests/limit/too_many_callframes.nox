@@ -1,0 +1,8 @@
+{
+  fun f()
+  {
+    f(); // Expect runtime error: Too many callframes.
+  }
+
+  f();
+}

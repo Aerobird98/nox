@@ -1,0 +1,7 @@
+fun f()
+{
+  return "ok";
+  print("bad");
+}
+
+print(f()); // Expect: ok

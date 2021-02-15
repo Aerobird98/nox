@@ -1,0 +1,277 @@
+Here is Nox’s entire grammar in all of its glory:
+
+
+DIGIT          -> "0" ... "9" ;
+ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
+IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+
+NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+BOOLEAN        -> "true" | "false" ;
+STRING         -> "\"" <any char except "\"">* "\"" ;
+NIL            -> "nil" ;
+
+arguments      -> expression ( "," expression )* ;
+
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
+call           -> primary ( "(" arguments? ")" )* ;
+unary          -> ( "!" | "not" | "-" ) unary | call ;
+factor         -> unary ( ( "/" | "*" ) unary )* ;
+term           -> factor ( ( "-" | "+" ) factor )* ;
+comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+Logical_and    -> equality ( "and" equality )* ;
+Logical_or     -> Logical_and ( "or" Logical_and )* ;
+assignment     -> IDENTIFIER "=" assignment | Logical_or ;
+
+expression     -> assignment ;
+
+exprStmt       -> expression ";" ;
+blockStmt      -> "{" ( statement* )? "}" ;
+returnStmt     -> "return" expression? ";" ;
+
+ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
+matchStmt      -> "match" ( expression )? "{" ( ( expression blockStmt )* )? "}" ;
+forStmt        -> "for" ( expression )? blockStmt ;
+
+parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
+
+varStmt    -> "var" IDENTIFIER ( "=" expression )? ";" ;
+funStmt    -> "fun" "(" parameters? ")" blockStmt ;
+
+statement      -> exprStmt | blockStmt | returnStmt | ifStmt | matchStmt | forStmt | funStmt | varStmt ;
+
+script         -> statement* EOF ;
+
+
+The following are all of the twelve reserved keywords:
+
+
+and else false for fun if nil not or return true var
+
+
+C's “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
+
+
+for condition {
+    statement;
+    statement;
+}
+
+
+If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
+
+
+for {
+    statement;
+    statement;
+}
+
+
+Nox's `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
+
+
+if condition
+{
+    statement;
+    statement;
+}
+else if condition
+{
+    statement;
+    statement;
+}
+else if condition
+{
+    statement;
+    statement;
+}
+else
+{
+    statement;
+    statement;
+}
+
+
+C's “switch” statement is spelled `match` in Nox. A `match` statement is a shorter way to write a sequence of `if` statements. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds. The deafult case is denoted by an underscore `_`.
+
+
+match condition {
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    case {
+        statement;
+        statement;
+    }
+    _ {
+        statement;
+        statement;
+    }
+}
+
+
+A `match` statement without a condition is the same as `match true`. This construct can be a clean way to write long `if` chains.
+
+
+match {
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    condition {
+        statement;
+        statement;
+    }
+    _ {
+        statement;
+        statement;
+    }
+}
+
+
+Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
+
+
+fun someFun(a, b, c, d) {}
+someFun(1, 2); // Here 'c' and 'd' will be nil.
+someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored.
+
+
+Other syntax Nox should support. Tables, arrays, subscript and field access operators.
+
+
+table someTbl {
+    a = 0,
+    b = 1,
+    c = 2,
+}
+
+print(someTbl.a);
+print(someTbl.b);
+print(someTbl.c);
+
+someTbl.a = someFun;
+someTbl.b = "string";
+someTbl.c = 123;
+
+print(someTbl.a);
+print(someTbl.b);
+print(someTbl.c);
+
+someTbl.a(1, 2, 3, 4);
+
+
+table someTbl {
+    ["a"] = 0,
+    ["b"] = 1,
+    ["c"] = 2,
+}
+
+print(someTbl["a"]);
+print(someTbl["b"]);
+print(someTbl["c"]);
+
+someTbl["a"] = someFun;
+someTbl["b"] = "string";
+someTbl["c"] = 123;
+
+print(someTbl["a"]);
+print(someTbl["b"]);
+print(someTbl["c"]);
+
+someTbl["a"](1, 2, 3, 4);
+
+
+var a = "a";
+var b = "b";
+var c = "c";
+
+table someTbl {
+    [a] = 0,
+    [b] = 1,
+    [c] = 2,
+}
+
+print(someTbl[a]);
+print(someTbl[b]);
+print(someTbl[c]);
+
+someTbl[a] = someFun;
+someTbl[b] = "string";
+someTbl[c] = 123;
+
+print(someTbl[a]);
+print(someTbl[b]);
+print(someTbl[c]);
+
+someTbl[a](1, 2, 3, 4);
+
+table someTbl {
+    a() {},
+    b() {},
+    c() {},
+}
+
+table someTbl {
+    ["a"]() {},
+    ["b"]() {},
+    ["c"]() {},
+}
+
+table someTbl {
+    [a]() {},
+    [b]() {},
+    [c]() {},
+}
+
+
+var someString = "abc";
+
+print(someString[0]);  // a
+print(someString[1]);  // b
+print(someString[2]);  // c
+print(someString[-1]); // c
+print(someString[-2]); // b
+print(someString[-3]); // a
+
+print("abc"[0]);  // a
+print("abc"[1]);  // b
+print("abc"[2]);  // c
+print("abc"[-1]); // c
+print("abc"[-2]); // b
+print("abc"[-3]); // a
+
+
+var someArray = ["a", "b", "c"];
+
+print(someArray[0]);  // a
+print(someArray[1]);  // b
+print(someArray[2]);  // c
+print(someArray[-1]); // c
+print(someArray[-2]); // b
+print(someArray[-3]); // a
