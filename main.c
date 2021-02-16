@@ -74,7 +74,7 @@ int main(int argc, const char *argv[]) {
     defineNative(&vm, "print", printNative, 1);
 
     if (argc == 1) {
-        printf("%s 0.7.7 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
+        printf("%s 0.8.0 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
         result = repl(&vm);
     }
 

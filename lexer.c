@@ -1,7 +1,7 @@
 #include "lexer.h"
 
 void initLexer(Lexer *lexer, const char *source) {
-    lexer->begin = source;
+    lexer->source = source;
     lexer->current = source;
     lexer->line = 1;
 }
@@ -51,8 +51,8 @@ static bool match(Lexer *lexer, char expected) {
 static Token makeToken(Lexer *lexer, TokenType type) {
     Token token;
     token.type = type;
-    token.begin = lexer->begin;
-    token.length = (int)(lexer->current - lexer->begin);
+    token.chars = lexer->source;
+    token.length = (int)(lexer->current - lexer->source);
     token.line = lexer->line;
 
     return token;
@@ -61,7 +61,7 @@ static Token makeToken(Lexer *lexer, TokenType type) {
 static Token errorToken(Lexer *lexer, const char *message) {
     Token token;
     token.type = TOKEN_ERROR;
-    token.begin = message;
+    token.chars = message;
     token.length = (int)strlen(message);
     token.line = lexer->line;
 
@@ -143,8 +143,8 @@ static void skipWhitespace(Lexer *lexer) {
     }
 }
 
-static TokenType checkKeyword(Lexer *lexer, int begin, int length, const char *rest, TokenType type) {
-    if (lexer->current - lexer->begin == begin + length && memcmp(lexer->begin + begin, rest, length) == 0) {
+static TokenType checkKeyword(Lexer *lexer, int index, int length, const char *rest, TokenType type) {
+    if (lexer->current - lexer->source == index + length && memcmp(lexer->source + index, rest, length) == 0) {
         return type;
     }
 
@@ -152,7 +152,7 @@ static TokenType checkKeyword(Lexer *lexer, int begin, int length, const char *r
 }
 
 static TokenType identifierType(Lexer *lexer) {
-    switch (lexer->begin[0]) {
+    switch (lexer->source[0]) {
         case 'a': {
             return checkKeyword(lexer, 1, 2, "nd", TOKEN_AND);
         }
@@ -160,8 +160,8 @@ static TokenType identifierType(Lexer *lexer) {
             return checkKeyword(lexer, 1, 3, "lse", TOKEN_ELSE);
         }
         case 'f': {
-            if (lexer->current - lexer->begin > 1) {
-                switch (lexer->begin[1]) {
+            if (lexer->current - lexer->source > 1) {
+                switch (lexer->source[1]) {
                     case 'a': {
                         return checkKeyword(lexer, 2, 3, "lse", TOKEN_FALSE);
                     }
@@ -179,8 +179,8 @@ static TokenType identifierType(Lexer *lexer) {
             return checkKeyword(lexer, 1, 1, "f", TOKEN_IF);
         }
         case 'n': {
-            if (lexer->current - lexer->begin > 1) {
-                switch (lexer->begin[1]) {
+            if (lexer->current - lexer->source > 1) {
+                switch (lexer->source[1]) {
                     case 'i': {
                         return checkKeyword(lexer, 2, 1, "l", TOKEN_NIL);
                     }
@@ -255,7 +255,7 @@ static Token string(Lexer *lexer) {
 Token lexToken(Lexer *lexer) {
     skipWhitespace(lexer);
 
-    lexer->begin = lexer->current;
+    lexer->source = lexer->current;
 
     if (isAtEnd(lexer)) {
         return makeToken(lexer, TOKEN_EOF);
@@ -302,9 +302,6 @@ Token lexToken(Lexer *lexer) {
         case ',': {
             return makeToken(lexer, TOKEN_COMMA);
         }
-        case '.': {
-            return makeToken(lexer, TOKEN_DOT);
-        }
         case '-': {
             return makeToken(lexer, TOKEN_MINUS);
         }
@@ -316,6 +313,9 @@ Token lexToken(Lexer *lexer) {
         }
         case '*': {
             return makeToken(lexer, TOKEN_STAR);
+        }
+        case '.': {
+            return makeToken(lexer, match(lexer, '.') ? TOKEN_DOT_DOT : TOKEN_DOT);
         }
         case '!': {
             return makeToken(lexer, match(lexer, '=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);

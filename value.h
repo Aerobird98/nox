@@ -38,11 +38,21 @@ typedef struct sValueArray {
     Value *values;
 } ValueArray;
 
-typedef struct sChunk {
+typedef struct sByteArray {
     int count;
     int capacity;
-    uint8_t *code;
-    int *lines;
+    uint8_t *values;
+} ByteArray;
+
+typedef struct sIntArray {
+    int count;
+    int capacity;
+    int *values;
+} IntArray;
+
+typedef struct sChunk {
+    ByteArray code;
+    IntArray lines;
     ValueArray constants;
 } Chunk;
 

@@ -18,7 +18,8 @@
 - [x] Consider support for block-comments like `/* comment */`.
 - [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
 - [x] Consider support for the `not` keyword for “logical not” alongside the prefix bang `!`.
-- [ ] Consider support for the modulo operator like `%`.
+- [ ] Consider support for a power operator like `**`.
+- [ ] Consider support for a modulo operator like `%`.
 - [ ] Consider support for an integer division operator like `//`.
 - [ ] Consider support for bitwise operators like `&`, `|`, `^`, `~`, `<<` or `>>` while fixing C’s presedence.
 - [x] Consider support for ampersands `&&` and pipes `||` for “logical and” and “logical or” alongside the keywords `and` and `or`.
@@ -27,7 +28,7 @@
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
-- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\n`, `\r`, `\t`, `\v`, etc...
+- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v` or `\0`.
 - [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers.
 - [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`.
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others.
@@ -51,9 +52,12 @@
 - [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
 - [x] Consider support for some user-facing APIs.
-  - Define _native_ functions accessible by the language from C.
-  - Calling a function defined in C from the language.
-  - Calling a function defined in the language from C.
+  - We sould need a way to:
+    - Define _global_ variables accessible by the language from C,
+    - Define _native_ functions accessible by the language from C,
+    - Calling functions defined in C from the language,
+    - Calling functions defined in the language from C,
+    - Resolving _global_ variables defined in the language from C.
 - [ ] Consider support for first-class collections.
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `{ a = 0, b = 1, ["c"] = 2, [d] = 3, e() {}, ["f"]() {}, [g]() {} };` with string keys and support for any types as values.
@@ -63,8 +67,9 @@
   - Negative-indices count from the end of strings and collections.
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
 - [ ] Consider support for a field access operator like `.` for collections.
+- [ ] Consider support for a method access operator like `:` for collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
-  - Usable with field access `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops.
+  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops.
 - [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - Always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
@@ -82,10 +87,10 @@
   - Good parser and compiler,
     - Pratt parser
     - See: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/
-    - Good single-pass compiler
+    - Single-pass compiler
   - Good VM,
     - Register-based or Stack-based bytecode VM,
-    - Computed gotos,
+    - Computed gotos for faster decoding and dispatching of instructions,
     - More dedicated instructions,
       - Dedicated operations for certain constant values.
       - Merging several common instruction sequences into one.
@@ -114,8 +119,6 @@
 
 - Doing the lexeme to value conversion in the compiler lifts that complexity from the lexer, but it does introduce some redundancy. The work to lex a number literal is awfully similar to the work required to convert a sequence of digit characters to a number value. Likewise when we are comparing identifiers it would be a nice little optimization if we could check their hashes, but tokens aren’t full objStrings, so we haven’t calculated their hashes yet.
 
-- The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called but since the slot has no name, it cannot be referenced.
-
 - Since C doesn’t have generic data structures, defining a new struct and manipulation functions each time we need a dynamic-array of a different type is a chore. We could cobble together some preprocessor macros to fake generics.
 
 - Most dynamic-array implementations have a minimum threshold and a growth factor. We picked the numbers 8 and 2 somewhat arbitrarily. The right way to pick a value for these is to profile against real-world usage and see which constants make the best performance trade-off between extra grows versus wasted space.
@@ -126,9 +129,11 @@
 
 - Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current `CallFrame`. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink. Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will. Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request. This does mean we need to be careful to load and store the local ip back into the correct `CallFrame` when starting and ending function calls.
 
-- Recognizing that a few specific bytecode instructions often occur one after the other, creating a new single instruction that merges those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower. However when multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. It would be good to have a dedicated `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a dedicated `OP_CLOSE_UPVALUES` instruction.
+- Recognizing that a few specific bytecode instructions often occur one after the other, creating a new single instruction that merges those into one operation is a classic optimization technique in bytecode VMs. One of the largest performance drains in a bytecode VM is the overhead of decoding and dispatching each instruction. Merging several instructions into one eliminates some of that. The challenge is determining which instruction sequences are common enough to benefit from this optimization. Every new instruction claims an opcode for its own use and there are only so many of those to go around. Add too many and we’ll need a larger encoding for opcodes which then increases code size and makes decoding all instructions slower. A good candidate for this is for example when multiple local variables go out of scope at once, we get a series of `OP_POP` instructions which get interpreted one at a time. It would be good to have a dedicated `OP_POPN` instruction that takes an operand for the number of slots to pop and pops them all at once. We could use a similar optimization for closing multiple upvalues with a dedicated `OP_CLOSE_UPVALUES` instruction.
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
+
+- The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called but since the slot has no name, it cannot be referenced.
 
 - The compiler compiles local variables to direct slot access. The local variable’s name never leaves the compiler to make it into the chunk at all. That’s great for performance, but not so great for introspection. When we disassemble these instructions, we can’t show the variable’s name like we could with globals. Instead, we just show the slot number. Erasing local variable names in the compiler is a real issue if we ever want to implement a debugger for our VM. When users step through code, they expect to see the values of local variables organized by their names. To support that, we’d need to output some additional information that tracks the name of each local variable at each stack slot.
 
@@ -148,7 +153,7 @@
 
 - Our error handling is rather... parse. All errors are fatal and immediately halt the VM. There’s no way for user code to recover from an error.
 
-- A quality REPL handles input that spans multiple lines gracefully and doesn’t have a hardcoded line length limit.
+- A quality REPL handles input that spans multiple lines gracefully and doesn’t have a hardcoded line length limit like `1024`.
 
 ## PLANS WITH THE LANGUAGE — A CONFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 

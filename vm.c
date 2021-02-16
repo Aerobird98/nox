@@ -36,27 +36,61 @@ static void freeValueArray(ValueArray *array) {
     initValueArray(array);
 }
 
-static void initChunk(Chunk *chunk) {
-    chunk->count = 0;
-    chunk->capacity = 0;
+static void initByteArray(ByteArray *array) {
+    array->values = NULL;
+    array->capacity = 0;
+    array->count = 0;
+}
 
-    chunk->code = NULL;
-    chunk->lines = NULL;
+static void writeByteArray(ByteArray *array, uint8_t value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+
+        array->values = GROW_ARRAY(uint8_t, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeByteArray(ByteArray *array) {
+    FREE_ARRAY(uint8_t, array->values, array->capacity);
+    initByteArray(array);
+}
+
+static void initIntArray(IntArray *array) {
+    array->values = NULL;
+    array->capacity = 0;
+    array->count = 0;
+}
+
+static void writeIntArray(IntArray *array, int value) {
+    if (array->capacity < array->count + 1) {
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
+
+        array->values = GROW_ARRAY(int, array->values, oldCapacity, array->capacity);
+    }
+
+    array->values[array->count] = value;
+    array->count++;
+}
+
+static void freeIntArray(IntArray *array) {
+    FREE_ARRAY(int, array->values, array->capacity);
+    initIntArray(array);
+}
+
+static void initChunk(Chunk *chunk) {
+    initByteArray(&chunk->code);
+    initIntArray(&chunk->lines);
     initValueArray(&chunk->constants);
 }
 
 static void writeChunk(Chunk *chunk, uint8_t byte, int line) {
-    if (chunk->capacity < chunk->count + 1) {
-        int oldCapacity = chunk->capacity;
-        chunk->capacity = GROW_CAPACITY(oldCapacity);
-
-        chunk->code = GROW_ARRAY(uint8_t, chunk->code, oldCapacity, chunk->capacity);
-        chunk->lines = GROW_ARRAY(int, chunk->lines, oldCapacity, chunk->capacity);
-    }
-
-    chunk->code[chunk->count] = byte;
-    chunk->lines[chunk->count] = line;
-    chunk->count++;
+    writeByteArray(&chunk->code, byte);
+    writeIntArray(&chunk->lines, line);
 }
 
 static int writeChunkConstant(Chunk *chunk, Value value) {
@@ -65,10 +99,9 @@ static int writeChunkConstant(Chunk *chunk, Value value) {
 }
 
 static void freeChunk(Chunk *chunk) {
-    FREE_ARRAY(uint8_t, chunk->code, chunk->capacity);
-    FREE_ARRAY(int, chunk->lines, chunk->capacity);
+    freeByteArray(&chunk->code);
+    freeIntArray(&chunk->lines);
     freeValueArray(&chunk->constants);
-    initChunk(chunk);
 }
 
 /* Parser */
@@ -92,7 +125,7 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
             break;
         }
         default: {
-            fprintf(stderr, " near '%.*s'.", token->length, token->begin);
+            fprintf(stderr, " near '%.*s'.", token->length, token->chars);
             break;
         }
     }
@@ -119,7 +152,7 @@ static void advance(Parser *parser) {
             break;
         }
 
-        syntaxErrorAtCurrent(parser, parser->current.begin);
+        syntaxErrorAtCurrent(parser, parser->current.chars);
     }
 }
 
@@ -339,7 +372,7 @@ static uint8_t makeConstant(Compiler *compiler, Value value) {
 }
 
 static uint8_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
-    return makeConstant(compiler, OBJ_VAL(copyString(compiler->vm, identifier->begin, identifier->length)));
+    return makeConstant(compiler, OBJ_VAL(copyString(compiler->vm, identifier->chars, identifier->length)));
 }
 
 static void emitConstant(Compiler *compiler, Value value) {
@@ -351,25 +384,25 @@ static int emitJump(Compiler *compiler, uint8_t instruction) {
     emitByte(compiler, instruction);
     emitByte(compiler, 0xff);
     emitByte(compiler, 0xff);
-    return compiler->function->chunk.count - 2;
+    return compiler->function->chunk.code.count - 2;
 }
 
 static void patchJump(Compiler *compiler, int offset) {
     // -2 to adjust for the bytecode for the jump offset itself.
-    int jump = compiler->function->chunk.count - offset - 2;
+    int jump = compiler->function->chunk.code.count - offset - 2;
 
     if (jump > UINT16_MAX) {
         syntaxError(compiler->parser, "Too much code to jump over");
     }
 
-    compiler->function->chunk.code[offset] = (jump >> 8) & 0xff;
-    compiler->function->chunk.code[offset + 1] = jump & 0xff;
+    compiler->function->chunk.code.values[offset] = (jump >> 8) & 0xff;
+    compiler->function->chunk.code.values[offset + 1] = jump & 0xff;
 }
 
 static void emitLoop(Compiler *compiler, int loopStart) {
     emitByte(compiler, OP_LOOP);
 
-    int offset = compiler->function->chunk.count - loopStart + 2;
+    int offset = compiler->function->chunk.code.count - loopStart + 2;
 
     if (offset > UINT16_MAX) {
         syntaxError(compiler->parser, "Too much code to loop back");
@@ -397,7 +430,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
-    local->identifier.begin = "";
+    local->identifier.chars = "";
     local->identifier.length = 0;
 }
 
@@ -420,7 +453,7 @@ static bool identifiersEqual(Token *a, Token *b) {
         return false;
     }
 
-    return memcmp(a->begin, b->begin, a->length) == 0;
+    return memcmp(a->chars, b->chars, a->length) == 0;
 }
 
 static void openScope(Compiler *compiler) {
@@ -565,16 +598,54 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
-    double num = strtod(compiler->parser->previous.begin, NULL);
+    double num = strtod(compiler->parser->previous.chars, NULL);
     emitConstant(compiler, NUMBER_VAL(num));
 }
 
 static void stringLiteral(Compiler *compiler, bool canAssign) {
     /*
-        If our language supported string escape sequences like \\, \n, \", \r, \t", we’d translate those here.
-        Since it doesn’t, we can take the characters as they are without the quotes of course.
+        If our language supported string escape sequences like \\, \", \a, \b, \f, \n, \r, \t, \v or \0, we’d translate those here.
+        Since it doesn’t, we can take the characters between the quotes as they are.
     */
-    ObjString *string = copyString(compiler->vm, compiler->parser->previous.begin + 1, compiler->parser->previous.length - 2);
+
+    /*
+    ByteArray buffer;
+    initByteArray(&buffer);
+
+    int length = compiler->parser->previous.length - 2;
+    for (int i = 1; i <= length; i++) {
+        char c = compiler->parser->previous.chars[i];
+        if (c == '\\') {
+            char next = compiler->parser->previous.chars[++i];
+            switch (next) {
+                case '\\': {
+                    writeByteArray(&buffer, '\\');
+                    break;
+                }
+                case '"': {
+                    writeByteArray(&buffer, '"');
+                    break;
+                }
+                case 'n': {
+                    writeByteArray(&buffer, '\n');
+                    break;
+                }
+                default: {
+                    syntaxError(compiler->parser, "Unexpected escape character");
+                    break;
+                }
+            }
+        } else {
+            writeByteArray(&buffer, c);
+        }
+    }
+
+    ObjString *string = copyString(compiler->vm, (char *)buffer.values, buffer.count);
+    freeByteArray(&buffer);
+    emitConstant(compiler, OBJ_VAL(string));
+    */
+
+    ObjString *string = copyString(compiler->vm, compiler->parser->previous.chars + 1, compiler->parser->previous.length - 2);
     emitConstant(compiler, OBJ_VAL(string));
 }
 
@@ -741,6 +812,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACKET
     {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
     {NULL, NULL, PREC_NONE},          // TOKEN_DOT
+    {NULL, NULL, PREC_NONE},          // TOKEN_DOT_DOT
     {unary, binary, PREC_TERM},       // TOKEN_MINUS
     {NULL, binary, PREC_TERM},        // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},          // TOKEN_SEMICOLON
@@ -841,7 +913,7 @@ static void ifStmt(Compiler *compiler) {
 }
 
 static void forStmt(Compiler *compiler) {
-    int loopStart = compiler->function->chunk.count;
+    int loopStart = compiler->function->chunk.code.count;
 
     if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         emitByte(compiler, OP_TRUE);
@@ -921,7 +993,7 @@ static void funStmt(Compiler *compiler) {
     initializeVariable(compiler);
 
     Compiler functionCompiler;
-    initCompiler(compiler->vm, compiler->parser, &functionCompiler, copyString(compiler->vm, compiler->parser->previous.begin, compiler->parser->previous.length));
+    initCompiler(compiler->vm, compiler->parser, &functionCompiler, copyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length));
 
     openScope(&functionCompiler);
 
@@ -1004,9 +1076,9 @@ static void runtimeError(VM *vm, const char *message, ...) {
         ObjClosure *closure = frame->closure;
 
         // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - closure->function->chunk.code - 1;
+        size_t instruction = frame->ip - closure->function->chunk.code.values - 1;
 
-        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines[instruction], closure->function->identifier->chars);
+        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines.values[instruction], closure->function->identifier->chars);
     }
 
     resetStack(vm);
@@ -1112,7 +1184,7 @@ static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
 
     CallFrame *frame = &vm->frames[vm->frameCount++];
     frame->closure = callee;
-    frame->ip = callee->function->chunk.code;
+    frame->ip = callee->function->chunk.code.values;
 
     frame->slots = vm->stackTop - argCount - 1;
     return true;
@@ -1267,7 +1339,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         printf("\n");
 #endif
 #ifdef DEBUG_TRACE_EXECUTION
-        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code));
+        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code.values));
 #endif
 
         uint8_t instruction;

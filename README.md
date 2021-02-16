@@ -2,13 +2,13 @@
 
 Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
-- **It’s simple but not simplistic.** – It has a clean but powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
+- **It’s simple but not simplistic.** – It has a clean and familiar but powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
 - **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
-- **It’s flexible with low requirements.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
+- **It’s flexible and sustainable.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
 ## Grammar
 
@@ -52,7 +52,7 @@ exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
 ```
 
-Branching and looping statements _decide_ whether or not to do; or how many times to loop something:
+Branching and looping constructs are statements that _decide_ whether or not to do; or how many times to loop something:
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
@@ -66,7 +66,7 @@ varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
 funStmt        -> "fun" "(" parameters? ")" blockStmt ;
 ```
 
-A script is therefore simply a series of statements:
+A script is a series of statements:
 
 ```
 statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | varStmt | funStmt ;
@@ -103,7 +103,7 @@ Block-comments begin with slash-asterisk `/*` and end with asterisk-slash `*/`. 
    block-comment. */
 ```
 
-Unlike C and others, block comments can nest in Nox:
+Unlike C and other languages, block comments can nest in Nox:
 
 ```
 /* This is /* a nested */ block-comment. */
@@ -121,7 +121,7 @@ and else false for fun if nil not or return true var
 
 ## Identifiers
 
-The rules are similar to other programming languages. Identifiers begin with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
+The rules are similar to C and other languages. Identifiers begin with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
 
 ```
 hi
@@ -157,9 +157,9 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 - **Strings** – Like most languages, they’re enclosed in double quotes:
 
   ```
-  "A string";           // A string.
-  "";                   // The empty string.
-  "123";                // This is a string, not a number.
+  "A string"; // A string.
+  "";         // The empty string.
+  "123";      // This is a string, not a number.
   ```
 
 - **Functions** – Nox has first-class functions which are real values, can be stored in variables, passed around etc.
@@ -205,14 +205,14 @@ All of these operators work on numbers, and it’s an error to pass any other ty
 We can test two values of any kind for equality or inequality:
 
 ```
-1 == 2;         // false.
-"cat" != "dog"; // true.
+1 == 2;         // false
+"cat" != "dog"; // true
 ```
 
 Even different types. Values of different types are _never_ equivalent. Nox dislikes implicit type conversions:
 
 ```
-3.14 == "pi"; // false.
+3.14 == "pi"; // false
 ```
 
 ### Logical
@@ -220,31 +220,31 @@ Even different types. Values of different types are _never_ equivalent. Nox disl
 The `not` logical operator or a prefix bang `!` returns `false` if its operand is `true`, and vice versa:
 
 ```
-not true;  // false.
-not false; // true.
+not true;  // false
+not false; // true
 
-!true;     // false.
-!false;    // true.
+!true;     // false
+!false;    // true
 ```
 
 An `and` logical operator or ampersands `&&` determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
 ```
-true and false; // false.
-true and true;  // true.
+true and false; // false
+true and true;  // true
 
-true && false; // false.
-true && true;  // true.
+true && false; // false
+true && true;  // true
 ```
 
 And an `or` logical operator or pipes `||` determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
 ```
-false or false; // false.
-false or true;  // true.
+false or false; // false
+false or true;  // true
 
-false || false; // false.
-false || true;  // true.
+false || false; // false
+false || true;  // true
 ```
 
 ### Other
@@ -257,29 +257,29 @@ concatenate ~ me;
 
 ### Precedence and associativity
 
-All of these operators have the same precedence and associativity that you’d expect coming from C. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
+All of these operators have the same precedence and associativity that you’d expect coming from C and other languages. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
-| PREC. | OPERATOR                              | DESCRIPTION                | ASSOCIATES |
-| ----- | ------------------------------------- | -------------------------- | ---------- |
-| `10`  | `someVar nil true false "string" 123` | Identifier, Literal        | Left       |
-| `9`   | `()`                                  | Call                       | Left       |
-| `8`   | `! not -`                             | Logical not, Negate        | Right      |
-| `7`   | `\* /`                                | Multiply, Divide           | Left       |
-| `6`   | `+ - ~`                               | Add, Subtract, Concatenate | Left       |
-| `5`   | `< > <= >=`                           | Comparison                 | Left       |
-| `4`   | `== !=`                               | Equality, Inequality       | Left       |
-| `3`   | `&& and`                              | Logical and                | Left       |
-| `2`   | `\|\| or`                             | Logical or                 | Left       |
-| `1`   | `=`                                   | Assignment                 | Right      |
-| `0`   |                                       |                            |            |
+| PREC. | OPERATOR                                        | DESCRIPTION                | ASSOCIATES |
+| ----- | ----------------------------------------------- | -------------------------- | ---------- |
+| 10    | `someVar` `nil` `true` `false` `"string"` `123` | Identifier, Literal        | Left       |
+| 9     | `( )`                                           | Call                       | Left       |
+| 8     | `!` `not` `-`                                   | Logical not, Negate        | Right      |
+| 7     | `*` `/`                                         | Multiply, Divide           | Left       |
+| 6     | `+` `-` `~`                                     | Add, Subtract, Concatenate | Left       |
+| 5     | `<` `>` `<=` `>=`                               | Comparison                 | Left       |
+| 4     | `==` `!=`                                       | Equality, Inequality       | Left       |
+| 3     | `&&` `and`                                      | Logical and                | Left       |
+| 2     | `\|\|` `or`                                     | Logical or                 | Left       |
+| 1     | `=`                                             | Assignment                 | Right      |
+| 0     |                                                 |                            |            |
 
 It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
 
 In cases where the precedence isn’t what you want, you can use parentheses `( )` to group stuff:
 
 ```
-12 + 12 / 2;   // "18".
-(12 + 12) / 2; // "12".
+12 + 12 / 2;   // 18
+(12 + 12) / 2; // 12
 ```
 
 ## Statements
@@ -308,7 +308,7 @@ If you want to pack a series of statements where a single one is expected, wrap 
 }
 ```
 
-C's “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C and others, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
+C's “while” statement is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
 
 ```
 for condition {
@@ -391,7 +391,7 @@ fun someFun() {
 }
 ```
 
-A function call with *argument*s looks the same as it does in C and others:
+A function call with *argument*s looks the same as it does in C and other languages:
 
 ```
 someFun(a, b);
