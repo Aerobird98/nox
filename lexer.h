@@ -12,6 +12,7 @@ typedef enum eTokenType {
     TOKEN_RIGHT_BRACKET,
     TOKEN_COMMA,
     TOKEN_DOT,
+    TOKEN_DOT_DOT,
     TOKEN_MINUS,
     TOKEN_PLUS,
     TOKEN_SEMICOLON,
@@ -52,13 +53,13 @@ typedef enum eTokenType {
 
 typedef struct sToken {
     TokenType type;
-    const char *begin;
+    const char *chars;
     int length;
     int line;
 } Token;
 
 typedef struct sLexer {
-    const char *begin;
+    const char *source;
     const char *current;
     int line;
 } Lexer;
