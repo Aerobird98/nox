@@ -1,4 +1,6 @@
-#include "vm.h"
+#include "debug.h"
+
+#include "opcodes.h"
 
 static int constantInstruction(const char *identifier, Chunk *chunk, int offset) {
     uint8_t constant = chunk->code.values[offset + 1];
