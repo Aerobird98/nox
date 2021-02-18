@@ -1,1 +1,1 @@
-print(12 ~ "string"); // Expect runtime error: Operands must be strings.
+print(123 .. "string"); // Expect: 123string

@@ -33,8 +33,8 @@ blockStmt      -> "{" ( statement* )? "}" ;
 returnStmt     -> "return" expression? ";" ;
 
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-matchStmt      -> "match" ( expression )? "{" ( ( expression blockStmt )* )? ( "_" blockStmt )? "}" ;
-forStmt        -> "for" ( expression )? blockStmt ;
+matchStmt      -> "match" expression? "{" ( ( ( expression | "*" ) blockStmt )* )? "}" ;
+forStmt        -> "for" expression? blockStmt ;
 
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
@@ -90,7 +90,7 @@ else
 }
 
 
-C's “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds. The deafult case is denoted by an underscore `_`.
+C's “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached.
 
 match condition {
     case {
@@ -113,7 +113,7 @@ match condition {
         statement;
         statement;
     }
-    _ {
+    * {
         statement;
         statement;
     }
@@ -142,16 +142,16 @@ match {
         statement;
         statement;
     }
-    _ {
+    * {
         statement;
         statement;
     }
 }
 
 
-The tilde `~` operator is used to concatenate two values of any type as a string:
+The dots `..` operator is used to concatenate two values of any type as a string:
 
-concatenate ~ me;
+concatenate .. me;
 
 
 Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.

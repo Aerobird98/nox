@@ -1,6 +1,7 @@
 #include "vm.h"
 
 #include "memory.h"
+#include "opcodes.h"
 
 #ifdef DEBUG
 #include "debug.h"
@@ -260,15 +261,53 @@ static ObjString *copyString(VM *vm, const char *chars, int length) {
     return allocateString(vm, heapChars, length, hash);
 }
 
-static ObjString *concatString(VM *vm, ObjString *a, ObjString *b) {
-    int length = a->length + b->length;
-    char *chars = ALLOCATE_ARRAY(char, length + 1);
-    memcpy(chars, a->chars, a->length);
-    memcpy(chars + a->length, b->chars, b->length);
-    chars[length] = '\0';
+static ObjString *stringifyObject(VM *vm, Value value) {
+    switch (OBJ_TYPE(value)) {
+        case OBJ_STRING: {
+            return AS_STRING(value);
+        }
+        case OBJ_NATIVE: {
+            return AS_NATIVE(value)->identifier;
+        }
+        case OBJ_FUNCTION: {
+            return AS_FUNCTION(value)->identifier;
+        }
+        case OBJ_UPVALUE: {
+            return copyString(vm, "upvalue", 8);
+        }
+        case OBJ_CLOSURE: {
+            return AS_CLOSURE(value)->function->identifier;
+        }
+        default: {
+            return copyString(vm, "unknown", 8);
+        }
+    }
+}
 
-    ObjString *result = takeString(vm, chars, length);
-    return result;
+static ObjString *stringifyValue(VM *vm, Value value) {
+    switch (value.type) {
+        case VAL_NUMBER: {
+            char buffer[24];
+            int length = sprintf(buffer, "%.14g", AS_NUMBER(value));
+            return copyString(vm, buffer, length);
+        }
+        case VAL_BOOL: {
+            if (AS_BOOL(value)) {
+                return copyString(vm, "true", 4);
+            } else {
+                return copyString(vm, "false", 5);
+            }
+        }
+        case VAL_NIL: {
+            return copyString(vm, "nil", 3);
+        }
+        case VAL_OBJ: {
+            return stringifyObject(vm, value);
+        }
+        default: {
+            return copyString(vm, "unknown", 8);
+        }
+    }
 }
 
 static ObjNative *allocateNative(VM *vm, NativeFn function, ObjString *identifier, int arity) {
@@ -759,7 +798,7 @@ static void binary(Compiler *compiler, bool canAssign) {
             emitByteAtLine(compiler, OP_LESS_EQUAL, operatorLine);
             break;
         }
-        case TOKEN_TILDE: {
+        case TOKEN_DOT_DOT: {
             emitByteAtLine(compiler, OP_CONCAT, operatorLine);
             break;
         }
@@ -812,12 +851,12 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACKET
     {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
     {NULL, NULL, PREC_NONE},          // TOKEN_DOT
-    {NULL, NULL, PREC_NONE},          // TOKEN_DOT_DOT
+    {NULL, binary, PREC_TERM},        // TOKEN_DOT_DOT
     {unary, binary, PREC_TERM},       // TOKEN_MINUS
     {NULL, binary, PREC_TERM},        // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},          // TOKEN_SEMICOLON
     {NULL, NULL, PREC_NONE},          // TOKEN_COLON
-    {NULL, binary, PREC_TERM},        // TOKEN_TILDE
+    {NULL, NULL, PREC_NONE},          // TOKEN_TILDE
     {NULL, binary, PREC_FACTOR},      // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},      // TOKEN_STAR
     {unary, NULL, PREC_NONE},         // TOKEN_BANG
@@ -1087,7 +1126,7 @@ static void runtimeError(VM *vm, const char *message, ...) {
 static void printObject(Value value) {
     switch (OBJ_TYPE(value)) {
         case OBJ_STRING: {
-            printf("%s", AS_CSTRING(value));
+            printf("%s", AS_STRING(value)->chars);
             break;
         }
         case OBJ_NATIVE: {
@@ -1112,7 +1151,7 @@ static void printObject(Value value) {
 void printValue(Value value) {
     switch (value.type) {
         case VAL_NUMBER: {
-            printf("%g", AS_NUMBER(value));
+            printf("%.14g", AS_NUMBER(value));
             break;
         }
         case VAL_BOOL: {
@@ -1467,13 +1506,16 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 break;
             }
             case OP_CONCAT: {
-                if (!IS_STRING(PEEK1()) || !IS_STRING(PEEK2())) {
-                    runtimeError(vm, "Operands must be strings");
-                    return EVAL_RUNTIME_ERROR;
-                }
-                ObjString *b = AS_STRING(PEEK1());
-                ObjString *a = AS_STRING(PEEK2());
-                ObjString *c = concatString(vm, a, b);
+                ObjString *b = stringifyValue(vm, PEEK1());
+                ObjString *a = stringifyValue(vm, PEEK2());
+
+                int length = a->length + b->length;
+                char *chars = ALLOCATE_ARRAY(char, length + 1);
+                memcpy(chars, a->chars, a->length);
+                memcpy(chars + a->length, b->chars, b->length);
+                chars[length] = '\0';
+
+                ObjString *c = takeString(vm, chars, length);
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));

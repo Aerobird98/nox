@@ -56,7 +56,7 @@ Branching and looping constructs are statements that _decide_ whether or not to 
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-forStmt        -> "for" ( expression )? blockStmt ;
+forStmt        -> "for" expression? blockStmt ;
 ```
 
 Declarations are statements that bind new identifiers:
@@ -249,7 +249,7 @@ false || true;  // true
 
 ### Other
 
-The tilde `~` operator is used to concatenate two strings into a third:
+The tilde `~` operator is used to concatenate two values of any type as a string:
 
 ```
 concatenate ~ me;
