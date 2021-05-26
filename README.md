@@ -2,7 +2,7 @@
 
 Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
-- **It’s simple but not simplistic.** – It has a clean and familiar but powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
+- **It’s simple but not simplistic.** – It has a clean, familiar and powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
 - **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
 
@@ -27,7 +27,7 @@ BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
 
-Expressions produce values and come in the form of unary and binary operators with different levels of precedence. In the grammar each has its own separate rule:
+Expressions produce values and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
 primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
@@ -59,7 +59,7 @@ ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" expression? blockStmt ;
 ```
 
-Declarations are statements that bind new identifiers:
+Declarations are statements whose side effects bind new identifiers:
 
 ```
 varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
@@ -145,7 +145,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   false; // Not *not* false.
   ```
 
-- **Numbers** – Nox only has one kind of number: double-precision floating point. Since they can also represent a wide range of integers, that covers a lot of territory.
+- **Numbers** – Nox only has one kind of number: double-precision floating point. Since they can represent a wide range of integers as well, that covers a lot of territory.
 
   There are only two distinct literals for numbers:
 
@@ -154,7 +154,9 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34;  // A decimal number.
   ```
 
-- **Strings** – Like most languages, they’re enclosed in double quotes:
+- **Strings** – Nothing special.
+
+  Like most languages, their literals are enclosed in double quotes:
 
   ```
   "A string"; // A string.
@@ -163,6 +165,8 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   ```
 
 - **Functions** – Nox has first-class functions which are real values, can be stored in variables, passed around etc.
+
+  Though you can’t create them trough literals because they don’t have any.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
@@ -183,7 +187,7 @@ multiply * me;
 divide / me;
 ```
 
-The minus `-` operator can also be used to negate a number:
+The minus `-` operator can be used to negate a number as well:
 
 ```
 -negateMe;
@@ -377,7 +381,7 @@ We declare functions with `fun` statements. They are kinds of *literal*s — not
 fun someFun() {}
 ```
 
-You can also declare a function with *parameter*s:
+You can declare a function with *parameter*s as well:
 
 ```
 fun someFun(a, b) {}
@@ -397,7 +401,7 @@ A function call with *argument*s looks the same as it does in C and other langua
 someFun(a, b);
 ```
 
-You can also call a function without passing anything to it. Remember, functions are first-class in Nox so the parentheses are mandatory:
+You can call a function without passing anything to it as well. Remember, functions are first-class in Nox so the parentheses are mandatory:
 
 ```
 someFun(); // This is a function call.
