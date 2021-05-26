@@ -13,7 +13,7 @@
   - Everithing is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
   - Have Wren-like classes, instances, fields and methods.
-  - Everything is a class, even built-in types.
+  - Have them separate or let everything be a class, even built-in types.
 - [ ] Consider support for a hashtag `#` instead of slashes `//` for comments.
 - [x] Consider support for block-comments like `/* comment */`.
 - [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
@@ -29,13 +29,13 @@
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v` or `\0`.
-- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers.
-- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`.
-- [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others.
-- [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency.
+- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
+- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for user-friendliness)
+- [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability?)
+- [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency. (Trade complexity for consistency)
 - [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
-  - Handle anonymus functions gracefully.
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the tilde `~` concatenation operator.
+  - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the tilde `~` concatenation operator. (Trade complexity for usability?)
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
@@ -45,7 +45,7 @@
   - It would mess up our carefully designed scope rules.
 - [ ] Consider support for less constrained arity checking, or non at all.
   - If you pass too many arguments, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
-  - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil`.
+  - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil`. (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state)
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
 - [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
 - [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
@@ -74,10 +74,10 @@
   - Always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Here are a few keywords to think on like `go`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
+  - Or here are a few keywords to think on like `go`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
-- [ ] Consider support for a proper standard library.
+- [ ] Consider support for a proper standard library. (Or leave it to the end-user)
 - [x] Consider support for a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider support for an automated test runner.
 - [x] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
@@ -157,4 +157,4 @@
 
 ## PLANS WITH THE LANGUAGE — A CONFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share.
+It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8 and others.
