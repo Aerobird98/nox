@@ -36,7 +36,7 @@
 - [ ] Consider support for the absence of semi-colons in certain conditions.
 - [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the tilde `~` concatenation operator. (Trade complexity for usability?)
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the periods `..` concatenation operator. (Trade complexity for usability?)
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
