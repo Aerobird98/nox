@@ -14,7 +14,7 @@
 - [ ] Consider support for object-oriented programing paradigms.
   - Have Wren-like classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
-- [ ] Consider support for a hashtag `#` instead of slashes `//` for comments.
+- [ ] Consider support for a hashtag `#` instead of slashes `//` for comments. (Support multiple tokens for comments?)
 - [x] Consider support for block-comments like `/* comment */`.
 - [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
 - [x] Consider support for the `not` keyword for “logical not” alongside the prefix bang `!`.
@@ -33,6 +33,7 @@
 - [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for user-friendliness)
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability?)
 - [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency. (Trade complexity for consistency)
+- [ ] Consider support for the absence of semi-colons in certain conditions.
 - [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
 - [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the tilde `~` concatenation operator. (Trade complexity for usability?)
@@ -97,13 +98,13 @@
     - Smarter memory management,
       - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors.
       - NAN tagging, a compact value representation.
-    - Balanced hash tables,
+    - Balanced hash-tables/scatter-tables,
       - Robin Hood hashing with backwards shifting and cache friendly linear probing while keeping track of the global min and max PSL to minimize probe length,
       - See: https://programming.guide/robin-hood-hashing.html
-      - Good hash function,
+      - Good hash-function,
         - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
         - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
-        - **It must be fast.** – Every operation on the hash table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
+        - **It must be fast.** – Every operation on the hash-table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
   - Well-defined hard-coded limits.
     - 65535 max code jump distance back and forth (checked and limited).
     - 255 max constants in chunk (checked and limited).
