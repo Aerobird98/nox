@@ -4,7 +4,7 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s simple but not simplistic.** – It has a clean, familiar and powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
-- **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and lovingly-commented. You can skim the whole thing in an afternoon.
+- **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and heavily-commented. You can skim the whole thing in an afternoon.
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
@@ -14,7 +14,7 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 Here is Nox’s entire grammar in all of its glory.
 
-The lexical grammar is regular and used by the lexer to lex characters into tokens. While the syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode:
+The lexical grammar is regular and used by the lexer to lex characters into tokens. The syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode:
 
 ```
 DIGIT          -> "0" ... "9" ;
@@ -420,6 +420,10 @@ Nox, like most modern languages uses _lexical_ or true _block_ scope for most of
 Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures** and Nox has dedicated support for them which spices up block scope a bit.
 
 A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+
+let’s see some examples:
+
+TODO
 
 ## Development
 
