@@ -59,9 +59,12 @@ static EvalResult repl(VM *vm) {
     return EVAL_OK;
 }
 
-static Value printNative(int argCount, Value *args) {
-    printValue(args[0]);
-    printf("\n");
+static Value printNative(VM *vm, int argCount, Value *args) {
+    if (argCount != 1) {
+        return NIL_VAL;  // Sould return an error like: Too many/few arguments.
+    }
+
+    printf("%s\n", stringifyValue(vm, args[0])->chars);
     return NIL_VAL;
 }
 
@@ -71,7 +74,7 @@ int main(int argc, const char *argv[]) {
     VM vm;
     initVM(&vm);
 
-    defineNative(&vm, "print", printNative, 1);
+    defineNative(&vm, "print", printNative);
 
     if (argc == 1) {
         printf("%s 0.8.2 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);

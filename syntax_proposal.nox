@@ -19,7 +19,7 @@ primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression 
 call           -> primary ( "(" arguments? ")" )* ;
 unary          -> ( "!" | "not" | "-" ) unary | call ;
 factor         -> unary ( ( "/" | "*" ) unary )* ;
-term           -> factor ( ( "-" | "+" ) factor )* ;
+term           -> factor ( ( "-" | "+" | ".." ) factor )* ;
 comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( "and" equality )* ;
@@ -46,9 +46,9 @@ statement      -> exprStmt | blockStmt | returnStmt | ifStmt | matchStmt | forSt
 script         -> statement* EOF ;
 
 
-The following are all of the twelve reserved keywords:
+The following are all of the reserved keywords:
 
-and else false for fun if nil not or return true var
+and else false for fun if match nil not or return true var
 
 
 C's “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
@@ -148,13 +148,15 @@ match {
     }
 }
 
+If we add this `match` statement then `if`-`else` becomes unnecessary, removing it reduces language complexity and trades two keywords for one which is nice.
+
 
 The dots `..` operator is used to concatenate two values of any type as a string:
 
 concatenate .. me;
 
 
-Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
+Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones. Although we realy sould return an error when too many is given.
 
 fun someFun(a, b, c, d) {}
 someFun(1, 2); // Here 'c' and 'd' will be nil.

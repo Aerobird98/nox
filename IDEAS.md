@@ -26,6 +26,7 @@
 - [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
 - [ ] Consider support for increment, decrement operators like `++` or `--`.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
+- [ ] Consider support for a ternary operator using keywords like `condition if expression else expression`.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v` or `\0`.
@@ -46,7 +47,7 @@
   - It would mess up our carefully designed scope rules.
 - [ ] Consider support for less constrained arity checking, or non at all.
   - If you pass too many arguments, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
-  - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil`. (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state)
+  - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state). Passing too many however sould be an error since the extra ones are unnecessary.
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
 - [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
 - [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
@@ -54,11 +55,12 @@
 - [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
 - [x] Consider support for some user-facing APIs.
   - We sould need a way to:
+    - Resolving _global_ variables defined in the language from C,
     - Define _global_ variables accessible by the language from C,
     - Define _native_ functions accessible by the language from C,
-    - Calling functions defined in C from the language,
     - Calling functions defined in the language from C,
-    - Resolving _global_ variables defined in the language from C.
+    - Resolving _global_ variables defined in C from the language,
+    - Calling _native_ functions defined in C from the language.
 - [ ] Consider support for first-class collections.
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `{ a = 0, b = 1, ["c"] = 2, [d] = 3, e() {}, ["f"]() {}, [g]() {} };` with string keys and support for any types as values.
@@ -84,18 +86,18 @@
 - [x] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
   - Zero static data,
-  - Good lexer,
-  - Good parser and compiler,
+  - lexer,
+  - parser and compiler,
     - Pratt parser
     - See: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/
     - Single-pass compiler
-  - Good VM,
+  - VM,
     - Register-based or Stack-based bytecode VM,
     - Computed gotos for faster decoding and dispatching of instructions,
     - More dedicated instructions,
       - Dedicated operations for certain constant values.
       - Merging several common instruction sequences into one.
-    - Smarter memory management,
+    - Smarter automatic memory management,
       - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors.
       - NAN tagging, a compact value representation.
     - Balanced hash-tables/scatter-tables,
@@ -112,8 +114,8 @@
     - 255 max upvalues (captured/closed locals) per-closures (checked and limited).
     - 255 max function parameters (checked and limited).
     - 255 max function arguments (checked and limited).
-    - 32 max consecutive function calls (checked and limited).
-    - 32 max scope depth (not limited nor checked yet).
+    - 255 max consecutive function calls (checked and limited).
+    - 255 max scope depth (not limited nor checked yet).
     - 65535 max. values on stack (limited but not checked yet).
 
 ## NOTES
