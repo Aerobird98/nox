@@ -12,7 +12,12 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 ## Grammar
 
-Here is Nox’s entire grammar in all of its glory.
+Here is Nox’s entire grammar in all of its glory. In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules:
+
+```
+parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
+arguments      -> expression ( "," expression )* ;
+```
 
 The lexical grammar is regular and used by the lexer to lex characters into tokens. The syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode:
 
@@ -44,7 +49,7 @@ assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 expression     -> assignment ;
 ```
 
-Statements produce side effects, but don’t introduce bindings:
+Regular statements produce side effects, but don’t introduce bindings:
 
 ```
 blockStmt      -> "{" ( statement* )? "}" ;
@@ -72,13 +77,6 @@ A script is a series of statements:
 statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | varStmt | funStmt ;
 
 script         -> statement* EOF ;
-```
-
-In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules.
-
-```
-parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
-arguments      -> expression ( "," expression )* ;
 ```
 
 ## Syntax
@@ -145,7 +143,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   false; // Not *not* false.
   ```
 
-- **Numbers** – Nox only has one kind of number: double-precision floating point. Since they can represent a wide range of integers as well, that covers a lot of territory.
+- **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point.
 
   There are only two distinct literals for numbers:
 
@@ -154,7 +152,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34;  // A decimal number.
   ```
 
-- **Strings** – Nothing special.
+- **Strings** – Nox only has raw-strings currently which means no escape-sequences or formating is possible.
 
   Like most languages, their literals are enclosed in double quotes:
 
@@ -166,7 +164,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – Nox has first-class functions which are real values, can be stored in variables, passed around etc.
 
-  Though you can’t create them trough literals because they don’t have any. We create them trough declaration statements which we discuss later on.
+  They don’t have their own literals, instead we create them trough `fun` statements which we discuss later on.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 

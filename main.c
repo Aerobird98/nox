@@ -77,7 +77,7 @@ int main(int argc, const char *argv[]) {
     defineNative(&vm, "print", printNative);
 
     if (argc == 1) {
-        printf("%s 0.8.2 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
+        printf("%s 0.9.0 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
         result = repl(&vm);
     }
 
@@ -90,6 +90,10 @@ int main(int argc, const char *argv[]) {
     if (argc > 2) {
         fprintf(stderr, "%s\n", "Too many arguments.");
         return 64;  // EX_USAGE
+    }
+
+    if (result == EVAL_OK) {
+        return 0;  // EX_OK
     }
 
     if (result == EVAL_SYNTAX_ERROR) {
