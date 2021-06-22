@@ -113,17 +113,6 @@ static bool tableDel(Table *table, ObjString *key) {
     return true;
 }
 
-static uint32_t tableHashString(const char *key, int length) {
-    uint32_t hash = 2166136261u;
-
-    for (int i = 0; i < length; i++) {
-        hash ^= key[i];
-        hash *= 16777619;
-    }
-
-    return hash;
-}
-
 static ObjString *tableFindString(Table *table, const char *key, int length, uint32_t hash) {
     if (table->count == 0)
         return NULL;
@@ -375,8 +364,19 @@ static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash)
     return string;
 }
 
+static uint32_t hashString(const char *key, int length) {
+    uint32_t hash = 2166136261u;
+
+    for (int i = 0; i < length; i++) {
+        hash ^= key[i];
+        hash *= 16777619;
+    }
+
+    return hash;
+}
+
 static ObjString *takeString(VM *vm, char *chars, int length) {
-    uint32_t hash = tableHashString(chars, length);
+    uint32_t hash = hashString(chars, length);
     ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
 
     if (interned != NULL) {
@@ -388,7 +388,7 @@ static ObjString *takeString(VM *vm, char *chars, int length) {
 }
 
 static ObjString *copyString(VM *vm, const char *chars, int length) {
-    uint32_t hash = tableHashString(chars, length);
+    uint32_t hash = hashString(chars, length);
     ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
 
     if (interned != NULL) {
@@ -1684,6 +1684,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #undef DROP
 #undef POP
 #undef PUSH
+
+    return EVAL_OK;
 }
 
 /* Interpreter */
