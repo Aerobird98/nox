@@ -34,7 +34,7 @@ primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression 
 call           -> primary ( "(" arguments? ")" )* ;
 unary          -> ( "not" | "!" | "-" ) unary | call ;
 factor         -> unary ( ( "/" | "*" ) unary )* ;
-term           -> factor ( ( "-" | "+" ) factor )* ;
+term           -> factor ( ( "-" | "+" | ".." ) factor )* ;
 comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
@@ -109,7 +109,7 @@ Unlike C and other languages, block comments can nest in Nox:
 /* This is /* a nested */ block-comment. */
 ```
 
-This is handy because it lets us easily comment out an entire block of code, even if the code already contains block-comments.
+This is handy because it lets us easily comment out an entire block of code, even if it already contains block-comments.
 
 ## Keywords
 
@@ -166,7 +166,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – Nox has first-class functions which are real values, can be stored in variables, passed around etc.
 
-  Though you can’t create them trough literals because they don’t have any.
+  Though you can’t create them trough literals because they don’t have any. We create them trough declaration statements which we discuss later on.
 
 - **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
@@ -253,10 +253,10 @@ false || true;  // true
 
 ### Other
 
-The tilde `~` operator is used to concatenate two values of any type as a string:
+The dots `..` operator is used to concatenate two values of any type as a string:
 
 ```
-concatenate ~ me;
+concatenate .. me;
 ```
 
 ### Precedence and associativity
@@ -269,7 +269,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 9     | `( )`                                           | Call                       | Left       |
 | 8     | `!` `not` `-`                                   | Logical not, Negate        | Right      |
 | 7     | `*` `/`                                         | Multiply, Divide           | Left       |
-| 6     | `+` `-` `~`                                     | Add, Subtract, Concatenate | Left       |
+| 6     | `+` `-` `..`                                    | Add, Subtract, Concatenate | Left       |
 | 5     | `<` `>` `<=` `>=`                               | Comparison                 | Left       |
 | 4     | `==` `!=`                                       | Equality, Inequality       | Left       |
 | 3     | `&&` `and`                                      | Logical and                | Left       |

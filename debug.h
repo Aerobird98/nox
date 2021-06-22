@@ -2,7 +2,7 @@
 #define debug_h
 
 #include "common.h"
-#include "value.h"
+#include "vm.h"
 
 #ifdef DEBUG
 #define DEBUG_PRINT_CODE
@@ -11,7 +11,7 @@
 #define DEBUG_TRACE_MEMORY
 #endif
 
-int disassembleInstruction(Chunk *chunk, int offset);
-void disassembleChunk(Chunk *chunk, const char *identifier);
+int disassembleInstruction(VM *vm, Chunk *chunk, int offset);
+void disassembleChunk(VM *vm, Chunk *chunk, const char *identifier);
 
 #endif

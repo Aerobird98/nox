@@ -1,7 +1,6 @@
 #include "vm.h"
 
 #include "memory.h"
-#include "opcodes.h"
 
 #ifdef DEBUG
 #include "debug.h"
@@ -12,7 +11,147 @@
 static ParseRule *getRule(TokenType type);
 static void statement(Compiler *compiler);
 
-/* Data Structures */
+/* Data Structures -> Hash Table */
+
+static void initTable(Table *table) {
+    table->count = 0;
+    table->capacity = -1;
+    table->fields = NULL;
+}
+
+static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
+    uint32_t index = key->hash & capacity;
+    Field *tombstone = NULL;
+
+    for (;;) {
+        Field *field = &fields[index];
+
+        if (field->key == NULL) {
+            if (IS_NIL(field->value)) {
+                // Empty field.
+                return tombstone != NULL ? tombstone : field;
+            } else {
+                // We found a tombstone.
+                if (tombstone == NULL)
+                    tombstone = field;
+            }
+        } else if (field->key == key) {
+            // We found the key.
+            return field;
+        }
+
+        index = (index + 1) & capacity;
+    }
+}
+
+static void tableAdjustCapacity(Table *table, int capacity) {
+    Field *fields = ALLOCATE_ARRAY(Field, capacity + 1);
+    for (int i = 0; i <= capacity; i++) {
+        fields[i].key = NULL;
+        fields[i].value = NIL_VAL;
+    }
+
+    table->count = 0;
+    for (int i = 0; i <= table->capacity; i++) {
+        Field *field = &table->fields[i];
+        if (field->key == NULL)
+            continue;
+
+        Field *dest = tableFindField(fields, capacity, field->key);
+        dest->key = field->key;
+        dest->value = field->value;
+        table->count++;
+    }
+
+    FREE_ARRAY(Field, table->fields, table->capacity + 1);
+    table->fields = fields;
+    table->capacity = capacity;
+}
+
+static bool tableGet(Table *table, ObjString *key, Value *value) {
+    if (table->count == 0)
+        return false;
+
+    Field *field = tableFindField(table->fields, table->capacity, key);
+    if (field->key == NULL)
+        return false;
+
+    *value = field->value;
+    return true;
+}
+
+static bool tableSet(Table *table, ObjString *key, Value value) {
+    if (table->count + 1 > (table->capacity + 1) * TABLE_MAX_LOAD) {
+        int capacity = GROW_CAPACITY(table->capacity + 1) - 1;
+        tableAdjustCapacity(table, capacity);
+    }
+
+    Field *field = tableFindField(table->fields, table->capacity, key);
+
+    bool isNewKey = field->key == NULL;
+    if (isNewKey && IS_NIL(field->value))
+        table->count++;
+
+    field->key = key;
+    field->value = value;
+    return isNewKey;
+}
+
+static bool tableDel(Table *table, ObjString *key) {
+    if (table->count == 0)
+        return false;
+
+    // Find the field.
+    Field *field = tableFindField(table->fields, table->capacity, key);
+    if (field->key == NULL)
+        return false;
+
+    // Place a tombstone in the field.
+    field->key = NULL;
+    field->value = BOOL_VAL(true);
+
+    return true;
+}
+
+static uint32_t tableHashString(const char *key, int length) {
+    uint32_t hash = 2166136261u;
+
+    for (int i = 0; i < length; i++) {
+        hash ^= key[i];
+        hash *= 16777619;
+    }
+
+    return hash;
+}
+
+static ObjString *tableFindString(Table *table, const char *key, int length, uint32_t hash) {
+    if (table->count == 0)
+        return NULL;
+
+    uint32_t index = hash & table->capacity;
+
+    for (;;) {
+        Field *field = &table->fields[index];
+
+        if (field->key == NULL) {
+            // Stop if we find an empty non-tombstone field.
+            if (IS_NIL(field->value))
+                return NULL;
+        } else if (field->key->length == length && field->key->hash == hash && memcmp(field->key->chars, key, length) == 0) {
+            // We found it.
+            return field->key;
+        }
+
+        index = (index + 1) & table->capacity;
+    }
+}
+
+static void freeTable(Table *table) {
+    FREE_ARRAY(Field, table->fields, table->capacity + 1);
+    initTable(table);
+}
+
+/* Data Structures -> Arrays */
 
 static void initValueArray(ValueArray *array) {
     array->values = NULL;
@@ -82,6 +221,8 @@ static void freeIntArray(IntArray *array) {
     FREE_ARRAY(int, array->values, array->capacity);
     initIntArray(array);
 }
+
+/* Data Structures -> Chunk */
 
 static void initChunk(Chunk *chunk) {
     initByteArray(&chunk->code);
@@ -273,18 +414,18 @@ static ObjString *stringifyObject(VM *vm, Value value) {
             return AS_FUNCTION(value)->identifier;
         }
         case OBJ_UPVALUE: {
-            return copyString(vm, "upvalue", 8);
+            return copyString(vm, "upvalue", 7);
         }
         case OBJ_CLOSURE: {
             return AS_CLOSURE(value)->function->identifier;
         }
         default: {
-            return copyString(vm, "unknown", 8);
+            return copyString(vm, "unknown", 7);
         }
     }
 }
 
-static ObjString *stringifyValue(VM *vm, Value value) {
+ObjString *stringifyValue(VM *vm, Value value) {
     switch (value.type) {
         case VAL_NUMBER: {
             char buffer[24];
@@ -305,17 +446,16 @@ static ObjString *stringifyValue(VM *vm, Value value) {
             return stringifyObject(vm, value);
         }
         default: {
-            return copyString(vm, "unknown", 8);
+            return copyString(vm, "unknown", 7);
         }
     }
 }
 
-static ObjNative *allocateNative(VM *vm, NativeFn function, ObjString *identifier, int arity) {
+static ObjNative *allocateNative(VM *vm, NativeFn function, ObjString *identifier) {
     ObjNative *native = ALLOCATE_OBJ(vm, ObjNative, OBJ_NATIVE);
 
     native->identifier = identifier;
     native->function = function;
-    native->arity = arity;
 
     return native;
 }
@@ -479,7 +619,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
 
 #ifdef DEBUG_PRINT_CODE
     if (!compiler->parser->hadError) {
-        disassembleChunk(&function->chunk, function->identifier->chars);
+        disassembleChunk(compiler->vm, &function->chunk, function->identifier->chars);
     }
 #endif
 
@@ -1123,52 +1263,6 @@ static void runtimeError(VM *vm, const char *message, ...) {
     resetStack(vm);
 }
 
-static void printObject(Value value) {
-    switch (OBJ_TYPE(value)) {
-        case OBJ_STRING: {
-            printf("%s", AS_STRING(value)->chars);
-            break;
-        }
-        case OBJ_NATIVE: {
-            printf("%s", AS_NATIVE(value)->identifier->chars);
-            break;
-        }
-        case OBJ_FUNCTION: {
-            printf("%s", AS_FUNCTION(value)->identifier->chars);
-            break;
-        }
-        case OBJ_UPVALUE: {
-            printf("upvalue");
-            break;
-        }
-        case OBJ_CLOSURE: {
-            printf("%s", AS_CLOSURE(value)->function->identifier->chars);
-            break;
-        }
-    }
-}
-
-void printValue(Value value) {
-    switch (value.type) {
-        case VAL_NUMBER: {
-            printf("%.14g", AS_NUMBER(value));
-            break;
-        }
-        case VAL_BOOL: {
-            printf(AS_BOOL(value) ? "true" : "false");
-            break;
-        }
-        case VAL_NIL: {
-            printf("nil");
-            break;
-        }
-        case VAL_OBJ: {
-            printObject(value);
-            break;
-        }
-    }
-}
-
 static bool valuesEqual(Value a, Value b) {
     if (a.type != b.type)
         return false;
@@ -1195,52 +1289,41 @@ static bool valueFalsey(Value value) {
     return IS_NIL(value) || (IS_BOOL(value) && !AS_BOOL(value));
 }
 
-static bool callNative(VM *vm, ObjNative *callee, int argCount) {
-    if (argCount != callee->arity) {
-        runtimeError(vm, "Expect %d arguments but got %d", callee->arity, argCount);
-        return false;
-    }
-
-    NativeFn native = callee->function;
-    Value result = native(argCount, vm->stackTop - argCount);
-
-    vm->stackTop -= argCount + 1;
-
-    *vm->stackTop++ = result;  // TODO: PUSH
-    return true;
-}
-
-static bool callClosure(VM *vm, ObjClosure *callee, int argCount) {
-    if (argCount != callee->function->arity) {
-        runtimeError(vm, "Expect %d arguments but got %d", callee->function->arity, argCount);
-        return false;
-    }
-
-    if (vm->frameCount == FRAMES_MAX) {
-        runtimeError(vm, "Too many callframes");
-        return false;
-    }
-
-    CallFrame *frame = &vm->frames[vm->frameCount++];
-    frame->closure = callee;
-    frame->ip = callee->function->chunk.code.values;
-
-    frame->slots = vm->stackTop - argCount - 1;
-    return true;
-}
-
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_NATIVE: {
-                return callNative(vm, AS_NATIVE(callee), argCount);
+                ObjNative *native = AS_NATIVE(callee);
+                Value result = native->function(vm, argCount, vm->stackTop - argCount);
+
+                vm->stackTop -= argCount + 1;
+
+                *vm->stackTop++ = result;  // TODO: PUSH
+                return true;
             }
             case OBJ_CLOSURE: {
-                return callClosure(vm, AS_CLOSURE(callee), argCount);
+                ObjClosure *closure = AS_CLOSURE(callee);
+
+                if (argCount != closure->function->arity) {
+                    runtimeError(vm, "Expect %d arguments but got %d", closure->function->arity, argCount);
+                    return false;
+                }
+
+                if (vm->frameCount == FRAMES_MAX) {
+                    runtimeError(vm, "Too many callframes");
+                    return false;
+                }
+
+                CallFrame *frame = &vm->frames[vm->frameCount++];
+                frame->closure = closure;
+                frame->ip = closure->function->chunk.code.values;
+
+                frame->slots = vm->stackTop - argCount - 1;
+                return true;
             }
 
             default: {
-                // Non callable object type.
+                // Do nothing.
                 ;
             }
         }
@@ -1291,9 +1374,9 @@ void initVM(VM *vm) {
     initTable(&vm->strings);
 }
 
-void defineNative(VM *vm, const char *identifier, NativeFn native, int arity) {
-    *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));         // TODO: PUSH
-    *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]), arity));  // TODO: PUSH
+void defineNative(VM *vm, const char *identifier, NativeFn native) {
+    *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));  // TODO: PUSH
+    *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0])));  // TODO: PUSH
     tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
     vm->stackTop--;  // TODO: DROP
     vm->stackTop--;  // TODO: DROP
@@ -1348,8 +1431,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
     PUSH(OBJ_VAL(function));
     ObjClosure *closure = allocateClosure(vm, function);
     DROP();
-    PUSH(OBJ_VAL(closure));
-    callClosure(vm, closure, 0);
+    callValue(vm, PUSH(OBJ_VAL(closure)), 0);
 
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
 
@@ -1371,14 +1453,12 @@ static EvalResult run(VM *vm, ObjFunction *function) {
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
         for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
-            printf("[ ");
-            printValue(*slot);
-            printf(" ]");
+            printf("[ %s ]", stringifyValue(vm, *slot)->chars);
         }
         printf("\n");
 #endif
 #ifdef DEBUG_TRACE_EXECUTION
-        disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code.values));
+        disassembleInstruction(vm, &frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code.values));
 #endif
 
         uint8_t instruction;
