@@ -254,7 +254,7 @@ typedef struct sVM {
     Table strings;
 
     Obj *objects;
-    ObjUpvalue *upvalues;
+    ObjUpvalue *upvalues;  // The list of open-upvalues (on stack).
 } VM;
 
 typedef enum eEvalResult {

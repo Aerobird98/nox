@@ -4,7 +4,7 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s simple but not simplistic.** – It has a clean, familiar and powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
-- **It’s small, but not dense.** – The VM implementation is under 4,000 semicolons, readable and heavily-commented. You can skim the whole thing in an afternoon.
+- **It’s small, but not dense.** – The VM implementation is rather compact, readable and heavily-commented. You can skim the whole thing with ease.
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
@@ -12,14 +12,20 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 ## Grammar
 
-Here is Nox’s entire grammar in all of its glory. In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules:
+Here is Nox’s entire grammar in all of its glory. 
+
+### Helpers
+
+In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules presented here:
 
 ```
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 arguments      -> expression ( "," expression )* ;
 ```
 
-The lexical grammar is regular and used by the lexer to lex characters into tokens. The syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode:
+### Lexical
+
+The lexical grammar is regular and used by the lexer to lex characters into tokens:
 
 ```
 DIGIT          -> "0" ... "9" ;
@@ -32,7 +38,9 @@ BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
 
-Expressions produce values and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
+### Syntactic
+
+The syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode. Expressions produce values and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
 primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
@@ -71,7 +79,7 @@ varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
 funStmt        -> "fun" "(" parameters? ")" blockStmt ;
 ```
 
-A script is a series of statements:
+A script is simply a series of statements:
 
 ```
 statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | varStmt | funStmt ;
@@ -83,7 +91,7 @@ script         -> statement* EOF ;
 
 Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programing paradigms.
 
-## Comments
+### Comments
 
 Line-comments begin with slashes `//` and end at the end of the line:
 
@@ -109,15 +117,15 @@ Unlike C and other languages, block comments can nest in Nox:
 
 This is handy because it lets us easily comment out an entire block of code, even if it already contains block-comments.
 
-## Keywords
+### Keywords
 
-One way to get a quick feel for a language’s style is to see what keywords it reserves. Currently there are twelve of them:
+One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
 and else false for fun if nil not or return true var
 ```
 
-## Identifiers
+### Identifiers
 
 The rules are similar to C and other languages. Identifiers begin with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
 
@@ -130,7 +138,7 @@ abc123
 ALL_CAPS
 ```
 
-## Values
+### Values
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
 
@@ -170,11 +178,11 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 Any value can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” values.
 
-## Expressions
+### Expressions
 
 If built-in values and their literals are atoms, then **expression**s must be the molecules. Most of these will be familiar.
 
-### Arithmetic
+#### **Arithmetic**
 
 Nox features the basic arithmetic **operator**s we know and love from C and other languages:
 
@@ -191,7 +199,7 @@ The minus `-` operator can be used to negate a number as well:
 -negateMe;
 ```
 
-### Comparison and Equality
+#### **Comparison and Equality**
 
 Then we have a few more operators that always return a Boolean result:
 
@@ -217,7 +225,7 @@ Even different types. Values of different types are _never_ equivalent. Nox disl
 3.14 == "pi"; // false
 ```
 
-### Logical
+#### **Logical**
 
 The `not` logical operator or a prefix bang `!` returns `false` if its operand is `true`, and vice versa:
 
@@ -249,15 +257,15 @@ false || false; // false
 false || true;  // true
 ```
 
-### Other
+#### **Other**
 
-The dots `..` operator is used to concatenate two values of any type as a string:
+The period `..` operator is used to concatenate two values of any type as a string:
 
 ```
 concatenate .. me;
 ```
 
-### Precedence and associativity
+#### **Precedence and associativity**
 
 All of these operators have the same precedence and associativity that you’d expect coming from C and other languages. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
@@ -284,7 +292,7 @@ In cases where the precedence isn’t what you want, you can use parentheses `( 
 (12 + 12) / 2; // 12
 ```
 
-## Statements
+### Statements
 
 Nox has both expressions and **statement**s. Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
 
@@ -411,7 +419,7 @@ If you leave them off, it doesn’t call the function, it just refers to it:
 someFun;   // This is just a reference.
 ```
 
-#### Scope
+### Scope
 
 Nox, like most modern languages uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for top-level *global*s.
 
