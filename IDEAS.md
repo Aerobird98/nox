@@ -10,7 +10,7 @@
   - Have first-class functions and closures.
 - [ ] Consider support for prototype-based programing paradigms.
   - Have Finch-like objects and messages.
-  - Everithing is an object, even built-in types.
+  - Everything is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
   - Have Wren-like classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
@@ -31,36 +31,37 @@
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
 - [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v` or `\0`.
 - [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
-- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for user-friendliness)
-- [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability?)
+- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for usability)
+- [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
 - [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency. (Trade complexity for consistency)
 - [ ] Consider support for the absence of semi-colons in certain conditions.
 - [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the periods `..` concatenation operator. (Trade complexity for usability?)
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the period `..` concatenation operator. (Trade complexity for usability)
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
   - It makes sense because the top-level is almost like an implicitly created `main` function.
-- [ ] Consider support for allowing implicit variable declarations with everything uninitialized initialized to `nil`.
+- [ ] Consider support for allowing implicit variable declarations with everything uninitialized, initialized to `nil`.
   - It would give us a natural way to un-declare a variable and provide a way for safe in-language sandboxing.
   - It would mess up our carefully designed scope rules.
 - [ ] Consider support for less constrained arity checking, or non at all.
   - If you pass too many arguments, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
-  - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state). Passing too many however sould be an error since the extra ones are unnecessary.
+  - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state).
+  - Passing too many however sould be an error since the extra ones are unnecessary.
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
 - [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
+ - Variables declared with `var` are remain mutable.
 - [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
 - [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
 - [x] Consider support for some user-facing APIs.
-  - We sould need a way to:
-    - Resolving _global_ variables defined in the language from C,
+  - We sould at very least need a way to...
+    - Resolve _global_ variables defined in the language from C,
     - Define _global_ variables accessible by the language from C,
     - Define _native_ functions accessible by the language from C,
-    - Calling functions defined in the language from C,
-    - Resolving _global_ variables defined in C from the language,
-    - Calling _native_ functions defined in C from the language.
+    - Call _native_ functions defined in C from the language.
+  - We also need proper error handling for _native_ functions, like for arity- and/or type releated errors.
 - [ ] Consider support for first-class collections.
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `{ a = 0, b = 1, ["c"] = 2, [d] = 3, e() {}, ["f"]() {}, [g]() {} };` with string keys and support for any types as values.
@@ -72,18 +73,18 @@
 - [ ] Consider support for a field access operator like `.` for collections.
 - [ ] Consider support for a method access operator like `:` for collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
-  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops.
+  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the period `..` token).
 - [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - Always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Or here are a few keywords to think on like `go`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
+  - Here are a few keywords to think on like `go`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
 - [ ] Consider support for a proper standard library. (Or leave it to the end-user)
 - [x] Consider support for a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider support for an automated test runner.
-- [x] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
+- [ ] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
   - Zero static data,
   - lexer,
@@ -97,7 +98,7 @@
     - More dedicated instructions,
       - Dedicated operations for certain constant values.
       - Merging several common instruction sequences into one.
-    - Smarter automatic memory management,
+    - Smarter automatic memory management (Currently we don’t have any...),
       - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors.
       - NAN tagging, a compact value representation.
     - Balanced hash-tables/scatter-tables,
@@ -115,8 +116,8 @@
     - 255 max function parameters (checked and limited).
     - 255 max function arguments (checked and limited).
     - 255 max consecutive function calls (checked and limited).
-    - 255 max scope depth (not limited nor checked yet).
-    - 65535 max. values on stack (limited but not checked yet).
+    - 255 max scope depth (not limited nor checked yet, that’s a mistake...see notes).
+    - 65535 max. values on stack (limited but not checked yet, that’s another mistake...see notes).
 
 ## NOTES
 
@@ -136,7 +137,7 @@
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
 
-- The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called but since the slot has no name, it cannot be referenced.
+- The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called but since the slot has no name, it cannot be referenced, clever.
 
 - The compiler compiles local variables to direct slot access. The local variable’s name never leaves the compiler to make it into the chunk at all. That’s great for performance, but not so great for introspection. When we disassemble these instructions, we can’t show the variable’s name like we could with globals. Instead, we just show the slot number. Erasing local variable names in the compiler is a real issue if we ever want to implement a debugger for our VM. When users step through code, they expect to see the values of local variables organized by their names. To support that, we’d need to output some additional information that tracks the name of each local variable at each stack slot.
 
@@ -146,9 +147,9 @@
 
 - Using the native stack for compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and we could overflow the C stack. Consider artificially limiting this.
 
-- When capturing upvalues, there is a shorter implementation that handles updating either the head pointer or the previous upvalue’s next pointer uniformly by using a pointer to a pointer.
+- When capturing upvalues, there is a shorter implementation that handles updating either the head pointer or the previous upvalue’s next pointer uniformly by using a pointer to a pointer. We should use that instead of the current implementation.
 
-- We wrap every function in an `ObjClosure`, even if the function doesn’t actually close over and capture any surrounding local variables. This has a performance cost, but it simplifies the VM because we can always assume that the function we’re calling is an `ObjClosure`. This means faster calls while fuction creation being a bit slower.
+- We wrap every function in an `ObjClosure`, even if the function doesn’t actually close over and capture any surrounding local variables. This has a performance cost, but it simplifies the VM because we can always assume that the function we’re calling is an `ObjClosure`. This means faster calls while fuction creation being a bit slower and since calls occur more often than creation, that’s a win!
 
 - Right now, there’s no way for a native function to signal a runtime error. In a real implementation, this is something we’d need to support because native functions live in a statically-typed world but are called from a dynamically-typed one. If a user, say, tries to pass a string to `sqrt()`, that native function needs to report a runtime error.
 
