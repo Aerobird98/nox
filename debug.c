@@ -1,11 +1,5 @@
 #include "debug.h"
 
-static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
-    uint8_t constant = chunk->code.values[offset + 1];
-    printf("%-16s %4d '%s'\n", identifier, constant, stringifyValue(vm, chunk->constants.values[constant])->chars);
-    return offset + 2;
-}
-
 static int simpleInstruction(VM *vm, const char *identifier, int offset) {
     printf("%-16s\n", identifier);
     return offset + 1;
@@ -17,11 +11,33 @@ static int byteInstruction(VM *vm, const char *identifier, Chunk *chunk, int off
     return offset + 2;
 }
 
+static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
+    uint8_t constant = chunk->code.values[offset + 1];
+    printf("%-16s %4d '%s'\n", identifier, constant, stringifyValue(vm, chunk->constants.values[constant])->chars);
+    return offset + 2;
+}
+
 static int jumpInstruction(VM *vm, const char *identifier, int sign, Chunk *chunk, int offset) {
     uint16_t jump = (uint16_t)(chunk->code.values[offset + 1] << 8);
     jump |= chunk->code.values[offset + 2];
     printf("%-16s %4d -> %d\n", identifier, offset, offset + 3 + sign * jump);
     return offset + 3;
+}
+
+static int closureInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
+    offset++;
+    uint8_t constant = chunk->code.values[offset++];
+    printf("%-16s %4d '%s'\n", identifier, constant, stringifyValue(vm, chunk->constants.values[constant])->chars);
+
+    ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
+
+    for (int j = 0; j < function->upvalueCount; j++) {
+        int isLocal = chunk->code.values[offset++];
+        int index = chunk->code.values[offset++];
+        printf("%04d    |                     %d %s\n", offset - 2, index, isLocal ? "local" : "upvalue");
+    }
+
+    return offset;
 }
 
 int disassembleInstruction(VM *vm, Chunk *chunk, int offset) {
@@ -131,19 +147,7 @@ int disassembleInstruction(VM *vm, Chunk *chunk, int offset) {
             return simpleInstruction(vm, "OP_RETURN", offset);
         }
         case OP_CLOSURE: {
-            offset++;
-            uint8_t constant = chunk->code.values[offset++];
-            printf("%-16s %4d '%s'\n", "OP_CLOSURE", constant, stringifyValue(vm, chunk->constants.values[constant])->chars);
-
-            ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
-
-            for (int j = 0; j < function->upvalueCount; j++) {
-                int isLocal = chunk->code.values[offset++];
-                int index = chunk->code.values[offset++];
-                printf("%04d    |                     %d %s\n", offset - 2, index, isLocal ? "local" : "upvalue");
-            }
-
-            return offset;
+            return closureInstruction(vm, "OP_CLOSURE", chunk, offset);
         }
         default: {
             printf("Unknown opcode %d\n", instruction);

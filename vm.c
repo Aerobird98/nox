@@ -15,7 +15,7 @@ static void statement(Compiler *compiler);
 
 static void initTable(Table *table) {
     table->count = 0;
-    table->capacity = -1;
+    table->capacity = -1;  // It’s a capacity mask, +1 for actual capacity
     table->fields = NULL;
 }
 
@@ -140,7 +140,7 @@ static void freeTable(Table *table) {
     initTable(table);
 }
 
-/* Data Structures -> Arrays */
+/* Data Structures -> Dynamic Arrays */
 
 static void initValueArray(ValueArray *array) {
     array->values = NULL;
@@ -211,7 +211,7 @@ static void freeIntArray(IntArray *array) {
     initIntArray(array);
 }
 
-/* Data Structures -> Chunk */
+/* Data Structures -> Bytecode Chunk */
 
 static void initChunk(Chunk *chunk) {
     initByteArray(&chunk->code);
@@ -252,7 +252,7 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
             break;
         }
         case TOKEN_ERROR: {
-            // Nothing.
+            // Nothing. Already handled in the lexer.
             break;
         }
         default: {
@@ -781,38 +781,41 @@ static void numberLiteral(Compiler *compiler, bool canAssign) {
     emitConstant(compiler, NUMBER_VAL(num));
 }
 
+/*
 static void stringLiteral(Compiler *compiler, bool canAssign) {
-    /*
-        If our language supported string escape sequences like \\, \", \a, \b, \f, \n, \r, \t, \v or \0, we’d translate those here.
-        Since it doesn’t, we can take the characters between the quotes as they are.
-    */
-
-    /*
     ByteArray buffer;
     initByteArray(&buffer);
 
-    int length = compiler->parser->previous.length - 2;
-    for (int i = 1; i <= length; i++) {
+    for (int i = 1;; i++) {
         char c = compiler->parser->previous.chars[i];
+
+        if (c == '"') {
+            break;
+        }
+        if (c == '\0') {
+            break;
+        }
+
         if (c == '\\') {
-            char next = compiler->parser->previous.chars[++i];
-            switch (next) {
-                case '\\': {
-                    writeByteArray(&buffer, '\\');
-                    break;
-                }
-                case '"': {
+            switch (compiler->parser->previous.chars[++i]) {
+                case '"':
                     writeByteArray(&buffer, '"');
                     break;
-                }
-                case 'n': {
+                case '\\':
+                    writeByteArray(&buffer, '\\');
+                    break;
+                case '0':
+                    writeByteArray(&buffer, '\0');
+                    break;
+                case 'n':
                     writeByteArray(&buffer, '\n');
                     break;
-                }
-                default: {
+                case 't':
+                    writeByteArray(&buffer, '\t');
+                    break;
+                default:
                     syntaxError(compiler->parser, "Unexpected escape character");
                     break;
-                }
             }
         } else {
             writeByteArray(&buffer, c);
@@ -821,9 +824,12 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
 
     ObjString *string = copyString(compiler->vm, (char *)buffer.values, buffer.count);
     freeByteArray(&buffer);
-    emitConstant(compiler, OBJ_VAL(string));
-    */
 
+    emitConstant(compiler, OBJ_VAL(string));
+}
+*/
+
+static void stringLiteral(Compiler *compiler, bool canAssign) {
     ObjString *string = copyString(compiler->vm, compiler->parser->previous.chars + 1, compiler->parser->previous.length - 2);
     emitConstant(compiler, OBJ_VAL(string));
 }

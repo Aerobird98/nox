@@ -161,8 +161,9 @@ static Token number(Lexer *lexer) {
 
 static Token string(Lexer *lexer) {
     while (peek(lexer) != '"' && !isAtEnd(lexer)) {
-        if (peek(lexer) == '\n')
+        if (peek(lexer) == '\n') {
             lexer->line++;
+        }
 
         advance(lexer);
     }
@@ -197,7 +198,7 @@ Token lexToken(Lexer *lexer) {
                 if (peekNext(lexer) == '/') {
                     advance(lexer);
                     advance(lexer);
-                    // Skips the rest of a line-comment. A line-comment goes until the end of the line.
+                    // Skips the rest of a line-comment which goes until the end of the line.
                     while (peek(lexer) != '\n' && !isAtEnd(lexer)) {
                         advance(lexer);
                     }
