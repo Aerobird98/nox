@@ -4,7 +4,7 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s simple but not simplistic.** – It has a clean, familiar and powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
 
-- **It’s small, but not dense.** – The VM implementation is rather compact, readable and heavily-commented. You can skim the whole thing with ease.
+- **It’s small, but not dense.** – The VM implementation is rather compact, readable and logical. You can skim the whole thing with ease.
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
@@ -259,7 +259,7 @@ false || true;  // true
 
 #### **Other**
 
-The period `..` operator is used to concatenate two values of any type as a string:
+The dots `..` operator is used to concatenate two values of any type as a string:
 
 ```
 concatenate .. me;
@@ -318,7 +318,7 @@ If you want to pack a series of statements where a single one is expected, wrap 
 }
 ```
 
-C's “while” statement is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
+C’s “while” statement is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
 
 ```
 for condition {
@@ -336,7 +336,7 @@ for {
 }
 ```
 
-Nox's `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
+Nox’s `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
 ```
 if condition {
@@ -426,8 +426,6 @@ Nox, like most modern languages uses _lexical_ or true _block_ scope for most of
 Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures** and Nox has dedicated support for them which spices up block scope a bit.
 
 A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
-
-let’s see some examples:
 
 TODO
 

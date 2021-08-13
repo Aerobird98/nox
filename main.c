@@ -61,7 +61,7 @@ static EvalResult repl(VM *vm) {
 
 static Value printNative(VM *vm, int argCount, Value *args) {
     if (argCount != 1) {
-        return NIL_VAL;  // Sould return an error like: Too many/few arguments.
+        return NIL_VAL;  // Sould return an error like: Too many/few arguments. TODO: Need a way to handle runtime errors coming from native functions.
     }
 
     printf("%s\n", stringifyValue(vm, args[0])->chars);
@@ -77,7 +77,7 @@ int main(int argc, const char *argv[]) {
     defineNative(&vm, "print", printNative);
 
     if (argc == 1) {
-        printf("%s 0.9.0 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
+        printf("%s 0.9.1 Copyright (c) 2020-2021 Aerobird98\n", argv[0]);
         result = repl(&vm);
     }
 

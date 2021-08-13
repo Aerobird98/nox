@@ -12,7 +12,7 @@
   - Have Finch-like objects and messages.
   - Everything is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
-  - Have Wren-like classes, instances, fields and methods.
+  - Have Wren-like (or Lox variant) classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
 - [ ] Consider support for a hashtag `#` instead of slashes `//` for comments. (Support multiple tokens for comments?)
 - [x] Consider support for block-comments like `/* comment */`.
@@ -29,7 +29,7 @@
 - [ ] Consider support for a ternary operator using keywords like `condition if expression else expression`.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
-- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v` or `\0`.
+- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\n`, `\t` or `\0`.
 - [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
 - [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for usability)
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
@@ -37,7 +37,7 @@
 - [ ] Consider support for the absence of semi-colons in certain conditions.
 - [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the period `..` concatenation operator. (Trade complexity for usability)
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the two dot `..` concatenation operator. (Trade complexity for usability)
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
@@ -46,7 +46,7 @@
   - It would give us a natural way to un-declare a variable and provide a way for safe in-language sandboxing.
   - It would mess up our carefully designed scope rules.
 - [ ] Consider support for less constrained arity checking, or non at all.
-  - If you pass too many arguments, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones.
+  - If you pass too many arguments, the extra ones will be ignored (or maybe emit an error?). If you don’t pass enough, it will assign `nil` to the missing ones.
   - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state).
   - Passing too many however sould be an error since the extra ones are unnecessary.
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
@@ -73,7 +73,7 @@
 - [ ] Consider support for a field access operator like `.` for collections.
 - [ ] Consider support for a method access operator like `:` for collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
-  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the period `..` token).
+  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the two dot `..` token).
 - [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - Always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
@@ -88,10 +88,11 @@
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
   - Zero static data,
   - lexer,
-  - parser and compiler,
-    - Pratt parser
-    - See: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/
-    - Single-pass compiler
+  - parser,
+    - Pratt parser,
+    - See: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/.
+  - compiler
+    - Single-pass compiler.
   - VM,
     - Register-based or Stack-based bytecode VM,
     - Computed gotos for faster decoding and dispatching of instructions,
@@ -101,13 +102,14 @@
     - Smarter automatic memory management (Currently we don’t have any...),
       - Concurrent Generational GC with Incremental Mark-Sweep and Copying collectors.
       - NAN tagging, a compact value representation.
+    - Optimized dynamic arrays
     - Balanced hash-tables/scatter-tables,
       - Robin Hood hashing with backwards shifting and cache friendly linear probing while keeping track of the global min and max PSL to minimize probe length,
-      - See: https://programming.guide/robin-hood-hashing.html
+      - See: https://programming.guide/robin-hood-hashing.html,
       - Good hash-function,
         - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
-        - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible. We want it to scatter values across the whole numeric range to minimize collisions and clustering.
-        - **It must be fast.** – Every operation on the hash-table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage.
+        - **It must be uniform.** – Given a typical set of inputs, it should produce a wide and evenly-distributed range of output numbers, with as few clumps or patterns as possible (idealy none). We want it to scatter values across the whole numeric range to minimize collisions and clustering (or to eleminate them entirely).
+        - **It must be fast.** – Every operation on the hash-table requires us to hash the key first. If hashing is slow, it can potentially cancel out the speed of the underlying array storage (which needs to be fast too).
   - Well-defined hard-coded limits.
     - 65535 max code jump distance back and forth (checked and limited).
     - 255 max constants in chunk (checked and limited).
@@ -127,7 +129,7 @@
 
 - Most dynamic-array implementations have a minimum threshold and a growth factor. We picked the numbers 8 and 2 somewhat arbitrarily. The right way to pick a value for these is to profile against real-world usage and see which constants make the best performance trade-off between extra grows versus wasted space.
 
-- Most hash-table implementations have a max load factor. An ideal max load factor varies based on the hash function, collision-handling strategy, and typical keysets you’ll see. We picked the number 0.75 or 75% somewhat arbitrarily. The right way to pick a value for this is to profile against real-world datasets.
+- Most hash-table implementations have a max load factor. An ideal max load factor varies based on the hash function, collision-handling strategy, and typical keysets you’ll see. We picked the number 0.75 or 75% somewhat arbitrarily. The right way to pick a value for this is to profile against real-world datasets. See: https://programming.guide/robin-hood-hashing.html
 
 - In the chunk, we store a separate array of integers that parallels the bytecode. Each number in the array is the line number for the corresponding byte in the bytecode. Our encoding of line information is hilariously wasteful of memory, but it does do one thing right: it keeps the line information in a separate array instead of interleaving it in the bytecode itself. Since line information is only used when a runtime error occurs, we don’t want it between the instructions, taking up precious space in the CPU cache and causing more cache misses as the VM skips past it to get to the opcodes and operands it cares about.
 
@@ -137,7 +139,7 @@
 
 - The VM’s stack has a fixed size, and we don’t check if pushing a value overflows it. This means the wrong series of instructions could cause our VM to crash or go into undefined behavior.
 
-- The compiler implicitly claims stack slot zero, for the VM's own internal use. It's holding the function being called but since the slot has no name, it cannot be referenced, clever.
+- The compiler implicitly claims stack slot zero, for the VM’s own internal use. It’s holding the function being called but since the slot has no name, it cannot be referenced, clever.
 
 - The compiler compiles local variables to direct slot access. The local variable’s name never leaves the compiler to make it into the chunk at all. That’s great for performance, but not so great for introspection. When we disassemble these instructions, we can’t show the variable’s name like we could with globals. Instead, we just show the slot number. Erasing local variable names in the compiler is a real issue if we ever want to implement a debugger for our VM. When users step through code, they expect to see the values of local variables organized by their names. To support that, we’d need to output some additional information that tracks the name of each local variable at each stack slot.
 
@@ -161,4 +163,4 @@
 
 ## PLANS WITH THE LANGUAGE — A CONFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8 and others.
+“It has been built for performance trough leveraging the vulkan API. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8 and others.”

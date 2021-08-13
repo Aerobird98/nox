@@ -1,9 +1,10 @@
-- **It’s concurrent.** – Lightweight *fibers* are core to the execution model and let you organize your program into a flock of communicating coroutines.
+We need some kind of concurency... Wren fibers to the rescue!
 
+- **It’s concurrent.** – Lightweight *fibers* are core to the execution model and let you organize your sripts into a flock of communicating coroutines.
 
 Here is Nox’s entire grammar in all of its glory:
 
-
+```
 DIGIT          -> "0" ... "9" ;
 ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
@@ -44,30 +45,38 @@ funStmt    -> "fun" "(" parameters? ")" blockStmt ;
 statement      -> exprStmt | blockStmt | returnStmt | ifStmt | matchStmt | forStmt | funStmt | varStmt ;
 
 script         -> statement* EOF ;
+```
 
 
 The following are all of the reserved keywords:
 
-and else false for fun if match nil not or return true var
+```
+and break continue else false for fun if match nil not or return true var
+```
 
 
-C's “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
+C’s “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
 
+```
 for condition {
     statement;
     statement;
 }
+```
 
 If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
 
+```
 for {
     statement;
     statement;
 }
+```
 
 
-Nox's `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
+Nox’s `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
+```
 if condition
 {
     statement;
@@ -88,10 +97,12 @@ else
     statement;
     statement;
 }
+```
 
 
-C's “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached.
+C’s “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached.
 
+```
 match condition {
     case {
         statement;
@@ -118,9 +129,11 @@ match condition {
         statement;
     }
 }
+```
 
 A `match` statement without a condition is the same as `match true`. This construct can be a clean way to write long `if`-`else if`-`else` chains.
 
+```
 match {
     condition {
         statement;
@@ -147,27 +160,30 @@ match {
         statement;
     }
 }
+```
 
 If we add this `match` statement then `if`-`else` becomes unnecessary, removing it reduces language complexity and trades two keywords for one which is nice.
 
 
-The dots `..` operator is used to concatenate two values of any type as a string:
+The two dot `..` operator is used to concatenate two values of any type as a string:
 
+```
 concatenate .. me;
+```
 
+Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don’t pass enough, it will assign `nil` to the missing ones. Although we realy sould return an error when too many is given.
 
-Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don't pass enough, it will assign `nil` to the missing ones. Although we realy sould return an error when too many is given.
-
+```
 fun someFun(a, b, c, d) {}
 someFun(1, 2); // Here 'c' and 'd' will be nil.
 someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored.
+```
 
-If we take this route, consider Lua's approach in this.
+If we take this route, consider Lua’s approach in this or error out when too many arguments are given.
 
+Other syntax Nox should support. Table and array literals, subscript `[ ]`, length `#` and field access `.` operators. We also need to allow for a few basic escape sequences in string literals like `\\`, `\"`, `\n`, `\t` and `\0`. Also consider adding the `continue` and `break` keywords as well.
 
-Other syntax Nox should support. Table and array literals, subscript `[ ]`, length `#` and field access `.` operators. We also need to allow for a few basic escape sequences in string literals like `\\`, `\"`, `\n`.
-
-
+```
 var someTbl = {
     a = "a",
     b = "b",
@@ -311,3 +327,4 @@ print(someArray[-3]); // c
 #"abc";                        // 3
 #[ "a", "b", "c" ];            // 3
 #{ a = "a", b = "b", c = "c" } // 3
+```
