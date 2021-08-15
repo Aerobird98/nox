@@ -1,6 +1,4 @@
-# Makefile for building a single configuration of the interpreter. It expects
-# some optional variables to be passed in for:
-
+# Optional parameters
 GG ?= 0
 NM ?= nox
 CC ?= gcc
