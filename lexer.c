@@ -307,6 +307,9 @@ Token lexToken(Lexer *lexer) {
         case '.': {
             return makeToken(lexer, match(lexer, '.') ? TOKEN_DOT_DOT : TOKEN_DOT);
         }
+        case '#': {
+            return makeToken(lexer, TOKEN_HASHTAG);
+        }
         case '!': {
             return makeToken(lexer, match(lexer, '=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);
         }

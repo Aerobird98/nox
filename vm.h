@@ -31,6 +31,7 @@ typedef enum eOpCode {
     OP_NOT,
     OP_NEGATE,
     OP_CONCAT,
+    OP_LENGTH,
     OP_JUMP,
     OP_AND,
     OP_OR,

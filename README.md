@@ -6,13 +6,13 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s small, but not dense.** – The VM implementation is rather compact, readable and logical. You can skim the whole thing with ease.
 
-- **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact value representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
+- **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact _value_ representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
 - **It’s flexible and sustainable.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
 ## Grammar
 
-Here is Nox’s entire grammar in all of its glory. 
+Here is Nox’s entire grammar in all of its glory.
 
 ### Helpers
 
@@ -22,6 +22,8 @@ In order to keep the rules a little cleaner, some of the grammar is split out in
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 arguments      -> expression ( "," expression )* ;
 ```
+
+An _argument_ is an actual _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function.
 
 ### Lexical
 
@@ -40,12 +42,14 @@ NIL            -> "nil" ;
 
 ### Syntactic
 
-The syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode. Expressions produce values and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
+The syntactic grammar is context-free and used by the parser to parse the linear-sequence of tokens into tight stack-based bytecode.
+
+*Expression*s produce *value*s and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
 primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
 call           -> primary ( "(" arguments? ")" )* ;
-unary          -> ( "not" | "!" | "-" ) unary | call ;
+unary          -> ( "not" | "!" | "-"  | "#" ) unary | call ;
 factor         -> unary ( ( "/" | "*" ) unary )* ;
 term           -> factor ( ( "-" | "+" | ".." ) factor )* ;
 comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
@@ -57,7 +61,7 @@ assignment     -> IDENTIFIER "=" assignment | Logical_or ;
 expression     -> assignment ;
 ```
 
-Regular statements produce side effects, but don’t introduce bindings:
+Regular *statement*s produce side effects, but don’t introduce bindings:
 
 ```
 blockStmt      -> "{" ( statement* )? "}" ;
@@ -65,21 +69,21 @@ exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
 ```
 
-Branching and looping constructs are statements that _decide_ whether or not to do; or how many times to loop something:
+Branching and looping constructs are *statement*s that _decide_ whether or not to do; or how many times to loop something:
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" expression? blockStmt ;
 ```
 
-Declarations are statements whose side effects bind new identifiers:
+Declarations are *statement*s whose side effects bind new identifiers:
 
 ```
 varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
 funStmt        -> "fun" "(" parameters? ")" blockStmt ;
 ```
 
-A script is simply a series of statements:
+A script is simply a series of *statement*s:
 
 ```
 statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | varStmt | funStmt ;
@@ -142,9 +146,9 @@ ALL_CAPS
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
 
-- **Booleans** – You can’t code without logic and you can’t logic without Boolean values. “true” and “false”, the yin and yang of software.
+- **Booleans** – You can’t code without logic and you can’t logic without Boolean _values_. “true” and “false”, the yin and yang of software.
 
-  There are two Boolean values, obviously, and a literal for each one:
+  There are two Boolean _values_, obviously, and a _literal_ for each one:
 
   ```
   true;  // Not false.
@@ -153,7 +157,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point.
 
-  There are only two distinct literals for numbers:
+  There are only two distinct *literal*s for numbers:
 
   ```
   1234;   // An integer.
@@ -162,7 +166,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Strings** – Nox only has raw-strings currently which means no escape-sequences or formating is possible.
 
-  Like most languages, their literals are enclosed in double quotes:
+  Like most languages, their *literal*s are enclosed in double quotes:
 
   ```
   "A string"; // A string.
@@ -170,17 +174,17 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      // This is a string, not a number.
   ```
 
-- **Functions** – Nox has first-class functions which are real values, can be stored in variables, passed around etc.
+- **Functions** – Nox has first-class functions which are real *value*s, can be stored in variables, passed around etc.
 
-  They don’t have their own literals, instead we create them trough `fun` statements which we discuss later on.
+  They don’t have their own *literal*s, instead we create them trough `fun` *statement*s which we discuss later on.
 
-- **Nil** – There’s one last built-in value, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
+- **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-Any value can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” values.
+Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
 
 ### Expressions
 
-If built-in values and their literals are atoms, then **expression**s must be the molecules. Most of these will be familiar.
+If built-in *value*s and their *literal*s are atoms, then **expression**s must be the molecules. Most of these will be familiar.
 
 #### **Arithmetic**
 
@@ -212,14 +216,14 @@ greaterThan >= orEqual;
 
 All of these operators work on numbers, and it’s an error to pass any other types to them.
 
-We can test two values of any kind for equality or inequality:
+We can test two *value*s of any kind for equality or inequality:
 
 ```
 1 == 2;         // false
 "cat" != "dog"; // true
 ```
 
-Even different types. Values of different types are _never_ equivalent. Nox dislikes implicit type conversions:
+Even different types. *Value*s of different types are _never_ equivalent. Nox dislikes implicit type conversions:
 
 ```
 3.14 == "pi"; // false
@@ -237,7 +241,7 @@ not false; // true
 !false;    // true
 ```
 
-An `and` logical operator or ampersands `&&` determines if two values are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
+An `and` logical operator or ampersands `&&` determines if two *value*s are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
 ```
 true and false; // false
@@ -247,7 +251,7 @@ true && false; // false
 true && true;  // true
 ```
 
-And an `or` logical operator or pipes `||` determines if _either_ of two values (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
+And an `or` logical operator or pipes `||` determines if _either_ of two *value*s (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
 ```
 false or false; // false
@@ -257,33 +261,39 @@ false || false; // false
 false || true;  // true
 ```
 
-#### **Other**
+#### **String**
 
-The dots `..` operator is used to concatenate two values of any type as a string:
+The dots `..` operator is used to concatenate two *value*s of any type as a string:
 
 ```
 concatenate .. me;
+```
+
+A hashtag `#` is used to get the length of a _value_ of any type as a string:
+
+```
+#MeasureMe
 ```
 
 #### **Precedence and associativity**
 
 All of these operators have the same precedence and associativity that you’d expect coming from C and other languages. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
-| PREC. | OPERATOR                                        | DESCRIPTION                | ASSOCIATES |
-| ----- | ----------------------------------------------- | -------------------------- | ---------- |
-| 10    | `someVar` `nil` `true` `false` `"string"` `123` | Identifier, Literal        | Left       |
-| 9     | `( )`                                           | Call                       | Left       |
-| 8     | `!` `not` `-`                                   | Logical not, Negate        | Right      |
-| 7     | `*` `/`                                         | Multiply, Divide           | Left       |
-| 6     | `+` `-` `..`                                    | Add, Subtract, Concatenate | Left       |
-| 5     | `<` `>` `<=` `>=`                               | Comparison                 | Left       |
-| 4     | `==` `!=`                                       | Equality, Inequality       | Left       |
-| 3     | `&&` `and`                                      | Logical and                | Left       |
-| 2     | `\|\|` `or`                                     | Logical or                 | Left       |
-| 1     | `=`                                             | Assignment                 | Right      |
-| 0     |                                                 |                            |            |
+| PREC. | OPERATOR                                           | DESCRIPTION                 | ASSOCIATES |
+| ----- | -------------------------------------------------- | --------------------------- | ---------- |
+| 10    | `identifier` `nil` `true` `false` `"string"` `123` | Identifier, Literal         | Left       |
+| 9     | `( )`                                              | Call                        | Left       |
+| 8     | `!` `not` `-` `#`                                  | Logical not, Negate, Length | Right      |
+| 7     | `*` `/`                                            | Multiply, Divide            | Left       |
+| 6     | `+` `-` `..`                                       | Add, Subtract, Concatenate  | Left       |
+| 5     | `<` `>` `<=` `>=`                                  | Comparison                  | Left       |
+| 4     | `==` `!=`                                          | Equality, Inequality        | Left       |
+| 3     | `&&` `and`                                         | Logical and                 | Left       |
+| 2     | `\|\|` `or`                                        | Logical or                  | Left       |
+| 1     | `=`                                                | Assignment                  | Right      |
+| 0     |                                                    |                             |            |
 
-It shows which expressions have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of expressions are ordered.
+It shows which *expression*s have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of *expression*s are ordered.
 
 In cases where the precedence isn’t what you want, you can use parentheses `( )` to group stuff:
 
@@ -294,22 +304,22 @@ In cases where the precedence isn’t what you want, you can use parentheses `( 
 
 ### Statements
 
-Nox has both expressions and **statement**s. Where an expression’s main job is to produce a value, a statement’s job is to produce an effect.
+Nox has both *expression*s and **statement**s. Where an _expression_’s main job is to produce a _value_, a _statement_’s job is to produce an effect.
 
-A semi-colon `;` is used to separate statements:
+A semi-colon `;` is used to separate *statement*s:
 
 ```
 statement; statement;
 statement;
 ```
 
-An expression followed by a semi-colon `;` promotes the expression to _statement-hood_. This is called, an **expression statement**:
+An _expression_ followed by a semi-colon `;` promotes the _expression_ to _statement-hood_. This is called, an **expression statement**:
 
 ```
 "expression";
 ```
 
-If you want to pack a series of statements where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for blocks:
+If you want to pack a series of *statement*s where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for *block*s, they also create **scopes** which we will discuss later:
 
 ```
 {
@@ -318,7 +328,7 @@ If you want to pack a series of statements where a single one is expected, wrap 
 }
 ```
 
-C’s “while” statement is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
+C’s “while” _statement_ is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condtition of `for` *statement*s and the braces `{ }` are always required.
 
 ```
 for condition {
@@ -336,7 +346,7 @@ for {
 }
 ```
 
-Nox’s `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
+Nox’s `if` *statement*s are like its `for` loops; the _expression_ need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
 ```
 if condition {
@@ -357,13 +367,13 @@ else {
 }
 ```
 
-We declare variables using `var` statements. Variables are named slots for storing values and since Nox is dynamicaly typed, they can store values of any type and a single one can even store values of different types at different times:
+We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamicaly typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times:
 
 ```
 var someVar = "value";
 ```
 
-If the initializer is omited, the variable’s value defaults to `nil`.
+If the initializer is omited, the variable’s _value_ defaults to `nil`.
 
 ```
 var nilVar;
@@ -381,19 +391,19 @@ And assign to them with the equality `=` operator. It’s an error to reference 
 someVar = "value";
 ```
 
-We declare functions with `fun` statements. They are kinds of *literal*s — notations that produce values of a built-in type:
+We declare functions with `fun` *statement*s. They are kinds of *literal*s — notations that produce *value*s of a built-in type:
 
 ```
 fun someFun() {}
 ```
 
-You can declare a function with *parameter*s as well:
+You can declare a function with **parameter**s as well:
 
 ```
 fun someFun(a, b) {}
 ```
 
-The body of a function is surrouded by braces `{ }`. Inside them you can return a value using a `return` statement. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
+The body of a function is surrouded by braces `{ }` and it functions much like *block*s. Inside them you can return a _value_ using a `return` _statement_. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
 
 ```
 fun someFun() {
@@ -401,7 +411,7 @@ fun someFun() {
 }
 ```
 
-A function call with *argument*s looks the same as it does in C and other languages:
+A function call with **argument**s looks the same as it does in C and other languages:
 
 ```
 someFun(a, b);
@@ -421,13 +431,74 @@ someFun;   // This is just a reference.
 
 ### Scope
 
-Nox, like most modern languages uses _lexical_ or true _block_ scope for most of its variables. It has static resolution for block-scoped *local*s and dynamic resolution for top-level *global*s.
+Nox is a lexically scoped language. A variable usage thus refers to the preceding declaration with the same identifier in the innermost scope that encloses the _expression_ where the variable is used. Too much? Read on.
 
-Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures** and Nox has dedicated support for them which spices up block scope a bit.
+In Nox, every _block_ “creates” a scope which can have its own variables visible only inside its body:
 
-A variable usage thus refers to the preceding declaration with the same name in the innermost scope that encloses the expression where the variable is used.
+```
+{
+  var a = 1;
+  print(a);       // 1
+  {
+    var b = 2;
+    print(a);     // 1
+    print(b);     // 2
+    {
+      var c = 3;
+      print(a);   // 1
+      print(b);   // 2
+      print(c);   // 3
+    }
+    print(a);     // 1
+    print(b);     // 2
+    //print(c);   // Error: Undefined variable 'c'.
+  }
+  print(a);       // 1
+  //print(b);     // Error: Undefined variable 'b'.
+  //print(c);     // Error: Undefined variable 'c'.
+}
+```
 
-TODO
+It’s an error to have two variables with the same identifier in the same scope:
+
+```
+{
+  var a = 1;
+  var a = 1; // Error: Variable is already in scope near 'a'.
+}
+```
+
+But it’s OK to have two variables with the same identifier in different scopes, even when the scopes overlap such that both are visible at the same time. That’s _shadowing_ and is not an error:
+
+```
+{
+  var a = 1;
+  print(a);    // 1
+  {
+    var a = 2;
+    print(a);  // 2
+  }
+}
+```
+
+Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures**. A variable used by a closure is called an **upvalue** inside its body:
+
+```
+fun closure() {
+  var outside = "outside";
+
+  fun inner() {
+    print(outside);
+  }
+
+  return inner;
+}
+
+var fn = closure();
+fn();
+```
+
+Here, `inner()` accesses a variable declared outside of its body in the surrounding function. For that to work, `inner()` has to “hold on” to references to any surrounding variables that it uses so that they stay around even after the outer function has returned.
 
 ## Development
 
@@ -439,9 +510,9 @@ Nox lives on [Github](). To play around with it, sync it down then:
 - Run `make GG=1` to build in verbose _debug_.
 - Run `make clean` to clean built files.
 
-Once you’ve got it built and running without arguments, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
+Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
 
-If you run it with a single argument, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension.
+If you run it with a single _argument_, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension. Actualy the compiler do not complain if you pass it any other file extension as long as it contains valid source code.
 
 Otherwise it will signal an error.
 

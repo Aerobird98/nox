@@ -51,7 +51,7 @@
   - Passing too many however sould be an error since the extra ones are unnecessary.
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
 - [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
- - Variables declared with `var` are remain mutable.
+- Variables declared with `var` are remain mutable.
 - [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
 - [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
