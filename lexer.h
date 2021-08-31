@@ -13,6 +13,7 @@ typedef enum eTokenType {
     TOKEN_COMMA,
     TOKEN_DOT,
     TOKEN_DOT_DOT,
+    TOKEN_HASHTAG,
     TOKEN_MINUS,
     TOKEN_PLUS,
     TOKEN_SEMICOLON,

@@ -902,6 +902,10 @@ static void unary(Compiler *compiler, bool canAssign) {
             emitByteAtLine(compiler, OP_NEGATE, operatorLine);
             break;
         }
+        case TOKEN_HASHTAG: {
+            emitByteAtLine(compiler, OP_LENGTH, operatorLine);
+            break;
+        }
         default: {
             return;  // Unreachable.
         }
@@ -998,6 +1002,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
     {NULL, NULL, PREC_NONE},          // TOKEN_DOT
     {NULL, binary, PREC_TERM},        // TOKEN_DOT_DOT
+    {unary, NULL, PREC_TERM},         // TOKEN_HASHTAG
     {unary, binary, PREC_TERM},       // TOKEN_MINUS
     {NULL, binary, PREC_TERM},        // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},          // TOKEN_SEMICOLON
@@ -1605,6 +1610,13 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));
+                break;
+            }
+            case OP_LENGTH: {
+                ObjString *a = stringifyValue(vm, PEEK1());
+                int length = a->length;
+                DROP();
+                PUSH(NUMBER_VAL(length));
                 break;
             }
             case OP_JUMP: {

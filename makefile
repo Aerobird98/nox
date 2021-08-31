@@ -1,9 +1,10 @@
-# Optional parameters
+# Optional parameters.
 GG ?= 0
 NM ?= nox
 CC ?= gcc
 RM ?= rm
 
+# Compiler flags.
 CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 
 # DEBUG configuration.

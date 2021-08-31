@@ -157,7 +157,7 @@ int disassembleInstruction(VM *vm, Chunk *chunk, int offset) {
 }
 
 void disassembleChunk(VM *vm, Chunk *chunk, const char *identifier) {
-    printf("== %s ==\n", identifier);
+    printf("=== %s ===\n", identifier);
 
     for (int offset = 0; offset < chunk->code.count;) {
         offset = disassembleInstruction(vm, chunk, offset);
