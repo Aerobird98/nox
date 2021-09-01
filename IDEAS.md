@@ -4,57 +4,57 @@
 
 - [x] Consider support for imperative programing paradigms.
   - Have statements with side effects alongside expressions.
-- [ ] Consider support for declarative programming paradigms.
+- [-] Consider support for declarative programming paradigms.
   - Have “pure” functions, no statements with side effects only expressions.
 - [x] Consider support for functional programing paradigms.
   - Have first-class functions and closures.
-- [ ] Consider support for prototype-based programing paradigms.
+- [-] Consider support for prototype-based programing paradigms.
   - Have Finch-like objects and messages.
   - Everything is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
   - Have Wren-like (or Lox variant) classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
-- [ ] Consider support for a hashtag `#` instead of slashes `//` for comments. (Support multiple tokens for comments?)
+- [-] Consider support for a hashtag `#` instead of slashes `//` for comments. (Support multiple tokens for comments?)
 - [x] Consider support for block-comments like `/* comment */`.
 - [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
 - [x] Consider support for the `not` keyword for “logical not” alongside the prefix bang `!`.
 - [ ] Consider support for a power operator like `**`.
 - [ ] Consider support for a modulo operator like `%`.
-- [ ] Consider support for an integer division operator like `//`.
+- [ ] Consider support for an integer division operator like `//` or use something else.
 - [ ] Consider support for bitwise operators like `&`, `|`, `^`, `~`, `<<` or `>>` while fixing C’s presedence.
 - [x] Consider support for ampersands `&&` and pipes `||` for “logical and” and “logical or” alongside the keywords `and` and `or`.
-- [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
-- [ ] Consider support for increment, decrement operators like `++` or `--`.
-- [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for a ternary operator using keywords like `condition if expression else expression`.
+- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\n`, `\t` or `\0`.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
-- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\n`, `\t` or `\0`.
-- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
 - [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for usability)
+- [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
+- [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
+- [ ] Consider support for increment, decrement operators like `++` or `--`.
 - [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency. (Trade complexity for consistency)
-- [ ] Consider support for the absence of semi-colons in certain conditions.
-- [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
+- [-] Consider support for C’s ternary (conditional) `?:` operator.
+- [-] Consider support for a ternary operator using keywords like `condition if expression else expression`.
+- [-] Consider support for the absence of semi-colons in certain conditions.
+- [-] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the two dot `..` concatenation operator. (Trade complexity for usability)
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the dots `..` concatenation operator. (Trade complexity for usability)
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
   - It makes sense because the top-level is almost like an implicitly created `main` function.
-- [ ] Consider support for allowing implicit variable declarations with everything uninitialized, initialized to `nil`.
+- [-] Consider support for allowing implicit variable declarations with everything uninitialized, initialized to `nil`.
   - It would give us a natural way to un-declare a variable and provide a way for safe in-language sandboxing.
   - It would mess up our carefully designed scope rules.
 - [ ] Consider support for less constrained arity checking, or non at all.
   - If you pass too many arguments, the extra ones will be ignored (or maybe emit an error?). If you don’t pass enough, it will assign `nil` to the missing ones.
   - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state).
   - Passing too many however sould be an error since the extra ones are unnecessary.
-- [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
-- [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
-- Variables declared with `var` are remain mutable.
-- [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
-- [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
-- [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
+- [-] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
+- [-] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
+  - Variables declared with `var` are remain mutable.
+- [-] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
+- [-] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
+- [-] Consider support for multi-value returns like `return 1, 2, 3;`.
 - [x] Consider support for some user-facing APIs.
   - We sould at very least need a way to...
     - Resolve _global_ variables defined in the language from C,
@@ -71,9 +71,9 @@
   - Negative-indices count from the end of strings and collections.
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
 - [ ] Consider support for a field access operator like `.` for collections.
-- [ ] Consider support for a method access operator like `:` for collections.
+- [-] Consider support for a method access operator like `:` for collections.
 - [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
-  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the two dot `..` token).
+  - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the dots `..` token).
 - [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - Always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
@@ -104,7 +104,7 @@
       - NAN tagging, a compact value representation.
     - Optimized dynamic arrays
     - Balanced hash-tables/scatter-tables,
-      - Robin Hood hashing with backwards shifting and cache friendly linear probing while keeping track of the global min and max PSL to minimize probe length,
+      - Robin Hood hashing with backwards shifting and cache friendly linear probing while keeping track of the global min and max PSL to minimize probe length. Smarter algorithms probably more vulnerable for bad hash-functions than general ones,
       - See: https://programming.guide/robin-hood-hashing.html,
       - Good hash-function,
         - **It must be deterministic.** – The same input must always hash to the same number. If the same variable ends up in different buckets at different points in time, it’s gonna get really hard to find it.
@@ -131,7 +131,7 @@
 
 - Most hash-table implementations have a max load factor. An ideal max load factor varies based on the hash function, collision-handling strategy, and typical keysets you’ll see. We picked the number 0.75 or 75% somewhat arbitrarily. The right way to pick a value for this is to profile against real-world datasets. See: https://programming.guide/robin-hood-hashing.html
 
-- In the chunk, we store a separate array of integers that parallels the bytecode. Each number in the array is the line number for the corresponding byte in the bytecode. Our encoding of line information is hilariously wasteful of memory, but it does do one thing right: it keeps the line information in a separate array instead of interleaving it in the bytecode itself. Since line information is only used when a runtime error occurs, we don’t want it between the instructions, taking up precious space in the CPU cache and causing more cache misses as the VM skips past it to get to the opcodes and operands it cares about.
+- In the chunk, we store a separate array of integers that parallels the bytecode. Each number in the array is the line number for the corresponding byte in the bytecode. Our encoding of line information is hilariously wasteful of memory, but it does do one thing right: it keeps the line information in a separate array instead of interleaving it in the bytecode itself. Since line information is only used when a runtime error occurs, we don’t want it between the instructions, taking up precious space in the CPU cache and causing more cache misses as the VM skips past it to get to the opcodes and operands it cares about. (I personaly prefer row, col data instead of just a line number...)
 
 - Reading and writing the ip field is one of the most frequent operations inside the bytecode loop. Right now, we access it through a pointer to the current `CallFrame`. That requires a pointer indirection which may force the CPU to bypass the cache and hit main memory. That can be a real performance sink. Storing the frame in a local variable encourages the C compiler to keep that pointer in a register. That speeds up access to the frame’s ip. There’s no guarantee that the compiler will do this, but there’s a good chance it will. Ideally, we’d keep the ip itself in a native CPU register. C doesn’t let us require that without dropping into inline assembly, but we can structure the code to encourage the compiler to make that optimization. If we store the ip directly in a C local variable and mark it register, there’s a good chance the C compiler will accede to our polite request. This does mean we need to be careful to load and store the local ip back into the correct `CallFrame` when starting and ending function calls.
 
@@ -155,7 +155,7 @@
 
 - Right now, there’s no way for a native function to signal a runtime error. In a real implementation, this is something we’d need to support because native functions live in a statically-typed world but are called from a dynamically-typed one. If a user, say, tries to pass a string to `sqrt()`, that native function needs to report a runtime error.
 
-- In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the “traversed” mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice.
+- In the yet-to-be-implemented GC’s sweep phase, we don’t need to reset the mark. We can just use another number as the “traversed” mark for the next traversal. We can increment the mark at each traversal, and wrap it around a fixed bound that must be higher than the total number of colors we need, plus one. This saves us one write per non-freed object, which is nice. Clever.
 
 - Our error handling is rather... parse. All errors are fatal and immediately halt the VM. There’s no way for user code to recover from an error.
 
@@ -163,4 +163,4 @@
 
 ## PLANS WITH THE LANGUAGE — A CONFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-“It has been built for performance trough leveraging the vulkan API. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8 and others.”
+“It has been built for performance trough leveraging the vulkan API trough SDL. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8 and others. A fictional console maybe? Develop real hardware for it like playdate?”
