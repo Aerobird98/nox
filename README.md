@@ -16,14 +16,14 @@ Here is Nox’s entire grammar in all of its glory.
 
 ### Helpers
 
-In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules presented here:
+In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules presented here.
+
+An _argument_ is an actual _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function:
 
 ```
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 arguments      -> expression ( "," expression )* ;
 ```
-
-An _argument_ is an actual _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function.
 
 ### Lexical
 
@@ -319,7 +319,7 @@ An _expression_ followed by a semi-colon `;` promotes the _expression_ to _state
 "expression";
 ```
 
-If you want to pack a series of *statement*s where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for *block*s, they also create **scopes** which we will discuss later:
+If you want to pack a series of *statement*s where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for *block*s, they also “create” **scopes** which we will discuss later:
 
 ```
 {

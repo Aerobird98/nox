@@ -128,6 +128,9 @@ int disassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_CONCAT: {
             return simpleInstruction(vm, "OP_CONCAT", offset);
         }
+        case OP_LENGTH: {
+            return simpleInstruction(vm, "OP_LENGTH", offset);
+        }
         case OP_JUMP: {
             return jumpInstruction(vm, "OP_JUMP", 1, chunk, offset);
         }
