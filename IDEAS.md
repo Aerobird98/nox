@@ -145,7 +145,7 @@
 
 - Our simple local array is well suited for calculating the stack slot of each local variable. But it means that when the compiler resolves a reference to a variable, we have to search through the array, this also applies more-or-less to upvalues.
 
-- There’s nothing preventing us from closing the outermost function scope in the compiler and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so was just unnecessary because the runtime discards all of the stack slots used by the function implicitly when it pops the call frame.
+- There’s nothing preventing us from closing the outermost function scope in the compiler whne we are done with it and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so was just unnecessary because the runtime discards all of the stack slots used by the function implicitly when it pops the call frame.
 
 - Using the native stack for compiler structs does mean our compiler has a practical limit on how deeply nested function declarations can be. Go too far and we could overflow the C stack. Consider artificially limiting this.
 

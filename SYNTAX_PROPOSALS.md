@@ -1,6 +1,6 @@
 We need some kind of concurency... Wren fibers to the rescue!
 
-- **It’s concurrent.** – Lightweight *fibers* are core to the execution model and let you organize your sripts into a flock of communicating coroutines.
+- **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your scripts into a flock of communicating coroutines.
 
 Here is Nox’s entire grammar in all of its glory:
 
@@ -32,6 +32,8 @@ expression     -> assignment ;
 exprStmt       -> expression ";" ;
 blockStmt      -> "{" ( statement* )? "}" ;
 returnStmt     -> "return" expression? ";" ;
+breakStmt      -> "break" ";" ;
+continueStmt   -> "continue" ";" ;
 
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 matchStmt      -> "match" expression? "{" ( ( ( expression | "*" ) blockStmt )* )? "}" ;
@@ -47,13 +49,11 @@ statement      -> exprStmt | blockStmt | returnStmt | ifStmt | matchStmt | forSt
 script         -> statement* EOF ;
 ```
 
-
 The following are all of the reserved keywords:
 
 ```
 and break continue else false for fun if match nil not or return true var
 ```
-
 
 C’s “while” statement is spelled `for` in Nox which is its only looping statement. Unlike C, there are no parentheses surrounding the condtition of `for` statements and the braces `{ }` are always required.
 
@@ -72,7 +72,6 @@ for {
     statement;
 }
 ```
-
 
 Nox’s `if` statements are like its `for` loops; the expression need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
@@ -98,7 +97,6 @@ else
     statement;
 }
 ```
-
 
 C’s “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached.
 
@@ -164,33 +162,33 @@ match {
 
 If we add this `match` statement then `if`-`else` becomes unnecessary, removing it reduces language complexity and trades two keywords for one which is nice.
 
-
-The two dot `..` operator is used to concatenate two values of any type as a string:
-
-```
-concatenate .. me;
-```
-
 Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don’t pass enough, it will assign `nil` to the missing ones. Although we realy sould return an error when too many is given.
 
 ```
 fun someFun(a, b, c, d) {}
 someFun(1, 2); // Here 'c' and 'd' will be nil.
-someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored.
+someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored or sould raise an error.
 ```
 
 If we take this route, consider Lua’s approach in this or error out when too many arguments are given.
 
-Other syntax Nox should support. Table and array literals, subscript `[ ]`, length `#` and field access `.` operators. We also need to allow for a few basic escape sequences in string literals like `\\`, `\"`, `\n`, `\t` and `\0`. Also consider adding the `continue` and `break` keywords as well.
+Other syntax Nox should support. Table and array literals, subscript `[ ]`, length `#` field access `.`, modulo `%`, integer division and bitwise (`&`, `|`, `^`, `~`, `<<` or `>>`) operators. We also need to allow for a few basic escape sequences in string literals like `\\`, `\"`, `\n`, `\t` and `\0`. Also consider adding the `continue` and `break` keywords as well. I think these are the absolute minimum a language should support (in addition to the standard library of course (`print` and `scan`)).
 
 ```
-var someTbl = {
+// The curly braces `{ }` syntax will probably conflict with block syntax in cases when we want to make a table trough its literal (is it a block or a table literal? The compiler won’t know...). The solution is to use brackets `[ ]` for arrays and tables as well.
+var someTbl = [
     a = "a",
     b = "b",
     c = "c",
-}
+]
+//or
+var someTbl = [
+    a: "a",
+    b: "b",
+    c: "c",
+]
 
-print(someTbl); // { a = a, b = b, c = c }
+print(someTbl); // [ a = a, b = b, c = c ]
 
 print(someTbl.a); // a
 print(someTbl.b); // b
@@ -206,12 +204,11 @@ print(someTbl.c); // 123
 
 someTbl.a(1, 2, 3, 4);
 
-
-var someTbl = {
+var someTbl = [
     ["a"] = "a",
     ["b"] = "b",
     ["c"] = "c",
-}
+]
 
 print(someTbl["a"]); // a
 print(someTbl["b"]); // b
@@ -227,16 +224,15 @@ print(someTbl["c"]); // 123
 
 someTbl["a"](1, 2, 3, 4);
 
-
 var a = "a";
 var b = "b";
 var c = "c";
 
-var someTbl = {
+var someTbl = [
     [a] = "a",
     [b] = "b",
     [c] = "c",
-}
+]
 
 print(someTbl[a]); // a
 print(someTbl[b]); // b
@@ -252,24 +248,33 @@ print(someTbl[c]); // 123
 
 someTbl[a](1, 2, 3, 4);
 
-var someTbl = {
+fun a() {}
+fun b() {}
+fun c() {}
+
+var someTbl = [
+    a = a,
+    b = b,
+    c = c,
+]
+
+var someTbl = [
     a() {},
     b() {},
     c() {},
-}
+]
 
-var someTbl = {
+var someTbl = [
     ["a"]() {},
     ["b"]() {},
     ["c"]() {},
-}
+]
 
-var someTbl = {
+var someTbl = [
     [a]() {},
     [b]() {},
     [c]() {},
-}
-
+]
 
 var someString = "abc";
 
@@ -326,5 +331,5 @@ print(someArray[-3]); // c
 
 #"abc";                        // 3
 #[ "a", "b", "c" ];            // 3
-#{ a = "a", b = "b", c = "c" } // 3
+#[ a = "a", b = "b", c = "c" ] // 3
 ```

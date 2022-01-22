@@ -484,21 +484,21 @@ But it’s OK to have two variables with the same identifier in different scopes
 Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures**. A variable used by a closure is called an **upvalue** inside its body:
 
 ```
-fun closure() {
-  var outside = "outside";
+fun outer() {
+  var outsideInner = "outside inner";
 
   fun inner() {
-    print(outside);
+    print(outsideInner);
   }
 
   return inner;
 }
 
-var fn = closure();
+var fn = outer();
 fn();
 ```
 
-Here, `inner()` accesses a variable declared outside of its body in the surrounding function. For that to work, `inner()` has to “hold on” to references to any surrounding variables that it uses so that they stay around even after the outer function has returned.
+Here, `inner()` accesses a variable declared outside of its body in the surrounding function. For that to work, `inner()` has to “hold on” to references to any surrounding variables that it uses so that they stay around even after `outer()` has returned, so the above example will print "outside inner".
 
 ## Development
 
