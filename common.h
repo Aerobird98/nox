@@ -9,14 +9,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define UINT8_COUNT (UINT8_MAX + 1)
+#define UINT8_COUNT  (UINT8_MAX + 1)
 #define UINT16_COUNT (UINT16_MAX + 1)
 
 #define FRAMES_MAX 32
-#define STACK_MAX UINT16_COUNT
+#define STACK_MAX  UINT16_COUNT
 
 #define ARRAY_MAX_CAPACITY 8
-#define ARRAY_GROW_FACTOR 2
-#define TABLE_MAX_LOAD 0.75
+#define ARRAY_GROW_FACTOR  2
+#define TABLE_MAX_LOAD     0.75
 
 #endif

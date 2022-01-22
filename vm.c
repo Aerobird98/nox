@@ -3,7 +3,7 @@
 #include "memory.h"
 
 #ifdef DEBUG
-#include "debug.h"
+    #include "debug.h"
 #endif
 
 /* Forward Declarations */
@@ -387,7 +387,7 @@ static ObjString *takeString(VM *vm, char *chars, int length) {
     return allocateString(vm, chars, length, hash);
 }
 
-static ObjString *copyString(VM *vm, const char *chars, int length) {
+ObjString *copyString(VM *vm, const char *chars, int length) {
     uint32_t hash = hashString(chars, length);
     ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
 
@@ -1389,8 +1389,8 @@ void defineNative(VM *vm, const char *identifier, NativeFn native) {
     *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));  // TODO: PUSH
     *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0])));  // TODO: PUSH
     tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
-    vm->stackTop--;  // TODO: DROP
-    vm->stackTop--;  // TODO: DROP
+    vm->stackTop--;  // TODO: POP
+    vm->stackTop--;  // TODO: POP
 }
 
 void freeVM(VM *vm) {
@@ -1433,25 +1433,27 @@ static EvalResult run(VM *vm, ObjFunction *function) {
     }
 
 #define PUSH(value) (*vm->stackTop++ = value)
-#define POP() (*(--vm->stackTop))
-#define DROP() (vm->stackTop--)
-#define PEEK1() (*(vm->stackTop - 1))
-#define PEEK2() (*(vm->stackTop - 2))
-#define PEEKN(n) (*(vm->stackTop - 1 - n))
+#define POP()       (*(--vm->stackTop))
+#define DROP()      (vm->stackTop--)
+#define PEEK1()     (*(vm->stackTop - 1))
+#define PEEK2()     (*(vm->stackTop - 2))
+#define PEEKN(n)    (*(vm->stackTop - 1 - n))
 
     PUSH(OBJ_VAL(function));
     ObjClosure *closure = allocateClosure(vm, function);
     DROP();
-    callValue(vm, PUSH(OBJ_VAL(closure)), 0);
+    if (!callValue(vm, PUSH(OBJ_VAL(closure)), 0)) {
+        return EVAL_RUNTIME_ERROR;
+    }
 
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
 
-#define READ_BYTE() (*frame->ip++)
-#define READ_SHORT() (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
+#define READ_BYTE()     (*frame->ip++)
+#define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
-#define READ_STRING() AS_STRING(READ_CONSTANT())
+#define READ_STRING()   AS_STRING(READ_CONSTANT())
 #define BINARY_OP(valueType, op)                          \
-    {                                                     \
+    do {                                                  \
         if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) { \
             runtimeError(vm, "Operands must be numbers"); \
             return EVAL_RUNTIME_ERROR;                    \
@@ -1459,7 +1461,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         double b = AS_NUMBER(POP());                      \
         double a = AS_NUMBER(POP());                      \
         PUSH(valueType(a op b));                          \
-    }
+    } while (false)
 
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
@@ -1553,35 +1555,35 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 break;
             }
             case OP_GREATER: {
-                BINARY_OP(BOOL_VAL, >)
+                BINARY_OP(BOOL_VAL, >);
                 break;
             }
             case OP_GREATER_EQUAL: {
-                BINARY_OP(BOOL_VAL, >=)
+                BINARY_OP(BOOL_VAL, >=);
                 break;
             }
             case OP_LESS: {
-                BINARY_OP(BOOL_VAL, <)
+                BINARY_OP(BOOL_VAL, <);
                 break;
             }
             case OP_LESS_EQUAL: {
-                BINARY_OP(BOOL_VAL, <=)
+                BINARY_OP(BOOL_VAL, <=);
                 break;
             }
             case OP_ADD: {
-                BINARY_OP(NUMBER_VAL, +)
+                BINARY_OP(NUMBER_VAL, +);
                 break;
             }
             case OP_SUBTRACT: {
-                BINARY_OP(NUMBER_VAL, -)
+                BINARY_OP(NUMBER_VAL, -);
                 break;
             }
             case OP_MULTIPLY: {
-                BINARY_OP(NUMBER_VAL, *)
+                BINARY_OP(NUMBER_VAL, *);
                 break;
             }
             case OP_DIVIDE: {
-                BINARY_OP(NUMBER_VAL, /)
+                BINARY_OP(NUMBER_VAL, /);
                 break;
             }
             case OP_NOT: {
