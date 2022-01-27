@@ -1385,14 +1385,6 @@ void initVM(VM *vm) {
     initTable(&vm->strings);
 }
 
-void defineNative(VM *vm, const char *identifier, NativeFn native) {
-    *vm->stackTop++ = OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier)));  // TODO: PUSH
-    *vm->stackTop++ = OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0])));  // TODO: PUSH
-    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
-    vm->stackTop--;  // TODO: POP
-    vm->stackTop--;  // TODO: POP
-}
-
 void freeVM(VM *vm) {
     freeTable(&vm->globals);
     freeTable(&vm->strings);
@@ -1427,17 +1419,25 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
     return compiler.parser->hadError ? NULL : function;
 }
 
-static EvalResult run(VM *vm, ObjFunction *function) {
-    if (function == NULL) {
-        return EVAL_SYNTAX_ERROR;
-    }
-
 #define PUSH(value) (*vm->stackTop++ = value)
 #define POP()       (*(--vm->stackTop))
 #define DROP()      (vm->stackTop--)
 #define PEEK1()     (*(vm->stackTop - 1))
 #define PEEK2()     (*(vm->stackTop - 2))
 #define PEEKN(n)    (*(vm->stackTop - 1 - n))
+
+void defineNative(VM *vm, const char *identifier, NativeFn native) {
+    PUSH(OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier))));
+    PUSH(OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]))));
+    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
+    DROP();
+    DROP();
+}
+
+static EvalResult run(VM *vm, ObjFunction *function) {
+    if (function == NULL) {
+        return EVAL_SYNTAX_ERROR;
+    }
 
     PUSH(OBJ_VAL(function));
     ObjClosure *closure = allocateClosure(vm, function);
@@ -1693,6 +1693,9 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         }
     }
 
+    return EVAL_OK;
+}
+
 #undef BINARY_OP
 #undef READ_STRING
 #undef READ_CONSTANT
@@ -1704,9 +1707,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #undef DROP
 #undef POP
 #undef PUSH
-
-    return EVAL_OK;
-}
 
 /* Interpreter */
 
