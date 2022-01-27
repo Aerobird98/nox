@@ -209,7 +209,7 @@ typedef struct sCompiler {
     int localCount;
 
     Upvalue upvalues[UINT8_COUNT];
-    //int upvalueCount;
+    // int upvalueCount;
 
     int scopeDepth;
 } Compiler;
@@ -265,6 +265,7 @@ typedef enum eEvalResult {
 } EvalResult;
 
 ObjString *copyString(VM *vm, const char *chars, int length);
+ObjString *takeString(VM *vm, char *chars, int length);
 ObjString *stringifyValue(VM *vm, Value value);
 
 void initVM(VM *vm);
