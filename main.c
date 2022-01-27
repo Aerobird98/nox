@@ -68,7 +68,7 @@ static Value printNative(VM *vm, int argCount, Value *args) {
     return OBJ_VAL(stringifyValue(vm, args[0]));
 }
 
-static Value scanNative(VM *vm, int argCount, Value *args) {
+static Value readNative(VM *vm, int argCount, Value *args) {
     char str[1024];
     gets(str);
     return OBJ_VAL(copyString(vm, str, sizeof(str)));
@@ -81,7 +81,7 @@ int main(int argc, const char *argv[]) {
     initVM(&vm);
 
     defineNative(&vm, "print", printNative);
-    defineNative(&vm, "scan", scanNative);
+    defineNative(&vm, "read", readNative);
 
     if (argc == 1) {
         printf("%s 0.10.0 Copyright (c) 2020-2022 Aerobird98\n", argv[0]);

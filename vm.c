@@ -375,7 +375,7 @@ static uint32_t hashString(const char *key, int length) {
     return hash;
 }
 
-static ObjString *takeString(VM *vm, char *chars, int length) {
+ObjString *takeString(VM *vm, char *chars, int length) {
     uint32_t hash = hashString(chars, length);
     ObjString *interned = tableFindString(&vm->strings, chars, length, hash);
 
