@@ -69,9 +69,9 @@ static Value printNative(VM *vm, int argCount, Value *args) {
 }
 
 static Value readNative(VM *vm, int argCount, Value *args) {
-    char str[1024];
-    gets(str);
-    return OBJ_VAL(copyString(vm, str, sizeof(str)));
+    char buffer[1024];
+    fgets(buffer, sizeof(buffer), stdin);
+    return OBJ_VAL(copyString(vm, buffer, strlen(buffer) - 1));
 }
 
 int main(int argc, const char *argv[]) {
