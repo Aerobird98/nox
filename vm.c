@@ -15,12 +15,12 @@ static void statement(Compiler *compiler);
 
 static void initTable(Table *table) {
     table->count = 0;
-    table->capacity = -1;  // It’s a capacity mask, +1 for actual capacity
+    table->capacity = 0;
     table->fields = NULL;
 }
 
 static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
-    uint32_t index = key->hash & capacity;
+    uint32_t index = key->hash & (capacity - 1);
     Field *tombstone = NULL;
 
     for (;;) {
@@ -40,19 +40,19 @@ static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
             return field;
         }
 
-        index = (index + 1) & capacity;
+        index = (index + 1) & (capacity - 1);
     }
 }
 
 static void tableAdjustCapacity(Table *table, int capacity) {
-    Field *fields = ALLOCATE_ARRAY(Field, capacity + 1);
-    for (int i = 0; i <= capacity; i++) {
+    Field *fields = ALLOCATE_ARRAY(Field, capacity);
+    for (int i = 0; i < capacity; i++) {
         fields[i].key = NULL;
         fields[i].value = NIL_VAL;
     }
 
     table->count = 0;
-    for (int i = 0; i <= table->capacity; i++) {
+    for (int i = 0; i < table->capacity; i++) {
         Field *field = &table->fields[i];
         if (field->key == NULL)
             continue;
@@ -63,7 +63,7 @@ static void tableAdjustCapacity(Table *table, int capacity) {
         table->count++;
     }
 
-    FREE_ARRAY(Field, table->fields, table->capacity + 1);
+    FREE_ARRAY(Field, table->fields, table->capacity);
     table->fields = fields;
     table->capacity = capacity;
 }
@@ -81,8 +81,8 @@ static bool tableGet(Table *table, ObjString *key, Value *value) {
 }
 
 static bool tableSet(Table *table, ObjString *key, Value value) {
-    if (table->count + 1 > (table->capacity + 1) * TABLE_MAX_LOAD) {
-        int capacity = GROW_CAPACITY(table->capacity + 1) - 1;
+    if (table->count + 1 > table->capacity * TABLE_MAX_LOAD) {
+        int capacity = GROW_CAPACITY(table->capacity);
         tableAdjustCapacity(table, capacity);
     }
 
@@ -117,7 +117,7 @@ static ObjString *tableFindString(Table *table, const char *key, int length, uin
     if (table->count == 0)
         return NULL;
 
-    uint32_t index = hash & table->capacity;
+    uint32_t index = hash & (table->capacity - 1);
 
     for (;;) {
         Field *field = &table->fields[index];
@@ -131,12 +131,12 @@ static ObjString *tableFindString(Table *table, const char *key, int length, uin
             return field->key;
         }
 
-        index = (index + 1) & table->capacity;
+        index = (index + 1) & (table->capacity - 1);
     }
 }
 
 static void freeTable(Table *table) {
-    FREE_ARRAY(Field, table->fields, table->capacity + 1);
+    FREE_ARRAY(Field, table->fields, table->capacity);
     initTable(table);
 }
 
@@ -1385,6 +1385,20 @@ void initVM(VM *vm) {
     initTable(&vm->strings);
 }
 
+void defineNative(VM *vm, const char *identifier, NativeFn native) {
+#define PUSH(value) (*vm->stackTop++ = value)
+#define DROP()      (vm->stackTop--)
+
+    PUSH(OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier))));
+    PUSH(OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]))));
+    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
+    DROP();
+    DROP();
+
+#undef DROP
+#undef PUSH
+}
+
 void freeVM(VM *vm) {
     freeTable(&vm->globals);
     freeTable(&vm->strings);
@@ -1419,6 +1433,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
     return compiler.parser->hadError ? NULL : function;
 }
 
+static EvalResult run(VM *vm, ObjFunction *function) {
 #define PUSH(value) (*vm->stackTop++ = value)
 #define POP()       (*(--vm->stackTop))
 #define DROP()      (vm->stackTop--)
@@ -1426,15 +1441,6 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
 #define PEEK2()     (*(vm->stackTop - 2))
 #define PEEKN(n)    (*(vm->stackTop - 1 - n))
 
-void defineNative(VM *vm, const char *identifier, NativeFn native) {
-    PUSH(OBJ_VAL(copyString(vm, identifier, (int)strlen(identifier))));
-    PUSH(OBJ_VAL(allocateNative(vm, native, AS_STRING(vm->stack[0]))));
-    tableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
-    DROP();
-    DROP();
-}
-
-static EvalResult run(VM *vm, ObjFunction *function) {
     if (function == NULL) {
         return EVAL_SYNTAX_ERROR;
     }
@@ -1452,16 +1458,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
 #define READ_STRING()   AS_STRING(READ_CONSTANT())
-#define BINARY_OP(valueType, op)                          \
-    do {                                                  \
-        if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) { \
-            runtimeError(vm, "Operands must be numbers"); \
-            return EVAL_RUNTIME_ERROR;                    \
-        }                                                 \
-        double b = AS_NUMBER(POP());                      \
-        double a = AS_NUMBER(POP());                      \
-        PUSH(valueType(a op b));                          \
-    } while (false)
 
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
@@ -1555,35 +1551,83 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 break;
             }
             case OP_GREATER: {
-                BINARY_OP(BOOL_VAL, >);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(BOOL_VAL(a > b));
                 break;
             }
             case OP_GREATER_EQUAL: {
-                BINARY_OP(BOOL_VAL, >=);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(BOOL_VAL(a >= b));
                 break;
             }
             case OP_LESS: {
-                BINARY_OP(BOOL_VAL, <);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(BOOL_VAL(a < b));
                 break;
             }
             case OP_LESS_EQUAL: {
-                BINARY_OP(BOOL_VAL, <=);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(BOOL_VAL(a <= b));
                 break;
             }
             case OP_ADD: {
-                BINARY_OP(NUMBER_VAL, +);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL(a + b));
                 break;
             }
             case OP_SUBTRACT: {
-                BINARY_OP(NUMBER_VAL, -);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL(a - b));
                 break;
             }
             case OP_MULTIPLY: {
-                BINARY_OP(NUMBER_VAL, *);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL(a * b));
                 break;
             }
             case OP_DIVIDE: {
-                BINARY_OP(NUMBER_VAL, /);
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                double b = AS_NUMBER(POP());
+                double a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL(a / b));
                 break;
             }
             case OP_NOT: {
@@ -1693,10 +1737,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
         }
     }
 
-    return EVAL_OK;
-}
-
-#undef BINARY_OP
 #undef READ_STRING
 #undef READ_CONSTANT
 #undef READ_SHORT
@@ -1707,6 +1747,9 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 #undef DROP
 #undef POP
 #undef PUSH
+
+    return EVAL_OK;
+}
 
 /* Interpreter */
 
