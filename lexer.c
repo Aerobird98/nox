@@ -163,6 +163,10 @@ static Token string(Lexer *lexer) {
     while (peek(lexer) != '"' && !isAtEnd(lexer)) {
         if (peek(lexer) == '\n') {
             lexer->line++;
+        } else if (peek(lexer) == '\\' && peekNext(lexer) == '\"') {
+            advance(lexer);
+        } else if (peek(lexer) == '\\' && peekNext(lexer) == '\\') {
+            advance(lexer);
         }
 
         advance(lexer);

@@ -8,7 +8,7 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact _value_ representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
-- **It’s flexible and sustainable.** – It’s a scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
+- **It’s flexible and sustainable.** – It’s an extendable scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
 ## Grammar
 
@@ -164,7 +164,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34;  // A decimal number.
   ```
 
-- **Strings** – Nox only has raw-strings currently which means no escape-sequences or formating is possible.
+- **Strings** – As in C, only standard ASCII characters are supported.
 
   Like most languages, their *literal*s are enclosed in double quotes:
 
@@ -269,7 +269,7 @@ The dots `..` operator is used to concatenate two *value*s of any type as a stri
 concatenate .. me;
 ```
 
-A hashtag `#` is used to get the length of a _value_ of any type as a string:
+A hashtag `#` operator is used to get the length of a string:
 
 ```
 #MeasureMe

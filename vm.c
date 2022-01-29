@@ -781,7 +781,6 @@ static void numberLiteral(Compiler *compiler, bool canAssign) {
     emitConstant(compiler, NUMBER_VAL(num));
 }
 
-/*
 static void stringLiteral(Compiler *compiler, bool canAssign) {
     ByteArray buffer;
     initByteArray(&buffer);
@@ -827,12 +826,13 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
 
     emitConstant(compiler, OBJ_VAL(string));
 }
-*/
 
+/*
 static void stringLiteral(Compiler *compiler, bool canAssign) {
     ObjString *string = copyString(compiler->vm, compiler->parser->previous.chars + 1, compiler->parser->previous.length - 2);
     emitConstant(compiler, OBJ_VAL(string));
 }
+*/
 
 static void literal(Compiler *compiler, bool canAssign) {
     switch (compiler->parser->previous.type) {
@@ -1659,7 +1659,11 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                 break;
             }
             case OP_LENGTH: {
-                ObjString *a = stringifyValue(vm, PEEK1());
+                if (!IS_STRING(PEEK1())) {
+                    runtimeError(vm, "Operand must be a string");
+                    return EVAL_RUNTIME_ERROR;
+                }
+                ObjString *a = AS_STRING(PEEK1());
                 int length = a->length;
                 DROP();
                 PUSH(NUMBER_VAL(length));
