@@ -34,7 +34,7 @@ static int closureInstruction(VM *vm, const char *identifier, Chunk *chunk, int 
     for (int j = 0; j < function->upvalueCount; j++) {
         int isLocal = chunk->code.values[offset++];
         int index = chunk->code.values[offset++];
-        printf("%04d    |                     %d %s\n", offset - 2, index, isLocal ? "local" : "upvalue");
+        printf("%04d    | %-16s %4d %s\n", offset - 2, "", index, isLocal ? "local" : "upvalue");
     }
 
     return offset;

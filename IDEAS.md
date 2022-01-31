@@ -23,10 +23,10 @@
 - [ ] Consider support for an integer division operator like `//` or use something else.
 - [ ] Consider support for bitwise operators like `&`, `|`, `^`, `~`, `<<` or `>>` while fixing C’s presedence.
 - [x] Consider support for ampersands `&&` and pipes `||` for “logical and” and “logical or” alongside the keywords `and` and `or`.
-- [ ] Consider support for escape sequences in strings like `\\`, `\"`, `\n`, `\t` or `\0`.
+- [x] Consider support for escape sequences in strings like `\\`, `\"`, `\n`, `\t` or `\0`.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
 - [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
-- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`. (Trade complexity for usability)
+- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`.
 - [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
 - [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
@@ -55,16 +55,18 @@
 - [-] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
 - [-] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
 - [-] Consider support for multi-value returns like `return 1, 2, 3;`.
-- [x] Consider support for some user-facing APIs.
+- [ ] Consider support for some user-facing APIs.
   - We sould at very least need a way to...
-    - Resolve _global_ variables defined in the language from C,
-    - Define _global_ variables accessible by the language from C,
-    - Define _native_ functions accessible by the language from C,
+    - Resolve _global_ variables defined in the language from C (and hold onto them),
+    - Define _global_ variables accessible by the language in C,
+    - Define _native_ functions accessible by the language in C,
+    - Define _foreign_ functions accesible by C in the language,
     - Call _native_ functions defined in C from the language.
+    - Call _foreign_ functions defined in the language from C (and hold onto them).
   - We also need proper error handling for _native_ functions, like for arity- and/or type releated errors.
 - [ ] Consider support for first-class collections.
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
-  - Dictionaries like `{ a = 0, b = 1, ["c"] = 2, [d] = 3, e() {}, ["f"]() {}, [g]() {} };` with string keys and support for any types as values.
+  - Dictionaries like `[ a = 0, b = 1, c = d() {} ];` with string keys and support for any types as values.
   - Lua-like tables like dictionaries, with support for all types both as keys and values.
 - [x] Consider support for a length operator like `#` for strings and collections.
 - [ ] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
@@ -72,16 +74,16 @@
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
 - [ ] Consider support for a field access operator like `.` for collections.
 - [-] Consider support for a method access operator like `:` for collections.
-- [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
+- [-] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
   - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the dots `..` token).
-- [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
+- [-] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - Always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
-  - Here are a few keywords to think on like `go`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
+  - Here are a few keywords to think on like `go`, `call`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
-- [ ] Consider support for a proper standard library. (Or leave it to the end-user)
+- [ ] Consider support for a proper standard library. (Or leave it to the end-user, but we still need to provide proper API support for it.)
 - [x] Consider support for a good enough, comprehensive test suite (end-to-end).
 - [ ] Consider support for an automated test runner.
 - [ ] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.

@@ -1,4 +1,4 @@
-We need some kind of concurency... Wren fibers to the rescue!
+We need some kind of concurency... Wren fibers to the rescue! BUT we need to integrate them coherently into the existing ecosystem to play along well with standard functions and closures we already have. Here are a few keywords to think on like `go`, `call`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
 
 - **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your scripts into a flock of communicating coroutines.
 
@@ -98,7 +98,7 @@ else
 }
 ```
 
-C’s “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached.
+C’s “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached. No falltrough.
 
 ```
 match condition {
@@ -160,8 +160,6 @@ match {
 }
 ```
 
-If we add this `match` statement then `if`-`else` becomes unnecessary, removing it reduces language complexity and trades two keywords for one which is nice.
-
 Regarding function arguments, if you pass too many, the extra ones will be ignored. If you don’t pass enough, it will assign `nil` to the missing ones. Although we realy sould return an error when too many is given.
 
 ```
@@ -172,7 +170,7 @@ someFun(1, 2, 3, 4, 5, 6, 7, 8); // All extra arguments will be ignored or sould
 
 If we take this route, consider Lua’s approach in this or error out when too many arguments are given.
 
-Other syntax Nox should support. Table and array literals, subscript `[ ]`, length `#` field access `.`, modulo `%`, integer division and bitwise (`&`, `|`, `^`, `~`, `<<` or `>>`) operators. We also need to allow for a few basic escape sequences in string literals like `\\`, `\"`, `\n`, `\t` and `\0`. Also consider adding the `continue` and `break` keywords as well. I think these are the absolute minimum a language should support (in addition to the standard library of course (`print` and `scan`)).
+Other syntax Nox should support. Table and array literals, subscript `[ ]`, length `#` field access `.`, modulo `%`, integer division and bitwise (`&`, `|`, `^`, `~`, `<<` or `>>`) operators. Also consider adding the `continue` and `break` keywords as well. I think these are the absolute minimum a language should support (in addition to the standard library of course (`print` and `read`)).
 
 ```
 // The curly braces `{ }` syntax will probably conflict with block syntax in cases when we want to make a table trough its literal (is it a block or a table literal? The compiler won’t know...). The solution is to use brackets `[ ]` for arrays and tables as well.

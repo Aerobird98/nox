@@ -803,14 +803,14 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
                 case '\\':
                     writeByteArray(&buffer, '\\');
                     break;
-                case '0':
-                    writeByteArray(&buffer, '\0');
-                    break;
                 case 'n':
                     writeByteArray(&buffer, '\n');
                     break;
                 case 't':
                     writeByteArray(&buffer, '\t');
+                    break;
+                case '0':
+                    writeByteArray(&buffer, '\0');
                     break;
                 default:
                     syntaxError(compiler->parser, "Unexpected escape character");
@@ -1301,6 +1301,7 @@ static bool valueFalsey(Value value) {
 }
 
 static bool callValue(VM *vm, Value callee, int argCount) {
+#define PUSH(value) (*vm->stackTop++ = value)
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_NATIVE: {
@@ -1309,7 +1310,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 
                 vm->stackTop -= argCount + 1;
 
-                *vm->stackTop++ = result;  // TODO: PUSH
+                PUSH(result);
                 return true;
             }
             case OBJ_CLOSURE: {
@@ -1341,6 +1342,8 @@ static bool callValue(VM *vm, Value callee, int argCount) {
     }
 
     runtimeError(vm, "Cannot resolve call");
+#undef PUSH
+
     return false;
 }
 
