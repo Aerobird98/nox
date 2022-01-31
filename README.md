@@ -164,9 +164,9 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   12.34;  // A decimal number.
   ```
 
-- **Strings** – As in C, only standard ASCII characters are supported.
+- **Strings** – As in C, only standard ASCII characters are supported alongside a few basic escape sequences like `\"`, `\\`, `\n`, `\t` and `\0`.
 
-  Like most languages, their *literal*s are enclosed in double quotes:
+  Like most languages, string *literal*s are enclosed in double quotes:
 
   ```
   "A string"; // A string.
