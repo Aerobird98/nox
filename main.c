@@ -73,7 +73,7 @@ static Value readNative(VM *vm, int argCount, Value *args) {
     if (!fgets(buffer, sizeof(buffer), stdin)) {
         printf("\n");
     }
-    return OBJ_VAL(copyString(vm, buffer, (int)strlen(buffer) - 1));
+    return OBJ_VAL(copyString(vm, buffer, (int)strlen(buffer)));
 }
 
 int main(int argc, const char *argv[]) {
