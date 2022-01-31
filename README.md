@@ -502,7 +502,7 @@ Here, `inner()` accesses a variable declared outside of its body in the surround
 
 ## Development
 
-Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to Scheme. Written in ANSI C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to [Scheme](). Written in ANSI C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down then:
 
@@ -518,7 +518,7 @@ Otherwise it will signal an error.
 
 ## Contributing
 
-**Every help is appreciated**. I’m not a language designer nor a full-time developer so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones, regarding the language’s scemantics are also **welcome**.
+**Every help is appreciated**. I’m not a language designer nor a full-time developer (heck, not even a programer!) so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones, regarding the language’s scemantics are also **welcome**.
 
 I would be glad if this could be useful for someone.
 
@@ -532,5 +532,6 @@ It is distributed under the [MIT license][], a short and simple permissive licen
 [lox]: http://craftinginterpreters.com/the-lox-language.html
 [wren]: https://wren.io
 [go]: https://golang.org
+[scheme]: https://www.scheme.com/tspl4/
 [lua]: http://www.lua.org
 [mit license]: https://raw.githubusercontent.com/Aerobird98/nox/master/LICENSE.txt
