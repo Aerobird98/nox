@@ -789,8 +789,8 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
-    Number num = strtod(compiler->parser->previous.chars, NULL);
-    emitConstant(compiler, NUMBER_VAL(num));
+    Number number = strtod(compiler->parser->previous.chars, NULL);
+    emitConstant(compiler, NUMBER_VAL(number));
 }
 
 static void stringLiteral(Compiler *compiler, bool canAssign) {
