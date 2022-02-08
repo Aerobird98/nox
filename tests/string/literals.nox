@@ -1,2 +1,2 @@
-print("(" .. "" .. ")"); // Expect: ()
-print("a string");     // Expect: a string
+print("");         // Expect: 
+print("a string"); // Expect: a string

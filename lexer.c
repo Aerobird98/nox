@@ -297,6 +297,9 @@ Token lexToken(Lexer *lexer) {
             return makeToken(lexer, TOKEN_COMMA);
         }
         case '-': {
+            /*
+            return isDigit(peek(lexer)) ? number(lexer) : makeToken(lexer, TOKEN_MINUS);
+            */
             return makeToken(lexer, TOKEN_MINUS);
         }
         case '+': {

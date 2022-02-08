@@ -53,6 +53,7 @@ typedef enum eObjType {
 
 typedef struct sObj {
     ObjType type;
+    size_t size;
     struct sObj *next;
 } Obj;
 
@@ -63,11 +64,13 @@ typedef enum eValueType {
     VAL_OBJ
 } ValueType;
 
+typedef double Number;
+
 typedef struct sValue {
     ValueType type;
     union uAs {
         bool boolean;
-        double number;
+        Number number;
         Obj *obj;
     } As;
 } Value;
