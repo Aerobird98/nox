@@ -166,3 +166,10 @@ void disassembleChunk(VM *vm, Chunk *chunk, const char *identifier) {
         offset = disassembleInstruction(vm, chunk, offset);
     }
 }
+
+void printStack(VM *vm) {
+    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+        printf("[ %s ]", stringifyValue(vm, *slot)->chars);
+    }
+    printf("\n");
+}

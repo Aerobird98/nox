@@ -18,7 +18,7 @@ Here is Nox’s entire grammar in all of its glory.
 
 In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules presented here.
 
-An _argument_ is an actual _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function:
+An _argument_ is a _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function:
 
 ```
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
@@ -269,7 +269,7 @@ The dots `..` operator is used to concatenate two *value*s of any type as a stri
 concatenate .. me;
 ```
 
-A hashtag `#` operator is used to get the length of a string:
+A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
 
 ```
 #MeasureMe

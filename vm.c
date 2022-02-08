@@ -237,14 +237,19 @@ static void freeChunk(Chunk *chunk) {
 
 /* Parser */
 
-static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
+static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...) {
     if (parser->panic) {
         return;
     }
 
     parser->panic = true;
 
-    fprintf(stderr, "line %d: %s", token->line, message);
+    fprintf(stderr, "line %d: ", token->line);
+
+    va_list args;
+    va_start(args, message);
+    vfprintf(stderr, message, args);
+    va_end(args);
 
     switch (token->type) {
         case TOKEN_EOF: {
@@ -252,7 +257,7 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
             break;
         }
         case TOKEN_ERROR: {
-            // Nothing. Already handled in the lexer.
+            // Do nothing.
             break;
         }
         default: {
@@ -266,12 +271,18 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message) {
     parser->hadError = true;
 }
 
-static void syntaxErrorAtCurrent(Parser *parser, const char *message) {
-    syntaxErrorAt(parser, &parser->current, message);
+static void syntaxErrorAtCurrent(Parser *parser, const char *message, ...) {
+    va_list args;
+    va_start(args, message);
+    syntaxErrorAt(parser, &parser->current, message, args);
+    va_end(args);
 }
 
-static void syntaxError(Parser *parser, const char *message) {
-    syntaxErrorAt(parser, &parser->previous, message);
+static void syntaxError(Parser *parser, const char *message, ...) {
+    va_list args;
+    va_start(args, message);
+    syntaxErrorAt(parser, &parser->previous, message, args);
+    va_end(args);
 }
 
 static void advance(Parser *parser) {
@@ -341,6 +352,7 @@ static bool match(Parser *parser, TokenType type) {
 static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)reallocate(NULL, 0, size);
     object->type = type;
+    object->size = size;
     object->next = vm->objects;
     vm->objects = object;
 
@@ -496,7 +508,7 @@ static ObjClosure *allocateClosure(VM *vm, ObjFunction *function) {
 
 static void freeObject(Obj *object) {
 #ifdef DEBUG_TRACE_MEMORY
-    printf("Free %p %d.\n", (void *)object, object->type);
+    printf("Free     %ld %p %d.\n", (long int)object->size, (void *)object, object->type);
 #endif
 
     switch (object->type) {
@@ -777,7 +789,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
-    double num = strtod(compiler->parser->previous.chars, NULL);
+    Number num = strtod(compiler->parser->previous.chars, NULL);
     emitConstant(compiler, NUMBER_VAL(num));
 }
 
@@ -1464,10 +1476,7 @@ static EvalResult run(VM *vm, ObjFunction *function) {
 
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
-        for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
-            printf("[ %s ]", stringifyValue(vm, *slot)->chars);
-        }
-        printf("\n");
+        printStack(vm);
 #endif
 #ifdef DEBUG_TRACE_EXECUTION
         disassembleInstruction(vm, &frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code.values));
@@ -1558,8 +1567,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a > b));
                 break;
             }
@@ -1568,8 +1577,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a >= b));
                 break;
             }
@@ -1578,8 +1587,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a < b));
                 break;
             }
@@ -1588,8 +1597,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a <= b));
                 break;
             }
@@ -1598,8 +1607,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a + b));
                 break;
             }
@@ -1608,8 +1617,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a - b));
                 break;
             }
@@ -1618,8 +1627,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a * b));
                 break;
             }
@@ -1628,8 +1637,8 @@ static EvalResult run(VM *vm, ObjFunction *function) {
                     runtimeError(vm, "Operands must be numbers");
                     return EVAL_RUNTIME_ERROR;
                 }
-                double b = AS_NUMBER(POP());
-                double a = AS_NUMBER(POP());
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a / b));
                 break;
             }

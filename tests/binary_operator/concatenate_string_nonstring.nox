@@ -1,1 +1,4 @@
-print("string" .. 123); // Expect: string123
+print("string" .. 123);   // Expect: string123
+print("string" .. true);  // Expect: stringtrue
+print("string" .. false); // Expect: stringfalse
+print("string" .. nil);   // Expect: stringnil
