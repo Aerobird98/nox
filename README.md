@@ -146,27 +146,21 @@ ALL_CAPS
 
 In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
 
-- **Booleans** – You can’t code without logic and you can’t logic without Boolean _values_. “true” and “false”, the yin and yang of software.
-
-  There are two Boolean _values_, obviously, and a _literal_ for each one:
+- **Booleans** – You can’t code without logic and you can’t logic without Boolean _values_. “true” and “false”, the yin and yang of software. There are two Boolean _values_ and a _literal_ for each one:
 
   ```
   true;  // Not false.
   false; // Not *not* false.
   ```
 
-- **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point.
-
-  There are only two distinct *literal*s for numbers:
+- **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point. There are only two distinct *literal*s for numbers:
 
   ```
   1234;   // An integer.
   12.34;  // A decimal number.
   ```
 
-- **Strings** – As in C, only standard ASCII characters are supported alongside a few basic escape sequences like `\"`, `\\`, `\n`, `\t` and `\0`.
-
-  Like most languages, string *literal*s are enclosed in double quotes:
+- **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string.Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\n`, `\t` and `\0`:
 
   ```
   "A string"; // A string.
@@ -174,13 +168,11 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      // This is a string, not a number.
   ```
 
-- **Functions** – Nox has first-class functions which are real *value*s, can be stored in variables, passed around etc.
-
-  They don’t have their own *literal*s, instead we create them trough `fun` *statement*s which we discuss later on.
+- **Functions** – They don’t have their own *literal*s, instead we create them trough `fun` *statement*s which we discuss later on.
 
 - **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
-Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
+All values in Nox are first-class values. This means that all values can be stored in variables, passed as arguments to other functions, and returned as results. Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
 
 ### Expressions
 
@@ -367,7 +359,7 @@ else {
 }
 ```
 
-We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamicaly typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times:
+We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamicaly typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times. This means that variables do not have types, only values do. There are no type definitions in the language. All values carry their own type:
 
 ```
 var someVar = "value";
@@ -502,7 +494,7 @@ Here, `inner()` accesses a variable declared outside of its body in the surround
 
 ## Development
 
-Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to [Scheme](). Written in ANSI C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to [Scheme](). Written in ANSI C heavily indebted to [Nox]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
 
 Nox lives on [Github](). To play around with it, sync it down then:
 

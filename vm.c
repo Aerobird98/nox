@@ -803,6 +803,7 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
         if (c == '"') {
             break;
         }
+
         if (c == '\0') {
             break;
         }
