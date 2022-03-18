@@ -6,7 +6,7 @@
     #include "debug.h"
 #endif
 
-/* Forward Declarations */
+/* Static Declarations */
 
 static ParseRule *getRule(TokenType type);
 static void statement(Compiler *compiler);
@@ -72,6 +72,7 @@ static bool tableGet(Table *table, ObjString *key, Value *value) {
     if (table->count == 0)
         return false;
 
+    // Find the field.
     Field *field = tableFindField(table->fields, table->capacity, key);
     if (field->key == NULL)
         return false;
@@ -1315,6 +1316,7 @@ static bool valueFalsey(Value value) {
 
 static bool callValue(VM *vm, Value callee, int argCount) {
 #define PUSH(value) (*vm->stackTop++ = value)
+
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_NATIVE: {
@@ -1355,6 +1357,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
     }
 
     runtimeError(vm, "Cannot resolve call");
+
 #undef PUSH
 
     return false;
@@ -1450,12 +1453,16 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source) 
 }
 
 static EvalResult run(VM *vm, ObjFunction *function) {
-#define PUSH(value) (*vm->stackTop++ = value)
-#define POP()       (*(--vm->stackTop))
-#define DROP()      (vm->stackTop--)
-#define PEEK1()     (*(vm->stackTop - 1))
-#define PEEK2()     (*(vm->stackTop - 2))
-#define PEEKN(n)    (*(vm->stackTop - 1 - n))
+#define PUSH(value)     (*vm->stackTop++ = value)
+#define POP()           (*(--vm->stackTop))
+#define DROP()          (vm->stackTop--)
+#define PEEK1()         (*(vm->stackTop - 1))
+#define PEEK2()         (*(vm->stackTop - 2))
+#define PEEKN(n)        (*(vm->stackTop - 1 - n))
+#define READ_BYTE()     (*frame->ip++)
+#define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
+#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
+#define READ_STRING()   AS_STRING(READ_CONSTANT())
 
     if (function == NULL) {
         return EVAL_SYNTAX_ERROR;
@@ -1469,11 +1476,6 @@ static EvalResult run(VM *vm, ObjFunction *function) {
     }
 
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
-
-#define READ_BYTE()     (*frame->ip++)
-#define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
-#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
-#define READ_STRING()   AS_STRING(READ_CONSTANT())
 
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
