@@ -1,10 +1,19 @@
 #include "vm.h"
 
-#include "memory.h"
-
 #ifdef DEBUG
     #include "debug.h"
 #endif
+
+/* Memory Management */
+
+void *reallocate(void *pointer, size_t oldSize, size_t newSize) {
+    if (newSize == 0) {
+        free(pointer);
+        return NULL;
+    }
+
+    return realloc(pointer, newSize);
+}
 
 /* Static Declarations */
 

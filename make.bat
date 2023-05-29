@@ -1,1 +1,1 @@
-mingw32-make CC="gcc" RM="del" NM="nox.exe" %*
+mingw32-make CC="gcc" RM="rm" CP="cp" NM="nox.exe" %*
