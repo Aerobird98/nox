@@ -8,7 +8,7 @@
   - Have “pure” functions, no statements with side effects only expressions.
 - [x] Consider support for functional programing paradigms.
   - Have first-class functions and closures.
-- [-] Consider support for prototype-based programing paradigms.
+- [ ] Consider support for prototype-based programing paradigms.
   - Have Finch-like objects and messages.
   - Everything is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
@@ -31,20 +31,21 @@
 - [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
 - [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
 - [ ] Consider support for increment, decrement operators like `++` or `--`.
-- [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` for consistency. (Trade complexity for consistency)
+- [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of relying what the C compiler gives you like `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` on some platforms for consistency. (Trade complexity for consistency)
 - [-] Consider support for C’s ternary (conditional) `?:` operator.
 - [-] Consider support for a ternary operator using keywords like `condition if expression else expression`.
 - [-] Consider support for the absence of semi-colons in certain conditions.
 - [-] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead of the dots `..` concatenation operator. (Trade complexity for usability)
+- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead or alongside of the dots `..` concatenation operator. (Trade complexity for usability)
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
   - It makes sense because the top-level is almost like an implicitly created `main` function.
-- [-] Consider support for allowing implicit variable declarations with everything uninitialized, initialized to `nil`.
+- [ ] Consider support for allowing implicit variable declarations with everything uninitialized, initialized to `nil`.
   - It would give us a natural way to un-declare a variable and provide a way for safe in-language sandboxing.
   - It would mess up our carefully designed scope rules.
+  - Maybe enable it only for the top level global variables?
 - [ ] Consider support for less constrained arity checking, or non at all.
   - If you pass too many arguments, the extra ones will be ignored (or maybe emit an error?). If you don’t pass enough, it will assign `nil` to the missing ones.
   - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state).
@@ -58,16 +59,17 @@
 - [ ] Consider support for some user-facing APIs.
   - We sould at very least need a way to...
     - Resolve _global_ variables defined in the language from C (and hold onto them),
-    - Define _global_ variables accessible by the language in C,
-    - Define _native_ functions accessible by the language in C,
-    - Define _foreign_ functions accesible by C in the language,
+    - Define _global_ variables accessible by the language, written in C,
+    - Define _native_ functions accessible by the language, written in C,
+    - Define _foreign_ functions accesible by C, written in the language,
     - Call _native_ functions defined in C from the language.
     - Call _foreign_ functions defined in the language from C (and hold onto them).
   - We also need proper error handling for _native_ functions, like for arity- and/or type releated errors.
-- [ ] Consider support for first-class collections.
+- [ ] Consider support for first-class collections or compound literals.
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `[ a = 0, b = 1, c = d() {} ];` with string keys and support for any types as values.
   - Lua-like tables like dictionaries, with support for all types both as keys and values.
+  - C-like structs.
 - [x] Consider support for a length operator like `#` for strings and collections.
 - [ ] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
   - Negative-indices count from the end of strings and collections.
@@ -76,15 +78,17 @@
 - [-] Consider support for a method access operator like `:` for collections.
 - [-] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
   - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the dots `..` token).
+  - Resolve them at compile time, like `0..3` could mean: insert `0, 1, 2, 3` into user code.
 - [-] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
-  - Always require braces `{ }`.
+  - These constucts sould always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
+  - We need to integrate them coherently into the existing ecosystem to play along well with standard functions and closures we already have.
   - Here are a few keywords to think on like `go`, `call`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
 - [ ] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
 - [ ] Consider support for a proper standard library. (Or leave it to the end-user, but we still need to provide proper API support for it.)
-- [x] Consider support for a good enough, comprehensive test suite (end-to-end).
+- [ ] Consider support for a good enough, comprehensive test suite (end-to-end) or unit tests.
 - [ ] Consider support for an automated test runner.
 - [ ] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
@@ -131,7 +135,7 @@
 
 - Most dynamic-array implementations have a minimum threshold and a growth factor. We picked the numbers 8 and 2 somewhat arbitrarily. The right way to pick a value for these is to profile against real-world usage and see which constants make the best performance trade-off between extra grows versus wasted space.
 
-- Most hash-table implementations have a max load factor. An ideal max load factor varies based on the hash function, collision-handling strategy, and typical keysets you’ll see. We picked the number 0.75 or 75% somewhat arbitrarily. The right way to pick a value for this is to profile against real-world datasets. See: https://programming.guide/robin-hood-hashing.html
+- Most hash-table implementations have a max load factor. An ideal max load factor varies based on the hash function, collision-handling strategy, and typical keysets you’ll see. We picked the number 0.75 or 75% somewhat arbitrarily. The right way to pick a value for this is to profile against real-world datasets.
 
 - In the chunk, we store a separate array of integers that parallels the bytecode. Each number in the array is the line number for the corresponding byte in the bytecode. Our encoding of line information is hilariously wasteful of memory, but it does do one thing right: it keeps the line information in a separate array instead of interleaving it in the bytecode itself. Since line information is only used when a runtime error occurs, we don’t want it between the instructions, taking up precious space in the CPU cache and causing more cache misses as the VM skips past it to get to the opcodes and operands it cares about. (I personaly prefer row, col data instead of just a line number...)
 
@@ -165,4 +169,4 @@
 
 ## PLANS WITH THE LANGUAGE — A CONFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-“It has been built for performance trough leveraging the vulkan API trough SDL. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8 and others. A fictional console maybe? Develop real hardware for it like playdate?”
+“It has been built for performance trough leveraging the vulkan API trough SDL. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8, TIC-80 and others. A fictional console maybe? A small computing ecosystem like uxn? Develop real hardware for it like playdate?”

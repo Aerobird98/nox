@@ -5,10 +5,10 @@
 #include "vm.h"
 
 #ifdef DEBUG
-    //#define DEBUG_PRINT_CODE
+    #define DEBUG_PRINT_CODE
     #define DEBUG_PRINT_STACK
     #define DEBUG_TRACE_EXECUTION
-    //#define DEBUG_TRACE_MEMORY
+    #define DEBUG_TRACE_MEMORY
 #endif
 
 int disassembleInstruction(VM *vm, Chunk *chunk, int offset);
