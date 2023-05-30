@@ -4,7 +4,7 @@
 
 - [x] Consider support for imperative programing paradigms.
   - Have statements with side effects alongside expressions.
-- [-] Consider support for declarative programming paradigms.
+- [ ] Consider support for declarative programming paradigms.
   - Have “pure” functions, no statements with side effects only expressions.
 - [x] Consider support for functional programing paradigms.
   - Have first-class functions and closures.
@@ -14,7 +14,8 @@
 - [ ] Consider support for object-oriented programing paradigms.
   - Have Wren-like (or Lox variant) classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
-- [-] Consider support for a hashtag `#` instead of slashes `//` for comments. (Support multiple tokens for comments?)
+- [ ] Consider support for a hashtag `#` instead of slashes `//` for comments.
+  - Support multiple syntax for comments at once?
 - [x] Consider support for block-comments like `/* comment */`.
 - [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
 - [x] Consider support for the `not` keyword for “logical not” alongside the prefix bang `!`.
@@ -32,10 +33,10 @@
 - [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
 - [ ] Consider support for increment, decrement operators like `++` or `--`.
 - [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of relying what the C compiler gives you like `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` on some platforms for consistency. (Trade complexity for consistency)
-- [-] Consider support for C’s ternary (conditional) `?:` operator.
-- [-] Consider support for a ternary operator using keywords like `condition if expression else expression`.
-- [-] Consider support for the absence of semi-colons in certain conditions.
-- [-] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
+- [ ] Consider support for C’s ternary (conditional) `?:` operator.
+- [ ] Consider support for a ternary operator using keywords like `condition if expression else expression`.
+- [ ] Consider support for the absence of semi-colons in certain conditions.
+- [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
 - [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead or alongside of the dots `..` concatenation operator. (Trade complexity for usability)
   - Allow formating in string interpolation.
@@ -50,12 +51,12 @@
   - If you pass too many arguments, the extra ones will be ignored (or maybe emit an error?). If you don’t pass enough, it will assign `nil` to the missing ones.
   - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state).
   - Passing too many however sould be an error since the extra ones are unnecessary.
-- [-] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
-- [-] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
+- [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
+- [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
   - Variables declared with `var` are remain mutable.
-- [-] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
-- [-] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
-- [-] Consider support for multi-value returns like `return 1, 2, 3;`.
+- [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
+- [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
+- [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
 - [ ] Consider support for some user-facing APIs.
   - We sould at very least need a way to...
     - Resolve _global_ variables defined in the language from C (and hold onto them),
@@ -75,11 +76,11 @@
   - Negative-indices count from the end of strings and collections.
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
 - [ ] Consider support for a field access operator like `.` for collections.
-- [-] Consider support for a method access operator like `:` for collections.
-- [-] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
+- [ ] Consider support for a method access operator like `:` for collections.
+- [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
   - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the dots `..` token).
   - Resolve them at compile time, like `0..3` could mean: insert `0, 1, 2, 3` into user code.
-- [-] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
+- [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - These constucts sould always require braces `{ }`.
 - [ ] Consider support for some kind of concurency.
   - Wren-like *fiber*s.
@@ -169,4 +170,4 @@
 
 ## PLANS WITH THE LANGUAGE — A CONFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
-“It has been built for performance trough leveraging the vulkan API trough SDL. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like DOME for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8, TIC-80 and others. A fictional console maybe? A small computing ecosystem like uxn? Develop real hardware for it like playdate?”
+“It has been built for performance trough leveraging the vulkan API. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like dome for Wren with additional creativity-boosting restictions borowed from the likes of Pico-8, TIC-80 and others. A fictional console maybe? A small computing ecosystem like uxn? Develop real hardware for it like playdate?”
