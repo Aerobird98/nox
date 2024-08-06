@@ -34,8 +34,8 @@ breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;
 
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-matchStmt      -> "match" expression? "{" ( ( ( expression | "*" ) blockStmt )* )? "}" ;
-forStmt        -> "for" expression? blockStmt ;
+forStmt        -> "for" expression? blockStmt ( "else" ( forStmt | blockStmt ) )? ;
+matchStmt      -> "match" expression? "{" ( expression blockStmt )+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 
 parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
 
@@ -53,7 +53,7 @@ The following are all of the reserved keywords:
 and break continue else false for fun if match nil not or return true var
 ```
 
-C’s “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds or when a “wildcard” star `*` case is reached. No falltrough.
+C’s “switch” statement is spelled `match` in Nox. It runs the first case whose value is equal to the condition. Cases evaluate from top to bottom, stopping when one succeeds. No falltrough. The else clause is optional which is similar to the “default” case in C.
 
 ```
 match condition {
@@ -77,10 +77,9 @@ match condition {
         statement;
         statement;
     }
-    * {
-        statement;
-        statement;
-    }
+} else {
+    statement;
+    statement;
 }
 ```
 
@@ -108,9 +107,57 @@ match {
         statement;
         statement;
     }
-    * {
-        statement;
-        statement;
-    }
+} else {
+    statement;
+    statement;
+}
+```
+
+```
+match condition {
+  case {
+    statement;
+    statement;
+  }
+  case {
+    statement;
+    statement;
+  }
+} else match condition {
+  case {
+    statement;
+    statement;
+  }
+  case {
+    statement;
+    statement;
+  }
+} else match condition {
+  case {
+    statement;
+    statement;
+  }
+  case {
+    statement;
+    statement;
+} else {
+  statement;
+  statement;
+}
+```
+
+```
+for condition {
+  statement;
+  statement;
+} else for condition {
+  statement;
+  statement;
+} else for condition {
+  statement;
+  statement;
+} else {
+  statement;
+  statement;
 }
 ```
