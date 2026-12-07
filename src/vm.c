@@ -456,6 +456,7 @@ static void loadState(VM *vm, ExecState *state) {
     vm->handlerCount = state->handlerCount;
     vm->handlerCapacity = state->handlerCapacity;
     vm->apiStart = state->apiStart;
+    noxStackSwitched(vm);  // Another stack: the collector starts it afresh.
 }
 
 #define FIBER_STACK_INITIAL  32
@@ -715,6 +716,7 @@ static void concatError(VM *vm) {
 }
 
 static NoxResult run(VM *vm, int baseFrame);
+static NoxResult runLoop(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
 
@@ -929,6 +931,11 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->gcVerifying = false;
     vm->gcChunked = true;
     vm->gcFinishTries = 0;
+    vm->gcCleanFrames = 0;
+    vm->gcFramesMarked = 0;
+    vm->gcSlotsMarked = 0;
+    vm->runBase = 0;
+    vm->returnStop = 0;
 #ifdef NOX_GC_TRACE
     memset(&vm->gcTrace, 0, sizeof(vm->gcTrace));
 #endif
@@ -1256,7 +1263,7 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     #pragma GCC diagnostic ignored "-Wpedantic"
 #endif
 
-static NoxResult run(VM *vm, int baseFrame) {
+static NoxResult runLoop(VM *vm, int baseFrame) {
 #define PUSH(value)     (*vm->stackTop++ = value)
 #define POP()           (*(--vm->stackTop))
 #define DROP()          (vm->stackTop--)
@@ -2257,34 +2264,48 @@ dispatch:
                 return RUN_YIELD;
             }
             CASE(OP_RETURN) {
-                Value result = POP();
-                ObjString *module = frame->module;
+                {
+                    Value result = POP();
+                    ObjString *module = frame->module;
 
-                closeUpvalues(vm, frame->slots);
+                    closeUpvalues(vm, frame->slots);
 
-                vm->frameCount--;
-                // Returning from inside try blocks leaves them.
-                while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > vm->frameCount) {
-                    vm->handlerCount--;
+                    vm->frameCount--;
+                    // Returning from inside try blocks leaves them.
+                    while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > vm->frameCount) {
+                        vm->handlerCount--;
+                    }
+                    vm->stackTop = frame->slots;
+                    PUSH(result);
+
+                    // A module's top level finished: remember what it returned.
+                    // The result is on the stack while the table grows.
+                    if (module != NULL) {
+                        noxTableSet(vm, &vm->modules, module, result);
+                    }
+
+                    // One comparison for both: this run is over, or the frame
+                    // going on is one the collector took for untouched.
+                    if (NOX_UNLIKELY(vm->frameCount <= vm->returnStop)) {
+                        goto returnStop;
+                    }
                 }
-                vm->stackTop = frame->slots;
-                PUSH(result);
 
-                // A module's top level finished: remember what it returned.
-                // The result is on the stack while the table grows.
-                if (module != NULL) {
-                    noxTableSet(vm, &vm->modules, module, result);
-                }
-
-                if (vm->frameCount == baseFrame) {
-                    return NOX_OK;
-                }
-
+            returnResume:
                 LOAD_FRAME();
                 DISPATCH();
             }
         }
     }
+
+returnStop:
+    // Off the fast path: this run is over, or the frame going on is one
+    // the collector took for untouched.
+    noxStackUnwound(vm);
+    if (vm->frameCount == baseFrame) {
+        return NOX_OK;
+    }
+    goto returnResume;
 
 handleError:
     // Resume at the innermost try block, if it was entered by this run: one
@@ -2294,6 +2315,7 @@ handleError:
         TryHandler *handler = &vm->handlers[--vm->handlerCount];
         closeUpvalues(vm, vm->stack + handler->stackSlot);
         vm->frameCount = handler->frameCount;
+        noxStackUnwound(vm);
         vm->stackTop = vm->stack + handler->stackSlot;
         vm->frames[vm->frameCount - 1].ip = handler->ip;
         LOAD_FRAME();
@@ -2328,6 +2350,20 @@ handleError:
 #if NOX_COMPUTED_GOTO
     #pragma GCC diagnostic pop
 #endif
+
+// Runs until the frame count drops back to [baseFrame]. Runs nest when a
+// native function calls back into a script; each has its own stopping point.
+static NoxResult run(VM *vm, int baseFrame) {
+    int outerBase = vm->runBase;
+    vm->runBase = baseFrame;
+    noxStackUnwound(vm);
+
+    NoxResult result = runLoop(vm, baseFrame);
+
+    vm->runBase = outerBase;
+    noxStackUnwound(vm);
+    return result;
+}
 
 /* Interpreter */
 
@@ -2369,6 +2405,7 @@ NoxResult noxCall(VM *vm, int argCount) {
         // Unwind everything this call started.
         closeUpvalues(vm, vm->stack + calleeSlot);
         vm->frameCount = baseFrame;
+        noxStackUnwound(vm);
         vm->stackTop = vm->stack + calleeSlot;
         while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
             vm->handlerCount--;

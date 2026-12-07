@@ -128,6 +128,19 @@ struct NoxVM {
     int gcStepMultiplier; // and GC_STEP_MULTIPLIER.
     bool gcStopped;       // The host turned automatic collection off.
     bool gcRunning;       // Inside the collector: no step starts another.
+    // The running stack is the one root that can be long. Its frames below
+    // gcCleanFrames have been waiting on a call since the collector last
+    // marked them, so nothing in them has changed (stores through upvalues
+    // go through the write barrier): they are marked a piece at a time and
+    // never looked at again in the cycle. gcFramesMarked and gcSlotsMarked
+    // say how far that has got. A return into a clean frame lowers
+    // gcCleanFrames; returnStop makes the interpreter notice, at the cost of
+    // the one comparison it does on a return anyway.
+    int gcCleanFrames;
+    int gcFramesMarked;
+    int gcSlotsMarked;
+    int runBase;          // Where the innermost run() stops.
+    int returnStop;       // max(runBase, gcCleanFrames).
     int gcFinishTries;    // Times the end of marking was put off this cycle.
     bool gcChunked;       // Long objects are marked in pieces (see nextPiece).
     bool gcVerifying;     // Stress builds: checking the marks, not marking.

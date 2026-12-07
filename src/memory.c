@@ -1,3 +1,4 @@
+#include <limits.h>
 #include "memory.h"
 
 #include "compiler.h"
@@ -445,15 +446,110 @@ static void blackenObject(VM *vm, Obj *object) {
     }
 }
 
-static void markRoots(VM *vm) {
-    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
-        noxMarkValue(vm, *slot);
+static void updateReturnStop(VM *vm) {
+    vm->returnStop = vm->runBase > vm->gcCleanFrames ? vm->runBase : vm->gcCleanFrames;
+}
+
+void noxStackUnwound(VM *vm) {
+    if (vm->frameCount <= vm->gcCleanFrames) {
+        vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+    }
+    updateReturnStop(vm);
+}
+
+void noxStackSwitched(VM *vm) {
+    vm->gcCleanFrames = 0;
+    vm->gcFramesMarked = 0;
+    vm->gcSlotsMarked = 0;
+    updateReturnStop(vm);
+}
+
+// How many slots at the bottom of the running stack belong to clean frames.
+static int cleanSlots(VM *vm) {
+    return vm->gcCleanFrames < vm->frameCount ? (int)(vm->frames[vm->gcCleanFrames].slots - vm->stack) : 0;
+}
+
+static bool stackPending(VM *vm) {
+    return vm->gcFramesMarked < vm->gcCleanFrames || vm->gcSlotsMarked < cleanSlots(vm);
+}
+
+// Marks the next piece of the clean part of the running stack.
+static void markStackPiece(VM *vm) {
+    int piece = vm->gcChunked ? GC_SCAN_CHUNK : INT_MAX / 2;
+
+    if (vm->gcFramesMarked < vm->gcCleanFrames) {
+        int end = vm->gcCleanFrames - vm->gcFramesMarked > piece ? vm->gcFramesMarked + piece : vm->gcCleanFrames;
+        for (int i = vm->gcFramesMarked; i < end; i++) {
+            noxMarkObject(vm, (Obj *)vm->frames[i].closure);
+            noxMarkObject(vm, (Obj *)vm->frames[i].module);
+        }
+        vm->gcWork += (size_t)(end - vm->gcFramesMarked) * sizeof(CallFrame);
+        vm->gcFramesMarked = end;
+        return;
     }
 
-    for (int i = 0; i < vm->frameCount; i++) {
+    int limit = cleanSlots(vm);
+    int end = limit - vm->gcSlotsMarked > piece ? vm->gcSlotsMarked + piece : limit;
+    for (int i = vm->gcSlotsMarked; i < end; i++) {
+        noxMarkValue(vm, vm->stack[i]);
+    }
+    vm->gcWork += (size_t)(end - vm->gcSlotsMarked) * sizeof(Value);
+    vm->gcSlotsMarked = end;
+}
+
+// Works off what waits to be marked until the budget is spent. Returns
+// whether nothing is left.
+static bool markSome(VM *vm, size_t limit) {
+    for (;;) {
+        bool pending = stackPending(vm);
+        if (vm->grayCount == 0 && !pending) {
+            return true;
+        }
+        if (vm->gcWork >= limit) {
+            return false;
+        }
+        // The stack first: the sooner its clean part is done, the less of
+        // it can go to waste by the program returning into it.
+        if (pending) {
+            markStackPiece(vm);
+        } else {
+            blackenObject(vm, vm->grayStack[--vm->grayCount]);
+        }
+    }
+}
+
+// Marks the roots. At the start of a cycle nothing of the running stack has
+// been marked; later, only what is above its clean frames needs it.
+static void markRoots(VM *vm, bool start) {
+    if (start) {
+        vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+        vm->gcFramesMarked = 0;
+        vm->gcSlotsMarked = 0;
+    }
+
+    int cleanFrames = vm->gcCleanFrames < vm->frameCount ? vm->gcCleanFrames : vm->frameCount;
+    int clean = cleanSlots(vm);
+    for (Value *slot = vm->stack + clean; slot < vm->stackTop; slot++) {
+        noxMarkValue(vm, *slot);
+    }
+    for (int i = cleanFrames; i < vm->frameCount; i++) {
         noxMarkObject(vm, (Obj *)vm->frames[i].closure);
         noxMarkObject(vm, (Obj *)vm->frames[i].module);
     }
+    vm->gcWork += (size_t)(vm->stackTop - vm->stack - clean) * sizeof(Value) + (size_t)(vm->frameCount - cleanFrames) * sizeof(CallFrame);
+
+    // Every frame but the running one waits on a call from now on. If the
+    // clean part was done, so is what has just joined it.
+    bool framesDone = vm->gcFramesMarked >= cleanFrames;
+    bool slotsDone = vm->gcSlotsMarked >= clean;
+    vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+    if (framesDone) {
+        vm->gcFramesMarked = vm->gcCleanFrames;
+    }
+    if (slotsDone) {
+        vm->gcSlotsMarked = cleanSlots(vm);
+    }
+    updateReturnStop(vm);
 
     for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
         noxMarkObject(vm, (Obj *)upvalue);
@@ -480,7 +576,6 @@ static void markRoots(VM *vm) {
     markArray(vm, &vm->globalNames);
     markTable(vm, &vm->modules);
     noxMarkCompilerRoots(vm);
-    vm->gcWork += (size_t)(vm->stackTop - vm->stack) * sizeof(Value) + (size_t)vm->frameCount * sizeof(CallFrame);
 }
 
 #ifdef NOX_STRESS_GC
@@ -488,6 +583,12 @@ static void markRoots(VM *vm) {
 // that is not.
 static void verifyMarks(VM *vm) {
     vm->gcVerifying = true;
+    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+        noxMarkValue(vm, *slot);
+    }
+    for (int i = 0; i < vm->frameCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->frames[i].closure);
+    }
     for (Obj *object = vm->objects; object != NULL; object = object->next) {
         if (object->mark == GC_BLACK) {
             blackenObject(vm, object);
@@ -505,16 +606,14 @@ static void verifyMarks(VM *vm) {
 // and the end is tried again later; the last try takes whatever it takes.
 static bool finishMarking(VM *vm, size_t budget) {
     bool last = budget == (size_t)-1 || vm->gcFinishTries >= GC_FINISH_TRIES;
-    markRoots(vm);
+    markRoots(vm, false);
 
     size_t limit = last ? (size_t)-1 : vm->gcWork + budget;
     vm->gcChunked = !last;
-    while (vm->grayCount > 0 && vm->gcWork < limit) {
-        blackenObject(vm, vm->grayStack[--vm->grayCount]);
-    }
+    bool done = markSome(vm, limit);
     vm->gcChunked = true;
 
-    if (vm->grayCount > 0) {
+    if (!done) {
         vm->gcFinishTries++;
         return false;
     }
@@ -531,6 +630,7 @@ static bool finishMarking(VM *vm, size_t budget) {
     vm->sweepCursor = &vm->objects;
     vm->gcLive = vm->bytesAllocated;
     vm->gcState = GC_SWEEP;
+    noxStackSwitched(vm);  // No frame needs watching until the next cycle.
     return true;
 }
 
@@ -572,15 +672,12 @@ static void collectStep(VM *vm, size_t budget) {
 #ifdef NOX_GC_TRACE
         vm->gcTrace.cycles++;
 #endif
-        markRoots(vm);
+        markRoots(vm, true);
         vm->gcState = GC_MARK;
     }
 
     if (vm->gcState == GC_MARK) {
-        while (vm->grayCount > 0 && vm->gcWork < budget) {
-            blackenObject(vm, vm->grayStack[--vm->grayCount]);
-        }
-        if (vm->grayCount == 0) {
+        if (markSome(vm, budget)) {
             finishMarking(vm, budget);
         }
     } else if (sweepSome(vm, budget)) {

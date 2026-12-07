@@ -1,0 +1,11 @@
+// 50,000 nested calls under way while garbage is made at the bottom.
+fun dive(n) {
+    if n == 0 {
+        var sum = 0;
+        for i in range(300000) { var t = [i]; sum += t[0]; }
+        return sum;
+    }
+    var a = [n]; var b = [n]; var c = [n];
+    return dive(n - 1) + a[0] - b[0];
+}
+print(dive(50000));
