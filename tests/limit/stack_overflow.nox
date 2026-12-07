@@ -1,0 +1,27 @@
+// Every frame keeps 200 locals alive, so the value stack runs out before the
+// call-frame limit is reached.
+fun f(n) {
+  var a0; var a1; var a2; var a3; var a4; var a5; var a6; var a7; var a8; var a9;
+  var b0; var b1; var b2; var b3; var b4; var b5; var b6; var b7; var b8; var b9;
+  var c0; var c1; var c2; var c3; var c4; var c5; var c6; var c7; var c8; var c9;
+  var d0; var d1; var d2; var d3; var d4; var d5; var d6; var d7; var d8; var d9;
+  var e0; var e1; var e2; var e3; var e4; var e5; var e6; var e7; var e8; var e9;
+  var f0; var f1; var f2; var f3; var f4; var f5; var f6; var f7; var f8; var f9;
+  var g0; var g1; var g2; var g3; var g4; var g5; var g6; var g7; var g8; var g9;
+  var h0; var h1; var h2; var h3; var h4; var h5; var h6; var h7; var h8; var h9;
+  var i0; var i1; var i2; var i3; var i4; var i5; var i6; var i7; var i8; var i9;
+  var j0; var j1; var j2; var j3; var j4; var j5; var j6; var j7; var j8; var j9;
+  var k0; var k1; var k2; var k3; var k4; var k5; var k6; var k7; var k8; var k9;
+  var l0; var l1; var l2; var l3; var l4; var l5; var l6; var l7; var l8; var l9;
+  var m0; var m1; var m2; var m3; var m4; var m5; var m6; var m7; var m8; var m9;
+  var n0; var n1; var n2; var n3; var n4; var n5; var n6; var n7; var n8; var n9;
+  var o0; var o1; var o2; var o3; var o4; var o5; var o6; var o7; var o8; var o9;
+  var p0; var p1; var p2; var p3; var p4; var p5; var p6; var p7; var p8; var p9;
+  var q0; var q1; var q2; var q3; var q4; var q5; var q6; var q7; var q8; var q9;
+  var r0; var r1; var r2; var r3; var r4; var r5; var r6; var r7; var r8; var r9;
+  var s0; var s1; var s2; var s3; var s4; var s5; var s6; var s7; var s8; var s9;
+  var t0; var t1; var t2; var t3; var t4; var t5; var t6; var t7; var t8; var t9;
+  f(n + 1); // Expect runtime error: Stack overflow.
+}
+
+f(0);

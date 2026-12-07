@@ -42,6 +42,7 @@ typedef struct sObjFunction {
     Chunk chunk;
     int arity;
     int upvalueCount;
+    int maxSlots;  // The most stack slots the function needs, including slot zero.
 } ObjFunction;
 
 typedef struct sObjUpvalue {

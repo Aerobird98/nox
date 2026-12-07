@@ -17,11 +17,13 @@ typedef struct sCallFrame {
 struct NoxVM {
     Compiler *compiler;
 
-    CallFrame frames[FRAMES_MAX];
+    CallFrame *frames;
     int frameCount;
+    int frameCapacity;
 
-    Value stack[STACK_MAX];
+    Value *stack;
     Value *stackTop;
+    int stackCapacity;
 
     Table globals;
     Table strings;
