@@ -538,7 +538,7 @@ match {
 }
 ```
 
-Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"Operands must be numbers"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
+Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"List index out of bounds"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
 
 ```
 try {
@@ -548,11 +548,14 @@ try {
 }
 
 try {
-    var sum = 1 + nil;
+    var count = nil;
+    var sum = count + 1;
 } else e {
-    print(e);        // Operands must be numbers
+    print(e);        // Operands must be numbers (local 'count' is nil)
 }
 ```
+
+The message of a runtime error says what the offending _value_ was and, when it was read straight from a variable or a field, which one: `local 'count'`, `global 'config'`, `upvalue 'total'` or `field 'volume'`. Calling `settings.missing()` reports `Can only call functions and fibers (field 'missing' is nil)`.
 
 Code can be split into **modules**. `import name;` runs the module called `name` and binds the _value_ it returns to a variable of the same name. A module is an ordinary script whose variables and functions stay private to it; it usually ends by returning a map of what it wants to share. Each module runs only once, later imports reuse its _value_, and a module that imports itself (even through others) is an error. Where modules come from is up to the application embedding Nox; the `nox` command looks for `name.nox` next to the script it runs:
 

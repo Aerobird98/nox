@@ -1,0 +1,14 @@
+fun report(f) { try { f(); } else e { print(e); } }
+
+var g = nil;
+
+report(fun () { var callback = nil; callback(1, 2); }); // Expect: Can only call functions and fibers (local 'callback' is nil)
+report(fun () { g(); });                                // Expect: Can only call functions and fibers (global 'g' is nil)
+report(fun () { var m = [a = 1]; m.missing(1, g); });   // Expect: Can only call functions and fibers (field 'missing' is nil)
+report(fun () { var m = [a = 1]; m["a"](); });          // Expect: Can only call functions and fibers (field 'a' is a number)
+report(fun () { var f = 5; f(nil, true, "s", g, f); }); // Expect: Can only call functions and fibers (local 'f' is a number)
+report(fun () { 5(); });                                // Expect: Can only call functions and fibers (got a number)
+
+// With an argument that is more than a variable or a literal, the callee is
+// not looked for.
+report(fun () { var f = 3; f(1 + 1); });                // Expect: Can only call functions and fibers (got a number)

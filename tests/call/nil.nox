@@ -1,1 +1,1 @@
-nil(); // Expect runtime error: Cannot resolve call.
+nil(); // Expect runtime error: Can only call functions and fibers (got nil).

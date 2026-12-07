@@ -148,7 +148,7 @@ static void testOutputAndErrors(void) {
 
     errors[0] = '\0';
     CHECK(nox_eval(vm, "script", "fun f() { return -nil; }\nf();") == NOX_RUNTIME_ERROR);
-    CHECK(strstr(errors, "[runtime] Operand must be a number.\n[trace f:1]\n[trace script:2]\n") != NULL);
+    CHECK(strstr(errors, "[runtime] Operand must be a number (got nil).\n[trace f:1]\n[trace script:2]\n") != NULL);
 
     // The VM keeps working after errors.
     output[0] = '\0';
@@ -231,7 +231,7 @@ static void testReentrancy(void) {
                    "fun bad(x) { return x .. -x; }\n"
                    "fun outer(x) { return apply(bad, x); }\n"
                    "apply(outer, \"s\");") == NOX_RUNTIME_ERROR);
-    CHECK(strstr(errors, "[runtime] Operand must be a number.") != NULL);
+    CHECK(strstr(errors, "[runtime] Operand must be a number (local 'x' is a string).") != NULL);
     CHECK(strstr(strstr(errors, "[runtime]") + 1, "[runtime]") == NULL);
 
     output[0] = '\0';
