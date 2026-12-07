@@ -29,6 +29,12 @@ static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash)
     string->length = length;
     string->chars = chars;
     string->hash = hash;
+    string->hashed = true;
+
+    if (length > NOX_SHORT_STRING) {
+        string->hashed = false;  // Not interned; hashed on demand.
+        return string;
+    }
 
     noxPush(vm, OBJ_VAL(string));
     noxTableSet(vm, &vm->strings, string, NIL_VAL);
@@ -37,11 +43,10 @@ static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash)
     return string;
 }
 
-// Hashes eight bytes per step: every string made at run time is hashed for
-// interning, so long strings built piece by piece hash a lot. The value only
+// Hashes eight bytes per step. The value only
 // has to be consistent within one process (it is never stored), so the
 // byte order of the machine doesn't matter.
-static uint32_t hashString(const char *key, int length) {
+uint32_t noxHashChars(const char *key, int length) {
     uint64_t hash = 0x9e3779b97f4a7c15ULL ^ (uint64_t)length;
     int i = 0;
     for (; i + 8 <= length; i += 8) {
@@ -63,7 +68,11 @@ static uint32_t hashString(const char *key, int length) {
 }
 
 ObjString *noxTakeString(VM *vm, char *chars, int length) {
-    uint32_t hash = hashString(chars, length);
+    if (length > NOX_SHORT_STRING) {
+        return allocateString(vm, chars, length, 0);
+    }
+
+    uint32_t hash = noxHashChars(chars, length);
     ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
 
     if (interned != NULL) {
@@ -75,11 +84,13 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
 }
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length) {
-    uint32_t hash = hashString(chars, length);
-    ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
-
-    if (interned != NULL) {
-        return interned;
+    uint32_t hash = 0;
+    if (length <= NOX_SHORT_STRING) {
+        hash = noxHashChars(chars, length);
+        ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
+        if (interned != NULL) {
+            return interned;
+        }
     }
 
     char *heapChars = ALLOCATE_ARRAY(vm, char, length + 1);
@@ -87,6 +98,10 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     heapChars[length] = '\0';
 
     return allocateString(vm, heapChars, length, hash);
+}
+
+bool noxObjectsEqual(Obj *a, Obj *b) {
+    return a->type == OBJ_STRING && b->type == OBJ_STRING && noxStringsEqual((ObjString *)a, (ObjString *)b);
 }
 
 /* Stringify */

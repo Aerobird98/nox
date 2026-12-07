@@ -50,7 +50,7 @@ static uint32_t hashBits(uint64_t bits) {
 static uint32_t hashValue(Value key) {
     if (IS_OBJ(key)) {
         if (IS_STRING(key)) {
-            return AS_STRING(key)->hash;
+            return noxStringHash(AS_STRING(key));
         }
         return hashBits((uint64_t)(uintptr_t)AS_OBJ(key));
     }
@@ -69,6 +69,20 @@ static uint32_t hashValue(Value key) {
     return 0;
 }
 
+// The same value, bit for bit: enough for everything but numbers (-0 and 0)
+// and long strings, which are not interned.
+#if NOX_NAN_BOXING
+    #define SAME_VALUE(a, b) ((a) == (b))
+#else
+    #define SAME_VALUE(a, b) noxValuesEqual(a, b)
+#endif
+
+// Whether [key] can equal a key with other bits: a number (-0 and 0) or a
+// long string (not interned).
+static inline bool needsDeepCompare(Value key) {
+    return IS_NUMBER(key) || (IS_STRING(key) && AS_STRING(key)->length > NOX_SHORT_STRING);
+}
+
 // The index slot for a key: the one holding it, or else the slot where it
 // would go (the first deleted slot passed, or the empty slot that ended the
 // search).
@@ -76,6 +90,7 @@ static int32_t *findSlot(ObjMap *map, Value key) {
     uint32_t mask = (uint32_t)(map->indexCapacity - 1);
     uint32_t i = hashValue(key) & mask;
     int32_t *deleted = NULL;
+    bool deep = needsDeepCompare(key);
 
     for (;;) {
         int32_t *slot = &map->index[i];
@@ -87,7 +102,7 @@ static int32_t *findSlot(ObjMap *map, Value key) {
             if (deleted == NULL) {
                 deleted = slot;
             }
-        } else if (noxValuesEqual(map->entries[*slot].key, key)) {
+        } else if (SAME_VALUE(map->entries[*slot].key, key) || (deep && noxValuesEqual(map->entries[*slot].key, key))) {
             return slot;
         }
 
@@ -108,11 +123,19 @@ static void compact(ObjMap *map) {
 }
 
 // The position of [key] in a map without an index, or -1.
-static int linearFind(ObjMap *map, Value key) {
+static inline int linearFind(ObjMap *map, Value key) {
+    // Deleted entries have a nil key, which never equals a valid key.
     for (int i = 0; i < map->entryCount; i++) {
-        // Deleted entries have a nil key, which never equals a valid key.
-        if (noxValuesEqual(map->entries[i].key, key)) {
+        if (SAME_VALUE(map->entries[i].key, key)) {
             return i;
+        }
+    }
+
+    if (needsDeepCompare(key)) {
+        for (int i = 0; i < map->entryCount; i++) {
+            if (noxValuesEqual(map->entries[i].key, key)) {
+                return i;
+            }
         }
     }
     return -1;
