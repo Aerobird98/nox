@@ -1,0 +1,33 @@
+// What the collector knows about the running stack is about that stack
+// only: when a fiber takes over, its stack is another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];
+  if n == 0 {
+    yield 0;
+    gc.collect();  // Running again, resumed from deep in the main program.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked = fiber(fun() { return dive(5000); });
+parked();
+var ballast = for i in range(50000) { [i] };  // Marked before the fiber.
+
+fun deep(n) {
+  var mine = [n];
+  if n == 0 {
+    gc.collect();
+    gc.step(1);  // Start a cycle: the main stack's waiting frames are marked.
+    return parked();
+  }
+  return deep(n - 1) + mine[0] - n;
+}
+
+print(deep(50), #ballast); // Expect: 12502500 50000
+gc.start();

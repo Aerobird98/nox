@@ -67,4 +67,11 @@ void noxResurrect(VM *vm, Obj *object);
 void noxTraceReport(VM *vm);
 #endif
 
+// The running code went back to an earlier frame other than by an ordinary
+// return the interpreter has just handled, or to tell the collector about
+// that return: frames from the current top up are no longer untouched.
+void noxStackUnwound(VM *vm);
+// The VM's stack is now another thread of execution's.
+void noxStackSwitched(VM *vm);
+
 #endif

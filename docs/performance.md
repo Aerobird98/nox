@@ -47,9 +47,10 @@ The collector is incremental: a cycle is split into steps that run as the script
 | heap    | 300,000 records in one list, steady garbage     | 87 ms                | 0.4 ms            | 205 MB           | 210 MB        |
 | table   | 300,000 records in one map, keys come and go    | –                    | 0.4 ms            | –                | 199 MB        |
 | copies  | a 1,000,000-item list copied again and again    | –                    | 0.8 ms            | –                | 57 MB         |
+| deep    | 50,000 nested calls, garbage made at the bottom | –                    | 0.4 ms            | –                | 34 MB         |
 
 The total time spent collecting and the running time of the programs stayed the same or went down. The heap peaks a little higher because the script keeps allocating while a cycle is under way. No object is marked in one piece: a long list, a large map and the stack of a parked fiber all go a thousand or two entries at a time, and one large allocation does not buy one long step, so `heap` and `table`, each with 300,000 records in a single object, are held up no longer than the others. In `copies` most of the longest step is the system allocator freeing an 8 MB block.
 
-What still happens in one go is marking the roots, at the start of a cycle and again at its end: the stack of the running code, the global variables and the values the host holds on to. That takes microseconds for an ordinary program and grows with the depth of the calls under way; 50,000 nested calls cost one to three milliseconds.
+The running stack is not gone through in one go either. Frames that wait on a call cannot change, so they are marked a piece at a time, once per cycle, and only what has run since is looked at again; `deep` used to be held up for one to three milliseconds by its 250,000 stack slots. Noticing that a waiting frame runs again costs nothing on a return: it rides on the comparison the interpreter makes there anyway. What is still marked in one go at the start and the end of a cycle is small: the frame that is running, the global variables and the values the host holds on to.
 
 [wren]: https://wren.io

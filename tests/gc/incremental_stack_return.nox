@@ -1,0 +1,22 @@
+// The frames of the running stack that wait on a call are marked once per
+// cycle. Returning into one makes it change again: the collector has to
+// look at it anew. The script drives the collector by hand.
+import gc;
+
+fun dive(n) {
+  var before = [n];
+  if n == 0 {
+    gc.collect();
+    gc.step(1);  // Start a cycle: every frame below this one is waiting.
+    return 0;
+  }
+  var below = dive(n - 1);
+  var after = [n, below];  // New, in a frame the collector has been through.
+  if n % 1000 == 0 { gc.collect(); }
+  assert(before[0] == n and after[0] == n and after[1] == below);
+  return below + 1;
+}
+
+gc.stop();
+print(dive(5000)); // Expect: 5000
+gc.start();
