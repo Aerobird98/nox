@@ -573,6 +573,36 @@ static const char *toPosition(Value key, int count, bool allowEnd, bool isString
 // comparing bits alone, or NULL if that fails (the general lookup then
 // decides). Bits match only for equal keys; a nil key can match nothing
 // but a deleted entry, whose value is nil as well.
+// The bitwise operators work on 32-bit unsigned integers: a number is
+// truncated toward zero and wrapped modulo 2^32, so -1 is 0xffffffff. NaN
+// and the infinities count as 0.
+static inline uint32_t toUint32(Number number) {
+    if (number >= 0 && number < 4294967296.0) {
+        return (uint32_t)number;
+    }
+    if (number - number != 0) {
+        return 0;
+    }
+    number = fmod(trunc(number), 4294967296.0);
+    if (number < 0) {
+        number += 4294967296.0;
+    }
+    return (uint32_t)number;
+}
+
+// Shifts left by [count] bits, or right when it is negative. Bits shifted
+// out are lost and zeros come in, so 32 or more leaves nothing.
+static inline uint32_t shiftBits(uint32_t bits, Number count) {
+    if (count - count != 0) {
+        return 0;
+    }
+    count = trunc(count);
+    if (count <= -32 || count >= 32) {
+        return 0;
+    }
+    return count >= 0 ? bits << (int)count : bits >> (int)-count;
+}
+
 static inline MapEntry *smallMapFind(ObjMap *map, Value key) {
 #if NOX_NAN_BOXING
     if (map->index == NULL) {
@@ -710,6 +740,12 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_DIVIDE] = &&op_OP_DIVIDE,
         [OP_MODULO] = &&op_OP_MODULO,
         [OP_POWER] = &&op_OP_POWER,
+        [OP_BIT_AND] = &&op_OP_BIT_AND,
+        [OP_BIT_OR] = &&op_OP_BIT_OR,
+        [OP_BIT_XOR] = &&op_OP_BIT_XOR,
+        [OP_SHIFT_LEFT] = &&op_OP_SHIFT_LEFT,
+        [OP_SHIFT_RIGHT] = &&op_OP_SHIFT_RIGHT,
+        [OP_BIT_NOT] = &&op_OP_BIT_NOT,
         [OP_NOT] = &&op_OP_NOT,
         [OP_NEGATE] = &&op_OP_NEGATE,
         [OP_CONCAT] = &&op_OP_CONCAT,
@@ -962,6 +998,64 @@ dispatch:
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(pow(a, b)));
+                DISPATCH();
+            }
+            CASE(OP_BIT_AND) {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL((Number)(toUint32(a) & toUint32(b))));
+                DISPATCH();
+            }
+            CASE(OP_BIT_OR) {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL((Number)(toUint32(a) | toUint32(b))));
+                DISPATCH();
+            }
+            CASE(OP_BIT_XOR) {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL((Number)(toUint32(a) ^ toUint32(b))));
+                DISPATCH();
+            }
+            CASE(OP_SHIFT_LEFT) {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL((Number)(shiftBits(toUint32(a), b))));
+                DISPATCH();
+            }
+            CASE(OP_SHIFT_RIGHT) {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL((Number)(shiftBits(toUint32(a), -b))));
+                DISPATCH();
+            }
+            CASE(OP_BIT_NOT) {
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operand must be a number");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = NUMBER_VAL((Number)(uint32_t)~toUint32(AS_NUMBER(PEEK1())));
                 DISPATCH();
             }
             CASE(OP_NOT) {

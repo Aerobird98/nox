@@ -1,0 +1,13 @@
+// Shifts fill with zeros; 32 or more bits leave nothing.
+print(1 << 0, 1 << 31, 1 << 32, 1 << 100);   // Expect: 1 2147483648 0 0
+print(0xffffffff >> 0, 0xffffffff >> 31, 0xffffffff >> 32, 1 >> 40); // Expect: 4294967295 1 0 0
+
+// A negative count shifts the other way.
+print(1 << -1, 8 >> -1, 8 << -2); // Expect: 0 16 2
+
+// The count is truncated toward zero.
+print(1 << 2.9, 16 >> 1.5); // Expect: 4 8
+print(1 << (0 / 0), 1 << (1 / 0)); // Expect: 0 0
+
+// Left-associative.
+print(1 << 2 << 3, 256 >> 2 >> 1); // Expect: 32 32

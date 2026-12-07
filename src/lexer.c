@@ -405,16 +405,31 @@ Token noxLexToken(Lexer *lexer) {
             return makeToken(lexer, match(lexer, '=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
         }
         case '<': {
+            if (match(lexer, '<')) {
+                return makeToken(lexer, match(lexer, '=') ? TOKEN_LESS_LESS_EQUAL : TOKEN_LESS_LESS);
+            }
             return makeToken(lexer, match(lexer, '=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
         }
         case '>': {
+            if (match(lexer, '>')) {
+                return makeToken(lexer, match(lexer, '=') ? TOKEN_GREATER_GREATER_EQUAL : TOKEN_GREATER_GREATER);
+            }
             return makeToken(lexer, match(lexer, '=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
         }
         case '&': {
-            return makeToken(lexer, match(lexer, '&') ? TOKEN_AMP_AMP : TOKEN_AMP);
+            if (match(lexer, '&')) {
+                return makeToken(lexer, TOKEN_AMP_AMP);
+            }
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_AMP_EQUAL : TOKEN_AMP);
         }
         case '|': {
-            return makeToken(lexer, match(lexer, '|') ? TOKEN_PIPE_PIPE : TOKEN_PIPE);
+            if (match(lexer, '|')) {
+                return makeToken(lexer, TOKEN_PIPE_PIPE);
+            }
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_PIPE_EQUAL : TOKEN_PIPE);
+        }
+        case '^': {
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_CARET_EQUAL : TOKEN_CARET);
         }
         case '"': {
             return string(lexer);
