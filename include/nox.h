@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  14
+#define NOX_VERSION_MINOR  15
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.14.0"
+#define NOX_VERSION_STRING "0.15.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -114,8 +114,14 @@ void *nox_get_userdata(NoxVM *vm);
 /* Write [text] through the configured write callback (what print uses). */
 void nox_print(NoxVM *vm, const char *text);
 
-/* Define the base library: print(value) and read(). */
+/* Define the base library: print(...), read() and error(value). */
 void nox_open_base(NoxVM *vm);
+/* The base library plus type, str, num and assert, and the modules math,
+   string, list and map (scripts load them with `import math;` etc.). */
+void nox_open_libs(NoxVM *vm);
+/* Pop a value and make it importable as module [name]: `import name;`
+   then gives it without asking the loader. */
+void nox_register_module(NoxVM *vm, const char *name);
 
 /*
  * Compile and run [source]. [name] identifies the chunk in error messages.

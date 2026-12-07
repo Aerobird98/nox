@@ -287,6 +287,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->errorValue = NIL_VAL;
     vm->errorHasValue = false;
     vm->handlerCount = 0;
+    vm->randomState = 0x9e3779b97f4a7c15ULL;
 
     vm->stack = NULL;
     vm->stackCapacity = 0;

@@ -1,0 +1,1 @@
+assert(1 > 2, "math is broken"); // Expect runtime error: math is broken.

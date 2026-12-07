@@ -1,0 +1,6 @@
+import math;
+fun f() {
+  import math;
+  return math;
+}
+print(f() == math); // Expect: true

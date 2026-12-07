@@ -113,7 +113,7 @@ NoxResult nox_call(NoxVM *vm, int argc) {
 /* Stack */
 
 // The slot for an API index, or NULL if there is no value there.
-static Value *slotAt(VM *vm, int index) {
+Value *noxApiSlot(VM *vm, int index) {
     Value *start = vm->stack + vm->apiStart;
 
     if (index > 0) {
@@ -161,7 +161,7 @@ bool nox_check_stack(NoxVM *vm, int extra) {
 }
 
 void nox_push_value(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     noxPush(vm, slot != NULL ? *slot : NIL_VAL);
 }
 
@@ -203,7 +203,7 @@ void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer fin
 /* Inspecting */
 
 NoxType nox_type(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     if (slot == NULL) {
         return NOX_TYPE_NONE;
     }
@@ -292,17 +292,17 @@ bool nox_is_map(NoxVM *vm, int index) {
 /* Reading */
 
 bool nox_to_bool(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     return slot != NULL && !noxValueFalsey(*slot);
 }
 
 double nox_to_number(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     return slot != NULL && IS_NUMBER(*slot) ? AS_NUMBER(*slot) : 0;
 }
 
 const char *nox_to_string(NoxVM *vm, int index, size_t *length) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     if (slot == NULL || !IS_STRING(*slot)) {
         if (length != NULL) {
             *length = 0;
@@ -318,12 +318,12 @@ const char *nox_to_string(NoxVM *vm, int index, size_t *length) {
 }
 
 void *nox_to_userdata(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     return slot != NULL && IS_USERDATA(*slot) ? AS_USERDATA(*slot)->data : NULL;
 }
 
 const char *nox_stringify(NoxVM *vm, int index, size_t *length) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     ObjString *string = noxStringifyValue(vm, slot != NULL ? *slot : NIL_VAL);
     noxPush(vm, OBJ_VAL(string));
 
@@ -346,7 +346,7 @@ void nox_new_map(NoxVM *vm) {
 }
 
 int nox_len(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     if (slot == NULL) {
         return -1;
     }
@@ -365,7 +365,7 @@ int nox_len(NoxVM *vm, int index) {
 bool nox_get_index(NoxVM *vm, int index) {
     // Read the container before touching the stack: a negative index is
     // relative to the top. It stays reachable from its own slot.
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     Value container = slot != NULL ? *slot : NIL_VAL;
     if (nox_get_top(vm) < 1) {
         noxPush(vm, NIL_VAL);
@@ -380,7 +380,7 @@ bool nox_get_index(NoxVM *vm, int index) {
 }
 
 bool nox_set_index(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     Value container = slot != NULL ? *slot : NIL_VAL;
     if (nox_get_top(vm) < 2) {
         return false;
@@ -393,7 +393,7 @@ bool nox_set_index(NoxVM *vm, int index) {
 }
 
 NoxType nox_get_field(NoxVM *vm, int index, const char *name) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     Value container = slot != NULL ? *slot : NIL_VAL;
 
     nox_push_string(vm, name);
@@ -404,7 +404,7 @@ NoxType nox_get_field(NoxVM *vm, int index, const char *name) {
 }
 
 bool nox_set_field(NoxVM *vm, int index, const char *name) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     Value container = slot != NULL ? *slot : NIL_VAL;
     if (nox_get_top(vm) < 1) {
         return false;
@@ -417,7 +417,7 @@ bool nox_set_field(NoxVM *vm, int index, const char *name) {
 }
 
 bool nox_append(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     if (slot == NULL || !IS_LIST(*slot) || nox_get_top(vm) < 1) {
         return false;
     }
@@ -429,7 +429,7 @@ bool nox_append(NoxVM *vm, int index) {
 }
 
 bool nox_next(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
     Value container = slot != NULL ? *slot : NIL_VAL;
     if (nox_get_top(vm) < 1) {
         return false;
@@ -534,7 +534,7 @@ const char *nox_check_string(NoxVM *vm, int arg, size_t *length) {
 }
 
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
-    Value *slot = slotAt(vm, arg);
+    Value *slot = noxApiSlot(vm, arg);
     if (slot == NULL || !IS_USERDATA(*slot) || AS_USERDATA(*slot)->tag == NULL || strcmp(AS_USERDATA(*slot)->tag, tag) != 0) {
         argumentError(vm, arg, tag);
         return NULL;
@@ -573,10 +573,23 @@ void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {
     nox_set_global(vm, name);
 }
 
+/* Modules */
+
+void nox_register_module(NoxVM *vm, const char *name) {
+    if (nox_get_top(vm) < 1) {
+        return;
+    }
+
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
+    noxTableSet(vm, &vm->modules, identifier, vm->stackTop[-2]);
+    vm->stackTop -= 2;
+}
+
 /* Handles */
 
 NoxHandle *nox_ref(NoxVM *vm, int index) {
-    Value *slot = slotAt(vm, index);
+    Value *slot = noxApiSlot(vm, index);
 
     NoxHandle *handle = (NoxHandle *)noxRawReallocate(vm, NULL, sizeof(NoxHandle));
     handle->value = slot != NULL ? *slot : NIL_VAL;
