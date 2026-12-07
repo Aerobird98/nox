@@ -1,0 +1,7 @@
+for x in [] {
+  print("never");
+}
+for k in [=] {
+  print("never");
+}
+print("done"); // Expect: done

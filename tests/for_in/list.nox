@@ -1,0 +1,11 @@
+for x in [1, 2, 3] {
+  print(x);
+}
+// Expect: 1
+// Expect: 2
+// Expect: 3
+for i, x in ["a", "b"] {
+  print(i .. x);
+}
+// Expect: 0a
+// Expect: 1b

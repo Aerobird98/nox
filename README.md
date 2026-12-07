@@ -81,7 +81,8 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-forStmt        -> "for" expression? blockStmt ( "else" ( forStmt | blockStmt ) )? ;
+forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
+                  ( "else" ( forStmt | blockStmt ) )? ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;
 ```
@@ -137,7 +138,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break continue else false for fun if match nil not or return true var
+and break continue else false for fun if in match nil not or return true var
 ```
 
 ### Identifiers
@@ -408,7 +409,21 @@ for {
 }
 ```
 
-A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
+`for` … `in` walks over the elements of a list, the keys of a map (in the order they were added) or the characters of a string. With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
+
+```
+for item in list {
+    statement;
+}
+for index, item in list {
+    statement;
+}
+for key, value in map {
+    statement;
+}
+```
+
+A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check or the iterable was empty. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
 
 ```
 for condition {

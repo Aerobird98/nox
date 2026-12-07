@@ -1,0 +1,10 @@
+var out = "";
+for c in "abc" {
+  out = c .. out;
+}
+print(out); // Expect: cba
+for i, c in "xy" {
+  print(i .. c);
+}
+// Expect: 0x
+// Expect: 1y
