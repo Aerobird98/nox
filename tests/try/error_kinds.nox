@@ -30,3 +30,5 @@ print(kind(fun() { yield 1; }));               // Expect: fiber
 print(kind(fun() { var f = fiber(fun() {}); f(); f(); })); // Expect: fiber
 print(kind(fun() { error("mine"); }));         // Expect: error
 print(kind(fun() {}));                         // Expect: none
+print(kind(fun() { return [1, 2][0:"a"]; }));  // Expect: index
+print(kind(fun() { return 5[0:1]; }));         // Expect: type

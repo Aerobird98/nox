@@ -1627,7 +1627,7 @@ dispatch:
                     if (!IS_LIST(PEEKN(2)) && !IS_STRING(PEEKN(2))) {
                         operandError(vm, error, PEEKN(2), 2, NULL);
                     } else {
-                        runtimeError(vm, "%s", error);
+                        runtimeError(vm, "index", "%s", error);
                     }
                     goto handleError;
                 }
