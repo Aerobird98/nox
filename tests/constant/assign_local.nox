@@ -1,0 +1,1 @@
+fun f() { def a = 1; a = 2; } // Expect syntax error: Cannot assign to constant 'a' near 'a'.

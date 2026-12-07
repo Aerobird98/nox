@@ -96,6 +96,12 @@ struct NoxVM {
     Table globals;
     ValueArray globalValues;
     ValueArray globalNames;
+    // What the compiler knows about each global: 0, or for a constant the
+    // number of the compilation that declared it with `def`; and whether any
+    // compiled code assigns to it.
+    IntArray globalConstants;
+    ByteArray globalAssigned;
+    int compilations;  // How many compilations have started.
     Table strings;
     Table modules;  // Imported modules: name -> the value the module returned.
 

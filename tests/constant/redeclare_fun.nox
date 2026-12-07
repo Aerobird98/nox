@@ -1,0 +1,1 @@
+def A = 1; fun A() {} // Expect syntax error: Constant 'A' is already defined near 'A'.

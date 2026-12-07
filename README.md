@@ -102,6 +102,7 @@ Declarations are *statement*s whose side effects bind new identifiers:
 
 ```
 varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
+defStmt        -> "def" IDENTIFIER "=" expression ";" ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
 ```
 
@@ -109,7 +110,7 @@ A script is simply a series of *statement*s:
 
 ```
 statement      -> exprStmt | blockStmt | returnStmt | breakStmt | continueStmt
-               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | funStmt ;
+               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | defStmt | funStmt ;
 
 script         -> statement* EOF ;
 ```
@@ -149,7 +150,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break continue else false for fun if import in match nil not or return true try var yield
+and break continue def else false for fun if import in match nil not or return true try var yield
 ```
 
 ### Identifiers
@@ -586,6 +587,16 @@ If the initializer is omited, the variable’s _value_ defaults to `nil`.
 
 ```
 var nilVar;
+```
+
+A `def` *statement* declares a **constant**: a variable that must be given a _value_ and can’t be assigned to afterwards. Assigning to one is an error the compiler reports before the script runs. It is the name that is fixed, not what it refers to: a list or map held by a constant can still change.
+
+```
+def maxSpeed = 120;
+maxSpeed = 130;      // Error: Cannot assign to constant 'maxSpeed'.
+
+def colors = ["red"];
+colors[0] = "green"; // Fine: the list changes, the constant still names it.
 ```
 
 We can reference already defined variables trough their identifier:
