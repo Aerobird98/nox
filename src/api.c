@@ -23,7 +23,7 @@ static void defaultWrite(NoxVM *vm, const char *text) {
 static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
     switch (type) {
         case NOX_ERROR_SYNTAX: {
-            fprintf(stderr, "line %d: %s\n", line, message);
+            fprintf(stderr, "line %d in '%s': %s\n", line, chunk, message);
             break;
         }
         case NOX_ERROR_RUNTIME: {
@@ -33,8 +33,11 @@ static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int li
         case NOX_ERROR_TRACE: {
             if (line < 0) {
                 fprintf(stderr, "%s\n", message);
-            } else {
+            } else if (strcmp(chunk, message) == 0) {
+                // Top-level code: the script or module is its own name.
                 fprintf(stderr, "line %d in '%s'\n", line, chunk);
+            } else {
+                fprintf(stderr, "line %d in '%s' of '%s'\n", line, chunk, message);
             }
             break;
         }
@@ -233,6 +236,24 @@ void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name) {
     noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while allocating.
     ObjNative *native = noxNewNative(vm, function, identifier);
     vm->stackTop[-1] = OBJ_VAL(native);
+}
+
+bool nox_set_userdata_fields(NoxVM *vm, const char *tag) {
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+    bool ok = tag != NULL && IS_MAP(vm->stackTop[-1]);
+    if (ok) {
+        noxSetUserdataFields(vm, tag, AS_MAP(vm->stackTop[-1]));
+    }
+    vm->stackTop--;
+    return ok;
+}
+
+void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set) {
+    if (tag != NULL) {
+        noxSetUserdataAccess(vm, tag, get, set);
+    }
 }
 
 void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {

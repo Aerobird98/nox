@@ -67,6 +67,9 @@ typedef struct sObjNative {
 typedef struct sObjFunction {
     Obj obj;
     ObjString *identifier;
+    // The name the source it was compiled from was given: the script's or
+    // the module's. For the top-level function it is the identifier too.
+    ObjString *module;
     Chunk chunk;
     int arity;
     int upvalueCount;

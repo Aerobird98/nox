@@ -188,6 +188,18 @@ struct NoxVM {
 
     uint64_t randomState;  // For math.random.
 
+    // What the host said about userdata types (nox_set_userdata_fields,
+    // nox_set_userdata_access): how `userdata.name` is read and assigned,
+    // by tag.
+    struct UserdataType {
+        const char *tag;
+        ObjMap *fields;  // Shared by the type; may be NULL.
+        ObjNative *get;  // Asked for what the fields do not have; may be NULL.
+        ObjNative *set;  // Called to assign a field; may be NULL.
+    } *userdataTypes;
+    int userdataTypeCount;
+    int userdataTypeCapacity;
+
     // Given back to the allocator when it runs out of memory, so that the
     // script can be stopped in an orderly way (see memory.c).
     void *reserve;
@@ -236,6 +248,9 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
 /* The message noxGetIndex, noxSetIndex and noxSlice return when there is no
    memory for the result; ERROR_KIND picks the kind of the error to raise for
    what they return. */
+void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields);
+void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set);
+
 extern const char noxOutOfMemory[];
 #define ERROR_KIND(error, kind) ((error) == noxOutOfMemory ? "memory" : (kind))
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value);

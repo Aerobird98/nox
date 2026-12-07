@@ -354,6 +354,7 @@ static void blackenObject(VM *vm, Obj *object) {
         case OBJ_FUNCTION: {
             ObjFunction *function = (ObjFunction *)object;
             noxMarkObject(vm, (Obj *)function->identifier);
+            noxMarkObject(vm, (Obj *)function->module);
             markArray(vm, &function->chunk.constants);
             markArray(vm, &function->chunk.upvalueNames);
             for (int i = 0; i < function->chunk.localCount; i++) {
@@ -564,6 +565,12 @@ static void markRoots(VM *vm, bool start) {
 
     for (NoxHandle *handle = vm->handles; handle != NULL; handle = handle->next) {
         noxMarkValue(vm, handle->value);
+    }
+
+    for (int i = 0; i < vm->userdataTypeCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].fields);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].get);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].set);
     }
 
     noxMarkValue(vm, vm->errorValue);

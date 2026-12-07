@@ -39,7 +39,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 
 ## Keywords
 
-One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
+One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords. They can’t name a variable or a function, but they are fine as the name of a field: `event.in`, `[match = 1, else = 2]`.
 
 ```
 and break continue def else false for fun if import in match nil not or return true try var yield
@@ -648,7 +648,7 @@ Whatever went wrong, the `else` block always receives the same kind of _value_, 
 - `message` – the text an uncaught error is reported with. Printing an error, or putting it in a string, gives its message.
 - `value` – what was given to `error`, or `nil` for an error raised by Nox itself.
 - `line` – the line the error happened on.
-- `trace` – the calls that led there, innermost first, as a list of `[name = function, line = number]`. A very deep trace keeps its first and last ten calls with a `[skipped = count]` entry between them.
+- `trace` – the calls that led there, innermost first, as a list of `[name = function, module = script or module, line = number]`. A very deep trace keeps its first and last ten calls with a `[skipped = count]` entry between them.
 
 ```
 try {
@@ -703,6 +703,15 @@ try {
         error(e);    // Not ours to handle.
     }
 }
+```
+
+An error nothing catches is reported with the calls that led to it. Each line names the function and the script or module it is in, so the line number can be found in the right file:
+
+```
+Operands must be numbers (local 'x' is nil).
+line 1 in 'twice' of 'helper'
+line 2 in 'run' of 'main'
+line 4 in 'main'
 ```
 
 The message of a runtime error says what the offending _value_ was and, when it was read straight from a variable or a field, which one: `local 'count'`, `global 'config'`, `upvalue 'total'` or `field 'volume'`. Calling `settings.missing()` reports `Can only call functions and fibers (field 'missing' is nil)`.

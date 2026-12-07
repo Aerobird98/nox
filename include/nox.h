@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  33
+#define NOX_VERSION_MINOR  35
 #define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.33.1"
+#define NOX_VERSION_STRING "0.35.1"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -61,10 +61,14 @@ typedef enum NoxType {
 
 /* What an error callback is being told about. */
 typedef enum NoxErrorType {
-    NOX_ERROR_SYNTAX,  /* A compile error: [line] is where it is. */
+    NOX_ERROR_SYNTAX,  /* A compile error: [line] is where it is, [chunk]
+                          the script or module being compiled. */
     NOX_ERROR_RUNTIME, /* A runtime error message; trace lines follow. */
-    NOX_ERROR_TRACE    /* One line of the stack trace, innermost first.
-                          [line] is -1 for a "frames omitted" note. */
+    NOX_ERROR_TRACE    /* One line of the stack trace, innermost first:
+                          [chunk] is the function, [line] the line and
+                          [message] the script or module the function is
+                          in. [line] is -1 for a "frames omitted" note,
+                          which is all in [message]. */
 } NoxErrorType;
 
 /*
@@ -220,6 +224,24 @@ void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name);
 /* Push a new userdata of [size] bytes and return its memory. [tag] names the
    type (compared with strcmp by nox_check_userdata) and must outlive it. */
 void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer);
+/* Pop a map and make it the fields of every userdata tagged [tag], those
+   that exist already too: `sprite.name` and `sprite[key]` read from the map
+   and give nil for a key it does not have. Usually it holds the functions
+   of the type, called as `sprite.move(sprite, 1, 0)`. A script cannot
+   assign to the shared fields through a userdata. [tag] must outlive the
+   VM. False if the value is not a map. */
+bool nox_set_userdata_fields(NoxVM *vm, const char *tag);
+/* What each userdata tagged [tag] holds by itself, like the x of a sprite.
+   When a script reads a field the shared fields do not have, [get] is
+   called with the userdata and the key as its arguments and returns the
+   value (or nothing, for nil; or raises an error for a name it does not
+   know). When a script assigns to any field, [set] is called with the
+   userdata, the key and the value. Either may be NULL: without [get] such
+   a field reads as nil, without [set] assigning is an error. A userdata
+   whose tag has neither fields nor a get function cannot be indexed.
+   nox_get_index and nox_get_field, the host's own reads, only look at the
+   shared fields. */
+void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set);
 
 /* Inspecting. */
 NoxType nox_type(NoxVM *vm, int index);

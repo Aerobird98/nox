@@ -1,0 +1,25 @@
+// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;
+m.var += 1;
+m.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 8 nil nil
+
+m.true = "t";
+m.nil = "n";
+print(m.true, m.nil, m["true"]); // Expect: t n t
+
+var nested = [try = [yield = [return = 9]]];
+print(nested.try.yield.return); // Expect: 9
+print(#[def = 1, break = 2, continue = 3, import = 4, and = 5, or = 6, not = 7]); // Expect: 7
+
+// The words that are values stay values as keys.
+var k = [true = 1, false = 3];
+print(k[true], k["true"], k[false]); // Expect: 1 nil 3
+
+// A keyword that starts an expression still does.
+print([if true { 1 } else { 2 }, not true, nil, fun() { return 1; }()]); // Expect: [1, false, nil, 1]
+print([(if true { "a" } else { "b" }) = 1]); // Expect: ["a" = 1]

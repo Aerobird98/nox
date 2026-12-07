@@ -528,6 +528,10 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     noxPush(vm, OBJ_VAL(identifier));
     compiler->function = noxNewFunction(vm, identifier);
     noxPop(vm);
+    if (compiler->enclosing != NULL) {
+        compiler->function->module = compiler->enclosing->function->module;
+        noxBarrierObject(vm, compiler->function->module);
+    }
 
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
@@ -1405,10 +1409,34 @@ static void identifierKey(Compiler *compiler) {
     emitShort(compiler, constant);
 }
 
+// Whether a token is a reserved word: `if`, `in`, `not`, ...
+static bool isKeyword(Token token) {
+    return (token.type >= TOKEN_AND && token.type <= TOKEN_YIELD) || token.type == TOKEN_NOT;
+}
+
+// Whether the map key coming up is a keyword used as a name, as in
+// `[in = 1, match = 2]`: a keyword right before the `=`. The words that are
+// values by themselves (true, false, nil) stay the values they are.
+static bool isKeywordKey(Parser *parser) {
+    TokenType type = parser->current.type;
+    if (!isKeyword(parser->current) || type == TOKEN_TRUE || type == TOKEN_FALSE || type == TOKEN_NIL) {
+        return false;
+    }
+
+    // Look one token past the keyword, then put the lexer back.
+    Lexer saved = *parser->lexer;
+    Token next = noxLexToken(parser->lexer);
+    *parser->lexer = saved;
+    return next.type == TOKEN_EQUAL;
+}
+
 // A map entry `key = value`. A bare identifier key is a string, as in
 // `[name = "x"]`; any other key is an expression, as in `[(k) = v, 1 = 2]`.
 static void mapEntry(Compiler *compiler) {
-    if (match(compiler->parser, TOKEN_IDENTIFIER)) {
+    if (isKeywordKey(compiler->parser)) {
+        advance(compiler->parser);
+        identifierKey(compiler);
+    } else if (match(compiler->parser, TOKEN_IDENTIFIER)) {
         identifierKey(compiler);
     } else {
         parsePrecedence(compiler, PREC_OR);
@@ -1438,7 +1466,11 @@ static void collection(Compiler *compiler, bool canAssign) {
     }
 
     bool isMap = false;
-    if (match(parser, TOKEN_IDENTIFIER)) {
+    if (isKeywordKey(parser)) {
+        advance(parser);
+        identifierKey(compiler);
+        isMap = true;
+    } else if (match(parser, TOKEN_IDENTIFIER)) {
         if (check(parser, TOKEN_EQUAL)) {
             identifierKey(compiler);
             isMap = true;
@@ -1531,7 +1563,12 @@ static void subscript(Compiler *compiler, bool canAssign) {
 
 // `map.name` is `map["name"]`.
 static void dot(Compiler *compiler, bool canAssign) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect field name after '.'");
+    // Any word is a field name here, keywords too: `event.in`, `node.else`.
+    if (isKeyword(compiler->parser->current)) {
+        advance(compiler->parser);
+    } else {
+        consume(compiler->parser, TOKEN_IDENTIFIER, "Expect field name after '.'");
+    }
     identifierKey(compiler);
     indexAccess(compiler, canAssign);
 }

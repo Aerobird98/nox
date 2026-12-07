@@ -1,0 +1,1 @@
+var x = ; // Expect syntax error: line 1 in 'syntax_error_names_script': Expect expression near ';'.
