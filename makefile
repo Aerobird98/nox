@@ -66,3 +66,14 @@ uninstall:
 clean:
 	@ $(RM) $(OBJECTS)
 	@ $(RM) $(NM)
+
+# Run the end-to-end test suite.
+.PHONY: test
+test: $(NM)
+	@ python3 tools/test.py ./$(NM) tests
+
+# Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
+.PHONY: sanitize
+sanitize: clean
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM)
+	@ python3 tools/test.py ./$(NM) tests
