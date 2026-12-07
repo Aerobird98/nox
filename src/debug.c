@@ -13,7 +13,7 @@ static int byteInstruction(VM *vm, const char *identifier, Chunk *chunk, int off
 
 static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
     uint16_t constant = (uint16_t)((chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2]);
-    printf("%-16s %5d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
+    printf("%-16s %5d '%s'\n", identifier, constant, noxCString(vm, noxStringifyValue(vm, chunk->constants.values[constant])));
     return offset + 3;
 }
 
@@ -34,7 +34,7 @@ static int closureInstruction(VM *vm, const char *identifier, Chunk *chunk, int 
     offset++;
     uint16_t constant = (uint16_t)((chunk->code.values[offset] << 8) | chunk->code.values[offset + 1]);
     offset += 2;
-    printf("%-16s %5d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
+    printf("%-16s %5d '%s'\n", identifier, constant, noxCString(vm, noxStringifyValue(vm, chunk->constants.values[constant])));
 
     ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
 
@@ -222,7 +222,7 @@ void noxDisassembleChunk(VM *vm, Chunk *chunk, const char *identifier) {
 
 void noxPrintStack(VM *vm) {
     for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
-        printf("[ %s ]", noxStringifyValue(vm, *slot)->chars);
+        printf("[ %s ]", noxCString(vm, noxStringifyValue(vm, *slot)));
     }
     printf("\n");
 }

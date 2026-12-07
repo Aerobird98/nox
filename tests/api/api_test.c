@@ -602,6 +602,28 @@ static void testFibers(void) {
     nox_free(vm);
 }
 
+static void testStringViews(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+
+    // `whole` is appended in place onto `part`, which then shares its buffer;
+    // C still sees `part` as a NUL-terminated string of its own length.
+    CHECK(nox_eval(vm, "t", "var part = \"0123456789012345678901234567890123456789\" .. \"-part\"; var whole = part .. \"-whole\";") == NOX_OK);
+    size_t length = 0;
+    nox_get_global(vm, "part");
+    const char *part = nox_to_string(vm, -1, &length);
+    CHECK(length == 45);
+    CHECK(part != NULL && strlen(part) == 45);
+    CHECK(part != NULL && strcmp(part + 40, "-part") == 0);
+    nox_get_global(vm, "whole");
+    const char *whole = nox_to_string(vm, -1, &length);
+    CHECK(length == 51);
+    CHECK(whole != NULL && strcmp(whole + 40, "-part-whole") == 0);
+    nox_pop(vm, 2);
+
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -631,6 +653,7 @@ int main(void) {
     testImport();
     testStandardLibrary();
     testFibers();
+    testStringViews();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);
