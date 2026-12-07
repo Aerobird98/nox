@@ -2,6 +2,7 @@
    built-in modules math, string, list and map, which scripts load with
    `import name;`. */
 
+#include <limits.h>
 #include <math.h>
 
 #include "memory.h"
@@ -448,9 +449,16 @@ static int stringSplit(NoxVM *vm, int argc) {
         return 1;
     }
 
+    // Jump from one occurrence of the separator's first byte to the next.
     int start = 0;
-    for (int i = 0; i + separator->length <= s->length;) {
-        if (memcmp(s->chars + i, separator->chars, separator->length) == 0) {
+    int last = s->length - separator->length;
+    for (int i = 0; i <= last;) {
+        const char *found = (const char *)memchr(s->chars + i, separator->chars[0], (size_t)(last - i + 1));
+        if (found == NULL) {
+            break;
+        }
+        i = (int)(found - s->chars);
+        if (separator->length == 1 || memcmp(found, separator->chars, (size_t)separator->length) == 0) {
             pushChars(vm, s->chars + start, i - start);
             nox_append(vm, list);
             i += separator->length;
@@ -476,8 +484,43 @@ static int stringJoin(NoxVM *vm, int argc) {
         return 0;
     }
 
-    // Stringify every item first (each stays on the stack), then copy.
     int count = list->items.count;
+
+    // A list of strings (the usual case) needs no conversions: measure it
+    // and copy the parts straight into the result.
+    bool allStrings = true;
+    size_t total = 0;
+    for (int i = 0; i < count; i++) {
+        if (!IS_STRING(list->items.values[i])) {
+            allStrings = false;
+            break;
+        }
+        total += (size_t)AS_STRING(list->items.values[i])->length + (i > 0 ? separatorLength : 0);
+    }
+    if (allStrings) {
+        if (total > INT_MAX) {
+            return nox_error(vm, "List too long to join");
+        }
+        // The list and the separator are arguments, so they stay alive
+        // if this allocation collects.
+        char *joined = ALLOCATE_ARRAY(vm, char, total + 1);
+        size_t end = 0;
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                memcpy(joined + end, separator, separatorLength);
+                end += separatorLength;
+            }
+            ObjString *part = AS_STRING(list->items.values[i]);
+            memcpy(joined + end, part->chars, (size_t)part->length);
+            end += (size_t)part->length;
+        }
+        joined[total] = '\0';
+        pushValue(vm, OBJ_VAL(noxTakeString(vm, joined, (int)total)));
+        return 1;
+    }
+
+    // Otherwise stringify every item first (each stays on the stack), then
+    // copy.
     if (!nox_check_stack(vm, count + 2)) {
         return nox_error(vm, "List too long to join");
     }
