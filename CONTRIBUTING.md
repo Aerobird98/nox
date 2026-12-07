@@ -88,6 +88,13 @@ Example:
   moves items toward the front of a list (removing, reversing, sorting in
   place) calls `noxListReordered`. `make stress` finds a store that forgot,
   provided a test in `tests/gc` exercises it.
+- An allocation cannot fail where it is made (see "Running out of memory"
+  in `src/memory.c`), so code that may need a lot of memory at once asks
+  first, at a point where it can still raise an error: `noxCanAllocate`
+  before building a string, `noxValueArrayRoom` before `noxWriteValueArray`
+  on a list, `noxMapRoom` before `noxMapSet`. On false it raises an error of
+  kind `memory`. Add what the new code does to the script in
+  `tests/api/oom_test.c`.
 
 ## Documentation
 

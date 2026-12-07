@@ -167,20 +167,25 @@ static void syntaxError(Parser *parser, const char *message, ...) {
     va_end(args);
 }
 
-// Enters [levels] of nesting. Too deep: reports it once and skips the rest of
-// the source, so every recursive rule finds the end and returns.
+// Gives up on the source: reports [message] and skips to the end, so every
+// recursive rule finds the end and returns.
+static void abortParse(Parser *parser, const char *message) {
+    syntaxErrorAtCurrent(parser, "%s", message);
+    parser->aborted = true;
+    parser->lexer->current += strlen(parser->lexer->current);
+    parser->current.type = TOKEN_EOF;
+    parser->current.chars = parser->lexer->current;
+    parser->current.length = 0;
+}
+
+// Enters [levels] of nesting. Too deep: reports it once and gives up.
 static bool enterNesting(Parser *parser, int levels) {
     parser->nesting += levels;
     if (parser->nesting <= NOX_MAX_NESTING || parser->aborted) {
         return !parser->aborted;
     }
 
-    syntaxErrorAtCurrent(parser, "Too much nesting");
-    parser->aborted = true;
-    parser->lexer->current += strlen(parser->lexer->current);
-    parser->current.type = TOKEN_EOF;
-    parser->current.chars = parser->lexer->current;
-    parser->current.length = 0;
+    abortParse(parser, "Too much nesting");
     return false;
 }
 
@@ -198,6 +203,12 @@ static void advance(Parser *parser) {
         }
 
         syntaxErrorAtCurrent(parser, "%s", parser->current.chars);
+    }
+
+    // The allocator failed and compiling goes on on the VM's reserve (see
+    // memory.c): stop before that runs out too.
+    if (parser->vm->memoryFailed && !parser->aborted) {
+        abortParse(parser, "Out of memory");
     }
 }
 

@@ -921,7 +921,12 @@ static void testHostProtection(void) {
     nox_open_base(vm);
 
     errors[0] = '\0';
-    CHECK(nox_eval(vm, "t", "fun hog() { var all = []; for { all[#all] = [1, 2, 3]; } }\ntry { hog(); } else { }") == NOX_RUNTIME_ERROR);
+    // A large allocation that would cross the limit is an error the script
+    // can catch; the limit itself stops it, whatever it catches.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "var s = \"0123456789abcdef0123456789abcdef0123456789abcdef\";\ntry { for { s ..= s; } } else e { print(e.kind, e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "memory Out of memory\n") == 0);
+    CHECK(nox_eval(vm, "t", "fun hog() { var all = nil; for { try { all = [all, 1, 2]; } else { } } }\ntry { hog(); } else { }") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] Out of memory: the heap limit was reached.") != NULL);
     CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
     nox_get_field(vm, -1, "kind");

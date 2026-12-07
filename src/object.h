@@ -195,6 +195,7 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
 uint32_t noxHashChars(const char *chars, int length);
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
+size_t noxConcatSize(ObjString *a, ObjString *b);
 ObjString *noxConcatShort(VM *vm, Value a, Value b);
 const char *noxCString(VM *vm, ObjString *string);
 
@@ -212,6 +213,8 @@ static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
            (a->length > NOX_SHORT_STRING && a->length == b->length && noxStringHash(a) == noxStringHash(b) &&
             memcmp(a->chars, b->chars, (size_t)a->length) == 0);
 }
+/* The string form of a value, as print shows it. NULL when it is too long
+   for a string or for the memory there is. */
 ObjString *noxStringifyValue(VM *vm, Value value);
 
 ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier);

@@ -27,6 +27,12 @@ typedef struct NoxVM VM;
 // (from `..` or the string library) is an error instead of an overflow.
 #define NOX_MAX_STRING (1 << 30)
 
+// The block the VM keeps back for when the allocator runs dry (see
+// memory.c), and the size from which an allocation is checked beforehand
+// instead of being left to that block.
+#define NOX_MEMORY_RESERVE   (64 * 1024)
+#define NOX_LARGE_ALLOCATION (8 * 1024)
+
 // How deeply nested collections are printed before showing `[...]`.
 #define NOX_MAX_PRINT_DEPTH 64
 #define TABLE_MAX_LOAD      0.75

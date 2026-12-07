@@ -176,6 +176,21 @@ bool noxMapGet(ObjMap *map, Value key, Value *value) {
     return true;
 }
 
+bool noxMapRoom(VM *vm, ObjMap *map) {
+    // The entries are the bulk of a map; the index grows about when they do.
+    if (map->entryCount < map->entryCapacity) {
+        return true;
+    }
+    if (map->entryCapacity > INT32_MAX / 4) {
+        return false;
+    }
+
+    // What noxMapSet may ask for, at most.
+    size_t entries = (size_t)map->entryCapacity * 2 * sizeof(MapEntry);
+    size_t index = (size_t)GROW_CAPACITY(map->indexCapacity) * sizeof(int32_t);
+    return noxCanAllocate(vm, entries) && noxCanAllocate(vm, index);
+}
+
 void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
     if (IS_NIL(value)) {
         noxMapDelete(map, key);

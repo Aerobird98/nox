@@ -174,6 +174,18 @@ bool noxObjectsEqual(Obj *a, Obj *b) {
     return a->type == OBJ_STRING && b->type == OBJ_STRING && noxStringsEqual((ObjString *)a, (ObjString *)b);
 }
 
+// The bytes noxConcatStrings allocates for [a] followed by [b].
+size_t noxConcatSize(ObjString *a, ObjString *b) {
+    size_t length = (size_t)a->length + (size_t)b->length;
+    if (a->length <= NOX_SHORT_STRING) {
+        return length + 1;
+    }
+    if (a->owner == NULL && !a->exposed && (size_t)a->capacity > length) {
+        return 0;  // Appended in place.
+    }
+    return length + length / 2 + 16;
+}
+
 // [a] followed by [b]. Both must be reachable (on the stack, say): this
 // allocates.
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
@@ -255,16 +267,29 @@ typedef struct {
     // The collections being printed, to show cycles as `[...]`.
     Obj *open[NOX_MAX_PRINT_DEPTH];
     int depth;
+    // The text got too long for a string or for the memory there is; what
+    // follows is dropped and there is no result.
+    bool failed;
 } Buffer;
 
 static void bufferAppend(Buffer *buffer, const char *chars, int length) {
-    if (buffer->length + length + 1 > buffer->capacity) {
-        int capacity = buffer->capacity < 64 ? 64 : buffer->capacity;
-        while (buffer->length + length + 1 > capacity) {
+    if (buffer->failed) {
+        return;
+    }
+    if ((int64_t)buffer->length + length + 1 > buffer->capacity) {
+        int64_t capacity = buffer->capacity < 64 ? 64 : buffer->capacity;
+        while ((int64_t)buffer->length + length + 1 > capacity) {
             capacity *= 2;
         }
-        buffer->chars = GROW_ARRAY(buffer->vm, char, buffer->chars, buffer->capacity, capacity);
-        buffer->capacity = capacity;
+        char *grown = (int64_t)buffer->length + length > NOX_MAX_STRING
+                          ? NULL
+                          : (char *)noxTryReallocate(buffer->vm, buffer->chars, (size_t)buffer->capacity, (size_t)capacity);
+        if (grown == NULL) {
+            buffer->failed = true;
+            return;
+        }
+        buffer->chars = grown;
+        buffer->capacity = (int)capacity;
     }
 
     memcpy(buffer->chars + buffer->length, chars, length);
@@ -470,9 +495,13 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
     buffer.length = 0;
     buffer.capacity = 0;
     buffer.depth = 0;
+    buffer.failed = false;
     stringifyInto(&buffer, value, false);
 
-    ObjString *string = noxCopyString(vm, buffer.chars, buffer.length);
+    ObjString *string = NULL;
+    if (!buffer.failed && noxCanAllocate(vm, (size_t)buffer.length + 1)) {
+        string = noxCopyString(vm, buffer.chars, buffer.length);
+    }
     FREE_ARRAY(vm, char, buffer.chars, buffer.capacity);
     return string;
 }

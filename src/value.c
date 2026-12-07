@@ -23,6 +23,19 @@ void noxWriteValueArray(VM *vm, ValueArray *array, Value value) {
     array->count++;
 }
 
+bool noxValueArrayRoom(VM *vm, ValueArray *array, int extra) {
+    int64_t needed = (int64_t)array->count + extra;
+    if (needed <= array->capacity) {
+        return true;
+    }
+
+    int64_t capacity = array->capacity;
+    while (capacity < needed) {
+        capacity = GROW_CAPACITY(capacity);
+    }
+    return capacity <= INT32_MAX && noxCanAllocate(vm, (size_t)capacity * sizeof(Value));
+}
+
 void noxFreeValueArray(VM *vm, ValueArray *array) {
     FREE_ARRAY(vm, Value, array->values, array->capacity);
     noxInitValueArray(array);

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  31
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.31.1"
+#define NOX_VERSION_MINOR  32
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.32.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -94,6 +94,11 @@ typedef void (*NoxErrorFn)(NoxVM *vm, NoxErrorType type, const char *chunk, int 
    module runs once; later imports reuse the value it returned. */
 typedef bool (*NoxLoadFn)(NoxVM *vm, const char *name);
 
+/* Called when the VM cannot go on: the allocator has no memory left and the
+   VM's own reserve is used up too (see docs/embedding.md). It must not
+   return; the VM and everything in it must not be touched again. */
+typedef void (*NoxFatalFn)(NoxVM *vm, const char *message);
+
 typedef struct NoxConfig {
     NoxReallocFn reallocate; /* Default: realloc/free. */
     NoxWriteFn write;        /* Default: writes to stdout. */
@@ -101,6 +106,7 @@ typedef struct NoxConfig {
     void *userData;          /* Passed to reallocate; see nox_get_userdata. */
     NoxLoadFn load;          /* Default: NULL, so nothing can be imported. */
     size_t maxHeap;          /* Most bytes scripts may keep; default 0: no limit. */
+    NoxFatalFn fatal;        /* Default: NULL, which prints and calls abort(). */
 } NoxConfig;
 
 /* Fill [config] with the defaults. */
@@ -175,8 +181,24 @@ NoxType nox_get_error(NoxVM *vm);
  *
  * NoxConfig.maxHeap limits the memory scripts keep alive. When a garbage
  * collection cannot bring the heap under it, the script is stopped with an
- * error of kind "memory". The limit is soft: the allocation that crosses it
- * still happens.
+ * error of kind "memory". The limit is soft: a small allocation that
+ * crosses it still happens.
+ *
+ * Running out of memory for real, when NoxConfig.reallocate returns NULL,
+ * ends the same way: the VM keeps a block of 64 KB in reserve, gives it back
+ * to the allocator and stops the script with an error of kind "memory". The
+ * reserve is taken again before the next call runs; while it cannot be had,
+ * nox_call and nox_eval fail with that error (or a syntax error) at once,
+ * until the host frees memory or lets go of what the scripts hold.
+ *
+ * One large allocation that there is no memory for, or that would cross
+ * maxHeap (a long string, a list or a map that grows), fails before it is
+ * made, with an error of kind "memory" that a try block can catch like any
+ * other.
+ *
+ * NoxConfig.fatal is the last resort, for when the reserve is used up as
+ * well (the host's own C code allocating through the API can do that, or a
+ * script with no loop and no call in it). It must not return.
  */
 void nox_interrupt(NoxVM *vm);
 void nox_set_step_limit(NoxVM *vm, long steps);
@@ -218,7 +240,9 @@ bool nox_to_bool(NoxVM *vm, int index); /* Truthiness: only nil and false are fa
 double nox_to_number(NoxVM *vm, int index);
 const char *nox_to_string(NoxVM *vm, int index, size_t *length); /* NULL if not a string. */
 void *nox_to_userdata(NoxVM *vm, int index);
-/* Push the string form of any value (as print shows it) and return it. */
+/* Push the string form of any value (as print shows it) and return it. When
+   there is no memory for it the string is empty, and a native function that
+   asked raises an error of kind "memory" when it returns. */
 const char *nox_stringify(NoxVM *vm, int index, size_t *length);
 
 /* Lists and maps. Lists are indexed from 0 and negative indexes count from
@@ -238,7 +262,8 @@ bool nox_set_index(NoxVM *vm, int index);
 NoxType nox_get_field(NoxVM *vm, int index, const char *name);
 /* Pop a value and store it as container[name]. */
 bool nox_set_field(NoxVM *vm, int index, const char *name);
-/* Pop a value and append it to a list. */
+/* Pop a value and append it to a list. False if it is not a list, or there
+   is no memory for it to grow. */
 bool nox_append(NoxVM *vm, int index);
 /* Iterate a list (by index) or a map (in insertion order): pop a key (start
    with nil) and push the next key and value. Returns false, pushing nothing,

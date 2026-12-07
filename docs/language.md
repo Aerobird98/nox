@@ -677,7 +677,9 @@ The errors Nox and its standard library raise have one of these kinds:
 | `assert`    | `assert` failed                                                                     |
 | `error`     | `error(value)` was called without a kind                                            |
 | `interrupt` | The application stopped the script, or its step limit ran out; `try` can’t catch it |
-| `memory`    | The script kept more memory than the application allows; `try` can’t catch it       |
+| `memory`    | There is no memory left, or no more than the application allows (see below)         |
+
+A `memory` error comes in two forms. When one large thing doesn’t fit, such as a very long string or a list that has to grow, the error is raised before it is made and `try` catches it like any other. When memory runs out little by little, the script is stopped, and `try` can’t catch that.
 
 `error` takes a kind of your own as its second _argument_, so that a handler can pick out the errors it knows about and pass the rest on. Raising an error that was caught passes it on unchanged: it keeps its kind and its trace, so an uncaught error is always reported where it first happened:
 

@@ -14,8 +14,21 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
 #define FREE_ARRAY(vm, type, pointer, oldCount)        noxReallocate(vm, pointer, sizeof(type) * (oldCount), 0)
 
 /* Allocate through the configured allocator without counting the bytes or
-   starting a collection. Aborts when out of memory. */
+   starting a collection. */
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize);
+/* Like noxReallocate, but returns NULL when there is no memory, leaving
+   [pointer] as it was. For large allocations whose failure the caller can
+   turn into an error. */
+void *noxTryReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
+/* Whether an allocation of [size] bytes would succeed right now. Small
+   sizes are not checked: the reserve covers those. Code that can raise an
+   error asks this before a large allocation it cannot back out of. May
+   start a collection. */
+bool noxCanAllocate(VM *vm, size_t size);
+/* The block kept for running out of memory (see memory.c). Acquiring may
+   start a collection; false if the block cannot be had. */
+bool noxAcquireReserve(VM *vm);
+void noxReleaseReserve(VM *vm);
 
 void noxMarkObject(VM *vm, Obj *object);
 void noxMarkValue(VM *vm, Value value);
