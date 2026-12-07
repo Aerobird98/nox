@@ -421,6 +421,9 @@ Token noxLexToken(Lexer *lexer) {
         case '%': {
             return makeToken(lexer, match(lexer, '=') ? TOKEN_PERCENT_EQUAL : TOKEN_PERCENT);
         }
+        case '\\': {
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_BACKSLASH_EQUAL : TOKEN_BACKSLASH);
+        }
         case '*': {
             if (match(lexer, '*')) {
                 return makeToken(lexer, match(lexer, '=') ? TOKEN_STAR_STAR_EQUAL : TOKEN_STAR_STAR);
