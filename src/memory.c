@@ -71,7 +71,30 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
 #endif
     }
 
-    return noxRawReallocate(vm, pointer, newSize);
+    // Over the host's limit even after collecting: the allocation still
+    // goes through, and the script is stopped with an "Out of memory"
+    // error at its next loop iteration or call. The limit holds
+    // even when the host has stopped the automatic steps.
+    size_t maxHeap = vm->config.maxHeap;
+    if (maxHeap != 0 && newSize > oldSize && vm->bytesAllocated > maxHeap &&
+        !vm->heapExceeded && !vm->gcRunning) {
+        // A full collection: what a cycle under way has not swept yet
+        // must not count against the script.
+        noxCollectGarbage(vm);
+        if (vm->bytesAllocated > maxHeap) {
+            vm->heapExceeded = true;
+            vm->poll = 0;
+        }
+    }
+
+    void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
+    if (result == NULL && newSize > 0) {
+        // The allocator has nothing left: free what garbage there is and try
+        // once more before giving up.
+        noxCollectGarbage(vm);
+        result = noxRawReallocate(vm, pointer, newSize);
+    }
+    return result;
 }
 
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
@@ -288,6 +311,7 @@ static void markRoots(VM *vm) {
     }
 
     noxMarkValue(vm, vm->errorValue);
+    noxMarkValue(vm, vm->lastError);
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
         noxMarkValue(vm, vm->errorRoots[i]);
     }

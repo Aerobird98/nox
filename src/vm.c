@@ -169,19 +169,21 @@ static Value errorField(VM *vm, ObjError *error, ObjString *name) {
     return NIL_VAL;
 }
 
+// Whether a try block will catch the error being raised. Nothing catches
+// an error the host stops the script with (see pollSignals).
 static bool isCaught(VM *vm) {
-    return vm->handlerCount + vm->outerHandlers > 0;
+    return !vm->uncatchable && vm->handlerCount + vm->outerHandlers > 0;
 }
 
 // Report an uncaught error through the error callback: the message, then
-// the stack trace. [error] is the error value being raised again, whose own
-// trace is reported, or NULL to report where the VM is now.
-static void reportError(VM *vm, const char *message, int length, ObjError *error) {
+// the stack trace of where it was raised.
+static void reportError(VM *vm, ObjError *error) {
     char buffer[sizeof(vm->errorMessage) + 2];
+    int length = error->message->length;
     if (length > (int)sizeof(buffer) - 2) {
         length = (int)sizeof(buffer) - 2;
     }
-    memcpy(buffer, message, (size_t)length);
+    memcpy(buffer, error->message->chars, (size_t)length);
     if (length > 0 && buffer[length - 1] == '.') {
         length--;
     }
@@ -190,24 +192,22 @@ static void reportError(VM *vm, const char *message, int length, ObjError *error
 
     vm->config.error(vm, NOX_ERROR_RUNTIME, NULL, -1, buffer);
 
-    if (error != NULL) {
-        for (int i = 0; i < error->frameCount; i++) {
-            ErrorFrame *frame = &error->frames[i];
-            if (frame->function == NULL) {
-                reportTraceLine(vm, NULL, NULL, -1, frame->line);
-            } else {
-                reportTraceLine(vm, NULL, frame->function->identifier->chars, frame->line, 0);
-            }
+    for (int i = 0; i < error->frameCount; i++) {
+        ErrorFrame *frame = &error->frames[i];
+        if (frame->function == NULL) {
+            reportTraceLine(vm, NULL, NULL, -1, frame->line);
+        } else {
+            reportTraceLine(vm, NULL, frame->function->identifier->chars, frame->line, 0);
         }
-    } else {
-        traceAll(vm, reportTraceLine, NULL);
     }
 }
 
-// Raise a runtime error of the given [kind] ("type", "index", ...; see the
-// README). Inside a try block it becomes an error value for the else block;
-// otherwise it is reported with a stack trace through the error callback.
-// The stack is unwound later, by whoever started running code (see noxCall).
+// Raise a runtime error of the given [kind] ("type", "index", ...; see
+// docs/language.md). It becomes an error value in vm->errorValue: for the
+// else block of the try that catches it, or else for the host
+// (nox_get_error), in which case it is reported with its stack trace
+// through the error callback too. The stack is unwound later, by whoever
+// started running code (see noxCall).
 static void runtimeError(VM *vm, const char *kind, const char *message, ...) {
     char buffer[sizeof(vm->errorMessage)];
 
@@ -222,11 +222,10 @@ static void runtimeError(VM *vm, const char *kind, const char *message, ...) {
         length = (int)sizeof(buffer) - 1;
     }
 
-    if (isCaught(vm)) {
-        vm->errorValue = NIL_VAL;
-        makeError(vm, kind, noxCopyString(vm, buffer, length), NIL_VAL);
-    } else {
-        reportError(vm, buffer, length, NULL);
+    vm->errorValue = NIL_VAL;
+    makeError(vm, kind, noxCopyString(vm, buffer, length), NIL_VAL);
+    if (!isCaught(vm)) {
+        reportError(vm, AS_ERROR(vm->errorValue));
     }
     vm->errorState = ERROR_RAISED;
 }
@@ -238,25 +237,51 @@ static void runtimeError(VM *vm, const char *kind, const char *message, ...) {
 static void raiseValue(VM *vm, Value value, const char *kind) {
     vm->errorValue = value;  // Also keeps it alive while it is stringified.
 
-    if (IS_ERROR(value)) {
-        if (!isCaught(vm)) {
-            ObjError *error = AS_ERROR(value);
-            reportError(vm, error->message->chars, error->message->length, error);
-            vm->errorValue = NIL_VAL;
-        }
-        vm->errorState = ERROR_RAISED;
-        return;
-    }
-
-    ObjString *message = noxStringifyValue(vm, value);
-    if (isCaught(vm)) {
+    if (!IS_ERROR(value)) {
+        ObjString *message = noxStringifyValue(vm, value);
         vm->errorRoots[ROOT_MESSAGE] = OBJ_VAL(message);
         makeError(vm, kind, message, value);
-    } else {
-        reportError(vm, message->chars, message->length, NULL);
-        vm->errorValue = NIL_VAL;
+    }
+    if (!isCaught(vm)) {
+        reportError(vm, AS_ERROR(vm->errorValue));
     }
     vm->errorState = ERROR_RAISED;
+}
+
+// How many loop iterations and calls pass between two looks at what the
+// host asked for. The interpreter only counts down in between.
+#define NOX_POLL_INTERVAL 1024
+
+// Stop the script with an error that no try block catches.
+static void stopScript(VM *vm, const char *kind, const char *message) {
+    vm->uncatchable = true;
+    runtimeError(vm, kind, "%s", message);
+}
+
+// Called every NOX_POLL_INTERVAL loop iterations and calls: stops the
+// script when the host interrupted it, when it used up its steps or when
+// the heap is over its limit. Returns false when it raised that error.
+static bool pollSignals(VM *vm) {
+    vm->poll = NOX_POLL_INTERVAL;
+
+    if (vm->interrupted) {
+        vm->interrupted = 0;
+        stopScript(vm, "interrupt", "Interrupted");
+        return false;
+    }
+    if (vm->heapExceeded) {
+        vm->heapExceeded = false;
+        stopScript(vm, "memory", "Out of memory: the heap limit was reached");
+        return false;
+    }
+    if (vm->stepLimit > 0) {
+        vm->stepsLeft -= NOX_POLL_INTERVAL;
+        if (vm->stepsLeft <= 0) {
+            stopScript(vm, "interrupt", "Step limit reached");
+            return false;
+        }
+    }
+    return true;
 }
 
 // Grow one of the VM's own stacks. This never starts a garbage collection, so
@@ -866,6 +891,13 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->fiber = NULL;
     vm->outerHandlers = 0;
     vm->randomState = 0x9e3779b97f4a7c15ULL;
+    vm->lastError = NIL_VAL;
+    vm->uncatchable = false;
+    vm->interrupted = 0;
+    vm->heapExceeded = false;
+    vm->stepLimit = 0;
+    vm->stepsLeft = 0;
+    vm->poll = NOX_POLL_INTERVAL;
 
     vm->stack = NULL;
     vm->stackCapacity = 0;
@@ -1989,12 +2021,21 @@ dispatch:
             }
             CASE(OP_LOOP) {
                 uint16_t offset = READ_SHORT();
+                if (--vm->poll <= 0) {
+                    SYNC_IP();
+                    if (!pollSignals(vm)) {
+                        goto handleError;
+                    }
+                }
                 ip -= offset;
                 DISPATCH();
             }
             CASE(OP_CALL) {
                 uint8_t argCount = READ_BYTE();
                 SYNC_IP();
+                if (--vm->poll <= 0 && !pollSignals(vm)) {
+                    goto handleError;
+                }
                 Value callee = PEEKN(argCount);
 
                 // Fast path: a script function with the right arity, a free
@@ -2097,7 +2138,7 @@ handleError:
     // Resume at the innermost try block, if it was entered by this run: one
     // further out belongs to an outer run, reached once the natives between
     // them return.
-    if (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
+    if (!vm->uncatchable && vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
         TryHandler *handler = &vm->handlers[--vm->handlerCount];
         closeUpvalues(vm, vm->stack + handler->stackSlot);
         vm->frameCount = handler->frameCount;
@@ -2143,6 +2184,14 @@ NoxResult noxCall(VM *vm, int argCount) {
         vm->errorState = ERROR_NONE;
         vm->errorValue = NIL_VAL;
         vm->errorHasValue = false;
+        vm->lastError = NIL_VAL;
+        vm->uncatchable = false;
+        // A heap over its limit is noticed again by the next allocation;
+        // the flag may be left from the error that stopped the last call.
+        vm->heapExceeded = false;
+        // Every call the host makes gets the whole step limit.
+        vm->stepsLeft = vm->stepLimit;
+        vm->poll = NOX_POLL_INTERVAL;
     }
 
     int calleeSlot = (int)(vm->stackTop - vm->stack) - argCount - 1;
@@ -2169,8 +2218,11 @@ NoxResult noxCall(VM *vm, int argCount) {
         if (vm->nativeDepth > 0) {
             vm->errorState = ERROR_RAISED;
         } else {
+            // Keep the error for the host to look at (nox_get_error).
+            vm->lastError = vm->errorValue;
             vm->errorState = ERROR_NONE;
             vm->errorValue = NIL_VAL;
+            vm->uncatchable = false;
         }
         return NOX_RUNTIME_ERROR;
     }

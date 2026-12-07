@@ -171,6 +171,18 @@ struct NoxVM {
     NoxHandle *handles;
 
     uint64_t randomState;  // For math.random.
+
+    // The error of the host's last failed call, for nox_get_error.
+    Value lastError;
+
+    // What the host asks of running scripts, looked at when [poll] counts
+    // down to zero (see pollSignals in vm.c).
+    volatile int interrupted;  // Set by nox_interrupt, maybe from another thread.
+    bool heapExceeded;         // The heap grew past config.maxHeap.
+    bool uncatchable;          // The error being raised stops the script.
+    long stepLimit;            // Loop iterations and calls per host call; 0: no limit.
+    long stepsLeft;
+    int poll;
 };
 
 void noxInitVM(VM *vm, const NoxConfig *config);
