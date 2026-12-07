@@ -47,9 +47,12 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 *Expression*s produce *value*s and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
-primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | "(" expression ")" ;
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | "(" expression ")" ;
+list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
+map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
+mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
 function       -> "fun" "(" parameters? ")" blockStmt ;
-call           -> primary ( "(" arguments? ")" )* ;
+call           -> primary ( "(" arguments? ")" | "[" expression "]" | "." IDENTIFIER )* ;
 power          -> call ( "**" unary )? ;
 unary          -> ( "not" | "!" | "-"  | "#" ) unary | power ;
 factor         -> unary ( ( "/" | "*" | "%" ) unary )* ;
@@ -58,7 +61,7 @@ comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
-assignment     -> IDENTIFIER ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" ) assignment
+assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" ) assignment
                 | Logical_or ;
 
 expression     -> assignment ;
@@ -178,6 +181,22 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
 
 - **Functions** – We create them either with `fun` *statement*s or with anonymous `fun` *expression*s, both of which we discuss later on.
 
+- **Lists** – An ordered, growable sequence of *value*s of any type, written in brackets `[ ]`:
+
+  ```
+  [];                // The empty list.
+  [1, "two", [3]];   // Lists can hold anything, even other lists.
+  ```
+
+- **Maps** – A collection of `key = value` pairs, also written in brackets `[ ]`. A bare identifier key is a string, any other key is an _expression_, and a parenthesized identifier uses the variable’s _value_. Any _value_ but `nil` and NaN can be a key. Maps remember the order in which keys were added:
+
+  ```
+  [=];                              // The empty map.
+  [name = "Nox", version = 1];      // String keys.
+  [1 = "one", "two words" = 2];     // Number and string literal keys.
+  [(key) = value];                  // A key taken from a variable.
+  ```
+
 - **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
 All values in Nox are first-class values. This means that all values can be stored in variables, passed as arguments to other functions, and returned as results. Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
@@ -279,6 +298,34 @@ A hashtag `#` operator is used to get the length of a string. The length of a st
 #MeasureMe
 ```
 
+#### **Indexing**
+
+Brackets `[ ]` after a list, map or string read one of its elements. Lists and strings are indexed from `0`, and a negative index counts from the end, so `-1` is the last element. Indexing a string gives a one-character string. Reading outside a list or string is an error, while reading a missing map key gives `nil`:
+
+```
+var list = [10, 20, 30];
+list[0];          // 10
+list[-1];         // 30
+"hello"[1];       // "e"
+
+var map = [name = "Nox"];
+map["name"];      // "Nox"
+map.name;         // The same: a dot reads a string key.
+map.missing;      // nil
+```
+
+Lists and maps can be changed in place with any kind of assignment. Assigning at index `#list` appends to a list, and assigning `nil` to a map key removes it:
+
+```
+list[0] = 1;
+list[#list] = 40;  // Append.
+list[1] += 5;
+map.version = 2;
+map.name = nil;    // Remove the key.
+```
+
+The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents.
+
 #### **Precedence and associativity**
 
 All of these operators have the same precedence and associativity that you’d expect coming from C and other languages. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
@@ -286,7 +333,7 @@ All of these operators have the same precedence and associativity that you’d e
 | PREC. | OPERATOR                                           | DESCRIPTION                 | ASSOCIATES |
 | ----- | -------------------------------------------------- | --------------------------- | ---------- |
 | 11    | `identifier` `nil` `true` `false` `"string"` `123` | Identifier, Literal         | Left       |
-| 10    | `( )`                                              | Call                        | Left       |
+| 10    | `( )` `[ ]` `.`                                    | Call, Index, Field          | Left       |
 | 9     | `**`                                               | Power                       | Right      |
 | 8     | `!` `not` `-` `#`                                  | Logical not, Negate, Length | Right      |
 | 7     | `*` `/` `%`                                        | Multiply, Divide, Modulo    | Left       |
@@ -634,6 +681,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
+- **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. They return `false` on a bad container or key instead of raising an error.
 
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
 

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  11
+#define NOX_VERSION_MINOR  12
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.11.0"
+#define NOX_VERSION_STRING "0.12.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -51,7 +51,9 @@ typedef enum NoxType {
     NOX_TYPE_NUMBER,
     NOX_TYPE_STRING,
     NOX_TYPE_FUNCTION,
-    NOX_TYPE_USERDATA
+    NOX_TYPE_USERDATA,
+    NOX_TYPE_LIST,
+    NOX_TYPE_MAP
 } NoxType;
 
 /* What an error callback is being told about. */
@@ -150,6 +152,8 @@ bool nox_is_number(NoxVM *vm, int index);
 bool nox_is_string(NoxVM *vm, int index);
 bool nox_is_function(NoxVM *vm, int index);
 bool nox_is_userdata(NoxVM *vm, int index);
+bool nox_is_list(NoxVM *vm, int index);
+bool nox_is_map(NoxVM *vm, int index);
 
 /* Reading. Each returns a zero value when the type does not match. */
 bool nox_to_bool(NoxVM *vm, int index); /* Truthiness: only nil and false are false. */
@@ -158,6 +162,30 @@ const char *nox_to_string(NoxVM *vm, int index, size_t *length); /* NULL if not 
 void *nox_to_userdata(NoxVM *vm, int index);
 /* Push the string form of any value (as print shows it) and return it. */
 const char *nox_stringify(NoxVM *vm, int index, size_t *length);
+
+/* Lists and maps. Lists are indexed from 0 and negative indexes count from
+   the end; maps take any key but nil and NaN, and storing nil removes a key.
+   Strings can be read by index too. None of these raise errors: they return
+   false (pushing nil where they would push) on a bad container or key. */
+void nox_new_list(NoxVM *vm);
+void nox_new_map(NoxVM *vm);
+/* Length of a string, list or map; -1 for anything else. */
+int nox_len(NoxVM *vm, int index);
+/* Pop a key and push container[key] (nil for a missing map key). */
+bool nox_get_index(NoxVM *vm, int index);
+/* Pop a value and then a key, and store container[key] = value. Storing at
+   index #list appends. */
+bool nox_set_index(NoxVM *vm, int index);
+/* Push container[name] and return its type. */
+NoxType nox_get_field(NoxVM *vm, int index, const char *name);
+/* Pop a value and store it as container[name]. */
+bool nox_set_field(NoxVM *vm, int index, const char *name);
+/* Pop a value and append it to a list. */
+bool nox_append(NoxVM *vm, int index);
+/* Iterate a list (by index) or a map (in insertion order): pop a key (start
+   with nil) and push the next key and value. Returns false, pushing nothing,
+   at the end. Do not add or remove map keys while iterating. */
+bool nox_next(NoxVM *vm, int index);
 
 /* Argument checks for native functions: on a mismatch they report an error
    (raised when the native returns) and return a zero value. */

@@ -1,0 +1,7 @@
+var a = [1];
+var b = [1];
+var m = [=];
+m[a] = "a";
+m[b] = "b";
+print(m[a] .. m[b]); // Expect: ab
+print(#m); // Expect: 2

@@ -97,6 +97,18 @@ static void blackenObject(VM *vm, Obj *object) {
         case OBJ_USERDATA: {
             break;
         }
+        case OBJ_LIST: {
+            markArray(vm, &((ObjList *)object)->items);
+            break;
+        }
+        case OBJ_MAP: {
+            ObjMap *map = (ObjMap *)object;
+            for (int i = 0; i < map->entryCount; i++) {
+                noxMarkValue(vm, map->entries[i].key);
+                noxMarkValue(vm, map->entries[i].value);
+            }
+            break;
+        }
         case OBJ_CLOSURE: {
             ObjClosure *closure = (ObjClosure *)object;
             noxMarkObject(vm, (Obj *)closure->function);

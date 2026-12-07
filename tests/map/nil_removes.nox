@@ -1,0 +1,9 @@
+var m = [a = 1, b = 2, c = 3];
+m.b = nil;
+print(m); // Expect: ["a" = 1, "c" = 3]
+print(#m); // Expect: 2
+// Re-adding a removed key puts it at the end.
+m.b = 2;
+print(m); // Expect: ["a" = 1, "c" = 3, "b" = 2]
+// A nil value in a literal is simply not stored.
+print([x = nil]); // Expect: [=]

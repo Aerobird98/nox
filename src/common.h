@@ -22,7 +22,10 @@ typedef struct NoxVM VM;
 
 #define ARRAY_MAX_CAPACITY 8
 #define ARRAY_GROW_FACTOR  2
-#define TABLE_MAX_LOAD     0.75
+
+// How deeply nested collections are printed before showing `[...]`.
+#define NOX_MAX_PRINT_DEPTH 64
+#define TABLE_MAX_LOAD      0.75
 
 // The collector runs when the heap reaches nextGC bytes, which is then set to
 // GC_HEAP_GROW_FACTOR times the live heap (but at least GC_MIN_HEAP).

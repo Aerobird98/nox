@@ -299,6 +299,98 @@ void noxFreeVM(VM *vm) {
 }
 
 // Run until the frame count drops back to [baseFrame].
+/* Indexing */
+
+// Turns an index into a position in [0, count), or [0, count] when allowEnd is
+// set (assigning one past the end of a list appends). Negative indexes count
+// from the end.
+static const char *toPosition(Value key, int count, bool allowEnd, bool isString, int *position) {
+    static const char *const notInteger[] = {"List index must be an integer", "String index must be an integer"};
+    static const char *const outOfBounds[] = {"List index out of bounds", "String index out of bounds"};
+    int kind = isString ? 1 : 0;
+
+    if (!IS_NUMBER(key)) {
+        return notInteger[kind];
+    }
+
+    Number number = AS_NUMBER(key);
+    if (number != floor(number)) {
+        return notInteger[kind];
+    }
+    if (number < 0) {
+        number += count;
+    }
+    if (number < 0 || number > count || (number == count && !allowEnd)) {
+        return outOfBounds[kind];
+    }
+
+    *position = (int)number;
+    return NULL;
+}
+
+const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
+    if (IS_LIST(object)) {
+        ObjList *list = AS_LIST(object);
+        int position;
+        const char *error = toPosition(key, list->items.count, false, false, &position);
+        if (error != NULL) {
+            return error;
+        }
+        *result = list->items.values[position];
+        return NULL;
+    }
+
+    if (IS_MAP(object)) {
+        if (!noxMapGet(AS_MAP(object), key, result)) {
+            *result = NIL_VAL;
+        }
+        return NULL;
+    }
+
+    if (IS_STRING(object)) {
+        ObjString *string = AS_STRING(object);
+        int position;
+        const char *error = toPosition(key, string->length, false, true, &position);
+        if (error != NULL) {
+            return error;
+        }
+        *result = OBJ_VAL(noxCopyString(vm, string->chars + position, 1));
+        return NULL;
+    }
+
+    return "Only lists, maps and strings can be indexed";
+}
+
+const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
+    if (IS_LIST(object)) {
+        ObjList *list = AS_LIST(object);
+        int position;
+        const char *error = toPosition(key, list->items.count, true, false, &position);
+        if (error != NULL) {
+            return error;
+        }
+        if (position == list->items.count) {
+            noxWriteValueArray(vm, &list->items, value);
+        } else {
+            list->items.values[position] = value;
+        }
+        return NULL;
+    }
+
+    if (IS_MAP(object)) {
+        if (IS_NIL(key)) {
+            return "Map key cannot be nil";
+        }
+        if (!noxIsValidMapKey(key)) {
+            return "Map key cannot be NaN";
+        }
+        noxMapSet(vm, AS_MAP(object), key, value);
+        return NULL;
+    }
+
+    return "Only lists and maps support index assignment";
+}
+
 static NoxResult run(VM *vm, int baseFrame) {
 #define PUSH(value)     (*vm->stackTop++ = value)
 #define POP()           (*(--vm->stackTop))
@@ -541,14 +633,75 @@ static NoxResult run(VM *vm, int baseFrame) {
                 break;
             }
             case OP_LENGTH: {
-                if (!IS_STRING(PEEK1())) {
-                    runtimeError(vm, "Operand must be a string");
+                Value a = PEEK1();
+                int length;
+                if (IS_STRING(a)) {
+                    length = AS_STRING(a)->length;
+                } else if (IS_LIST(a)) {
+                    length = AS_LIST(a)->items.count;
+                } else if (IS_MAP(a)) {
+                    length = AS_MAP(a)->live;
+                } else {
+                    runtimeError(vm, "Operand must be a string, list or map");
                     return NOX_RUNTIME_ERROR;
                 }
-                ObjString *a = AS_STRING(PEEK1());
-                int length = a->length;
+                vm->stackTop[-1] = NUMBER_VAL(length);
+                break;
+            }
+            case OP_NEW_LIST: {
+                ObjList *list = noxNewList(vm);
+                PUSH(OBJ_VAL(list));
+                break;
+            }
+            case OP_LIST_APPEND: {
+                // The list stays on the stack below the value while it grows.
+                noxWriteValueArray(vm, &AS_LIST(PEEK2())->items, PEEK1());
                 DROP();
-                PUSH(NUMBER_VAL(length));
+                break;
+            }
+            case OP_NEW_MAP: {
+                ObjMap *map = noxNewMap(vm);
+                PUSH(OBJ_VAL(map));
+                break;
+            }
+            case OP_MAP_INSERT: {
+                const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
+                if (error != NULL) {
+                    runtimeError(vm, "%s", error);
+                    return NOX_RUNTIME_ERROR;
+                }
+                DROP();
+                DROP();
+                break;
+            }
+            case OP_GET_INDEX: {
+                Value result;
+                const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
+                if (error != NULL) {
+                    runtimeError(vm, "%s", error);
+                    return NOX_RUNTIME_ERROR;
+                }
+                DROP();
+                vm->stackTop[-1] = result;
+                break;
+            }
+            case OP_SET_INDEX: {
+                const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
+                if (error != NULL) {
+                    runtimeError(vm, "%s", error);
+                    return NOX_RUNTIME_ERROR;
+                }
+                // Like any assignment, this leaves the assigned value.
+                vm->stackTop[-3] = PEEK1();
+                DROP();
+                DROP();
+                break;
+            }
+            case OP_DUP2: {
+                Value a = PEEK2();
+                Value b = PEEK1();
+                PUSH(a);
+                PUSH(b);
                 break;
             }
             case OP_JUMP: {

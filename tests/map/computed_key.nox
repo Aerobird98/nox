@@ -1,0 +1,4 @@
+var k = "key";
+// A bare identifier is a string key; parenthesize to use a variable.
+var m = [k = 1, (k) = 2];
+print(m); // Expect: ["k" = 1, "key" = 2]

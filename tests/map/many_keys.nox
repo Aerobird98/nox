@@ -1,0 +1,10 @@
+// Grow, shrink and grow again across rehashes.
+var m = [=];
+var i = 0;
+for i < 1000 { m["k" .. i] = i; i += 1; }
+i = 0;
+for i < 1000 { m["k" .. i] = nil; i += 1; }
+print(#m); // Expect: 0
+i = 0;
+for i < 10 { m["k" .. i] = i; i += 1; }
+print(#m .. " " .. m.k9); // Expect: 10 9

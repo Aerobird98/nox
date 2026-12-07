@@ -3,6 +3,7 @@
 
 #include "chunk.h"
 #include "common.h"
+#include "map.h"
 #include "nox.h"
 #include "value.h"
 
@@ -12,7 +13,9 @@ typedef enum eObjType {
     OBJ_FUNCTION,
     OBJ_UPVALUE,
     OBJ_CLOSURE,
-    OBJ_USERDATA
+    OBJ_USERDATA,
+    OBJ_LIST,
+    OBJ_MAP
 } ObjType;
 
 struct sObj {
@@ -73,6 +76,25 @@ typedef struct sObjUserdata {
     } data[];
 } ObjUserdata;
 
+// A growable array of values, indexed from 0.
+typedef struct sObjList {
+    Obj obj;
+    ValueArray items;
+} ObjList;
+
+// A hash table from any value but nil and NaN to any value but nil. Entries
+// are kept in insertion order in a dense array; the hash index maps a key to
+// its position there.
+struct sObjMap {
+    Obj obj;
+    MapEntry *entries;  // Deleted entries keep a nil key until compacted.
+    int entryCount;     // Used entries, deleted ones included.
+    int entryCapacity;
+    int live;           // Entries, which is what `#` reports.
+    int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
+    int indexCapacity;  // Always zero or a power of two.
+};
+
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
 
 static inline bool isObjType(Value value, ObjType type) {
@@ -86,12 +108,16 @@ static inline bool isObjType(Value value, ObjType type) {
 #define IS_FUNCTION(value) (IS_OBJ_TYPE(value, OBJ_FUNCTION))
 #define IS_CLOSURE(value)  (IS_OBJ_TYPE(value, OBJ_CLOSURE))
 #define IS_USERDATA(value) (IS_OBJ_TYPE(value, OBJ_USERDATA))
+#define IS_LIST(value)     (IS_OBJ_TYPE(value, OBJ_LIST))
+#define IS_MAP(value)      (IS_OBJ_TYPE(value, OBJ_MAP))
 
 #define AS_STRING(value)   ((ObjString *)AS_OBJ(value))
 #define AS_NATIVE(value)   (((ObjNative *)AS_OBJ(value)))
 #define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
 #define AS_CLOSURE(value)  ((ObjClosure *)AS_OBJ(value))
 #define AS_USERDATA(value) ((ObjUserdata *)AS_OBJ(value))
+#define AS_LIST(value)     ((ObjList *)AS_OBJ(value))
+#define AS_MAP(value)      ((ObjMap *)AS_OBJ(value))
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
@@ -102,6 +128,8 @@ ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer f
 ObjFunction *noxNewFunction(VM *vm, ObjString *identifier);
 ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot);
 ObjClosure *noxNewClosure(VM *vm, ObjFunction *function);
+ObjList *noxNewList(VM *vm);
+ObjMap *noxNewMap(VM *vm);
 
 void noxFreeObject(VM *vm, Obj *object);
 

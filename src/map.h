@@ -1,0 +1,34 @@
+#ifndef nox_map_h
+#define nox_map_h
+
+#include "common.h"
+#include "value.h"
+
+typedef struct sObjMap ObjMap;
+
+#define MAP_EMPTY   (-1)
+#define MAP_DELETED (-2)
+
+// An entry of a map, in insertion order. A deleted entry has a nil key.
+typedef struct sMapEntry {
+    Value key;
+    Value value;
+} MapEntry;
+
+void noxInitMapEntries(ObjMap *map);
+void noxFreeMapEntries(VM *vm, ObjMap *map);
+
+// Whether a value may be used as a map key (anything but nil and NaN).
+bool noxIsValidMapKey(Value key);
+
+bool noxMapGet(ObjMap *map, Value key, Value *value);
+// Stores a value under a valid key. Storing nil removes the key.
+void noxMapSet(VM *vm, ObjMap *map, Value key, Value value);
+bool noxMapDelete(ObjMap *map, Value key);
+// Iteration in insertion order: starting at position *position, finds the
+// next entry, returns it and moves *position past it. Returns false at the end.
+bool noxMapNext(ObjMap *map, int *position, Value *key, Value *value);
+// The position of a key's entry, or -1.
+int noxMapFindPosition(ObjMap *map, Value key);
+
+#endif
