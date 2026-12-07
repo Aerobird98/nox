@@ -1,0 +1,3 @@
+print(1, "two", [3]); // Expect: 1 two [3]
+print(); // Expect: 
+print("after"); // Expect: after

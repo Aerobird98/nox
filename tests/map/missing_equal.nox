@@ -1,0 +1,1 @@
+var m = [a = 1, b]; // Expect syntax error: Expect '=' after map key near ']'.

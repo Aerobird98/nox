@@ -126,6 +126,27 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_POWER: {
             return simpleInstruction(vm, "OP_POWER", offset);
         }
+        case OP_NEW_LIST: {
+            return simpleInstruction(vm, "OP_NEW_LIST", offset);
+        }
+        case OP_LIST_APPEND: {
+            return simpleInstruction(vm, "OP_LIST_APPEND", offset);
+        }
+        case OP_NEW_MAP: {
+            return simpleInstruction(vm, "OP_NEW_MAP", offset);
+        }
+        case OP_MAP_INSERT: {
+            return simpleInstruction(vm, "OP_MAP_INSERT", offset);
+        }
+        case OP_GET_INDEX: {
+            return simpleInstruction(vm, "OP_GET_INDEX", offset);
+        }
+        case OP_SET_INDEX: {
+            return simpleInstruction(vm, "OP_SET_INDEX", offset);
+        }
+        case OP_DUP2: {
+            return simpleInstruction(vm, "OP_DUP2", offset);
+        }
         case OP_NOT: {
             return simpleInstruction(vm, "OP_NOT", offset);
         }

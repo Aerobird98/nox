@@ -1,0 +1,2 @@
+var m = [=];
+m[0 / 0] = 1; // Expect runtime error: Map key cannot be NaN.

@@ -85,6 +85,10 @@ bool noxEnsureStack(VM *vm, int needed);
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
 
+// Read and write `object[key]`. They return NULL, or an error message.
+const char *noxGetIndex(VM *vm, Value object, Value key, Value *result);
+const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
+
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);
 
 #endif

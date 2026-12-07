@@ -1,0 +1,2 @@
+var m = [=];
+m[nil] = 1; // Expect runtime error: Map key cannot be nil.

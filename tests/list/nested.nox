@@ -1,0 +1,4 @@
+var grid = [[1, 2], [3, 4]];
+grid[1][0] = 30;
+print(grid[1][0] + grid[0][1]); // Expect: 32
+print(grid); // Expect: [[1, 2], [30, 4]]

@@ -5,18 +5,18 @@
 
 #include "nox.h"
 
+// Prints its arguments separated by spaces, then a newline.
 static int printNative(NoxVM *vm, int argc) {
-    if (argc != 1) {
-        return 0;
+    for (int i = 1; i <= argc; i++) {
+        if (i > 1) {
+            nox_print(vm, " ");
+        }
+        // Go through the configured output so embedders can capture it.
+        nox_print(vm, nox_stringify(vm, i, NULL));
     }
-
-    const char *text = nox_stringify(vm, 1, NULL);
-
-    // Go through the configured output so embedders can capture it.
-    nox_print(vm, text);
     nox_print(vm, "\n");
 
-    return 1;  // The string form of the argument.
+    return 0;
 }
 
 static int readNative(NoxVM *vm, int argc) {
