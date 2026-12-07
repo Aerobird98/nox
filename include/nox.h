@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  20
+#define NOX_VERSION_MINOR  21
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.20.0"
+#define NOX_VERSION_STRING "0.21.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -130,6 +130,14 @@ void nox_register_module(NoxVM *vm, const char *name);
  * Globals persist between calls on the same VM.
  */
 NoxResult nox_eval(NoxVM *vm, const char *name, const char *source);
+
+/*
+ * Compile [source] without running it and push it as a function that takes
+ * no arguments; nox_call then runs it and gives the value the script
+ * returned (nil if none). On a syntax error, which is reported as usual,
+ * nothing is pushed.
+ */
+NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
 
 /*
  * Call the function at index -(argc + 1) with the [argc] values above it.

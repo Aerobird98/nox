@@ -840,14 +840,24 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Configuration** – `NoxConfig` sets the allocator, where `print` writes and where errors go. Each VM is independent; there is no global state.
 - **A value stack, like Lua’s** – positive indices count from the bottom of the current window (inside a native, 1 is the first argument), negative ones from the top. `nox_push_*`, `nox_to_*`, `nox_is_*`, `nox_type`, `nox_get_top`/`nox_set_top`.
 - **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `else` can catch it. Safe to use from C++.
-- **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
+- **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable. `nox_load` compiles a script without running it and pushes it as a function, so the host can check it first, run it later with `nox_call` and read the value it returned.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
 - **Modules** – `nox_register_module` makes a value (usually a map of native functions) importable by name. `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
 - **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. `nox_new_range` makes what `range` does. They return `false` on a bad container or key instead of raising an error.
 - **Fibers** – `nox_new_fiber` makes a fiber from a script function, `nox_call` resumes it (at most one argument; the result is what it yielded or returned), and `nox_fiber_done` tells whether it has finished. A game can keep a fiber per entity and resume each one every frame.
 
-Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
+Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately. An _expression_ typed without its semicolon is evaluated and its _value_ printed. Input that isn’t finished yet, like a function whose block is still open, continues on the next line; an empty line gives up on it:
+
+```
+x> 1 + 2
+3
+x> fun double(n) {
+..   return n * 2;
+.. }
+x> double(21)
+42
+```
 
 If you run it with a single _argument_, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension. Actualy the compiler do not complain if you pass it any other file extension as long as it contains valid source code.
 
