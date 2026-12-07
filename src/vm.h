@@ -167,5 +167,6 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result);
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);
+NoxResult noxLoad(VM *vm, const char *identifier, const char *source);
 
 #endif

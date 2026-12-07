@@ -1659,7 +1659,8 @@ NoxResult noxCall(VM *vm, int argCount) {
     return NOX_OK;
 }
 
-NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
+// Compiles [source] and pushes it as a function of no arguments.
+NoxResult noxLoad(VM *vm, const char *identifier, const char *source) {
     // Reserve room up front, so that pushing the compiled function cannot
     // allocate (and collect it) before it is on the stack.
     if (!noxEnsureStack(vm, 2)) {
@@ -1675,7 +1676,16 @@ NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
     ObjClosure *closure = noxNewClosure(vm, function);
     vm->stackTop[-1] = OBJ_VAL(closure);
 
-    NoxResult result = noxCall(vm, 0);
+    return NOX_OK;
+}
+
+NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
+    NoxResult result = noxLoad(vm, identifier, source);
+    if (result != NOX_OK) {
+        return result;
+    }
+
+    result = noxCall(vm, 0);
     if (result == NOX_OK) {
         vm->stackTop--;  // The script's return value.
     }

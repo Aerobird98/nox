@@ -104,6 +104,10 @@ NoxResult nox_eval(NoxVM *vm, const char *name, const char *source) {
     return noxInterpret(vm, name, source);
 }
 
+NoxResult nox_load(NoxVM *vm, const char *name, const char *source) {
+    return noxLoad(vm, name, source);
+}
+
 NoxResult nox_call(NoxVM *vm, int argc) {
     if (argc < 0 || nox_get_top(vm) < argc + 1) {
         return NOX_RUNTIME_ERROR;

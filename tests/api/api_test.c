@@ -547,6 +547,41 @@ static void testStandardLibrary(void) {
     nox_free(vm);
 }
 
+static void testLoad(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+
+    // Compiling runs nothing.
+    CHECK(nox_load(vm, "chunk", "print(\"ran\"); return 6 * 7;") == NOX_OK);
+    CHECK(nox_get_top(vm) == 1);
+    CHECK(nox_type(vm, -1) == NOX_TYPE_FUNCTION);
+    CHECK(strcmp(output, "") == 0);
+
+    // Calling it runs the script and gives what it returned, every time.
+    nox_push_value(vm, -1);
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 42);
+    CHECK(strcmp(output, "ran\n") == 0);
+    nox_pop(vm, 1);
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 42);
+    CHECK(strcmp(output, "ran\nran\n") == 0);
+    nox_pop(vm, 1);
+
+    // A script without a return gives nil.
+    CHECK(nox_load(vm, "chunk", "var loaded = 1;") == NOX_OK);
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(nox_is_nil(vm, -1));
+    nox_pop(vm, 1);
+
+    // A syntax error is reported and pushes nothing.
+    CHECK(nox_load(vm, "chunk", "var = ;") == NOX_SYNTAX_ERROR);
+    CHECK(nox_get_top(vm) == 0);
+    CHECK(strstr(errors, "Expect") != NULL);
+
+    nox_free(vm);
+}
+
 static void testRanges(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -680,6 +715,7 @@ int main(void) {
     testTryCatch();
     testImport();
     testStandardLibrary();
+    testLoad();
     testRanges();
     testFibers();
     testStringViews();

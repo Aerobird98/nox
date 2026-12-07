@@ -119,6 +119,7 @@ clean:
 .PHONY: test
 test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
 
@@ -127,6 +128,7 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 stress: clean
 	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -DNOX_STRESS_GC -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
 
@@ -135,6 +137,7 @@ stress: clean
 sanitize: clean
 	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
 
