@@ -1,5 +1,5 @@
-#ifndef lexer_h
-#define lexer_h
+#ifndef nox_lexer_h
+#define nox_lexer_h
 
 #include "common.h"
 
@@ -65,7 +65,7 @@ typedef struct sLexer {
     int line;
 } Lexer;
 
-void initLexer(Lexer *lexer, const char *source);
-Token lexToken(Lexer *lexer);
+void noxInitLexer(Lexer *lexer, const char *source);
+Token noxLexToken(Lexer *lexer);
 
 #endif

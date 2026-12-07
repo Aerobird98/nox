@@ -1,0 +1,12 @@
+#ifndef nox_compiler_h
+#define nox_compiler_h
+
+#include "common.h"
+#include "object.h"
+
+typedef struct sCompiler Compiler;
+
+/* Compile [source] into a top-level function. Returns NULL on syntax error. */
+ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source);
+
+#endif

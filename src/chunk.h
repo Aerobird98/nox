@@ -1,0 +1,75 @@
+#ifndef nox_chunk_h
+#define nox_chunk_h
+
+#include "common.h"
+#include "value.h"
+
+typedef enum eOpCode {
+    OP_CONSTANT,
+    OP_NIL,
+    OP_TRUE,
+    OP_FALSE,
+    OP_POP,
+    OP_GET_LOCAL,
+    OP_SET_LOCAL,
+    OP_GET_UPVALUE,
+    OP_SET_UPVALUE,
+    OP_CLOSE_UPVALUE,
+    OP_GET_GLOBAL,
+    OP_DEFINE_GLOBAL,
+    OP_SET_GLOBAL,
+    OP_EQUAL,
+    OP_NOT_EQUAL,
+    OP_GREATER,
+    OP_GREATER_EQUAL,
+    OP_LESS,
+    OP_LESS_EQUAL,
+    OP_ADD,
+    OP_SUBTRACT,
+    OP_MULTIPLY,
+    OP_DIVIDE,
+    OP_NOT,
+    OP_NEGATE,
+    OP_CONCAT,
+    OP_LENGTH,
+    OP_JUMP,
+    OP_AND,
+    OP_OR,
+    OP_LOOP,
+    OP_CALL,
+    OP_CLOSURE,
+    OP_RETURN,
+} OpCode;
+
+typedef struct sByteArray {
+    int count;
+    int capacity;
+    uint8_t *values;
+} ByteArray;
+
+typedef struct sIntArray {
+    int count;
+    int capacity;
+    int *values;
+} IntArray;
+
+typedef struct sChunk {
+    ByteArray code;
+    IntArray lines;
+    ValueArray constants;
+} Chunk;
+
+void noxInitByteArray(ByteArray *array);
+void noxWriteByteArray(ByteArray *array, uint8_t value);
+void noxFreeByteArray(ByteArray *array);
+
+void noxInitIntArray(IntArray *array);
+void noxWriteIntArray(IntArray *array, int value);
+void noxFreeIntArray(IntArray *array);
+
+void noxInitChunk(Chunk *chunk);
+void noxWriteChunk(Chunk *chunk, uint8_t byte, int line);
+int noxAddConstant(Chunk *chunk, Value value);
+void noxFreeChunk(Chunk *chunk);
+
+#endif

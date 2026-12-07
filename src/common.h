@@ -19,4 +19,11 @@
 #define ARRAY_GROW_FACTOR  2
 #define TABLE_MAX_LOAD     0.75
 
+#ifdef DEBUG
+    #define DEBUG_PRINT_CODE
+    #define DEBUG_PRINT_STACK
+    #define DEBUG_TRACE_EXECUTION
+    #define DEBUG_TRACE_MEMORY
+#endif
+
 #endif

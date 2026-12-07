@@ -13,7 +13,7 @@ static int byteInstruction(VM *vm, const char *identifier, Chunk *chunk, int off
 
 static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
     uint8_t constant = chunk->code.values[offset + 1];
-    printf("%-16s %4d '%s'\n", identifier, constant, stringifyValue(vm, chunk->constants.values[constant])->chars);
+    printf("%-16s %4d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
     return offset + 2;
 }
 
@@ -27,7 +27,7 @@ static int jumpInstruction(VM *vm, const char *identifier, int sign, Chunk *chun
 static int closureInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
     offset++;
     uint8_t constant = chunk->code.values[offset++];
-    printf("%-16s %4d '%s'\n", identifier, constant, stringifyValue(vm, chunk->constants.values[constant])->chars);
+    printf("%-16s %4d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
 
     ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
 
@@ -40,7 +40,7 @@ static int closureInstruction(VM *vm, const char *identifier, Chunk *chunk, int 
     return offset;
 }
 
-int disassembleInstruction(VM *vm, Chunk *chunk, int offset) {
+int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
     printf("%04d ", offset);
     if (offset > 0 && chunk->lines.values[offset] == chunk->lines.values[offset - 1]) {
         printf("   | ");
@@ -159,17 +159,17 @@ int disassembleInstruction(VM *vm, Chunk *chunk, int offset) {
     }
 }
 
-void disassembleChunk(VM *vm, Chunk *chunk, const char *identifier) {
+void noxDisassembleChunk(VM *vm, Chunk *chunk, const char *identifier) {
     printf("=== %s ===\n", identifier);
 
     for (int offset = 0; offset < chunk->code.count;) {
-        offset = disassembleInstruction(vm, chunk, offset);
+        offset = noxDisassembleInstruction(vm, chunk, offset);
     }
 }
 
-void printStack(VM *vm) {
+void noxPrintStack(VM *vm) {
     for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
-        printf("[ %s ]", stringifyValue(vm, *slot)->chars);
+        printf("[ %s ]", noxStringifyValue(vm, *slot)->chars);
     }
     printf("\n");
 }
