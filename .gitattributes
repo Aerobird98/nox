@@ -1,0 +1,4 @@
+# Keep LF line endings on every platform, so multi-line string tests
+# behave the same on Windows checkouts (core.autocrlf).
+* text=auto eol=lf
+*.bat text eol=crlf
