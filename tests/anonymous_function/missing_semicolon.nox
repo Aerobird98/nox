@@ -1,0 +1,1 @@
+fun() {} // Expect syntax error: Expect semicolon ';' after expression.

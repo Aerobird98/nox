@@ -1,0 +1,4 @@
+fun twice(f, x) {
+  return f(f(x));
+}
+print(twice(fun(x) { return x * 3; }, 2)); // Expect: 18

@@ -1,0 +1,10 @@
+fun counter() {
+  var n = 0;
+  return fun() {
+    n += 1;
+    return n;
+  };
+}
+var c = counter();
+c();
+print(c()); // Expect: 2
