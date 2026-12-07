@@ -1,0 +1,1 @@
+print(1 < 2 < nil); // Expect runtime error: Operands must be numbers (right operand is nil).

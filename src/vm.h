@@ -174,6 +174,7 @@ Value *noxApiSlot(VM *vm, int index);
 
 // Read and write `object[key]`. They return NULL, or an error message.
 const char *noxGetIndex(VM *vm, Value object, Value key, Value *result);
+const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result);
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);

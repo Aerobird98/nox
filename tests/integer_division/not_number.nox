@@ -1,0 +1,1 @@
+1 \ "2"; // Expect runtime error: Operands must be numbers (right operand is a string).

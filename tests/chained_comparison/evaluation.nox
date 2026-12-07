@@ -1,0 +1,15 @@
+fun show(v) { print("eval " .. v); return v; }
+
+// Each operand is evaluated once.
+print(show(1) < show(2) < show(3));
+// Expect: eval 1
+// Expect: eval 2
+// Expect: eval 3
+// Expect: true
+
+// The chain stops at the first comparison that fails.
+print(show(1) < show(2) < show(0) < show(9));
+// Expect: eval 1
+// Expect: eval 2
+// Expect: eval 0
+// Expect: false

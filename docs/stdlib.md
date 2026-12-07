@@ -1,0 +1,21 @@
+# Standard library
+
+The functions everyone needs are always there: `print(...)`, `read()`, `error(value, kind)`, `range(start, end, step)` (the numbers from `start` up to but not including `end`; `range(end)` starts at 0 and the step is 1 unless given), `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
+
+The rest lives in built-in modules, loaded like any other with `import`:
+
+- **math** – `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan(y, x)`, `exp`, `log(x, base)`, `min(...)`, `max(...)`, `clamp(x, low, high)`, `random()` (in [0, 1)), `random(n)` (an integer in [0, n)), `random(m, n)` (an integer in [m, n]), `seed(n)`, and the constants `pi`, `inf` (infinity, also available as `huge`) and `nan`.
+- **string** – `sub(s, start, end)`, `find(s, part, start)`, `upper`, `lower`, `trim`, `split(s, separator)`, `join(list, separator)`, `rep(s, n)`, `starts(s, prefix)`, `ends(s, suffix)`, `replace(s, old, new)`, `byte(s, position)` and `char(byte, ...)`. Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.
+- **list** – `push(list, value, ...)`, `pop(list)`, `insert(list, position, value)`, `remove(list, position)`, `slice(list, start, end)`, `concat(a, b)`, `reverse(list)`, `index(list, value)`, `contains(list, value)`, `copy(list)` and `sort(list, less)`. `sort` is stable; without `less` it sorts numbers or strings in ascending order.
+- **map** – `keys(map)`, `values(map)` (both in insertion order), `has(map, key)`, `remove(map, key)` and `copy(map)`.
+
+```
+import string;
+import list;
+
+var words = string.split("the quick brown fox", " ");
+list.sort(words);
+print(string.join(words, ", "));   // brown, fox, quick, the
+```
+
+An application embedding Nox gets all of this with `nox_open_libs`, or only the base functions with `nox_open_base`, and can add modules of its own written in C with `nox_register_module`.

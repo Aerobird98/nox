@@ -152,6 +152,9 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_MODULO: {
             return simpleInstruction(vm, "OP_MODULO", offset);
         }
+        case OP_INT_DIVIDE: {
+            return simpleInstruction(vm, "OP_INT_DIVIDE", offset);
+        }
         case OP_POWER: {
             return simpleInstruction(vm, "OP_POWER", offset);
         }
@@ -187,6 +190,9 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         }
         case OP_GET_INDEX: {
             return simpleInstruction(vm, "OP_GET_INDEX", offset);
+        }
+        case OP_SLICE: {
+            return simpleInstruction(vm, "OP_SLICE", offset);
         }
         case OP_SET_INDEX: {
             return simpleInstruction(vm, "OP_SET_INDEX", offset);

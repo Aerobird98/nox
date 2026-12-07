@@ -1,0 +1,1 @@
+print(5[1:2]); // Expect runtime error: Only lists and strings can be sliced (got a number).

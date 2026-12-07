@@ -1025,6 +1025,51 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     return "Only lists, maps, strings and errors can be indexed";
 }
 
+// Resolves the bound of a slice: nil is [fallback], negative counts from
+// the end, and anything outside is clamped to [0, count].
+static bool sliceBound(Value bound, int count, int fallback, int *position) {
+    if (IS_NIL(bound)) {
+        *position = fallback;
+        return true;
+    }
+    if (!IS_NUMBER(bound) || AS_NUMBER(bound) != floor(AS_NUMBER(bound))) {
+        return false;
+    }
+    Number number = AS_NUMBER(bound);
+    if (number < 0) {
+        number += count;
+    }
+    *position = number < 0 ? 0 : number > count ? count : (int)number;
+    return true;
+}
+
+const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result) {
+    if (!IS_LIST(object) && !IS_STRING(object)) {
+        return "Only lists and strings can be sliced";
+    }
+
+    int count = IS_LIST(object) ? AS_LIST(object)->items.count : AS_STRING(object)->length;
+    int from, to;
+    if (!sliceBound(start, count, 0, &from) || !sliceBound(end, count, count, &to)) {
+        return "Slice bounds must be integers";
+    }
+    int length = to > from ? to - from : 0;
+
+    if (IS_STRING(object)) {
+        *result = OBJ_VAL(noxCopyString(vm, AS_STRING(object)->chars + from, length));
+        return NULL;
+    }
+
+    ObjList *slice = noxNewList(vm);
+    noxPush(vm, OBJ_VAL(slice));  // Growing the list may collect.
+    for (int i = 0; i < length; i++) {
+        noxWriteValueArray(vm, &slice->items, AS_LIST(object)->items.values[from + i]);
+    }
+    noxPop(vm);
+    *result = OBJ_VAL(slice);
+    return NULL;
+}
+
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
@@ -1110,6 +1155,7 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_MULTIPLY] = &&op_OP_MULTIPLY,
         [OP_DIVIDE] = &&op_OP_DIVIDE,
         [OP_MODULO] = &&op_OP_MODULO,
+        [OP_INT_DIVIDE] = &&op_OP_INT_DIVIDE,
         [OP_POWER] = &&op_OP_POWER,
         [OP_UNPACK] = &&op_OP_UNPACK,
         [OP_BIT_AND] = &&op_OP_BIT_AND,
@@ -1127,6 +1173,7 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_NEW_MAP] = &&op_OP_NEW_MAP,
         [OP_MAP_INSERT] = &&op_OP_MAP_INSERT,
         [OP_GET_INDEX] = &&op_OP_GET_INDEX,
+        [OP_SLICE] = &&op_OP_SLICE,
         [OP_SET_INDEX] = &&op_OP_SET_INDEX,
         [OP_FOR_ITER] = &&op_OP_FOR_ITER,
         [OP_IMPORT] = &&op_OP_IMPORT,
@@ -1362,6 +1409,17 @@ dispatch:
                 PUSH(NUMBER_VAL(r));
                 DISPATCH();
             }
+            CASE(OP_INT_DIVIDE) {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    SYNC_IP(), numberOperandsError(vm);
+                    goto handleError;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                // Floored, so that a == (a \ b) * b + a % b.
+                PUSH(NUMBER_VAL(floor(a / b)));
+                DISPATCH();
+            }
             CASE(OP_POWER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     SYNC_IP(), numberOperandsError(vm);
@@ -1557,6 +1615,23 @@ dispatch:
                     }
                     goto handleError;
                 }
+                DROP();
+                vm->stackTop[-1] = result;
+                DISPATCH();
+            }
+            CASE(OP_SLICE) {
+                Value result;
+                SYNC_IP();
+                const char *error = noxSlice(vm, PEEKN(2), PEEK2(), PEEK1(), &result);
+                if (error != NULL) {
+                    if (!IS_LIST(PEEKN(2)) && !IS_STRING(PEEKN(2))) {
+                        operandError(vm, error, PEEKN(2), 2, NULL);
+                    } else {
+                        runtimeError(vm, "%s", error);
+                    }
+                    goto handleError;
+                }
+                DROP();
                 DROP();
                 vm->stackTop[-1] = result;
                 DISPATCH();

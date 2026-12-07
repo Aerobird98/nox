@@ -1,0 +1,8 @@
+var s = "hello world";
+print(s[0:5]); // Expect: hello
+print(s[6:]); // Expect: world
+print(s[:-6]); // Expect: hello
+print(s[-5:]); // Expect: world
+print(s[3:3] == ""); // Expect: true
+print(s[:], #s[20:]); // Expect: hello world 0
+print("abc"[1:][0]); // Expect: b
