@@ -1,0 +1,10 @@
+var caught = 0;
+for x in [1, 2, 3] {
+  try {
+    if x == 2 { continue; }
+    error(x);
+  } else e {
+    caught += e;
+  }
+}
+print(caught); // Expect: 4

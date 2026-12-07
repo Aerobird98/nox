@@ -1,0 +1,5 @@
+try {
+  error("x");
+} else {
+  print("caught"); // Expect: caught
+}

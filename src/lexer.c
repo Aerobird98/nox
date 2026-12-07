@@ -142,6 +142,9 @@ static TokenType identifierType(Lexer *lexer) {
             return checkKeyword(lexer, 1, 5, "eturn", TOKEN_RETURN);
         }
         case 't': {
+            if (lexer->current - lexer->source == 3) {
+                return checkKeyword(lexer, 1, 2, "ry", TOKEN_TRY);
+            }
             return checkKeyword(lexer, 1, 3, "rue", TOKEN_TRUE);
         }
         case 'v': {
