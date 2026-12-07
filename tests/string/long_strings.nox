@@ -1,0 +1,21 @@
+// Long strings (over 40 bytes) are not interned but still compare, hash and
+// work as map keys by content.
+var a = "";
+var b = "";
+for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] {
+  a ..= "abcdef";
+  b ..= "abcdef";
+}
+print(#a, a == b, a != b); // Expect: 60 true false
+var literal = "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdef";
+print(a == literal, b .. "x" == literal .. "x"); // Expect: true true
+print(a == literal .. "!"); // Expect: false
+var m = [=];
+m[a] = 1;
+m[literal] = 2;
+print(#m, m[b]); // Expect: 1 2
+match a {
+  literal { print("matched"); } // Expect: matched
+}
+import list;
+print(list.index([1, b, 3], a), list.contains(["x", literal], b)); // Expect: 1 true
