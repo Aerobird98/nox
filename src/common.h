@@ -12,8 +12,11 @@
 #define UINT8_COUNT  (UINT8_MAX + 1)
 #define UINT16_COUNT (UINT16_MAX + 1)
 
-#define FRAMES_MAX 32
-#define STACK_MAX  UINT16_COUNT
+// The value stack and the call-frame stack start small and grow on demand.
+#define STACK_INITIAL  256
+#define STACK_MAX      (1 << 20)  // Values; exceeding it is a "Stack overflow".
+#define FRAMES_INITIAL 16
+#define FRAMES_MAX     (1 << 16)  // Nested calls; exceeding it is "Too many callframes".
 
 #define ARRAY_MAX_CAPACITY 8
 #define ARRAY_GROW_FACTOR  2
