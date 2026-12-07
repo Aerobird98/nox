@@ -28,6 +28,9 @@ CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 # Linker flags.
 LDFLAGS :=
 
+# Libraries to link against (the math library for `**` and `%`).
+LDLIBS := -lm
+
 # Append addiional compiler flags based on DEBUG level.
 ifneq ($(GG),0)
 	CFLAGS += -Og -g3 -DDEBUG=$(GG)
@@ -71,15 +74,15 @@ $(LIB): $(LIB_OBJECTS)
 
 # Link the command line interpreter.
 $(NM): $(CLI_OBJECTS) $(LIB)
-	@ $(CC) $(LDFLAGS) $^ -o $@
+	@ $(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 # Build the C API tests against the public API.
 $(OBJDIR)/api_test: tests/api/api_test.c include/nox.h $(LIB)
-	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) tests/api/api_test.c $(LIB) -o $@
+	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) tests/api/api_test.c $(LIB) $(LDLIBS) -o $@
 
 # Build the embedding example against the public API.
 $(OBJDIR)/embed: examples/embed.c include/nox.h $(LIB)
-	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) examples/embed.c $(LIB) -o $@
+	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) examples/embed.c $(LIB) $(LDLIBS) -o $@
 
 .PHONY: example
 example: $(OBJDIR)/embed

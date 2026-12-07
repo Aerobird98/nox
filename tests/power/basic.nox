@@ -1,0 +1,4 @@
+print(2 ** 10); // Expect: 1024
+print(4 ** 0.5); // Expect: 2
+print(2 ** -1); // Expect: 0.5
+print(3 * 2 ** 2); // Expect: 12

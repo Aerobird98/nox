@@ -1,5 +1,7 @@
 #include "vm.h"
 
+#include <math.h>
+
 #include "memory.h"
 
 #ifdef DEBUG
@@ -477,6 +479,33 @@ static NoxResult run(VM *vm, int baseFrame) {
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a / b));
+                break;
+            }
+            case OP_MODULO: {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return NOX_RUNTIME_ERROR;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                // Floored modulo: the result takes the sign of the divisor.
+                Number r = fmod(a, b);
+                if (r != 0 && ((r < 0) != (b < 0))) {
+                    r += b;
+                } else if (r == 0) {
+                    r = 0.0;  // Normalize -0 so `-6 % 3` prints 0.
+                }
+                PUSH(NUMBER_VAL(r));
+                break;
+            }
+            case OP_POWER: {
+                if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    runtimeError(vm, "Operands must be numbers");
+                    return NOX_RUNTIME_ERROR;
+                }
+                Number b = AS_NUMBER(POP());
+                Number a = AS_NUMBER(POP());
+                PUSH(NUMBER_VAL(pow(a, b)));
                 break;
             }
             case OP_NOT: {

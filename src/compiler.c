@@ -70,8 +70,9 @@ typedef enum ePrecedence {
     PREC_EQUALITY,    // == !=
     PREC_COMPARISON,  // < > <= >=
     PREC_TERM,        // + - ..
-    PREC_FACTOR,      // * /
+    PREC_FACTOR,      // * / %
     PREC_UNARY,       // not ! - #
+    PREC_POWER,       // **
     PREC_CALL,        // ()
     PREC_PRIMARY
 } Precedence;
@@ -241,6 +242,8 @@ static const int stackEffects[] = {
     [OP_SUBTRACT] = -1,
     [OP_MULTIPLY] = -1,
     [OP_DIVIDE] = -1,
+    [OP_MODULO] = -1,
+    [OP_POWER] = -1,
     [OP_NOT] = 0,
     [OP_NEGATE] = 0,
     [OP_CONCAT] = -1,
@@ -402,6 +405,39 @@ static void closeScope(Compiler *compiler) {
 
 /* Compiler -> Expressions */
 
+// Consumes a compound assignment operator such as `+=` and returns the opcode
+// of its arithmetic, or -1 (consuming nothing) when the next token is not one.
+static int matchCompoundAssign(Parser *parser) {
+    int op;
+    switch (parser->current.type) {
+        case TOKEN_PLUS_EQUAL:
+            op = OP_ADD;
+            break;
+        case TOKEN_MINUS_EQUAL:
+            op = OP_SUBTRACT;
+            break;
+        case TOKEN_STAR_EQUAL:
+            op = OP_MULTIPLY;
+            break;
+        case TOKEN_SLASH_EQUAL:
+            op = OP_DIVIDE;
+            break;
+        case TOKEN_PERCENT_EQUAL:
+            op = OP_MODULO;
+            break;
+        case TOKEN_STAR_STAR_EQUAL:
+            op = OP_POWER;
+            break;
+        case TOKEN_DOT_DOT_EQUAL:
+            op = OP_CONCAT;
+            break;
+        default:
+            return -1;
+    }
+    advance(parser);
+    return op;
+}
+
 static void parsePrecedence(Compiler *compiler, Precedence precedence) {
     advance(compiler->parser);
     ParseFn prefixRule = getRule(compiler->parser->previous.type)->prefix;
@@ -419,7 +455,7 @@ static void parsePrecedence(Compiler *compiler, Precedence precedence) {
         infixRule(compiler, canAssign);
     }
 
-    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+    if (canAssign && (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) >= 0)) {
         syntaxError(compiler->parser, "Cannot resolve assignment");
     }
 }
@@ -516,8 +552,21 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         setOp = OP_SET_GLOBAL;
     }
 
+    int compoundOp;
     if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
+        emitOp(compiler, (OpCode)setOp);
+    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
+        // `x op= e` compiles to `x = x op (e)`; the target is read only once.
+        int operatorLine = compiler->parser->previous.line;
+        emitOp(compiler, (OpCode)getOp);
+        if (isGlobal) {
+            emitShort(compiler, (uint16_t)arg);
+        } else {
+            emitByte(compiler, (uint8_t)arg);
+        }
+        expression(compiler);
+        emitOpAtLine(compiler, (OpCode)compoundOp, operatorLine);
         emitOp(compiler, (OpCode)setOp);
     } else {
         emitOp(compiler, (OpCode)getOp);
@@ -675,9 +724,14 @@ static void binary(Compiler *compiler, bool canAssign) {
     // Remember the line the operator is at.
     int operatorLine = compiler->parser->previous.line;
 
-    // Compile the right operand.
+    // Compile the right operand. Power is right-associative and binds tighter
+    // than unary minus on its left, but accepts one on its right: -2 ** -1.
     ParseRule *rule = getRule(operatorType);
-    parsePrecedence(compiler, (Precedence)(rule->precedence + 1));
+    if (operatorType == TOKEN_STAR_STAR) {
+        parsePrecedence(compiler, PREC_UNARY);
+    } else {
+        parsePrecedence(compiler, (Precedence)(rule->precedence + 1));
+    }
 
     // Emit the operator instruction.
     switch (operatorType) {
@@ -723,6 +777,14 @@ static void binary(Compiler *compiler, bool canAssign) {
         }
         case TOKEN_SLASH: {
             emitOpAtLine(compiler, OP_DIVIDE, operatorLine);
+            break;
+        }
+        case TOKEN_PERCENT: {
+            emitOpAtLine(compiler, OP_MODULO, operatorLine);
+            break;
+        }
+        case TOKEN_STAR_STAR: {
+            emitOpAtLine(compiler, OP_POWER, operatorLine);
             break;
         }
         default: {
@@ -780,6 +842,15 @@ static ParseRule rules[] = {
     {NULL, logicalAnd, PREC_AND},     // TOKEN_AMP_AMP
     {NULL, NULL, PREC_NONE},          // TOKEN_PIPE
     {NULL, logicalOr, PREC_OR},       // TOKEN_PIPE_PIPE
+    {NULL, binary, PREC_FACTOR},      // TOKEN_PERCENT
+    {NULL, binary, PREC_POWER},       // TOKEN_STAR_STAR
+    {NULL, NULL, PREC_NONE},          // TOKEN_PLUS_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_MINUS_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_STAR_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_SLASH_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_PERCENT_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_STAR_STAR_EQUAL
+    {NULL, NULL, PREC_NONE},          // TOKEN_DOT_DOT_EQUAL
     {literal, NULL, PREC_NONE},       // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},       // TOKEN_STRING
     {literal, NULL, PREC_NONE},       // TOKEN_NUMBER
