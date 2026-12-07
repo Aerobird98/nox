@@ -1,0 +1,30 @@
+// A fiber parked deep in recursion has a long stack, which is marked a
+// piece at a time. When it has run in between, its stack has changed, and
+// what was marked of it before no longer counts. The script drives the
+// collector by hand to stop a cycle half way through the parked stack.
+import gc;
+
+fun dive(n, tag) {
+  var mine = [tag, n];
+  if n == 0 {
+    // Second time down: the collector comes back to the fiber while it
+    // runs, and has plenty left to do (the ballast) when it parks again.
+    if tag == 2 { gc.step(100); }
+    yield mine;
+    return 0;
+  }
+  var below = dive(n - 1, tag);
+  assert(mine[0] == tag and mine[1] == n);
+  return below + mine[1];
+}
+
+gc.stop();
+var ballast = for i in range(50000) { [i] };  // Marked after the fiber.
+var f = fiber(fun() { return dive(10000, 1) + dive(10000, 2); });
+f();
+gc.collect();
+gc.step(100);  // Start a cycle: it stops with part of the stack marked.
+f();           // Up and down again: the same slots hold new lists now.
+gc.collect();
+gc.start();
+print(f(), #ballast); // Expect: 100010000 50000

@@ -50,6 +50,8 @@ typedef struct NoxVM VM;
 #define GC_STEP_MAX_BYTES   (8 * GC_STEP_BYTES)
 // A list longer than this many items is marked in pieces of this size.
 #define GC_SCAN_CHUNK       2048
+// How many times the end of marking is put off before it is forced.
+#define GC_FINISH_TRIES     8
 #define GC_SWEEP_KEEP_WORK  16
 #define GC_SWEEP_FREE_WORK  64
 

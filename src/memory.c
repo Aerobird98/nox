@@ -222,8 +222,9 @@ bool noxCanAllocate(VM *vm, size_t size) {
              at a time. Meanwhile the program keeps changing objects, so every
              reference stored into a heap object is marked on the way in
              (noxBarrier): a black object never points to a white one. The
-             stacks are not guarded like that; they are marked again, in one
-             go, when the gray stack runs dry. That atomic step ends the phase.
+             stacks are not guarded like that; they are marked again when
+             the gray stack runs dry, which ends the phase once nothing new
+             is left over (finishMarking).
    GC_SWEEP  The object list is walked a little at a time and what stayed
              white is freed.
 
@@ -308,6 +309,35 @@ static void markExecState(VM *vm, ExecState *state) {
     vm->gcWork += (size_t)(state->stackTop - state->stack) * sizeof(Value) + (size_t)state->frameCount * sizeof(CallFrame);
 }
 
+// A long run of references inside one object (a list's items, a map's
+// entries, a parked fiber's stack) is marked a piece at a time, so that no
+// single object holds the program up for long. [*scanned] is how far the
+// object has got; this picks the next piece, returns its end and puts its
+// start in [*start]. While something is left, the object waits on the gray
+// stack under the contents of the piece just picked, so the stack never
+// holds more than a piece of it.
+//
+// Storing into the object is covered by the write barrier. Code that moves
+// references toward the front, or replaces them wholesale, sets [*scanned]
+// back to 0 to have the object start over.
+static int nextPiece(VM *vm, Obj *object, int *scanned, int count, int piece, int *start) {
+    if (vm->gcVerifying) {
+        *start = 0;
+        return count;
+    }
+
+    *start = *scanned > count ? 0 : *scanned;
+    int end = count;
+    if (vm->gcChunked && end - *start > piece) {
+        end = *start + piece;
+    }
+    *scanned = end < count ? end : 0;
+    if (end < count) {
+        pushGray(vm, object);
+    }
+    return end;
+}
+
 static void blackenObject(VM *vm, Obj *object) {
     vm->gcWork += object->size;
     switch (object->type) {
@@ -354,29 +384,36 @@ static void blackenObject(VM *vm, Obj *object) {
             noxMarkObject(vm, (Obj *)fiber->closure);
             noxMarkObject(vm, (Obj *)fiber->caller);
             // The running fiber's state lives in the VM, marked as a root.
-            if (fiber != vm->fiber) {
-                markExecState(vm, &fiber->state);
+            if (fiber == vm->fiber) {
+                break;
             }
+            // A parked fiber's frames and stack do not change until it runs
+            // again; they are gone through as one run, frames first.
+            ExecState *state = &fiber->state;
+            int frames = state->frameCount;
+            int slots = (int)(state->stackTop - state->stack);
+            int start;
+            int end = nextPiece(vm, object, &fiber->scanned, frames + slots, GC_SCAN_CHUNK, &start);
+            if (start == 0) {
+                for (ObjUpvalue *upvalue = state->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+                    noxMarkObject(vm, (Obj *)upvalue);
+                }
+            }
+            for (int i = start; i < end; i++) {
+                if (i < frames) {
+                    noxMarkObject(vm, (Obj *)state->frames[i].closure);
+                    noxMarkObject(vm, (Obj *)state->frames[i].module);
+                } else {
+                    noxMarkValue(vm, state->stack[i - frames]);
+                }
+            }
+            vm->gcWork += (size_t)(end - start) * sizeof(Value);
             break;
         }
         case OBJ_LIST: {
-            // A long list is done a piece at a time, so that no single
-            // object holds the program up for long.
             ObjList *list = (ObjList *)object;
-            int count = list->items.count;
-            int start = vm->gcVerifying || list->scanned > count ? 0 : list->scanned;
-            int end = count;
-            if (!vm->gcVerifying && vm->gcChunked && end - start > GC_SCAN_CHUNK) {
-                end = start + GC_SCAN_CHUNK;
-            }
-            if (!vm->gcVerifying) {
-                // The rest waits under the items of this piece on the gray
-                // stack, so the stack never holds more than a piece of it.
-                list->scanned = end < count ? end : 0;
-                if (end < count) {
-                    pushGray(vm, object);
-                }
-            }
+            int start;
+            int end = nextPiece(vm, object, &list->scanned, list->items.count, GC_SCAN_CHUNK, &start);
             for (int i = start; i < end; i++) {
                 noxMarkValue(vm, list->items.values[i]);
             }
@@ -384,25 +421,14 @@ static void blackenObject(VM *vm, Obj *object) {
             break;
         }
         case OBJ_MAP: {
-            // A large map goes a piece at a time, like a long list.
             ObjMap *map = (ObjMap *)object;
-            int count = map->entryCount;
-            int start = vm->gcVerifying || map->scanned > count ? 0 : map->scanned;
-            int end = count;
-            if (!vm->gcVerifying && vm->gcChunked && end - start > GC_SCAN_CHUNK / 2) {
-                end = start + GC_SCAN_CHUNK / 2;
-            }
-            if (!vm->gcVerifying) {
-                map->scanned = end < count ? end : 0;
-                if (end < count) {
-                    pushGray(vm, object);
-                }
-            }
+            int start;
+            int end = nextPiece(vm, object, &map->scanned, map->entryCount, GC_SCAN_CHUNK / 2, &start);
             for (int i = start; i < end; i++) {
                 noxMarkValue(vm, map->entries[i].key);
                 noxMarkValue(vm, map->entries[i].value);
             }
-            if (count > MAP_INLINE_ENTRIES) {
+            if (map->entryCount > MAP_INLINE_ENTRIES) {
                 vm->gcWork += (size_t)(end - start) * sizeof(MapEntry);
             }
             break;
@@ -471,15 +497,28 @@ static void verifyMarks(VM *vm) {
 }
 #endif
 
-// The end of marking, in one piece: whatever the program put on a stack or
-// in a global since the cycle began is found now, and the sweep is set up.
-static void finishMarking(VM *vm) {
+// Tries to end the marking. The stacks and the other roots are not guarded
+// by the write barrier, so they are marked again here; the phase is over
+// only if what that turns up can be worked off before the program runs
+// again. Usually that is next to nothing. When it is a lot (a long list that
+// has just appeared on the stack, say), it is left to the steps that follow
+// and the end is tried again later; the last try takes whatever it takes.
+static bool finishMarking(VM *vm, size_t budget) {
+    bool last = budget == (size_t)-1 || vm->gcFinishTries >= GC_FINISH_TRIES;
     markRoots(vm);
-    vm->gcChunked = false;  // Nothing runs in between: no point in pieces.
-    while (vm->grayCount > 0) {
+
+    size_t limit = last ? (size_t)-1 : vm->gcWork + budget;
+    vm->gcChunked = !last;
+    while (vm->grayCount > 0 && vm->gcWork < limit) {
         blackenObject(vm, vm->grayStack[--vm->grayCount]);
     }
     vm->gcChunked = true;
+
+    if (vm->grayCount > 0) {
+        vm->gcFinishTries++;
+        return false;
+    }
+    vm->gcFinishTries = 0;
 
 #ifdef NOX_STRESS_GC
     verifyMarks(vm);
@@ -492,6 +531,7 @@ static void finishMarking(VM *vm) {
     vm->sweepCursor = &vm->objects;
     vm->gcLive = vm->bytesAllocated;
     vm->gcState = GC_SWEEP;
+    return true;
 }
 
 // Sweeps until the budget is spent. Returns whether the list is done.
@@ -541,7 +581,7 @@ static void collectStep(VM *vm, size_t budget) {
             blackenObject(vm, vm->grayStack[--vm->grayCount]);
         }
         if (vm->grayCount == 0) {
-            finishMarking(vm);
+            finishMarking(vm, budget);
         }
     } else if (sweepSome(vm, budget)) {
         // What was alive when marking ended decides when the next cycle
