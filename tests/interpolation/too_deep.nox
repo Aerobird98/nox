@@ -1,0 +1,1 @@
+print("%("%("%("%("%("%("%("%("%(1)")")")")")")")")"); // Expect syntax error: Too many nested string interpolations.

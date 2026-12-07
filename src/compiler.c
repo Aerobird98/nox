@@ -796,28 +796,28 @@ static void numberLiteral(Compiler *compiler, bool canAssign) {
     emitConstant(compiler, NUMBER_VAL(number));
 }
 
-static void stringLiteral(Compiler *compiler, bool canAssign) {
+// The text of a string token with its escapes resolved. The token starts with
+// a quote, or with the right paren that ended an interpolation, and ends with
+// a quote, or with the "%(" that starts one.
+static ObjString *stringPart(Compiler *compiler, Token token) {
     ByteArray buffer;
     noxInitByteArray(&buffer);
 
-    for (int i = 1;; i++) {
-        char c = compiler->parser->previous.chars[i];
+    int end = token.length - (token.type == TOKEN_INTERPOLATION ? 2 : 1);
 
-        if (c == '"') {
-            break;
-        }
-
-        if (c == '\0') {
-            break;
-        }
+    for (int i = 1; i < end; i++) {
+        char c = token.chars[i];
 
         if (c == '\\') {
-            switch (compiler->parser->previous.chars[++i]) {
+            switch (token.chars[++i]) {
                 case '"':
                     noxWriteByteArray(compiler->vm, &buffer, '"');
                     break;
                 case '\\':
                     noxWriteByteArray(compiler->vm, &buffer, '\\');
+                    break;
+                case '%':
+                    noxWriteByteArray(compiler->vm, &buffer, '%');
                     break;
                 case 'n':
                     noxWriteByteArray(compiler->vm, &buffer, '\n');
@@ -840,7 +840,62 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
     ObjString *string = noxCopyString(compiler->vm, (char *)buffer.values, buffer.count);
     noxFreeByteArray(compiler->vm, &buffer);
 
-    emitConstant(compiler, OBJ_VAL(string));
+    return string;
+}
+
+// Whether the string token that should start an expression is instead the
+// rest of a string after an interpolation, as in "%()" or "%(1 + )".
+static bool isMissingExpression(Compiler *compiler) {
+    if (compiler->parser->previous.chars[0] == ')') {
+        syntaxError(compiler->parser, "Expect expression");
+        return true;
+    }
+    return false;
+}
+
+static void stringLiteral(Compiler *compiler, bool canAssign) {
+    if (isMissingExpression(compiler)) {
+        return;
+    }
+
+    emitConstant(compiler, OBJ_VAL(stringPart(compiler, compiler->parser->previous)));
+}
+
+// A string with interpolated expressions, "a %(b) c", compiles to the
+// concatenation "a " .. (b) .. " c". Starting from the first piece of text,
+// even an empty one, makes the result a string whatever the expressions are.
+static void interpolation(Compiler *compiler, bool canAssign) {
+    Parser *parser = compiler->parser;
+
+    if (isMissingExpression(compiler)) {
+        return;
+    }
+
+    emitConstant(compiler, OBJ_VAL(stringPart(compiler, parser->previous)));
+
+    for (;;) {
+        int line = parser->previous.line;
+
+        expression(compiler);
+        emitOpAtLine(compiler, OP_CONCAT, line);
+
+        // The lexer turns the closing paren into the rest of the string.
+        if (!match(parser, TOKEN_INTERPOLATION) && !match(parser, TOKEN_STRING)) {
+            syntaxErrorAtCurrent(parser, "Expect right paren ')' after interpolated expression");
+            return;
+        }
+
+        // An empty piece of text, as the last one often is, adds nothing.
+        ObjString *text = stringPart(compiler, parser->previous);
+        if (text->length > 0) {
+            emitConstant(compiler, OBJ_VAL(text));
+            emitOpAtLine(compiler, OP_CONCAT, parser->previous.line);
+        }
+
+        if (parser->previous.type == TOKEN_STRING) {
+            break;
+        }
+    }
 }
 
 /*
@@ -1241,6 +1296,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_GREATER_GREATER_EQUAL
     {literal, NULL, PREC_NONE},          // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},          // TOKEN_STRING
+    {interpolation, NULL, PREC_NONE},    // TOKEN_INTERPOLATION
     {literal, NULL, PREC_NONE},          // TOKEN_NUMBER
     {NULL, logicalAnd, PREC_AND},        // TOKEN_AND
     {NULL, NULL, PREC_NONE},             // TOKEN_ELSE

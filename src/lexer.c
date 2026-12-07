@@ -4,6 +4,7 @@ void noxInitLexer(Lexer *lexer, const char *source) {
     lexer->source = source;
     lexer->current = source;
     lexer->line = 1;
+    lexer->parenCount = 0;
 }
 
 static bool isAlpha(char c) {
@@ -234,21 +235,47 @@ static Token number(Lexer *lexer) {
     return makeToken(lexer, TOKEN_NUMBER);
 }
 
+// Lexes a string from after its opening quote, or from after the right paren
+// that ended an interpolated expression inside it. Stops at the closing quote
+// (TOKEN_STRING) or after the next "%(" (TOKEN_INTERPOLATION), so a string
+// with interpolations comes out as its pieces with the tokens of the
+// expressions between them:
+//
+//     "a %(b + c) d"  ->  INTERPOLATION "a %(   b + c   STRING ) d"
 static Token string(Lexer *lexer) {
-    while (peek(lexer) != '"' && !isAtEnd(lexer)) {
-        if (peek(lexer) == '\n') {
+    for (;;) {
+        if (isAtEnd(lexer)) {
+            return errorToken(lexer, "Unterminated string.");
+        }
+
+        char c = peek(lexer);
+
+        if (c == '"') {
+            break;
+        }
+
+        if (c == '%' && peekNext(lexer) == '(') {
+            if (lexer->parenCount == NOX_MAX_INTERPOLATION_NESTING) {
+                return errorToken(lexer, "Too many nested string interpolations.");
+            }
+
+            advance(lexer);
+            advance(lexer);
+            lexer->parens[lexer->parenCount++] = 1;
+            return makeToken(lexer, TOKEN_INTERPOLATION);
+        }
+
+        if (c == '\n') {
             lexer->line++;
-        } else if (peek(lexer) == '\\' && peekNext(lexer) == '\"') {
+        } else if (c == '\\' && peekNext(lexer) != '\0') {
+            // An escaped character is never a quote or an interpolation.
             advance(lexer);
-        } else if (peek(lexer) == '\\' && peekNext(lexer) == '\\') {
-            advance(lexer);
+            if (peek(lexer) == '\n') {
+                lexer->line++;
+            }
         }
 
         advance(lexer);
-    }
-
-    if (isAtEnd(lexer)) {
-        return errorToken(lexer, "Unterminated string.");
     }
 
     // The closing quote.
@@ -342,9 +369,17 @@ Token noxLexToken(Lexer *lexer) {
 
     switch (c) {
         case '(': {
+            if (lexer->parenCount > 0) {
+                lexer->parens[lexer->parenCount - 1]++;
+            }
             return makeToken(lexer, TOKEN_LEFT_PAREN);
         }
         case ')': {
+            // The paren that closes an interpolation continues its string.
+            if (lexer->parenCount > 0 && --lexer->parens[lexer->parenCount - 1] == 0) {
+                lexer->parenCount--;
+                return string(lexer);
+            }
             return makeToken(lexer, TOKEN_RIGHT_PAREN);
         }
         case '{': {

@@ -53,6 +53,7 @@ typedef enum eTokenType {
     TOKEN_GREATER_GREATER_EQUAL,
     TOKEN_IDENTIFIER,
     TOKEN_STRING,
+    TOKEN_INTERPOLATION,
     TOKEN_NUMBER,
     TOKEN_AND,
     TOKEN_ELSE,
@@ -83,10 +84,18 @@ typedef struct sToken {
     int line;
 } Token;
 
+// How deep string interpolations can nest: "a %("b %("c")")".
+#define NOX_MAX_INTERPOLATION_NESTING 8
+
 typedef struct sLexer {
     const char *source;
     const char *current;
     int line;
+    // One counter of unclosed left parens per string interpolation being
+    // lexed. The right paren that brings the innermost to zero ends the
+    // interpolated expression and resumes its string.
+    int parens[NOX_MAX_INTERPOLATION_NESTING];
+    int parenCount;
 } Lexer;
 
 void noxInitLexer(Lexer *lexer, const char *source);

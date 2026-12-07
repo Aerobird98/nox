@@ -1,0 +1,32 @@
+var x = 5;
+var name = "Nox";
+
+print("x = %(x)");       // Expect: x = 5
+print("%(x) is x");      // Expect: 5 is x
+print("%(x)");           // Expect: 5
+print(type("%(x)"));     // Expect: string
+print("%(x)%(x + 1)");   // Expect: 56
+print("%(name), %(name)!"); // Expect: Nox, Nox!
+
+// Any expression, with its own strings, parens and calls.
+print("You are %(x * 2) and %(x > 3 and "big" or "small")."); // Expect: You are 10 and big.
+print("call: %(str((1 + 2) * 3)) and %([1, 2][0]) %([a = 1].a)"); // Expect: call: 9 and 1 1
+print("%(nil) %(true) %([1, "s"]) %(range(2))"); // Expect: nil true [1, "s"] range(0, 2)
+print("%(fun (a) { return a + 1; }(1))"); // Expect: 2
+
+// Nested.
+print("nested: %("inner %(x + 1) done") end"); // Expect: nested: inner 6 done end
+print("%("%("%("%("%("%("%("%(8)")")")")")")")"); // Expect: 8
+
+// It is an expression like any string.
+print("a" .. "b %(x)" .. "c"); // Expect: ab 5c
+print(#"%(x)%(x)");            // Expect: 2
+var map = ["k%(x)" = 1];
+print(map.k5);                 // Expect: 1
+fun f(a) { return "<%(a)>"; }
+print(f("%(f(1))"));           // Expect: <<1>>
+
+// Lines inside an interpolation are counted.
+print("multi %(
+  x
+) ok"); // Expect: multi 5 ok
