@@ -110,7 +110,17 @@ static TokenType identifierType(Lexer *lexer) {
             break;
         }
         case 'i': {
-            return checkKeyword(lexer, 1, 1, "f", TOKEN_IF);
+            if (lexer->current - lexer->source == 2) {
+                switch (lexer->source[1]) {
+                    case 'f': {
+                        return TOKEN_IF;
+                    }
+                    case 'n': {
+                        return TOKEN_IN;
+                    }
+                }
+            }
+            break;
         }
         case 'n': {
             if (lexer->current - lexer->source > 1) {

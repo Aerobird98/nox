@@ -1,0 +1,12 @@
+var m = [one = 1, two = 2, three = 3];
+for k in m {
+  print(k);
+}
+// Expect: one
+// Expect: two
+// Expect: three
+var sum = 0;
+for k, v in m {
+  sum += v;
+}
+print(sum); // Expect: 6
