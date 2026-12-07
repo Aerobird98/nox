@@ -1,0 +1,2 @@
+var f = fiber(fun(x) { yield x; });
+f(1, 2); // Expect runtime error: Expect at most 1 argument to resume a fiber but got 2.

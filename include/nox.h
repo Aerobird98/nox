@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  15
+#define NOX_VERSION_MINOR  16
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.15.0"
+#define NOX_VERSION_STRING "0.16.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -53,7 +53,8 @@ typedef enum NoxType {
     NOX_TYPE_FUNCTION,
     NOX_TYPE_USERDATA,
     NOX_TYPE_LIST,
-    NOX_TYPE_MAP
+    NOX_TYPE_MAP,
+    NOX_TYPE_FIBER
 } NoxType;
 
 /* What an error callback is being told about. */
@@ -166,6 +167,7 @@ bool nox_is_function(NoxVM *vm, int index);
 bool nox_is_userdata(NoxVM *vm, int index);
 bool nox_is_list(NoxVM *vm, int index);
 bool nox_is_map(NoxVM *vm, int index);
+bool nox_is_fiber(NoxVM *vm, int index);
 
 /* Reading. Each returns a zero value when the type does not match. */
 bool nox_to_bool(NoxVM *vm, int index); /* Truthiness: only nil and false are false. */
@@ -198,6 +200,13 @@ bool nox_append(NoxVM *vm, int index);
    with nil) and push the next key and value. Returns false, pushing nothing,
    at the end. Do not add or remove map keys while iterating. */
 bool nox_next(NoxVM *vm, int index);
+
+/* Fibers. nox_new_fiber pushes a fiber that runs the script function at
+   [index] (one taking at most 1 argument) and returns true; otherwise it
+   pushes nothing and returns false. Resume a fiber with nox_call: it takes at
+   most 1 argument and gives back the value yielded or returned. */
+bool nox_new_fiber(NoxVM *vm, int index);
+bool nox_fiber_done(NoxVM *vm, int index); /* Finished: returned or failed. */
 
 /* Argument checks for native functions: on a mismatch they report an error
    (raised when the native returns) and return a zero value. */

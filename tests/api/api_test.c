@@ -547,6 +547,61 @@ static void testStandardLibrary(void) {
     nox_free(vm);
 }
 
+static void testFibers(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+
+    CHECK(nox_eval(vm, "t", "fun gen(x) { var y = yield x + 1; yield y * 2; return \"end\"; }") == NOX_OK);
+    CHECK(nox_get_global(vm, "gen") == NOX_TYPE_FUNCTION);
+    CHECK(nox_new_fiber(vm, -1));
+    CHECK(nox_get_top(vm) == 2);
+    CHECK(nox_is_fiber(vm, -1));
+    CHECK(nox_type(vm, -1) == NOX_TYPE_FIBER);
+    CHECK(!nox_fiber_done(vm, -1));
+
+    // Resumed from C with nox_call, like any callable.
+    nox_push_value(vm, -1);
+    nox_push_number(vm, 10);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 11);
+    nox_pop(vm, 1);
+
+    nox_push_value(vm, -1);
+    nox_push_number(vm, 4);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 8);
+    nox_pop(vm, 1);
+
+    nox_push_value(vm, -1);
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "end") == 0);
+    nox_pop(vm, 1);
+    CHECK(nox_fiber_done(vm, -1));
+
+    // Resuming a finished fiber fails and leaves the stack as it was.
+    nox_push_value(vm, -1);
+    CHECK(nox_call(vm, 0) == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Cannot resume a finished fiber.") != NULL);
+    CHECK(nox_get_top(vm) == 2);
+
+    // Natives and too many parameters are refused.
+    nox_get_global(vm, "print");
+    CHECK(!nox_new_fiber(vm, -1));
+    CHECK(nox_eval(vm, "t", "fun two(a, b) {}") == NOX_OK);
+    nox_get_global(vm, "two");
+    CHECK(!nox_new_fiber(vm, -1));
+    CHECK(nox_get_top(vm) == 4);
+    nox_set_top(vm, 0);
+
+    // A fiber kept only by the host survives collections between resumes.
+    CHECK(nox_eval(vm, "t", "var keep = fiber(fun() { var l = [1, 2, 3]; for x in l { yield x; } }); keep();") == NOX_OK);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "for i in [1, 2, 3, 4, 5, 6, 7, 8] { var junk = [i, str(i), [=]]; } print(keep(), keep(), done(keep));") == NOX_OK);
+    CHECK(strcmp(output, "2 3 false\n") == 0);
+
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -575,6 +630,7 @@ int main(void) {
     testTryCatch();
     testImport();
     testStandardLibrary();
+    testFibers();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);

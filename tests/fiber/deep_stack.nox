@@ -1,0 +1,14 @@
+// The fiber's stack grows while upvalues into it are open.
+fun deep(n, get) {
+  if n == 0 {
+    yield get();
+    return 0;
+  }
+  var local = n;
+  return deep(n - 1, fun() { return get() + local; });
+}
+var f = fiber(fun() {
+  var base = 1;
+  deep(200, fun() { return base; });
+});
+print(f()); // Expect: 20101

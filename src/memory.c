@@ -75,6 +75,19 @@ static void markTable(VM *vm, Table *table) {
     }
 }
 
+static void markExecState(VM *vm, ExecState *state) {
+    for (Value *slot = state->stack; slot < state->stackTop; slot++) {
+        noxMarkValue(vm, *slot);
+    }
+    for (int i = 0; i < state->frameCount; i++) {
+        noxMarkObject(vm, (Obj *)state->frames[i].closure);
+        noxMarkObject(vm, (Obj *)state->frames[i].module);
+    }
+    for (ObjUpvalue *upvalue = state->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+        noxMarkObject(vm, (Obj *)upvalue);
+    }
+}
+
 static void blackenObject(VM *vm, Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
@@ -92,9 +105,20 @@ static void blackenObject(VM *vm, Obj *object) {
         }
         case OBJ_UPVALUE: {
             noxMarkValue(vm, ((ObjUpvalue *)object)->closed);
+            noxMarkObject(vm, (Obj *)((ObjUpvalue *)object)->fiber);
             break;
         }
         case OBJ_USERDATA: {
+            break;
+        }
+        case OBJ_FIBER: {
+            ObjFiber *fiber = (ObjFiber *)object;
+            noxMarkObject(vm, (Obj *)fiber->closure);
+            noxMarkObject(vm, (Obj *)fiber->caller);
+            // The running fiber's state lives in the VM, marked as a root.
+            if (fiber != vm->fiber) {
+                markExecState(vm, &fiber->state);
+            }
             break;
         }
         case OBJ_LIST: {
@@ -132,6 +156,13 @@ static void markRoots(VM *vm) {
 
     for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
         noxMarkObject(vm, (Obj *)upvalue);
+    }
+
+    // While a fiber runs, the main state waits in mainState; the fibers
+    // waiting in between are reached through the running one's caller.
+    if (vm->fiber != NULL) {
+        noxMarkObject(vm, (Obj *)vm->fiber);
+        markExecState(vm, &vm->mainState);
     }
 
     for (NoxHandle *handle = vm->handles; handle != NULL; handle = handle->next) {

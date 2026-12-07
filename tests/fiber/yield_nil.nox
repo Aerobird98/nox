@@ -1,0 +1,9 @@
+var f = fiber(fun() {
+  yield;
+  var x = yield;
+  print(x);
+});
+print(f()); // Expect: nil
+print(f()); // Expect: nil
+print(f("hi")); // Expect: hi
+// Expect: nil

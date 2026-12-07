@@ -1,0 +1,3 @@
+var f;
+f = fiber(fun() { f(); }); // Expect runtime error: Cannot resume a running fiber.
+f();
