@@ -1,0 +1,1 @@
+assert(false); // Expect runtime error: Assertion failed.

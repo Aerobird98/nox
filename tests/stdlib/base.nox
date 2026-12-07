@@ -1,0 +1,7 @@
+print(type(1), type("a"), type(true), type(nil)); // Expect: number string bool nil
+print(type([]), type([=]), type(print), type(fun() {})); // Expect: list map function function
+print(str(12) .. str([1, "a"])); // Expect: 12[1, "a"]
+print(num("42") + 1, num("-1.5"), num("1e3")); // Expect: 43 -1.5 1000
+print(num("x"), num(""), num("12abc"), num(" 3")); // Expect: nil nil nil nil
+print(num(7)); // Expect: 7
+print(assert(1 < 2)); // Expect: true
