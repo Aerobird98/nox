@@ -1,0 +1,23 @@
+// Closures and their captured variables must survive collections triggered
+// while lots of garbage is produced.
+fun makeCounter(name) {
+  var count = 0;
+  fun counter() {
+    count = count + 1;
+    return name .. ":" .. count;
+  }
+  return counter;
+}
+
+var a = makeCounter("a");
+var b = makeCounter("b");
+
+var i = 0;
+for i < 5000 {
+  var garbage = "garbage" .. i;
+  a();
+  i = i + 1;
+}
+
+print(a()); // Expect: a:5001
+print(b()); // Expect: b:1

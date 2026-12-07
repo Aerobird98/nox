@@ -1,10 +1,181 @@
 #include "memory.h"
 
-void *noxReallocate(void *pointer, size_t oldSize, size_t newSize) {
+#include "compiler.h"
+#include "object.h"
+#include "table.h"
+#include "vm.h"
+
+#ifdef DEBUG
+    #include "debug.h"
+#endif
+
+void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
+    vm->bytesAllocated += newSize - oldSize;
+
+    if (newSize > oldSize) {
+#ifdef NOX_STRESS_GC
+        noxCollectGarbage(vm);
+#else
+        if (vm->bytesAllocated > vm->nextGC) {
+            noxCollectGarbage(vm);
+        }
+#endif
+    }
+
     if (newSize == 0) {
         free(pointer);
         return NULL;
     }
 
-    return realloc(pointer, newSize);
+    void *result = realloc(pointer, newSize);
+    if (result == NULL) {
+        fprintf(stderr, "Out of memory.\n");
+        exit(70);  // EX_SOFTWARE
+    }
+
+    return result;
+}
+
+/* Garbage collector: a simple tri-color mark-sweep collector. */
+
+void noxMarkObject(VM *vm, Obj *object) {
+    if (object == NULL || object->isMarked) {
+        return;
+    }
+
+    object->isMarked = true;
+
+    // The gray stack is allocated with the system allocator directly, so
+    // growing it never triggers a nested collection.
+    if (vm->grayCapacity < vm->grayCount + 1) {
+        vm->grayCapacity = GROW_CAPACITY(vm->grayCapacity);
+        Obj **grayStack = (Obj **)realloc(vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
+        if (grayStack == NULL) {
+            fprintf(stderr, "Out of memory.\n");
+            exit(70);  // EX_SOFTWARE
+        }
+        vm->grayStack = grayStack;
+    }
+
+    vm->grayStack[vm->grayCount++] = object;
+}
+
+void noxMarkValue(VM *vm, Value value) {
+    if (IS_OBJ(value)) {
+        noxMarkObject(vm, AS_OBJ(value));
+    }
+}
+
+static void markArray(VM *vm, ValueArray *array) {
+    for (int i = 0; i < array->count; i++) {
+        noxMarkValue(vm, array->values[i]);
+    }
+}
+
+static void markTable(VM *vm, Table *table) {
+    for (int i = 0; i < table->capacity; i++) {
+        Field *field = &table->fields[i];
+        noxMarkObject(vm, (Obj *)field->key);
+        noxMarkValue(vm, field->value);
+    }
+}
+
+static void blackenObject(VM *vm, Obj *object) {
+    switch (object->type) {
+        case OBJ_STRING: {
+            break;
+        }
+        case OBJ_NATIVE: {
+            noxMarkObject(vm, (Obj *)((ObjNative *)object)->identifier);
+            break;
+        }
+        case OBJ_FUNCTION: {
+            ObjFunction *function = (ObjFunction *)object;
+            noxMarkObject(vm, (Obj *)function->identifier);
+            markArray(vm, &function->chunk.constants);
+            break;
+        }
+        case OBJ_UPVALUE: {
+            noxMarkValue(vm, ((ObjUpvalue *)object)->closed);
+            break;
+        }
+        case OBJ_CLOSURE: {
+            ObjClosure *closure = (ObjClosure *)object;
+            noxMarkObject(vm, (Obj *)closure->function);
+            for (int i = 0; i < closure->upvalueCount; i++) {
+                noxMarkObject(vm, (Obj *)closure->upvalues[i]);
+            }
+            break;
+        }
+    }
+}
+
+static void markRoots(VM *vm) {
+    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+        noxMarkValue(vm, *slot);
+    }
+
+    for (int i = 0; i < vm->frameCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->frames[i].closure);
+    }
+
+    for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+        noxMarkObject(vm, (Obj *)upvalue);
+    }
+
+    markTable(vm, &vm->globals);
+    noxMarkCompilerRoots(vm);
+}
+
+static void traceReferences(VM *vm) {
+    while (vm->grayCount > 0) {
+        Obj *object = vm->grayStack[--vm->grayCount];
+        blackenObject(vm, object);
+    }
+}
+
+// Interned strings are weak references: drop the ones nothing else uses.
+static void removeWhiteStrings(Table *table) {
+    for (int i = 0; i < table->capacity; i++) {
+        Field *field = &table->fields[i];
+        if (field->key != NULL && !field->key->obj.isMarked) {
+            noxTableDel(table, field->key);
+        }
+    }
+}
+
+static void sweep(VM *vm) {
+    Obj *previous = NULL;
+    Obj *object = vm->objects;
+
+    while (object != NULL) {
+        if (object->isMarked) {
+            object->isMarked = false;
+            previous = object;
+            object = object->next;
+        } else {
+            Obj *unreached = object;
+            object = object->next;
+
+            if (previous != NULL) {
+                previous->next = object;
+            } else {
+                vm->objects = object;
+            }
+
+            noxFreeObject(vm, unreached);
+        }
+    }
+}
+
+void noxCollectGarbage(VM *vm) {
+    markRoots(vm);
+    traceReferences(vm);
+    removeWhiteStrings(&vm->strings);
+    sweep(vm);
+
+    vm->nextGC = vm->bytesAllocated * GC_HEAP_GROW_FACTOR;
+    if (vm->nextGC < GC_MIN_HEAP) {
+        vm->nextGC = GC_MIN_HEAP;
+    }
 }

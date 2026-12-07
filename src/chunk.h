@@ -60,16 +60,16 @@ typedef struct sChunk {
 } Chunk;
 
 void noxInitByteArray(ByteArray *array);
-void noxWriteByteArray(ByteArray *array, uint8_t value);
-void noxFreeByteArray(ByteArray *array);
+void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value);
+void noxFreeByteArray(VM *vm, ByteArray *array);
 
 void noxInitIntArray(IntArray *array);
-void noxWriteIntArray(IntArray *array, int value);
-void noxFreeIntArray(IntArray *array);
+void noxWriteIntArray(VM *vm, IntArray *array, int value);
+void noxFreeIntArray(VM *vm, IntArray *array);
 
 void noxInitChunk(Chunk *chunk);
-void noxWriteChunk(Chunk *chunk, uint8_t byte, int line);
-int noxAddConstant(Chunk *chunk, Value value);
-void noxFreeChunk(Chunk *chunk);
+void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line);
+int noxAddConstant(VM *vm, Chunk *chunk, Value value);
+void noxFreeChunk(VM *vm, Chunk *chunk);
 
 #endif

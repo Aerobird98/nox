@@ -4,7 +4,8 @@
 #include "vm.h"
 
 NoxVM *nox_new(void) {
-    VM *vm = ALLOCATE(VM);
+    // The VM itself is allocated directly: the allocator needs a VM to work.
+    VM *vm = (VM *)malloc(sizeof(VM));
     if (vm == NULL) {
         return NULL;
     }
@@ -19,7 +20,7 @@ void nox_free(NoxVM *vm) {
     }
 
     noxFreeVM(vm);
-    FREE(VM, vm);
+    free(vm);
 }
 
 NoxResult nox_eval(NoxVM *vm, const char *name, const char *source) {

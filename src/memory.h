@@ -2,14 +2,19 @@
 #define nox_memory_h
 
 #include "common.h"
+#include "value.h"
 
-void *noxReallocate(void *pointer, size_t oldSize, size_t newSize);
+void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
 
-#define ALLOCATE(type)                             (type *)noxReallocate(NULL, 0, sizeof(type))
-#define FREE(type, pointer)                        noxReallocate(pointer, sizeof(type), 0)
-#define ALLOCATE_ARRAY(type, count)                (type *)noxReallocate(NULL, 0, sizeof(type) * (count))
-#define GROW_CAPACITY(capacity)                    ((capacity) < ARRAY_MAX_CAPACITY ? ARRAY_MAX_CAPACITY : (capacity) * (ARRAY_GROW_FACTOR))
-#define GROW_ARRAY(type, pointer, oldCount, count) (type *)noxReallocate(pointer, sizeof(type) * (oldCount), sizeof(type) * (count))
-#define FREE_ARRAY(type, pointer, oldCount)        noxReallocate(pointer, sizeof(type) * (oldCount), 0)
+#define ALLOCATE(vm, type)                             (type *)noxReallocate(vm, NULL, 0, sizeof(type))
+#define FREE(vm, type, pointer)                        noxReallocate(vm, pointer, sizeof(type), 0)
+#define ALLOCATE_ARRAY(vm, type, count)                (type *)noxReallocate(vm, NULL, 0, sizeof(type) * (count))
+#define GROW_CAPACITY(capacity)                        ((capacity) < ARRAY_MAX_CAPACITY ? ARRAY_MAX_CAPACITY : (capacity) * (ARRAY_GROW_FACTOR))
+#define GROW_ARRAY(vm, type, pointer, oldCount, count) (type *)noxReallocate(vm, pointer, sizeof(type) * (oldCount), sizeof(type) * (count))
+#define FREE_ARRAY(vm, type, pointer, oldCount)        noxReallocate(vm, pointer, sizeof(type) * (oldCount), 0)
+
+void noxMarkObject(VM *vm, Obj *object);
+void noxMarkValue(VM *vm, Value value);
+void noxCollectGarbage(VM *vm);
 
 #endif

@@ -110,6 +110,13 @@ test: $(NM) $(OBJDIR)/embed
 	@ python3 tools/test.py ./$(NM) tests
 	@ ./$(OBJDIR)/embed
 
+# Like sanitize, but collect garbage on every allocation to flush out GC bugs.
+.PHONY: stress
+stress: clean
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -DNOX_STRESS_GC -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed
+	@ python3 tools/test.py ./$(NM) tests
+	@ ./$(OBJDIR)/embed
+
 # Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
 .PHONY: sanitize
 sanitize: clean

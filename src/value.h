@@ -45,8 +45,8 @@ typedef struct sValueArray {
 } ValueArray;
 
 void noxInitValueArray(ValueArray *array);
-void noxWriteValueArray(ValueArray *array, Value value);
-void noxFreeValueArray(ValueArray *array);
+void noxWriteValueArray(VM *vm, ValueArray *array, Value value);
+void noxFreeValueArray(VM *vm, ValueArray *array);
 
 bool noxValuesEqual(Value a, Value b);
 

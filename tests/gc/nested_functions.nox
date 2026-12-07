@@ -1,0 +1,18 @@
+// Functions are created while compiling and running nested definitions.
+fun outer(x) {
+  fun middle(y) {
+    fun inner(z) {
+      return x .. y .. z;
+    }
+    return inner;
+  }
+  return middle;
+}
+
+var result = "";
+var i = 0;
+for i < 300 {
+  result = outer("a")("b")("c" .. i);
+  i = i + 1;
+}
+print(result); // Expect: abc299
