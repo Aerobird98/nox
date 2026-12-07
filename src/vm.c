@@ -962,6 +962,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->interrupted = 0;
     vm->heapExceeded = false;
     vm->memoryFailed = false;
+    vm->userdataTypes = NULL;
+    vm->userdataTypeCount = 0;
+    vm->userdataTypeCapacity = 0;
     vm->stepLimit = 0;
     vm->stepsLeft = 0;
     vm->poll = NOX_POLL_INTERVAL;
@@ -1029,6 +1032,7 @@ void noxFreeVM(VM *vm) {
     }
 
     noxRawReallocate(vm, vm->grayStack, 0);
+    FREE_ARRAY(vm, struct UserdataType, vm->userdataTypes, vm->userdataTypeCapacity);
     noxReleaseReserve(vm);
 }
 
@@ -1114,6 +1118,144 @@ static inline MapEntry *smallMapFind(ObjMap *map, Value key) {
     return NULL;
 }
 
+// What the host said about the userdata type [tag]; NULL if nothing.
+static struct UserdataType *findUserdataType(VM *vm, const char *tag) {
+    if (tag == NULL) {
+        return NULL;
+    }
+    // Usually the very same string literal names the type everywhere.
+    for (int i = 0; i < vm->userdataTypeCount; i++) {
+        if (vm->userdataTypes[i].tag == tag) {
+            return &vm->userdataTypes[i];
+        }
+    }
+    for (int i = 0; i < vm->userdataTypeCount; i++) {
+        if (strcmp(vm->userdataTypes[i].tag, tag) == 0) {
+            return &vm->userdataTypes[i];
+        }
+    }
+    return NULL;
+}
+
+// The same, adding an empty entry for a new type.
+static struct UserdataType *userdataType(VM *vm, const char *tag) {
+    struct UserdataType *type = findUserdataType(vm, tag);
+    if (type != NULL) {
+        return type;
+    }
+
+    if (vm->userdataTypeCount == vm->userdataTypeCapacity) {
+        int capacity = GROW_CAPACITY(vm->userdataTypeCapacity);
+        vm->userdataTypes = GROW_ARRAY(vm, struct UserdataType, vm->userdataTypes, vm->userdataTypeCapacity, capacity);
+        vm->userdataTypeCapacity = capacity;
+    }
+    type = &vm->userdataTypes[vm->userdataTypeCount++];
+    type->tag = tag;
+    type->fields = NULL;
+    type->get = NULL;
+    type->set = NULL;
+    return type;
+}
+
+// [fields] must be reachable (on the stack, say): adding the type allocates.
+void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields) {
+    userdataType(vm, tag)->fields = fields;
+}
+
+// A native function for a type's get or set, named for error messages.
+static ObjNative *accessor(VM *vm, NoxCFunction function, const char *name) {
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    noxPush(vm, OBJ_VAL(identifier));  // Making the function may collect.
+    ObjNative *native = noxNewNative(vm, function, identifier);
+    noxPop(vm);
+    return native;
+}
+
+void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set) {
+    // Each function is stored as soon as it exists: the types are roots,
+    // and making the next one may collect. The array may move as well.
+    userdataType(vm, tag)->get = NULL;
+    userdataType(vm, tag)->set = NULL;
+    if (get != NULL) {
+        ObjNative *native = accessor(vm, get, "get");
+        userdataType(vm, tag)->get = native;
+    }
+    if (set != NULL) {
+        ObjNative *native = accessor(vm, set, "set");
+        userdataType(vm, tag)->set = native;
+    }
+}
+
+// Reading a field of a userdata: the userdata and the key are the top two
+// values of the stack and are replaced by the result. The fields of the
+// type come first; what they do not have is asked of the type's get
+// function. False if that raised an error.
+static bool userdataGet(VM *vm) {
+    Value object = vm->stackTop[-2];
+    Value key = vm->stackTop[-1];
+    struct UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
+    if (type == NULL || (type->fields == NULL && type->get == NULL)) {
+        operandError(vm, "This userdata has no fields", object, 1, NULL);
+        return false;
+    }
+
+    Value result = NIL_VAL;
+    if (type->fields != NULL && noxMapGet(type->fields, key, &result)) {
+        vm->stackTop -= 1;
+        vm->stackTop[-1] = result;
+        return true;
+    }
+    if (type->get == NULL) {
+        vm->stackTop -= 1;
+        vm->stackTop[-1] = NIL_VAL;
+        return true;
+    }
+
+    // get(userdata, key): slide the two up to make room for the function.
+    ObjNative *get = type->get;
+    if (!noxEnsureStack(vm, 1)) {
+        return false;
+    }
+    vm->stackTop[0] = vm->stackTop[-1];
+    vm->stackTop[-1] = vm->stackTop[-2];
+    vm->stackTop[-2] = OBJ_VAL(get);
+    vm->stackTop++;
+    return callNative(vm, get, 2);  // Leaves its result in their place.
+}
+
+// Assigning to a field of a userdata: the userdata, the key and the value
+// are the top three values of the stack and are replaced by the value, as
+// by any assignment. It is up to the type's set function; without one the
+// fields cannot be assigned. False if an error was raised.
+static bool userdataSet(VM *vm) {
+    Value object = vm->stackTop[-3];
+    struct UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
+    if (type == NULL || type->set == NULL) {
+        operandError(vm, "The fields of this userdata cannot be assigned", object, 2, NULL);
+        return false;
+    }
+
+    // value, then set(userdata, key, value): the copy underneath keeps the
+    // value alive to be the result.
+    ObjNative *set = type->set;
+    if (!noxEnsureStack(vm, 2)) {
+        return false;
+    }
+    Value key = vm->stackTop[-2];
+    Value value = vm->stackTop[-1];
+    vm->stackTop[-3] = value;
+    vm->stackTop[-2] = OBJ_VAL(set);
+    vm->stackTop[-1] = object;
+    vm->stackTop[0] = key;
+    vm->stackTop[1] = value;
+    vm->stackTop += 2;
+    if (!callNative(vm, set, 3)) {
+        return false;
+    }
+    vm->stackTop--;  // What set returned; the value is left.
+    return true;
+}
+
 const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
@@ -1146,6 +1288,20 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
 
     if (IS_ERROR(object)) {
         *result = IS_STRING(key) ? errorField(vm, AS_ERROR(object), AS_STRING(key)) : NIL_VAL;
+        return NULL;
+    }
+
+    if (IS_USERDATA(object)) {
+        // Only the fields its type shares: this is how the host's C code
+        // reads them. A script's read may call the type's get function and
+        // is handled by the interpreter (userdataGet).
+        struct UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
+        if (type == NULL || type->fields == NULL) {
+            return "This userdata has no fields";
+        }
+        if (!noxMapGet(type->fields, key, result)) {
+            *result = NIL_VAL;
+        }
         return NULL;
     }
 
@@ -1816,6 +1972,16 @@ dispatch:
                     vm->stackTop[-1] = result;
                     DISPATCH();
                 }
+                if (IS_USERDATA(PEEK2())) {
+                    // May call the type's get function, which may run
+                    // anything and move the stack.
+                    SYNC_IP();
+                    if (!userdataGet(vm)) {
+                        goto handleError;
+                    }
+                    LOAD_FRAME();
+                    DISPATCH();
+                }
                 const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
                     SYNC_IP();
@@ -1865,6 +2031,14 @@ dispatch:
                     vm->stackTop[-3] = PEEK1();
                     DROP();
                     DROP();
+                    DISPATCH();
+                }
+                if (IS_USERDATA(PEEKN(2))) {
+                    SYNC_IP();
+                    if (!userdataSet(vm)) {
+                        goto handleError;
+                    }
+                    LOAD_FRAME();
                     DISPATCH();
                 }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());

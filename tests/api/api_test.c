@@ -135,6 +135,50 @@ static int pointX(NoxVM *vm, int argc) {
     return 1;
 }
 
+// What a Point holds by itself: x and y.
+static int pointGet(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
+    const char *name = nox_to_string(vm, 2, NULL);
+    if (point == NULL || name == NULL) {
+        return nox_error_kind(vm, "name", "A point has no such field");
+    }
+    if (strcmp(name, "x") == 0) {
+        nox_push_number(vm, point->x);
+    } else if (strcmp(name, "y") == 0) {
+        nox_push_number(vm, point->y);
+    } else if (strcmp(name, "nothing") == 0) {
+        return 0;
+    } else {
+        return nox_error_kind(vm, "name", "A point has no field '%s'", name);
+    }
+    return 1;
+}
+
+static int pointSet(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
+    const char *name = nox_to_string(vm, 2, NULL);
+    if (point == NULL || name == NULL || (strcmp(name, "x") != 0 && strcmp(name, "y") != 0)) {
+        return nox_error_kind(vm, "name", "A point has no such field to set");
+    }
+    double value = nox_check_number(vm, 3);
+    if (name[0] == 'x') {
+        point->x = value;
+    } else {
+        point->y = value;
+    }
+    return 0;
+}
+
+// length(point): a function of the type, reading the point's own fields.
+static int pointLength(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
+    if (point == NULL) {
+        return 0;
+    }
+    nox_push_number(vm, point->x * point->x + point->y * point->y);
+    return 1;
+}
+
 /* Tests */
 
 static void testOutputAndErrors(void) {
@@ -320,13 +364,100 @@ static void testUserdata(void) {
     CHECK(nox_eval(vm, "script", "pointX(\"nope\");") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "(Point expected, got string)") != NULL);
 
+    // Without fields a userdata cannot be indexed.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "p.x;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "This userdata has no fields (global 'p' is a userdata)") != NULL);
+
+    // The fields of a type: a map every Point reads from, also the ones
+    // that exist already.
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointX, "x");
+    nox_set_field(vm, -2, "x");
+    nox_push_string(vm, "Point");
+    nox_set_field(vm, -2, "kind");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    CHECK(nox_get_top(vm) == 0);
+
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var q = Point(7, 8); print(p.x(p), q.x(q), q.kind, q[\"kind\"], q.missing);") == NOX_OK);
+    CHECK(strcmp(output, "3 7 Point Point nil\n") == 0);
+
+    // The fields survive collections, and scripts cannot assign to them.
+    CHECK(nox_eval(vm, "script", "var junk = []; for i in range(5000) { junk[#junk] = [i]; } junk = nil;") == NOX_OK);
+    nox_gc_collect(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(q.x(q)); try { q.kind = 1; } else e { print(e.kind); } print(q.kind);") == NOX_OK);
+    CHECK(strcmp(output, "7\ntype\nPoint\n") == 0);
+
+    // A missing function is an ordinary error.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "q.move(q, 1);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Can only call functions and fibers (field 'move' is nil)") != NULL);
+
+    // Only a map will do, and another tag has no fields.
+    nox_push_number(vm, 1);
+    CHECK(!nox_set_userdata_fields(vm, "Point"));
+    CHECK(nox_get_top(vm) == 0);
+    nox_new_userdata(vm, 8, "Other", NULL);
+    nox_push_string(vm, "x");
+    CHECK(!nox_get_index(vm, -2));
+    nox_pop(vm, 2);
+
+    // Replacing the fields changes them for every Point.
+    nox_new_map(vm);
+    nox_push_number(vm, 2);
+    nox_set_field(vm, -2, "dimensions");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(q.dimensions, q.kind);") == NOX_OK);
+    CHECK(strcmp(output, "2 nil\n") == 0);
+
+    // What each Point holds by itself goes through the type's get and set
+    // functions; the shared fields come first.
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointLength, "length");
+    nox_set_field(vm, -2, "length");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    nox_set_userdata_access(vm, "Point", pointGet, pointSet);
+
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(q.x, q.y, q[\"x\"], q.nothing, q.length(q)); q.x = 1; q.y += 2; print(q.x, q.y, q.x = 5, q.length(q));") == NOX_OK);
+    CHECK(strcmp(output, "7 8 7 nil 113\n1 10 5 125\n") == 0);
+
+    // Each point has its own, and they survive the collector moving on.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var points = for i in range(300) { Point(i, i * 2) }; var sum = 0; for point in points { point.x += 1; sum += point.x + point.y; } print(sum, p.x);") == NOX_OK);
+    CHECK(strcmp(output, "134850 3\n") == 0);
+
+    // Errors from get and set are ordinary errors, where the script is.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "fun read(point) { return point.z; }\ntry { read(q); } else e { print(e.kind, e.message, e.line, e.trace[0].name); }\ntry { q.x = \"wide\"; } else e { print(e.kind); }\ntry { q.z = 1; } else e { print(e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "name A point has no field 'z' 1 read\nargument\nA point has no such field to set\n") == 0);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "q.z;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] A point has no field 'z'.\n[trace script:1]\n") != NULL);
+
+    // The host's own reads see the shared fields only.
+    nox_get_global(vm, "q");
+    CHECK(nox_get_field(vm, -1, "length") == NOX_TYPE_FUNCTION);
+    CHECK(nox_get_field(vm, -2, "x") == NOX_TYPE_NIL);
+    nox_pop(vm, 3);
+
+    // Without a set function assigning is an error; without get, a field
+    // that is not shared is nil.
+    nox_set_userdata_access(vm, "Point", NULL, NULL);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(q.x); try { q.x = 1; } else e { print(e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "nil\nThe fields of this userdata cannot be assigned (global 'q' is a userdata)\n") == 0);
+
     // Unreachable points are finalized by the collector...
-    CHECK(nox_eval(vm, "script", "var i = 0; for i < 20000 { Point(i, i); i = i + 1; }") == NOX_OK);
+    CHECK(nox_eval(vm, "script", "points = nil; p = nil; q = nil; var i = 0; for i < 20000 { Point(i, i); i = i + 1; }") == NOX_OK);
     CHECK(finalized > 0);
 
     // ...and the rest when the VM is freed.
     nox_free(vm);
-    CHECK(finalized == 20001);
+    CHECK(finalized == 20302);
 }
 
 // sum(list): adds up the numbers of a list, iterating with nox_next.

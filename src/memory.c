@@ -471,6 +471,12 @@ static void markRoots(VM *vm) {
         noxMarkValue(vm, handle->value);
     }
 
+    for (int i = 0; i < vm->userdataTypeCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].fields);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].get);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].set);
+    }
+
     noxMarkValue(vm, vm->errorValue);
     noxMarkValue(vm, vm->lastError);
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
