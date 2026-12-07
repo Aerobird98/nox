@@ -1,0 +1,3 @@
+def x = 1;
+var a = 0;
+a, x = 1, 2; // Expect syntax error: Cannot assign to constant 'x' near 'x'.

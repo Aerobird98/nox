@@ -210,6 +210,9 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_YIELD: {
             return simpleInstruction(vm, "OP_YIELD", offset);
         }
+        case OP_UNPACK: {
+            return byteInstruction(vm, "OP_UNPACK", chunk, offset);
+        }
         case OP_DUP2: {
             return simpleInstruction(vm, "OP_DUP2", offset);
         }

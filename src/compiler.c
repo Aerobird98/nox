@@ -75,6 +75,13 @@ struct sCompiler {
     // The number of stack slots in use at the current point of the code,
     // tracked to compute the function's maxSlots.
     int slotCount;
+
+    // Set while compiling one target of `a, b[i] = x, y;`: the target ends
+    // right before the token at [storeEnd], and assigning to it stores the
+    // value in stack slot [storeSlot] instead of compiling a right-hand side.
+    const char *storeEnd;
+    int storeSlot;
+    bool stored;
 };
 
 typedef enum ePrecedence {
@@ -300,6 +307,7 @@ static const int stackEffects[] = {
     [OP_GET_INDEX] = -1,
     [OP_SET_INDEX] = -2,
     [OP_DUP2] = 2,
+    [OP_UNPACK] = 0,  // Pops a list, pushes its values: accounted for by the caller.
     [OP_IMPORT] = 1,
     [OP_TRY] = 0,
     [OP_END_TRY] = 0,
@@ -492,6 +500,9 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->slotCount = 1;  // Slot zero holds the function being called.
+    compiler->storeEnd = NULL;
+    compiler->storeSlot = 0;
+    compiler->stored = false;
     compiler->loop = NULL;
     compiler->lastSet = -1;
     compiler->jumpTarget = -1;
@@ -634,6 +645,7 @@ static bool isCompoundAssign(Parser *parser) {
 }
 
 static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign);
+static bool isStoreTarget(Compiler *compiler);
 
 static void parsePrecedence(Compiler *compiler, Precedence precedence) {
     if (!enterNesting(compiler->parser, 1)) {
@@ -662,7 +674,8 @@ static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign
         infixRule(compiler, canAssign);
     }
 
-    if (canAssign && (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) >= 0)) {
+    if (canAssign && !isStoreTarget(compiler) &&
+        (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) >= 0)) {
         syntaxError(compiler->parser, "Cannot resolve assignment");
     }
 }
@@ -692,8 +705,8 @@ static void addLocal(Compiler *compiler, Token identifier) {
 
 // Brings the newest local variable into scope: from here on its name
 // resolves, and the debug information says which slot it has.
-static void markInitialized(Compiler *compiler) {
-    Local *local = &compiler->locals[compiler->localCount - 1];
+static void markLocalInitialized(Compiler *compiler, int index) {
+    Local *local = &compiler->locals[index];
     local->depth = compiler->scopeDepth;
 
     if (local->identifier.length > 0 && !compiler->parser->hadError) {
@@ -701,9 +714,26 @@ static void markInitialized(Compiler *compiler) {
         Chunk *chunk = &compiler->function->chunk;
         ObjString *name = noxCopyString(vm, local->identifier.chars, local->identifier.length);
         noxPush(vm, OBJ_VAL(name));  // Growing the table may collect.
-        local->info = noxAddLocalInfo(vm, chunk, name, compiler->localCount - 1, chunk->code.count);
+        local->info = noxAddLocalInfo(vm, chunk, name, index, chunk->code.count);
         noxPop(vm);
     }
+}
+
+static void markInitialized(Compiler *compiler) {
+    markLocalInitialized(compiler, compiler->localCount - 1);
+}
+
+// Whether the target of a multiple assignment ends here, so that what was
+// just parsed is what gets assigned to.
+static bool isStoreTarget(Compiler *compiler) {
+    return compiler->storeEnd != NULL && compiler->parser->current.chars == compiler->storeEnd;
+}
+
+// Pushes the value a multiple assignment has ready for the current target.
+static void emitStoredValue(Compiler *compiler) {
+    emitOp(compiler, OP_GET_LOCAL);
+    emitByte(compiler, (uint8_t)compiler->storeSlot);
+    compiler->stored = true;
 }
 
 static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal, bool isConstant, Token *identifier) {
@@ -792,7 +822,8 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
     }
 
     // An assignment to a constant is caught here, before anything runs.
-    if (canAssign && (check(compiler->parser, TOKEN_EQUAL) || isCompoundAssign(compiler->parser))) {
+    if (canAssign &&
+        (isStoreTarget(compiler) || check(compiler->parser, TOKEN_EQUAL) || isCompoundAssign(compiler->parser))) {
         if (isConstant) {
             syntaxError(compiler->parser, "Cannot assign to constant '%.*s'", name.length, name.chars);
         } else if (isGlobal) {
@@ -801,7 +832,11 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
     }
 
     int compoundOp;
-    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+    if (canAssign && isStoreTarget(compiler)) {
+        emitStoredValue(compiler);
+        compiler->lastSet = compiler->function->chunk.code.count;
+        emitOp(compiler, (OpCode)setOp);
+    } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
         compiler->lastSet = compiler->function->chunk.code.count;
         emitOp(compiler, (OpCode)setOp);
@@ -1266,7 +1301,10 @@ static void collection(Compiler *compiler, bool canAssign) {
 // a compound assignment of `container[key]`.
 static void indexAccess(Compiler *compiler, bool canAssign) {
     int compoundOp;
-    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+    if (canAssign && isStoreTarget(compiler)) {
+        emitStoredValue(compiler);
+        emitOp(compiler, OP_SET_INDEX);
+    } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
         emitOp(compiler, OP_SET_INDEX);
     } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
@@ -1933,46 +1971,218 @@ static void importStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
-static void varStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
-    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
+// The most names one declaration or assignment can list.
+#define MAX_TARGETS 16
 
-    if (match(compiler->parser, TOKEN_EQUAL)) {
+// Compiles the right-hand side of a declaration or assignment with [count]
+// names on its left: either one value for each, or a single list that is
+// unpacked into them at run time.
+static void assignedValues(Compiler *compiler, int count) {
+    Parser *parser = compiler->parser;
+    int values = 0;
+
+    do {
         expression(compiler);
-    } else {
-        emitOp(compiler, OP_NIL);
-    }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
+        values++;
+    } while (match(parser, TOKEN_COMMA));
 
-    defineVariable(compiler, global);
+    if (values == 1 && count > 1) {
+        emitOp(compiler, OP_UNPACK);
+        emitByte(compiler, (uint8_t)count);
+        adjustSlots(compiler, count - 1);
+    } else if (values != count) {
+        syntaxError(parser, "Expect %d values or one list to unpack but got %d values", count, values);
+    }
 }
 
-// def name = value;
+// var name;  var name = value;  def name = value;
+// var a, b = 1, 2;  var a, b = list;
 //
-// Declares a constant: a variable that must be given a value and can never
-// be assigned to again, which the compiler checks.
-static void defStmt(Compiler *compiler) {
+// `def` declares constants: they need a value and cannot be assigned to,
+// which the compiler checks.
+static void declarationStmt(Compiler *compiler, bool isConstant) {
     Parser *parser = compiler->parser;
+    VM *vm = compiler->vm;
+    Token names[MAX_TARGETS];
+    uint16_t globals[MAX_TARGETS];
+    int count = 0;
 
-    consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
-    Token name = parser->previous;
-    uint16_t global = declareVariable(compiler, &name);
-
-    if (compiler->scopeDepth > 0) {
-        compiler->locals[compiler->localCount - 1].isConstant = true;
-    } else if (!parser->panic) {
-        VM *vm = compiler->vm;
-        if (vm->globalAssigned.values[global]) {
-            syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", name.length, name.chars);
+    do {
+        consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+        if (count == MAX_TARGETS) {
+            syntaxError(parser, "Too many names in one declaration");
+            count = 0;
         }
-        vm->globalConstants.values[global] = vm->compilations;
-    }
+        names[count] = parser->previous;
+        globals[count] = declareVariable(compiler, &names[count]);
 
-    consume(parser, TOKEN_EQUAL, "Expect '=' after the name: a constant needs a value");
-    expression(compiler);
+        if (isConstant && compiler->scopeDepth > 0) {
+            compiler->locals[compiler->localCount - 1].isConstant = true;
+        } else if (isConstant && !parser->panic) {
+            if (vm->globalAssigned.values[globals[count]]) {
+                syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", names[count].length,
+                            names[count].chars);
+            }
+            vm->globalConstants.values[globals[count]] = vm->compilations;
+        }
+        count++;
+    } while (match(parser, TOKEN_COMMA));
+
+    if (match(parser, TOKEN_EQUAL)) {
+        assignedValues(compiler, count);
+    } else if (isConstant) {
+        syntaxErrorAtCurrent(parser, "Expect '=' after the name: a constant needs a value");
+    } else {
+        for (int i = 0; i < count; i++) {
+            emitOp(compiler, OP_NIL);
+        }
+    }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
 
-    defineVariable(compiler, global);
+    if (compiler->scopeDepth > 0) {
+        // The values sit in the slots of the new locals, in order.
+        for (int i = 0; i < count; i++) {
+            markLocalInitialized(compiler, compiler->localCount - count + i);
+        }
+    } else {
+        for (int i = count - 1; i >= 0; i--) {
+            emitOp(compiler, OP_DEFINE_GLOBAL);
+            emitShort(compiler, globals[i]);
+        }
+    }
+}
+
+// What it takes to continue parsing from a remembered place in the source.
+typedef struct sParseState {
+    Lexer lexer;
+    Token current;
+    Token previous;
+} ParseState;
+
+static void saveParseState(Parser *parser, ParseState *state) {
+    state->lexer = *parser->lexer;
+    state->current = parser->current;
+    state->previous = parser->previous;
+}
+
+static void restoreParseState(Parser *parser, ParseState *state) {
+    *parser->lexer = state->lexer;
+    parser->current = state->current;
+    parser->previous = state->previous;
+}
+
+// Looks ahead, without consuming anything, for a statement of the form
+// `target, target = ...`. Returns the number of targets (0 if it is some
+// other statement) and for each one where it starts and the token that ends
+// it, plus where the right-hand side starts.
+static int scanMultipleAssignment(Parser *parser, ParseState starts[], const char *ends[], ParseState *values) {
+    Lexer lexer = *parser->lexer;
+    Token token = parser->current;
+    int depth = 0;
+    int count = 0;
+
+    saveParseState(parser, &starts[0]);
+
+    for (;;) {
+        switch (token.type) {
+            case TOKEN_LEFT_PAREN:
+            case TOKEN_LEFT_BRACKET:
+            case TOKEN_LEFT_BRACE:
+                depth++;
+                break;
+            case TOKEN_RIGHT_PAREN:
+            case TOKEN_RIGHT_BRACKET:
+            case TOKEN_RIGHT_BRACE:
+                if (--depth < 0) {
+                    return 0;
+                }
+                break;
+            case TOKEN_SEMICOLON:
+            case TOKEN_ERROR:
+            case TOKEN_EOF:
+                // Inside brackets a semicolon belongs to a function body.
+                if (depth == 0 || token.type != TOKEN_SEMICOLON) {
+                    return 0;
+                }
+                break;
+            case TOKEN_COMMA:
+            case TOKEN_EQUAL: {
+                if (depth > 0) {
+                    break;
+                }
+                if (token.type == TOKEN_EQUAL && count == 0) {
+                    return 0;  // An ordinary assignment.
+                }
+                if (count == MAX_TARGETS) {
+                    return 0;
+                }
+                ends[count++] = token.chars;
+
+                ParseState *next = token.type == TOKEN_EQUAL ? values : &starts[count < MAX_TARGETS ? count : 0];
+                next->previous = token;
+                next->current = noxLexToken(&lexer);
+                next->lexer = lexer;
+                if (token.type == TOKEN_EQUAL) {
+                    return count;
+                }
+                token = next->current;
+                continue;
+            }
+            default:
+                break;
+        }
+        token = noxLexToken(&lexer);
+    }
+}
+
+// a, b = b, a;  list[0], map.key = 1, 2;  quotient, rest = divide(7, 2);
+//
+// Every value on the right is computed before anything is assigned, then the
+// targets are assigned from left to right. The targets come first in the
+// source, so the parser goes back to them after the values:
+//
+//         <value 1> ... <value n>      (or <list> OP_UNPACK n)
+//         <target 1 = value 1> OP_POP  (the value is read from its slot)
+//         ...
+//         OP_POP x n
+static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState starts[], const char *ends[],
+                                   ParseState *values) {
+    Parser *parser = compiler->parser;
+    int base = compiler->slotCount;
+
+    restoreParseState(parser, values);
+    assignedValues(compiler, count);
+
+    ParseState end;
+    saveParseState(parser, &end);
+
+    if (base + count > UINT8_COUNT) {
+        syntaxError(parser, "Too many variables are in scope");
+    }
+
+    for (int i = 0; i < count && !parser->panic; i++) {
+        restoreParseState(parser, &starts[i]);
+        compiler->storeEnd = ends[i];
+        compiler->storeSlot = base + i;
+        compiler->stored = false;
+
+        parsePrecedence(compiler, PREC_ASSIGNMENT);
+
+        compiler->storeEnd = NULL;
+        if (!compiler->stored) {
+            syntaxError(parser, "Invalid assignment target");
+            break;
+        }
+        emitDiscard(compiler);
+    }
+
+    if (!parser->panic) {
+        restoreParseState(parser, &end);
+    }
+    for (int i = 0; i < count; i++) {
+        emitOp(compiler, OP_POP);
+    }
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
 }
 
 // Compiles a parameter list and body, leaving the new closure on the stack.
@@ -2114,9 +2324,9 @@ static void statementBody(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler);
     } else if (match(compiler->parser, TOKEN_VAR)) {
-        varStmt(compiler);
+        declarationStmt(compiler, false);
     } else if (match(compiler->parser, TOKEN_DEF)) {
-        defStmt(compiler);
+        declarationStmt(compiler, true);
     } else if (match(compiler->parser, TOKEN_FOR)) {
         forStmt(compiler);
     } else if (match(compiler->parser, TOKEN_IF)) {
@@ -2136,7 +2346,20 @@ static void statementBody(Compiler *compiler) {
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         blockStmt(compiler);
     } else {
-        exprStmt(compiler);
+        ParseState starts[MAX_TARGETS];
+        ParseState values;
+        const char *ends[MAX_TARGETS];
+        int targets = 0;
+
+        if (check(compiler->parser, TOKEN_IDENTIFIER)) {
+            targets = scanMultipleAssignment(compiler->parser, starts, ends, &values);
+        }
+
+        if (targets > 0) {
+            multipleAssignmentStmt(compiler, targets, starts, ends, &values);
+        } else {
+            exprStmt(compiler);
+        }
     }
 
     if (compiler->parser->panic) {

@@ -1,0 +1,1 @@
+var a, b = 1; // Expect runtime error: Can only unpack a list (got a number).
