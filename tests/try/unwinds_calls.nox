@@ -2,7 +2,7 @@ fun inner() { error("deep"); }
 fun middle() { var local = "m"; inner(); return local; }
 try {
   middle();
-} catch e {
+} else e {
   print(e); // Expect: deep
 }
 // The stack is back to normal afterwards.

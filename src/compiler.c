@@ -1006,7 +1006,6 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
     {NULL, NULL, PREC_NONE},             // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
-    {NULL, NULL, PREC_NONE},             // TOKEN_CATCH
     {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},             // TOKEN_EOF
 };
@@ -1617,32 +1616,33 @@ static void funStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
-// try { body } catch name { handler }
+// try { body } else name { handler }
 //
 // An error raised in the body (or in anything it calls) unwinds the stack to
-// where the try began and runs the catch block, with the error in `name`: the
+// where the try began and runs the else block, with the error in `name`: the
 // value given to error(), or the message of a runtime error. The name is
-// optional.
+// optional. Like the else of for and match, it runs when the body did not
+// finish.
 //
-//          OP_TRY catch
+//          OP_TRY handler
 //          <body>
 //          OP_END_TRY
 //          OP_JUMP end
-//   catch: <handler>        (the error value is a local)
+// handler: <else block>     (the error value is a local)
 //     end:
 static void tryStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'try'");
-    int catchJump = emitJump(compiler, OP_TRY);
+    int handlerJump = emitJump(compiler, OP_TRY);
     compiler->tryDepth++;
     blockStmt(compiler);
     compiler->tryDepth--;
     emitOp(compiler, OP_END_TRY);
     int endJump = emitJump(compiler, OP_JUMP);
 
-    patchJump(compiler, catchJump);
-    consume(parser, TOKEN_CATCH, "Expect 'catch' after try block");
+    patchJump(compiler, handlerJump);
+    consume(parser, TOKEN_ELSE, "Expect 'else' after try block");
 
     openScope(compiler);
     adjustSlots(compiler, 1);  // The VM pushes the error.
@@ -1652,7 +1652,7 @@ static void tryStmt(Compiler *compiler) {
     } else {
         addHiddenLocal(compiler);
     }
-    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'catch'");
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
     blockStmt(compiler);
     closeScope(compiler);
 

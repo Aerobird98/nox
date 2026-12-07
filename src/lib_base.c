@@ -19,7 +19,7 @@ static int printNative(NoxVM *vm, int argc) {
     return 0;
 }
 
-// error(value): raises an error. A catch block receives the value itself.
+// error(value): raises an error. A try's else block receives the value itself.
 static int errorNative(NoxVM *vm, int argc) {
     nox_set_top(vm, 1);  // Exactly one value: nil when none was given.
     return nox_raise(vm);

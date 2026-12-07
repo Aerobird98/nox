@@ -85,17 +85,7 @@ static TokenType identifierType(Lexer *lexer) {
             return checkKeyword(lexer, 1, 4, "reak", TOKEN_BREAK);
         }
         case 'c': {
-            if (lexer->current - lexer->source > 1) {
-                switch (lexer->source[1]) {
-                    case 'a': {
-                        return checkKeyword(lexer, 2, 3, "tch", TOKEN_CATCH);
-                    }
-                    case 'o': {
-                        return checkKeyword(lexer, 2, 6, "ntinue", TOKEN_CONTINUE);
-                    }
-                }
-            }
-            break;
+            return checkKeyword(lexer, 1, 7, "ontinue", TOKEN_CONTINUE);
         }
         case 'm': {
             return checkKeyword(lexer, 1, 4, "atch", TOKEN_MATCH);

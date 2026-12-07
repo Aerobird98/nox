@@ -37,7 +37,7 @@ typedef struct sCallFrame {
 typedef struct {
     int frameCount;  // Frames when the try began; its own frame is the last.
     int stackSlot;   // Stack height when the try began.
-    uint8_t *ip;     // The start of the catch block.
+    uint8_t *ip;     // The start of the else block.
 } TryHandler;
 
 struct NoxVM {
@@ -75,7 +75,7 @@ struct NoxVM {
 
     ErrorState errorState;
     char errorMessage[512];
-    // The value a catch block receives; nil when there is none.
+    // The value a try's else block receives; nil when there is none.
     Value errorValue;
     // Set when a pending error was raised with a value (nox_raise).
     bool errorHasValue;

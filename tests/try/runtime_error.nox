@@ -1,10 +1,10 @@
 try {
   var x = 1 + nil;
-} catch e {
+} else e {
   print(e); // Expect: Operands must be numbers
 }
 try {
   [1][5];
-} catch e {
+} else e {
   print(e); // Expect: List index out of bounds
 }

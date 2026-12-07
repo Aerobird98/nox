@@ -1,0 +1,2 @@
+try {
+} // Expect syntax error: Expect 'else' after try block.

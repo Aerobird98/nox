@@ -3,6 +3,6 @@ try {
   var captured = "kept";
   f = fun() { return captured; };
   error("x");
-} catch {
+} else {
 }
 print(f()); // Expect: kept

@@ -34,7 +34,7 @@ static void runtimeError(VM *vm, const char *message, ...) {
         length = (int)sizeof(buffer) - 2;
     }
     // Inside a try block the error is caught, not reported: keep its message
-    // (without the final period) for the catch block.
+    // (without the final period) for the try's else block.
     if (vm->handlerCount > 0) {
         buffer[length] = '\0';
         vm->errorValue = NIL_VAL;
@@ -70,7 +70,7 @@ static void runtimeError(VM *vm, const char *message, ...) {
 }
 
 // Raise an error whose value is [value] (from error() or nox_raise). Caught,
-// the catch block receives the value itself; uncaught, it is reported as a
+// the try's else block receives the value itself; uncaught, it is reported as a
 // runtime error with the value's string form as the message.
 static void raiseValue(VM *vm, Value value) {
     vm->errorValue = value;  // Also keeps it alive while it is stringified.

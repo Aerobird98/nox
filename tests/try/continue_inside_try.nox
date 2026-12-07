@@ -3,7 +3,7 @@ for x in [1, 2, 3] {
   try {
     if x == 2 { continue; }
     error(x);
-  } catch e {
+  } else e {
     caught += e;
   }
 }

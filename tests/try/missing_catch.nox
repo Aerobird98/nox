@@ -1,2 +1,0 @@
-try {
-} // Expect syntax error: Expect 'catch' after try block.

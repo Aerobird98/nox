@@ -197,7 +197,7 @@ void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
    end with: return nox_error(vm, "..."); */
 int nox_error(NoxVM *vm, const char *format, ...);
 /* Like nox_error, but the error is the value on top of the stack (popped):
-   a script's catch block receives that value itself. Always returns 0. */
+   a script's try ... else block receives that value itself. Always returns 0. */
 int nox_raise(NoxVM *vm);
 
 /* Globals. nox_get_global pushes the value (nil if undefined) and returns its
