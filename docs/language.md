@@ -664,18 +664,20 @@ try {
 
 The errors Nox and its standard library raise have one of these kinds:
 
-| KIND       | RAISED WHEN                                                                        |
-| ---------- | ---------------------------------------------------------------------------------- |
-| `type`     | A _value_ of the wrong type is used: `nil + 1`, calling a number, `for x in 5`     |
-| `index`    | A list or string index is out of bounds or not an integer, or a map key is invalid |
-| `name`     | A variable that isn’t defined is read or assigned                                  |
-| `arity`    | A function is called with the wrong number of *argument*s                          |
-| `argument` | A built-in function is given an _argument_ it can’t use                            |
-| `overflow` | A limit is exceeded: too many nested calls, a string that would be too long        |
-| `fiber`    | A fiber is misused: resuming a finished one, `yield` outside of a fiber            |
-| `import`   | A module can’t be found, loaded or compiled, or imports itself                     |
-| `assert`   | `assert` failed                                                                    |
-| `error`    | `error(value)` was called without a kind                                           |
+| KIND        | RAISED WHEN                                                                         |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `type`      | A _value_ of the wrong type is used: `nil + 1`, calling a number, `for x in 5`      |
+| `index`     | A list or string index is out of bounds or not an integer, or a map key is invalid  |
+| `name`      | A variable that isn’t defined is read or assigned                                   |
+| `arity`     | A function is called with the wrong number of *argument*s                           |
+| `argument`  | A built-in function is given an _argument_ it can’t use                             |
+| `overflow`  | A limit is exceeded: too many nested calls, a string that would be too long         |
+| `fiber`     | A fiber is misused: resuming a finished one, `yield` outside of a fiber             |
+| `import`    | A module can’t be found, loaded or compiled, or imports itself                      |
+| `assert`    | `assert` failed                                                                     |
+| `error`     | `error(value)` was called without a kind                                            |
+| `interrupt` | The application stopped the script, or its step limit ran out; `try` can’t catch it |
+| `memory`    | The script kept more memory than the application allows; `try` can’t catch it       |
 
 `error` takes a kind of your own as its second _argument_, so that a handler can pick out the errors it knows about and pass the rest on. Raising an error that was caught passes it on unchanged: it keeps its kind and its trace, so an uncaught error is always reported where it first happened:
 

@@ -827,6 +827,117 @@ static void testSeparateVMs(void) {
     nox_free(b);
 }
 
+// stop(): asks the VM to interrupt the script that called it.
+static int stop(NoxVM *vm, int argc) {
+    nox_interrupt(vm);
+    return 0;
+}
+
+static void testHostProtection(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "stop", stop);
+    nox_register(vm, "apply", apply);
+
+    // After a failed call the host can look at the error itself.
+    CHECK(nox_eval(vm, "t", "fun f() {\n  error([code = 7], \"io\");\n}\nf();") == NOX_RUNTIME_ERROR);
+    CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
+    CHECK(nox_is_error(vm, -1));
+    CHECK(nox_get_field(vm, -1, "kind") == NOX_TYPE_STRING);
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "io") == 0);
+    nox_pop(vm, 1);
+    CHECK(nox_get_field(vm, -1, "line") == NOX_TYPE_NUMBER);
+    CHECK(nox_to_number(vm, -1) == 2);
+    nox_pop(vm, 1);
+    CHECK(nox_get_field(vm, -1, "value") == NOX_TYPE_MAP);
+    CHECK(nox_get_field(vm, -1, "code") == NOX_TYPE_NUMBER);
+    CHECK(nox_to_number(vm, -1) == 7);
+    nox_pop(vm, 2);
+    CHECK(nox_get_field(vm, -1, "trace") == NOX_TYPE_LIST);
+    CHECK(nox_len(vm, -1) == 2);
+    nox_pop(vm, 2);
+    CHECK(nox_get_top(vm) == 0);
+
+    // A runtime error of the VM's own is there too, with its kind.
+    CHECK(nox_eval(vm, "t", "var x = nil + 1;") == NOX_RUNTIME_ERROR);
+    CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
+    nox_get_field(vm, -1, "kind");
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "type") == 0);
+    nox_pop(vm, 2);
+
+    // A call that succeeds, or does not compile, leaves no error.
+    CHECK(nox_eval(vm, "t", "var ok = 1;") == NOX_OK);
+    CHECK(nox_get_error(vm) == NOX_TYPE_NIL);
+    nox_pop(vm, 1);
+    CHECK(nox_eval(vm, "t", "var;") == NOX_SYNTAX_ERROR);
+    CHECK(nox_get_error(vm) == NOX_TYPE_NIL);
+    nox_pop(vm, 1);
+
+    // nox_interrupt stops a script that would run forever, and no try
+    // block catches it: not around the loop, not around the call into C.
+    errors[0] = '\0';
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "stop();\nfor { try { for { } } else { print(\"caught\"); } }") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Interrupted.") != NULL);
+    CHECK(output[0] == '\0');
+    CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
+    nox_get_field(vm, -1, "kind");
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "interrupt") == 0);
+    nox_pop(vm, 2);
+    CHECK(nox_eval(vm, "t", "stop();\ntry { apply(fun(x) { for { } }, 1); } else { print(\"caught\"); }") == NOX_RUNTIME_ERROR);
+    CHECK(output[0] == '\0');
+
+    // The VM is usable afterwards, and try blocks work again.
+    CHECK(nox_eval(vm, "t", "try { error(1); } else e { print(e.kind); }") == NOX_OK);
+    CHECK(strcmp(output, "error\n") == 0);
+    CHECK(nox_get_top(vm) == 0);
+
+    // A step limit stops runaway loops and runaway recursion alike; every
+    // call the host makes gets the whole limit.
+    nox_set_step_limit(vm, 100000);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t", "for { }") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Step limit reached.") != NULL);
+    nox_set_step_limit(vm, 20000);  // Fewer than the deepest recursion allowed.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t", "fun spin(n) { try { return spin(n + 1); } else { return spin(0); } }\nspin(0);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Step limit reached.") != NULL);
+    nox_set_step_limit(vm, 100000);
+    output[0] = '\0';
+    for (int i = 0; i < 5; i++) {
+        CHECK(nox_eval(vm, "t", "var n = 0; for i in range(50000) { n += i; }") == NOX_OK);
+    }
+    nox_set_step_limit(vm, 0);
+    CHECK(nox_eval(vm, "t", "var m = 0; for i in range(300000) { m += i; }") == NOX_OK);
+
+    nox_free(vm);
+
+    // A heap limit stops a script that keeps too much memory alive.
+    NoxConfig config;
+    nox_init_config(&config);
+    config.write = captureWrite;
+    config.error = captureError;
+    config.maxHeap = 256 * 1024;
+    vm = nox_new(&config);
+    nox_open_base(vm);
+
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t", "fun hog() { var all = []; for { all[#all] = [1, 2, 3]; } }\ntry { hog(); } else { }") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Out of memory: the heap limit was reached.") != NULL);
+    CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
+    nox_get_field(vm, -1, "kind");
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "memory") == 0);
+    nox_pop(vm, 2);
+
+    // Once it is stopped its memory is garbage, and garbage alone never
+    // trips the limit.
+    CHECK(nox_eval(vm, "t", "for i in range(20000) { var junk = [i, i, i]; }") == NOX_OK);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "print(\"fine\");") == NOX_OK);
+    CHECK(strcmp(output, "fine\n") == 0);
+
+    nox_free(vm);
+}
+
 int main(void) {
     testOutputAndErrors();
     testNatives();
@@ -844,6 +955,7 @@ int main(void) {
     testFibers();
     testStringViews();
     testCollector();
+    testHostProtection();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);

@@ -47,6 +47,7 @@ void nox_init_config(NoxConfig *config) {
     config->error = defaultError;
     config->userData = NULL;
     config->load = NULL;
+    config->maxHeap = 0;
 }
 
 /* Lifetime */
@@ -67,6 +68,7 @@ NoxVM *nox_new(const NoxConfig *config) {
         }
         defaults.userData = config->userData;
         defaults.load = config->load;
+        defaults.maxHeap = config->maxHeap;
     }
 
     // The VM itself comes straight from the allocator: it cannot be counted
@@ -114,6 +116,20 @@ NoxResult nox_call(NoxVM *vm, int argc) {
     }
 
     return noxCall(vm, argc);
+}
+
+NoxType nox_get_error(NoxVM *vm) {
+    noxPush(vm, vm->lastError);
+    return nox_type(vm, -1);
+}
+
+void nox_interrupt(NoxVM *vm) {
+    vm->interrupted = 1;
+}
+
+void nox_set_step_limit(NoxVM *vm, long steps) {
+    vm->stepLimit = steps > 0 ? steps : 0;
+    vm->stepsLeft = vm->stepLimit;
 }
 
 /* Stack */

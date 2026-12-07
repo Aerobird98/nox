@@ -27,6 +27,11 @@ int main(void) {
     if (nox_call(vm, 1) == NOX_OK) {
         printf("%g\n", nox_to_number(vm, -1));  // 42
         nox_pop(vm, 1);
+    } else {
+        nox_get_error(vm);               // What went wrong, as a value.
+        nox_get_field(vm, -1, "kind");
+        printf("failed: %s\n", nox_to_string(vm, -1, NULL));
+        nox_pop(vm, 2);
     }
 
     nox_free(vm);
@@ -39,6 +44,8 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **A value stack, like Lua’s** – positive indices count from the bottom of the current window (inside a native, 1 is the first argument), negative ones from the top. `nox_push_*`, `nox_to_*`, `nox_is_*`, `nox_type`, `nox_get_top`/`nox_set_top`.
 - **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `else` can catch it. `nox_error_kind` and `nox_raise_kind` give the error a kind of the host’s own, such as `"io"`, for scripts to branch on. A caught error is a value of type `NOX_TYPE_ERROR` (`nox_is_error`) whose fields `nox_get_field` reads. Safe to use from C++.
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable. `nox_load` compiles a script without running it and pushes it as a function, so the host can check it first, run it later with `nox_call` and read the value it returned.
+- **Reading an error** – after `nox_call` or `nox_eval` returns `NOX_RUNTIME_ERROR`, `nox_get_error` pushes the error itself, and `nox_get_field` reads its `kind`, `message`, `value`, `line` and `trace`. Errors are also reported through `NoxConfig.error`; give it a function that does nothing to handle them in one place only.
+- **Keeping scripts in check** – a script can’t be trusted to finish or to stay small. `nox_interrupt` stops the running script and may be called from another thread or a signal handler. `nox_set_step_limit` gives every call the host makes a budget of loop iterations and calls. `NoxConfig.maxHeap` limits the memory scripts keep alive. Each stops the script with an error of kind `interrupt` or `memory` that no `try` block catches, and the VM stays usable.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
 - **Modules** – `nox_register_module` makes a value (usually a map of native functions) importable by name. `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
