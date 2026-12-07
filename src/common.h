@@ -33,6 +33,13 @@ typedef struct NoxVM VM;
 #define NOX_MEMORY_RESERVE   (64 * 1024)
 #define NOX_LARGE_ALLOCATION (8 * 1024)
 
+// Tells the compiler which way a branch rarely goes.
+#if defined(__GNUC__) || defined(__clang__)
+    #define NOX_UNLIKELY(condition) __builtin_expect(!!(condition), 0)
+#else
+    #define NOX_UNLIKELY(condition) (condition)
+#endif
+
 // How deeply nested collections are printed before showing `[...]`.
 #define NOX_MAX_PRINT_DEPTH 64
 #define TABLE_MAX_LOAD      0.75

@@ -1,0 +1,44 @@
+// The same when the stack is cut back by an error instead of returns: the
+// frame that catches it goes on running, and what it calls is new.
+import gc;
+
+// Calls nested deeper than the stack was when the cycle started.
+fun again(n) {
+  var mine = [n];
+  if n == 0 {
+    gc.collect();
+    return 0;
+  }
+  var below = again(n - 1);
+  assert(mine[0] == n);
+  return below + 1;
+}
+
+fun dive(n) {
+  var before = [n];
+  if n == 0 {
+    gc.collect();
+    gc.step(400);  // Start a cycle: the waiting frames below are all marked.
+    error("down here");
+  }
+  if n == 2500 {
+    var caught;
+    try {
+      dive(n - 1);
+    } else e {
+      caught = [e.message];  // New, in a frame the collector has been through.
+    }
+    var after = [n];
+    var depth = again(4000);
+    assert(caught[0] == "down here" and after[0] == n and depth == 4000);
+    return 1;
+  }
+  var below = dive(n - 1);
+  assert(before[0] == n);
+  return below + 1;
+}
+
+gc.stop();
+var ballast = for i in range(200000) { [i] };  // Keeps the cycle going.
+print(dive(5000), #ballast); // Expect: 2501 200000
+gc.start();
