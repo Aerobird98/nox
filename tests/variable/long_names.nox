@@ -1,0 +1,16 @@
+// Names over 40 bytes are not interned; they must still name one variable.
+var aVeryLongGlobalVariableNameThatIsNotInternedAnymore = 1;
+fun readsTheVeryLongGlobal() {
+  return aVeryLongGlobalVariableNameThatIsNotInternedAnymore;
+}
+aVeryLongGlobalVariableNameThatIsNotInternedAnymore += 41;
+print(readsTheVeryLongGlobal()); // Expect: 42
+var record = [aVeryLongFieldNameThatIsNotInternedAnymoreEither = "field"];
+print(record.aVeryLongFieldNameThatIsNotInternedAnymoreEither); // Expect: field
+print(record["aVeryLongFieldNameThatIsNot" .. "InternedAnymoreEither"]); // Expect: field
+{
+  var aVeryLongLocalVariableNameThatIsNotInternedAnymore = "local";
+  var capture = fun() { return aVeryLongLocalVariableNameThatIsNotInternedAnymore; };
+  print(capture()); // Expect: local
+}
+print(anotherVeryLongGlobalVariableNameThatWasNeverDefined); // Expect runtime error: Undefined variable 'anotherVeryLongGlobalVariableNameThatWasNeverDefined'.
