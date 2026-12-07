@@ -24,20 +24,37 @@ Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
 
 #define ALLOCATE_OBJ(vm, type, objType) (type *)noxAllocateObject(vm, sizeof(type), objType)
 
-static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash) {
+// Whether the string's bytes live in the object itself (short strings).
+#define IS_INLINE_STRING(string) ((string)->chars == (char *)((string) + 1))
+
+// A long string, which takes over [chars]. It is not interned and is hashed
+// on demand.
+static ObjString *allocateString(VM *vm, char *chars, int length) {
     ObjString *string = ALLOCATE_OBJ(vm, ObjString, OBJ_STRING);
     string->length = length;
     string->chars = chars;
-    string->hash = hash;
-    string->hashed = true;
+    string->hash = 0;
+    string->hashed = false;
     string->capacity = length + 1;
     string->owner = NULL;
     string->exposed = false;
+    return string;
+}
 
-    if (length > NOX_SHORT_STRING) {
-        string->hashed = false;  // Not interned; hashed on demand.
-        return string;
-    }
+// A short string that is not interned yet: a copy of [chars] stored right
+// after the object, in the same allocation, and then interned.
+static ObjString *allocateShortString(VM *vm, const char *chars, int length, uint32_t hash) {
+    size_t size = sizeof(ObjString) + (size_t)length + 1;
+    ObjString *string = (ObjString *)noxAllocateObject(vm, size, OBJ_STRING);
+    string->length = length;
+    string->chars = (char *)(string + 1);
+    memcpy(string->chars, chars, (size_t)length);
+    string->chars[length] = '\0';
+    string->hash = hash;
+    string->hashed = true;
+    string->capacity = 0;  // The bytes are not a buffer of their own.
+    string->owner = NULL;
+    string->exposed = false;
 
     noxPush(vm, OBJ_VAL(string));
     noxTableSet(vm, &vm->strings, string, NIL_VAL);
@@ -72,38 +89,40 @@ uint32_t noxHashChars(const char *key, int length) {
 
 ObjString *noxTakeString(VM *vm, char *chars, int length) {
     if (length > NOX_SHORT_STRING) {
-        return allocateString(vm, chars, length, 0);
+        return allocateString(vm, chars, length);
     }
 
+    // A short string keeps its bytes in the object: copy them and let the
+    // buffer go. Nothing below reads [chars] after an allocation.
     uint32_t hash = noxHashChars(chars, length);
-    ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
-
-    if (interned != NULL) {
-        FREE_ARRAY(vm, char, chars, length + 1);
-        return interned;
+    ObjString *string = noxTableFindString(&vm->strings, chars, length, hash);
+    if (string == NULL) {
+        string = allocateShortString(vm, chars, length, hash);
     }
-
-    return allocateString(vm, chars, length, hash);
+    noxPush(vm, OBJ_VAL(string));
+    FREE_ARRAY(vm, char, chars, length + 1);
+    noxPop(vm);
+    return string;
 }
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     if (chars == NULL) {
         chars = "";  // An empty buffer; the library calls below need a pointer.
     }
-    uint32_t hash = 0;
     if (length <= NOX_SHORT_STRING) {
-        hash = noxHashChars(chars, length);
+        uint32_t hash = noxHashChars(chars, length);
         ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
         if (interned != NULL) {
             return interned;
         }
+        return allocateShortString(vm, chars, length, hash);
     }
 
     char *heapChars = ALLOCATE_ARRAY(vm, char, length + 1);
     memcpy(heapChars, chars, (size_t)length);
     heapChars[length] = '\0';
 
-    return allocateString(vm, heapChars, length, hash);
+    return allocateString(vm, heapChars, length);
 }
 
 static int formatNumber(char *out, size_t size, double number);
@@ -509,10 +528,11 @@ void noxFreeObject(VM *vm, Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
             ObjString *string = (ObjString *)object;
-            if (string->owner == NULL) {
+            if (string->owner == NULL && !IS_INLINE_STRING(string)) {
                 FREE_ARRAY(vm, char, string->chars, string->capacity);
             }
-            FREE(vm, ObjString, object);
+            // A short string's allocation includes its bytes.
+            noxReallocate(vm, object, object->size, 0);
             break;
         }
         case OBJ_NATIVE: {
