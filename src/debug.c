@@ -187,6 +187,39 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_JUMP: {
             return jumpInstruction(vm, "OP_JUMP", 1, chunk, offset);
         }
+        case OP_ADD_CONST: {
+            return constantInstruction(vm, "OP_ADD_CONST", chunk, offset);
+        }
+        case OP_SUBTRACT_CONST: {
+            return constantInstruction(vm, "OP_SUBTRACT_CONST", chunk, offset);
+        }
+        case OP_MULTIPLY_CONST: {
+            return constantInstruction(vm, "OP_MULTIPLY_CONST", chunk, offset);
+        }
+        case OP_LESS_CONST: {
+            return constantInstruction(vm, "OP_LESS_CONST", chunk, offset);
+        }
+        case OP_LESS_EQUAL_CONST: {
+            return constantInstruction(vm, "OP_LESS_EQUAL_CONST", chunk, offset);
+        }
+        case OP_GREATER_CONST: {
+            return constantInstruction(vm, "OP_GREATER_CONST", chunk, offset);
+        }
+        case OP_GREATER_EQUAL_CONST: {
+            return constantInstruction(vm, "OP_GREATER_EQUAL_CONST", chunk, offset);
+        }
+        case OP_SET_LOCAL_POP: {
+            return byteInstruction(vm, "OP_SET_LOCAL_POP", chunk, offset);
+        }
+        case OP_SET_UPVALUE_POP: {
+            return byteInstruction(vm, "OP_SET_UPVALUE_POP", chunk, offset);
+        }
+        case OP_SET_GLOBAL_POP: {
+            return globalInstruction(vm, "OP_SET_GLOBAL_POP", chunk, offset);
+        }
+        case OP_JUMP_IF_FALSE: {
+            return jumpInstruction(vm, "OP_JUMP_IF_FALSE", 1, chunk, offset);
+        }
         case OP_AND: {
             return jumpInstruction(vm, "OP_AND", 1, chunk, offset);
         }

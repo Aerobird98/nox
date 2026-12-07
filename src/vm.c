@@ -733,6 +733,17 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_CLOSURE] = &&op_OP_CLOSURE,
         [OP_YIELD] = &&op_OP_YIELD,
         [OP_RETURN] = &&op_OP_RETURN,
+        [OP_ADD_CONST] = &&op_OP_ADD_CONST,
+        [OP_SUBTRACT_CONST] = &&op_OP_SUBTRACT_CONST,
+        [OP_MULTIPLY_CONST] = &&op_OP_MULTIPLY_CONST,
+        [OP_LESS_CONST] = &&op_OP_LESS_CONST,
+        [OP_LESS_EQUAL_CONST] = &&op_OP_LESS_EQUAL_CONST,
+        [OP_GREATER_CONST] = &&op_OP_GREATER_CONST,
+        [OP_GREATER_EQUAL_CONST] = &&op_OP_GREATER_EQUAL_CONST,
+        [OP_SET_LOCAL_POP] = &&op_OP_SET_LOCAL_POP,
+        [OP_SET_UPVALUE_POP] = &&op_OP_SET_UPVALUE_POP,
+        [OP_SET_GLOBAL_POP] = &&op_OP_SET_GLOBAL_POP,
+        [OP_JUMP_IF_FALSE] = &&op_OP_JUMP_IF_FALSE,
     };
     #define CASE(op)   case op: op_##op:
     #define DISPATCH() goto *dispatchTable[instruction = READ_BYTE()]
@@ -1247,6 +1258,97 @@ dispatch:
             CASE(OP_JUMP) {
                 uint16_t offset = READ_SHORT();
                 ip += offset;
+                DISPATCH();
+            }
+            CASE(OP_ADD_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) + AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_SUBTRACT_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) - AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_MULTIPLY_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) * AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_LESS_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) < AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_LESS_EQUAL_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) <= AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_GREATER_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) > AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_GREATER_EQUAL_CONST) {
+                Value constant = READ_CONSTANT();
+                if (!IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    goto handleError;
+                }
+                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) >= AS_NUMBER(constant));
+                DISPATCH();
+            }
+            CASE(OP_SET_LOCAL_POP) {
+                slots[READ_BYTE()] = PEEK1();
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_SET_UPVALUE_POP) {
+                *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_SET_GLOBAL_POP) {
+                uint16_t slot = READ_SHORT();
+                if (IS_UNDEFINED(vm->globalValues.values[slot])) {
+                    SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    goto handleError;
+                }
+                vm->globalValues.values[slot] = PEEK1();
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_JUMP_IF_FALSE) {
+                uint16_t offset = READ_SHORT();
+                if (noxValueFalsey(PEEK1()))
+                    ip += offset;
+
+                DROP();
                 DISPATCH();
             }
             CASE(OP_AND) {

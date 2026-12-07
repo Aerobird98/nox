@@ -1,0 +1,32 @@
+// Operators with a number constant on the right are fused with it.
+var a = 10;
+print(a + 1, a - 1, a * 3);     // Expect: 11 9 30
+print(a < 10, a <= 10, a > 9, a >= 11); // Expect: false true true false
+print(1 + 2, 2 - 5, 4 * 0.5);   // Expect: 3 -3 2
+print(a + -1, a - (2), a * 2 + 1); // Expect: 9 8 21
+print(1 < 2 == true);           // Expect: true
+
+// A string constant on the right is not fused: still an error to add.
+var r = nil;
+try { r = a + "1"; } else e { r = e; }
+print(r);                       // Expect: Operands must be numbers
+
+// Compound assignment on locals, globals, upvalues and fields.
+var g = 1;
+g += 2;
+g *= 10;
+g -= 5;
+print(g);                       // Expect: 25
+{
+  var l = 1;
+  l += 2;
+  l *= 10;
+  l -= 5;
+  print(l);                     // Expect: 25
+  fun bump() { l += 1; l *= 2; return l; }
+  print(bump(), l);             // Expect: 52 52
+}
+var m = [n = 1, items = [5]];
+m.n += 1;
+m.items[0] *= 3;
+print(m.n, m.items[0]);         // Expect: 2 15

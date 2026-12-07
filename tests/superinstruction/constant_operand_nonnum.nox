@@ -1,0 +1,3 @@
+var s = "text";
+print(s
+  + 1); // Expect runtime error: Operands must be numbers.
