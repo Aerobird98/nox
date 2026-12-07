@@ -1,0 +1,2 @@
+for a, b [1] { // Expect syntax error: Expect 'in' after loop variables.
+}

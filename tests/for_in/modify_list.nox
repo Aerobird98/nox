@@ -1,0 +1,9 @@
+// Appending while iterating visits the new items too.
+var l = [1];
+for x in l {
+  if x < 3 { l[#l] = x + 1; }
+  print(x);
+}
+// Expect: 1
+// Expect: 2
+// Expect: 3

@@ -1,0 +1,15 @@
+for x in [] {
+  print("never");
+} else {
+  print("empty"); // Expect: empty
+}
+for x in [1] {
+  print(x); // Expect: 1
+} else {
+  print("never");
+}
+for x in [] {
+  print("never");
+} else for y in [2] {
+  print(y); // Expect: 2
+}

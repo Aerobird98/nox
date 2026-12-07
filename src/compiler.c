@@ -251,6 +251,7 @@ static const int stackEffects[] = {
     [OP_GET_INDEX] = -1,
     [OP_SET_INDEX] = -2,
     [OP_DUP2] = 2,
+    [OP_FOR_ITER] = 0,  // Pushes the loop variables, accounted for by forInStmt.
     [OP_NOT] = 0,
     [OP_NEGATE] = 0,
     [OP_CONCAT] = -1,
@@ -997,6 +998,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_BREAK
     {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
     {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
+    {NULL, NULL, PREC_NONE},             // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},             // TOKEN_EOF
 };
@@ -1141,9 +1143,23 @@ static void copyCode(Compiler *compiler, int start, int end) {
 //                                  else: OP_POP
 //                                        <else branch>
 //                                   end:
+static void addLocal(Compiler *compiler, Token identifier);
+static void forInStmt(Compiler *compiler, Token first);
+
 static void forStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     int loopStart = compiler->function->chunk.code.count;
+
+    // `for name in` and `for name, name in` iterate; anything else is a
+    // condition. Telling them apart takes one token after the identifier.
+    bool startsWithIdentifier = false;
+    if (match(parser, TOKEN_IDENTIFIER)) {
+        if (check(parser, TOKEN_IN) || check(parser, TOKEN_COMMA)) {
+            forInStmt(compiler, parser->previous);
+            return;
+        }
+        startsWithIdentifier = true;
+    }
 
     Loop loop;
     loop.enclosing = compiler->loop;
@@ -1152,7 +1168,12 @@ static void forStmt(Compiler *compiler) {
     loop.continueCount = 0;
     compiler->loop = &loop;
 
-    if (match(parser, TOKEN_LEFT_BRACE)) {
+    if (startsWithIdentifier) {
+        // Finish the condition the identifier started.
+        literal(compiler, true);
+        parseInfix(compiler, PREC_ASSIGNMENT, true);
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+    } else if (match(parser, TOKEN_LEFT_BRACE)) {
         emitOp(compiler, OP_TRUE);
     } else {
         expression(compiler);
@@ -1217,7 +1238,129 @@ static void forStmt(Compiler *compiler) {
     compiler->loop = loop.enclosing;
 }
 
-static void addLocal(Compiler *compiler, Token identifier);
+// Declares a hidden local (an empty name cannot clash) for the value on top
+// of the stack.
+static void addHiddenLocal(Compiler *compiler) {
+    Token hidden = compiler->parser->previous;
+    hidden.chars = "";
+    hidden.length = 0;
+    addLocal(compiler, hidden);
+    compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+}
+
+// for value in iterable { body } else { ... }
+// for key, value in iterable { body } else { ... }
+//
+// Lists and strings give index and element, maps give key and value in
+// insertion order; with one name, lists and strings give the element and maps
+// the key. The loop variables are fresh in each iteration, so closures capture
+// each one separately. As with other loops, the else branch runs when the
+// body never ran.
+//
+//         <iterable>               (hidden local)
+//         <0>                      (hidden local: the iteration position)
+//         OP_FOR_ITER else         (pushes the loop variables, or jumps)
+//   body: <body>
+//         <pop loop variables>     (continue lands here)
+//         OP_FOR_ITER exit
+//         OP_LOOP body
+//   exit: <pop hidden locals>      (break lands here)
+//         OP_JUMP end
+//   else: <pop hidden locals>
+//         <else branch>
+//    end:
+static void forInStmt(Compiler *compiler, Token first) {
+    Parser *parser = compiler->parser;
+
+    Token names[2];
+    int nameCount = 1;
+    names[0] = first;
+    if (match(parser, TOKEN_COMMA)) {
+        consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
+        names[nameCount++] = parser->previous;
+    }
+    consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
+
+    openScope(compiler);
+    expression(compiler);
+    addHiddenLocal(compiler);
+    int iterableSlot = compiler->localCount - 1;
+    emitConstant(compiler, NUMBER_VAL(0));
+    addHiddenLocal(compiler);
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+
+    Loop loop;
+    loop.enclosing = compiler->loop;
+    loop.scopeDepth = compiler->scopeDepth;
+    loop.breakCount = 0;
+    loop.continueCount = 0;
+    compiler->loop = &loop;
+
+    emitOp(compiler, OP_FOR_ITER);
+    emitByte(compiler, (uint8_t)iterableSlot);
+    emitByte(compiler, (uint8_t)nameCount);
+    int elseJump = compiler->function->chunk.code.count;
+    emitShort(compiler, 0xffff);
+
+    int bodyStart = compiler->function->chunk.code.count;
+    openScope(compiler);
+    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
+    for (int i = 0; i < nameCount; i++) {
+        for (int j = 0; j < i; j++) {
+            if (names[j].length == names[i].length && memcmp(names[j].chars, names[i].chars, names[i].length) == 0) {
+                syntaxError(parser, "Variable with this name already declared in this scope");
+            }
+        }
+        addLocal(compiler, names[i]);
+        compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+    }
+    blockStmt(compiler);
+    closeScope(compiler);
+
+    // continue already popped the loop variables.
+    for (int i = 0; i < loop.continueCount; i++) {
+        patchJump(compiler, loop.continueJumps[i]);
+    }
+
+    emitOp(compiler, OP_FOR_ITER);
+    emitByte(compiler, (uint8_t)iterableSlot);
+    emitByte(compiler, (uint8_t)nameCount);
+    int exitJump = compiler->function->chunk.code.count;
+    emitShort(compiler, 0xffff);
+    emitLoop(compiler, bodyStart);
+
+    // Breaks land here too, with only the hidden locals left; so does an
+    // empty iterable when there is no else branch.
+    bool hasElse = check(parser, TOKEN_ELSE);
+    patchJump(compiler, exitJump);
+    if (!hasElse) {
+        patchJump(compiler, elseJump);
+    }
+    for (int i = 0; i < loop.breakCount; i++) {
+        patchJump(compiler, loop.breakJumps[i]);
+    }
+    compiler->loop = loop.enclosing;
+    closeScope(compiler);
+
+    if (hasElse) {
+        advance(parser);  // The 'else'.
+        int endJump = emitJump(compiler, OP_JUMP);
+
+        patchJump(compiler, elseJump);
+        adjustSlots(compiler, 2);
+        emitOp(compiler, OP_POP);
+        emitOp(compiler, OP_POP);
+
+        if (match(parser, TOKEN_FOR)) {
+            forStmt(compiler);
+        } else {
+            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+            blockStmt(compiler);
+        }
+
+        patchJump(compiler, endJump);
+    }
+}
 
 // match subject { value, value { ... } value { ... } } else { ... }
 //

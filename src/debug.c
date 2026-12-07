@@ -144,6 +144,13 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_SET_INDEX: {
             return simpleInstruction(vm, "OP_SET_INDEX", offset);
         }
+        case OP_FOR_ITER: {
+            uint8_t slot = chunk->code.values[offset + 1];
+            uint8_t names = chunk->code.values[offset + 2];
+            uint16_t jump = (uint16_t)((chunk->code.values[offset + 3] << 8) | chunk->code.values[offset + 4]);
+            printf("%-16s %4d %d -> %d\n", "OP_FOR_ITER", slot, names, offset + 5 + jump);
+            return offset + 5;
+        }
         case OP_DUP2: {
             return simpleInstruction(vm, "OP_DUP2", offset);
         }
