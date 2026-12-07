@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  33
+#define NOX_VERSION_MINOR  34
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.33.0"
+#define NOX_VERSION_STRING "0.34.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -61,10 +61,14 @@ typedef enum NoxType {
 
 /* What an error callback is being told about. */
 typedef enum NoxErrorType {
-    NOX_ERROR_SYNTAX,  /* A compile error: [line] is where it is. */
+    NOX_ERROR_SYNTAX,  /* A compile error: [line] is where it is, [chunk]
+                          the script or module being compiled. */
     NOX_ERROR_RUNTIME, /* A runtime error message; trace lines follow. */
-    NOX_ERROR_TRACE    /* One line of the stack trace, innermost first.
-                          [line] is -1 for a "frames omitted" note. */
+    NOX_ERROR_TRACE    /* One line of the stack trace, innermost first:
+                          [chunk] is the function, [line] the line and
+                          [message] the script or module the function is
+                          in. [line] is -1 for a "frames omitted" note,
+                          which is all in [message]. */
 } NoxErrorType;
 
 /*

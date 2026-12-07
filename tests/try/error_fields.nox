@@ -21,7 +21,7 @@ try {
   }
   // Expect: fails 4
   // Expect: calls 7
-  // Expect: script 11
+  // Expect: error_fields 11
   print(e.nothing);  // Expect: nil
   print(e == e, "%(e)!"); // Expect: true Operands must be numbers (left operand is nil)!
 }
@@ -71,5 +71,5 @@ fun forever() { return forever() + 1; }
 try {
   forever();
 } else e {
-  print(e.kind, #e.trace, e.trace[10].skipped > 1000, e.trace[21].name); // Expect: overflow 22 true script
+  print(e.kind, #e.trace, e.trace[10].skipped > 1000, e.trace[21].name); // Expect: overflow 22 true error_fields
 }

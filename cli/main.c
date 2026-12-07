@@ -78,9 +78,32 @@ static bool loadModule(NoxVM *vm, const char *name) {
     return true;
 }
 
+// The script's name in error messages: its file name without the directory
+// and the extension, the way a module is named by `import`.
+static void scriptName(const char *path, char *name, size_t size) {
+    const char *start = path;
+    for (const char *c = path; *c != '\0'; c++) {
+        if (*c == '/' || *c == '\\') {
+            start = c + 1;
+        }
+    }
+    size_t length = strlen(start);
+    if (length > 4 && strcmp(start + length - 4, ".nox") == 0) {
+        length -= 4;
+    }
+    if (length == 0 || length >= size) {
+        snprintf(name, size, "script");
+        return;
+    }
+    memcpy(name, start, length);
+    name[length] = '\0';
+}
+
 static NoxResult runFile(NoxVM *vm, const char *path) {
     char *source = readFile(path);
-    NoxResult result = nox_eval(vm, "script", source);
+    char name[256];
+    scriptName(path, name, sizeof(name));
+    NoxResult result = nox_eval(vm, name, source);
     free(source);
 
     return result;

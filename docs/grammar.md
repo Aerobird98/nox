@@ -21,6 +21,8 @@ The lexical grammar is regular and used by the lexer to lex characters into toke
 DIGIT          -> "0" ... "9" ;
 ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
+KEYWORD        -> "and" | "break" | "continue" | "def" | "else" | "false" | "for" | "fun" | "if" | "import" | "in" | "match" | "nil" | "not" | "or" | "return" | "true" | "try" | "var" | "yield" ;
+NAME           -> IDENTIFIER | KEYWORD ;
 
 STRING         -> "\"" ( <any char except "\""> | "%(" expression ")" )* "\"" ;
 NUMBER         -> DIGITS ( "." DIGITS )? ( ( "e" | "E" ) ( "+" | "-" )? DIGITS )?
@@ -46,9 +48,9 @@ forExpr        -> "for" ( IDENTIFIER ( "," IDENTIFIER )? "in" expression | expre
 collect        -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collect ) )? | "break" | expression ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
-mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
+mapEntry       -> ( NAME | Logical_or ) "=" Logical_or ;
 function       -> "fun" "(" parameters? ")" blockStmt ;
-call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." IDENTIFIER )* ;
+call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." NAME )* ;
 power          -> call ( "**" unary )? ;
 unary          -> ( "not" | "!" | "-"  | "#" | "~" ) unary | power ;
 factor         -> unary ( ( "/" | "*" | "%" | "\\" ) unary )* ;
@@ -61,7 +63,7 @@ comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" ) Bitwise_or )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
-assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "\\=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) assignment
+assignment     -> ( call "[" expression "]" | call "." NAME | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "\\=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) assignment
                 | "yield" Logical_or? | Logical_or ;
 
 expression     -> assignment ;
@@ -73,7 +75,7 @@ Regular *statement*s produce side effects, but don’t introduce bindings:
 blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
 assignStmt     -> target ( "," target )+ "=" values ";" ;
-target         -> call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ;
+target         -> call "[" expression "]" | call "." NAME | IDENTIFIER ;
 returnStmt     -> "return" expression? ";" ;
 breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;

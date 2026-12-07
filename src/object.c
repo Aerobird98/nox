@@ -585,6 +585,7 @@ ObjFunction *noxNewFunction(VM *vm, ObjString *identifier) {
     ObjFunction *function = ALLOCATE_OBJ(vm, ObjFunction, OBJ_FUNCTION);
 
     function->identifier = identifier;
+    function->module = identifier;
     noxInitChunk(&function->chunk);
     function->arity = 0;
     function->upvalueCount = 0;

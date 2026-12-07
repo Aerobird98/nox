@@ -51,14 +51,15 @@ static void traceAll(VM *vm, TraceFn emit, void *context) {
     }
 }
 
-static void reportTraceLine(VM *vm, void *context, const char *name, int line, int skipped) {
-    (void)context;
-    if (name == NULL) {
+// One line of a reported stack trace: a function and the script or module
+// it is in, or a note that [skipped] frames were left out.
+static void reportTraceLine(VM *vm, ObjFunction *function, int line, int skipped) {
+    if (function == NULL) {
         char buffer[64];
         snprintf(buffer, sizeof(buffer), "... %d more frames ...", skipped);
         vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
     } else {
-        vm->config.error(vm, NOX_ERROR_TRACE, name, line, NULL);
+        vm->config.error(vm, NOX_ERROR_TRACE, function->identifier->chars, line, function->module->chars);
     }
 }
 
@@ -127,8 +128,9 @@ static void setField(VM *vm, ObjMap *map, const char *name, Value value) {
     noxMapSet(vm, map, key, value);
 }
 
-// What `error.trace` gives: a list of [name = function, line = number],
-// innermost first, where a long run of frames is [skipped = count].
+// What `error.trace` gives: a list of [name = function, module = script or
+// module, line = number], innermost first, where a long run of frames is
+// [skipped = count].
 static Value errorTrace(VM *vm, ObjError *error) {
     ObjList *trace = noxNewList(vm);
     vm->errorRoots[ROOT_TRACE] = OBJ_VAL(trace);
@@ -140,6 +142,7 @@ static Value errorTrace(VM *vm, ObjError *error) {
             setField(vm, entry, "skipped", NUMBER_VAL(frame->line));
         } else {
             setField(vm, entry, "name", OBJ_VAL(frame->function->identifier));
+            setField(vm, entry, "module", OBJ_VAL(frame->function->module));
             setField(vm, entry, "line", NUMBER_VAL(frame->line));
         }
         noxWriteValueArray(vm, &trace->items, OBJ_VAL(entry));
@@ -195,9 +198,9 @@ static void reportError(VM *vm, ObjError *error) {
     for (int i = 0; i < error->frameCount; i++) {
         ErrorFrame *frame = &error->frames[i];
         if (frame->function == NULL) {
-            reportTraceLine(vm, NULL, NULL, -1, frame->line);
+            reportTraceLine(vm, NULL, -1, frame->line);
         } else {
-            reportTraceLine(vm, NULL, frame->function->identifier->chars, frame->line, 0);
+            reportTraceLine(vm, frame->function, frame->line, 0);
         }
     }
 }
