@@ -527,6 +527,26 @@ static void testImport(void) {
     nox_free(vm);
 }
 
+static void testStandardLibrary(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+
+    CHECK(nox_eval(vm, "t", "import math; import string; print(string.upper(\"ok\"), math.floor(2.5), type([]));") == NOX_OK);
+    CHECK(strcmp(output, "OK 2 list\n") == 0);
+
+    // A native module registered by the host, imported without a loader.
+    nox_new_map(vm);
+    nox_push_cfunction(vm, add, "game.add");
+    nox_set_field(vm, -2, "add");
+    nox_register_module(vm, "game");
+    CHECK(nox_get_top(vm) == 0);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "import game; print(game.add(2, 3));") == NOX_OK);
+    CHECK(strcmp(output, "5\n") == 0);
+
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -554,6 +574,7 @@ int main(void) {
     testCollections();
     testTryCatch();
     testImport();
+    testStandardLibrary();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);

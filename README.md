@@ -667,6 +667,28 @@ fn();
 
 Here, `inner()` accesses a variable declared outside of its body in the surrounding function. For that to work, `inner()` has to “hold on” to references to any surrounding variables that it uses so that they stay around even after `outer()` has returned, so the above example will print "outside inner".
 
+## Standard library
+
+The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`) and `assert(condition, message)`.
+
+The rest lives in built-in modules, loaded like any other with `import`:
+
+- **math** – `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan(y, x)`, `exp`, `log(x, base)`, `min(...)`, `max(...)`, `clamp(x, low, high)`, `random()` (in [0, 1)), `random(n)` (an integer in [0, n)), `random(m, n)` (an integer in [m, n]), `seed(n)`, and the constants `pi` and `huge`.
+- **string** – `sub(s, start, end)`, `find(s, part, start)`, `upper`, `lower`, `trim`, `split(s, separator)`, `join(list, separator)`, `rep(s, n)`, `starts(s, prefix)`, `ends(s, suffix)`, `replace(s, old, new)`, `byte(s, position)` and `char(byte, ...)`. Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.
+- **list** – `push(list, value, ...)`, `pop(list)`, `insert(list, position, value)`, `remove(list, position)`, `slice(list, start, end)`, `concat(a, b)`, `reverse(list)`, `index(list, value)`, `contains(list, value)`, `copy(list)` and `sort(list, less)`. `sort` is stable; without `less` it sorts numbers or strings in ascending order.
+- **map** – `keys(map)`, `values(map)` (both in insertion order), `has(map, key)`, `remove(map, key)` and `copy(map)`.
+
+```
+import string;
+import list;
+
+var words = string.split("the quick brown fox", " ");
+list.sort(words);
+print(string.join(words, ", "));   // brown, fox, quick, the
+```
+
+An application embedding Nox gets all of this with `nox_open_libs`, or only the base functions with `nox_open_base`, and can add modules of its own written in C with `nox_register_module`.
+
 ## Development
 
 Nox’s based upon [Bob Nystrom]()’s [Lox]() and [Wren]() languages; the former is described in his awesome book: [Crafting Interpreters](). Nox looks most like JavaScript, mainly because most C-like languages do with some scemantics borrowed from [Go]() while it’s approach to scoping hews closely to [Scheme](). Written in ANSI C heavily indebted to [Lua]()’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
@@ -682,7 +704,7 @@ Nox lives on [Github](). To play around with it, sync it down then:
 The source is split into a small library and a command line interpreter:
 
 - `include/nox.h` – the public C API, the only header an embedding application needs.
-- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`, `error`). Internal names are prefixed with `nox`, public ones with `nox_`.
+- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`, `error`) and the standard library (`lib_std.c`). Internal names are prefixed with `nox`, public ones with `nox_`.
 - `cli/` – the `nox` executable, built only on top of `nox.h`.
 - `examples/embed.c` – an embedding example (`make example`).
 - `tests/api/api_test.c` – tests for the C API, run by `make test`.
@@ -726,7 +748,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
-- **Modules** – `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
+- **Modules** – `nox_register_module` makes a value (usually a map of native functions) importable by name. `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
 - **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. They return `false` on a bad container or key instead of raising an error.
 
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.

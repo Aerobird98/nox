@@ -1,0 +1,2 @@
+import list;
+list.push("x", 1); // Expect runtime error: Bad argument #1 to 'list.push' (list expected, got string).
