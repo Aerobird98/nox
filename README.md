@@ -8,6 +8,8 @@ Nox is a small and compact dynamicaly-typed high-level “scripting” language.
 
 - **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact _value_ representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
 
+- **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your scripts into a flock of communicating coroutines.
+
 - **It’s flexible and sustainable.** – It’s an extendable scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
 
 ## Grammar
