@@ -120,6 +120,12 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_DIVIDE: {
             return simpleInstruction(vm, "OP_DIVIDE", offset);
         }
+        case OP_MODULO: {
+            return simpleInstruction(vm, "OP_MODULO", offset);
+        }
+        case OP_POWER: {
+            return simpleInstruction(vm, "OP_POWER", offset);
+        }
         case OP_NOT: {
             return simpleInstruction(vm, "OP_NOT", offset);
         }

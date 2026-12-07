@@ -1,0 +1,4 @@
+print(7 % 3); // Expect: 1
+print(6 % 3); // Expect: 0
+print(5.5 % 2); // Expect: 1.5
+print(2 + 7 % 4 * 2); // Expect: 8

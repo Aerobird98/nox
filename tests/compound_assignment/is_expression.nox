@@ -1,0 +1,7 @@
+// Like `=`, a compound assignment yields the new value.
+var a = 1;
+var b = a += 2;
+print(a .. " " .. b); // Expect: 3 3
+// The right side is a full expression.
+a *= 1 + 1;
+print(a); // Expect: 6
