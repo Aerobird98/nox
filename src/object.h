@@ -5,8 +5,6 @@
 #include "common.h"
 #include "value.h"
 
-typedef struct NoxVM VM;
-
 typedef enum eObjType {
     OBJ_STRING,
     OBJ_NATIVE,
@@ -17,6 +15,7 @@ typedef enum eObjType {
 
 struct sObj {
     ObjType type;
+    bool isMarked;
     size_t size;
     struct sObj *next;
 };
@@ -86,6 +85,6 @@ ObjFunction *noxNewFunction(VM *vm, ObjString *identifier);
 ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot);
 ObjClosure *noxNewClosure(VM *vm, ObjFunction *function);
 
-void noxFreeObject(Obj *object);
+void noxFreeObject(VM *vm, Obj *object);
 
 #endif

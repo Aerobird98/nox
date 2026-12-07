@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct NoxVM VM;
+
 #define UINT8_COUNT  (UINT8_MAX + 1)
 #define UINT16_COUNT (UINT16_MAX + 1)
 
@@ -21,6 +23,11 @@
 #define ARRAY_MAX_CAPACITY 8
 #define ARRAY_GROW_FACTOR  2
 #define TABLE_MAX_LOAD     0.75
+
+// The collector runs when the heap reaches nextGC bytes, which is then set to
+// GC_HEAP_GROW_FACTOR times the live heap (but at least GC_MIN_HEAP).
+#define GC_MIN_HEAP         (1024 * 1024)
+#define GC_HEAP_GROW_FACTOR 2
 
 #ifdef DEBUG
     #define DEBUG_PRINT_CODE

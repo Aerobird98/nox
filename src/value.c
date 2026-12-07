@@ -8,20 +8,20 @@ void noxInitValueArray(ValueArray *array) {
     array->count = 0;
 }
 
-void noxWriteValueArray(ValueArray *array, Value value) {
+void noxWriteValueArray(VM *vm, ValueArray *array, Value value) {
     if (array->capacity < array->count + 1) {
         int oldCapacity = array->capacity;
         array->capacity = GROW_CAPACITY(oldCapacity);
 
-        array->values = GROW_ARRAY(Value, array->values, oldCapacity, array->capacity);
+        array->values = GROW_ARRAY(vm, Value, array->values, oldCapacity, array->capacity);
     }
 
     array->values[array->count] = value;
     array->count++;
 }
 
-void noxFreeValueArray(ValueArray *array) {
-    FREE_ARRAY(Value, array->values, array->capacity);
+void noxFreeValueArray(VM *vm, ValueArray *array) {
+    FREE_ARRAY(vm, Value, array->values, array->capacity);
     noxInitValueArray(array);
 }
 

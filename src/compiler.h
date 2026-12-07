@@ -9,4 +9,7 @@ typedef struct sCompiler Compiler;
 /* Compile [source] into a top-level function. Returns NULL on syntax error. */
 ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source);
 
+/* Mark the functions currently being compiled, so the GC keeps them. */
+void noxMarkCompilerRoots(VM *vm);
+
 #endif
