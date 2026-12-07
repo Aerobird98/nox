@@ -1,0 +1,16 @@
+var i = 0;
+var sum = 0;
+for i < 5 {
+  var x = i;
+  i = i + 1;
+  {
+    var y = x * 10;
+    if x == 2 {
+      continue;
+    }
+    sum = sum + y;
+  }
+}
+var check = "ok";
+print(sum); // Expect: 80
+print(check); // Expect: ok

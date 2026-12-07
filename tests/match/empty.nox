@@ -1,0 +1,2 @@
+match 1 {
+} // Expect syntax error: Expect at least one case in match near '}'.

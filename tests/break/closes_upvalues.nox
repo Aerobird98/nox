@@ -1,0 +1,15 @@
+// A captured loop variable keeps its value after break.
+var f;
+var i = 0;
+for i < 10 {
+  var captured = i;
+  fun get() {
+    return captured;
+  }
+  f = get;
+  if i == 4 {
+    break;
+  }
+  i = i + 1;
+}
+print(f()); // Expect: 4

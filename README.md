@@ -67,13 +67,17 @@ Regular *statement*s produce side effects, but don’t introduce bindings:
 blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
 returnStmt     -> "return" expression? ";" ;
+breakStmt      -> "break" ";" ;
+continueStmt   -> "continue" ";" ;
 ```
 
 Branching and looping constructs are *statement*s that _decide_ whether or not to do; or how many times to loop something:
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-forStmt        -> "for" expression? blockStmt ;
+forStmt        -> "for" expression? blockStmt ( "else" ( forStmt | blockStmt ) )? ;
+matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
+matchCase      -> expression ( "," expression )* blockStmt ;
 ```
 
 Declarations are *statement*s whose side effects bind new identifiers:
@@ -86,7 +90,8 @@ funStmt        -> "fun" "(" parameters? ")" blockStmt ;
 A script is simply a series of *statement*s:
 
 ```
-statement      -> exprStmt | blockStmt | returnStmt | ifStmt | forStmt | varStmt | funStmt ;
+statement      -> exprStmt | blockStmt | returnStmt | breakStmt | continueStmt
+               | ifStmt | forStmt | matchStmt | varStmt | funStmt ;
 
 script         -> statement* EOF ;
 ```
@@ -126,7 +131,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and else false for fun if nil not or return true var
+and break continue else false for fun if match nil not or return true var
 ```
 
 ### Identifiers
@@ -338,6 +343,28 @@ for {
 }
 ```
 
+`break` leaves the innermost loop right away and `continue` jumps straight to its next condition check. Both are only allowed inside a loop.
+
+```
+for {
+    if done { break; }
+    if skip { continue; }
+    statement;
+}
+```
+
+A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
+
+```
+for condition {
+    statement;
+} else for otherCondition {
+    statement;
+} else {
+    statement; // neither loop ran
+}
+```
+
 Nox’s `if` *statement*s are like its `for` loops; the _expression_ need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
 ```
@@ -355,6 +382,34 @@ else if condition {
 }
 else {
     statement;
+    statement;
+}
+```
+
+When one _value_ has to be compared against many, `match` is clearer than a chain of `if`s. The subject is evaluated once and compared with `==` against each case in order. A case may list several *value*s separated by commas. Only the first matching case runs, there is no fall-through, and the optional `else` runs when nothing matched:
+
+```
+match value {
+    1 {
+        statement;
+    }
+    2, 3 {
+        statement;
+    }
+} else {
+    statement;
+}
+```
+
+Without a subject, `match` runs the first case whose _expression_ is truthy, so it is a tidy replacement for long `if`/`else if` chains. Like `if`, the `else` clause can be another `match`:
+
+```
+match {
+    x < 0 { statement; }
+    x > 100, x == 42 { statement; }
+} else match y {
+    "a" { statement; }
+} else {
     statement;
 }
 ```

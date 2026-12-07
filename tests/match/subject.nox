@@ -1,0 +1,16 @@
+fun name(n) {
+  match n {
+    1 {
+      return "one";
+    }
+    2, 3 {
+      return "two or three";
+    }
+  } else {
+    return "many";
+  }
+}
+print(name(1)); // Expect: one
+print(name(2)); // Expect: two or three
+print(name(3)); // Expect: two or three
+print(name(9)); // Expect: many

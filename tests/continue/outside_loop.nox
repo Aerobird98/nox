@@ -1,0 +1,1 @@
+continue; // Expect syntax error: Cannot use 'continue' outside of a loop near 'continue'.
