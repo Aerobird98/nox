@@ -7,7 +7,7 @@ This is the tour of the whole language. The formal rules are in the [grammar](gr
 - [Comments](#comments), [Keywords](#keywords), [Identifiers](#identifiers)
 - [Values](#values)
 - [Expressions](#expressions): [arithmetic](#arithmetic), [comparison](#comparison-and-equality), [logical](#logical), [bitwise](#bitwise), [strings](#string), [indexing and slices](#indexing), [precedence](#precedence-and-associativity)
-- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops](#loops), [functions](#functions), [errors](#errors), [modules](#modules)
+- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops and list building](#loops), [functions](#functions), [errors](#errors), [modules](#modules)
 - [Scope](#scope) and closures
 - [Fibers](#fibers)
 
@@ -542,6 +542,25 @@ for condition {
     statement; // neither loop ran
 }
 ```
+
+Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the statement, with one or two names:
+
+```
+var numbers = [1, 2, 3, 4, 5];
+
+var squares = for n in numbers { n * n };       // [1, 4, 9, 16, 25]
+var labels = for i, n in numbers { "%(i): %(n)" };
+var table = for x in range(3) { for y in range(3) { x * y } };
+```
+
+When the body is an `if` without an `else`, the iterations that take no branch add nothing, so the list is filtered:
+
+```
+var evens = for n in numbers { if n % 2 == 0 { n } };  // [2, 4]
+var picked = for i in [0, 2, 4] { numbers[i] };        // [1, 3, 5]
+```
+
+Only the `for` … `in` form is an *expression*; a loop with a condition stays a *statement*, and so does any `for` at the start of a statement.
 
 ### Functions
 

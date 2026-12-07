@@ -1,0 +1,23 @@
+var list = [1, 2, 3, 4, 5];
+
+var squares = for x in list { x * x };
+print(squares); // Expect: [1, 4, 9, 16, 25]
+print(list); // Expect: [1, 2, 3, 4, 5]
+
+// Everything for-in walks over works.
+print(for i, x in list { i * x }); // Expect: [0, 2, 6, 12, 20]
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var gen = fiber(fun() { yield 1; yield 2; });
+print(for v in gen { v * 100 }); // Expect: [100, 200]
+
+// Nothing to walk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+print(for i in [0, 2, 4] { list[i] }); // Expect: [1, 3, 5]
+
+// At the start of a statement `for` is still a statement.
+for x in list { if x == 2 { print("statement"); } } // Expect: statement

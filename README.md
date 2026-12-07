@@ -26,14 +26,11 @@ fun counter(step) {
 def next = counter(5);
 print(next(), next());             // 5 10
 
-// Lists, maps, slices and several values at once.
+// Lists, slices, several values at once, and for as an expression.
 var words = string.split("the quick brown fox", " ");
 var first, rest = words[0], words[1:];
-var lengths = [=];
-for word in rest {
-    lengths[word] = #word;
-}
-print(first, lengths);             // the ["quick" = 5, "brown" = 5, "fox" = 3]
+var long = for word in rest { if #word > 3 { string.upper(word) } };
+print(first, long);                // the ["QUICK", "BROWN"]
 
 // if and match are expressions too.
 fun describe(n) {

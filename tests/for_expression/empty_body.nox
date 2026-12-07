@@ -1,0 +1,1 @@
+var a = for x in [1] { }; // Expect syntax error: Expect expression: the body of a for expression needs a value near '}'.

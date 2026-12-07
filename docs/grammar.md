@@ -38,10 +38,12 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 *Expression*s produce *value*s and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
-primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | ifExpr | matchExpr | "(" expression ")" ;
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | ifExpr | matchExpr | forExpr | "(" expression ")" ;
 ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
 matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
 branch         -> "{" expression "}" ;
+forExpr        -> "for" IDENTIFIER ( "," IDENTIFIER )? "in" expression "{" collect "}" ;
+collect        -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collect ) )? | expression ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
