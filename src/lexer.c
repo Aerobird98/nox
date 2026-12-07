@@ -1,6 +1,6 @@
 #include "lexer.h"
 
-void initLexer(Lexer *lexer, const char *source) {
+void noxInitLexer(Lexer *lexer, const char *source) {
     lexer->source = source;
     lexer->current = source;
     lexer->line = 1;
@@ -182,7 +182,7 @@ static Token string(Lexer *lexer) {
     return makeToken(lexer, TOKEN_STRING);
 }
 
-Token lexToken(Lexer *lexer) {
+Token noxLexToken(Lexer *lexer) {
     int nesting = 1;
 
     for (;;) {
