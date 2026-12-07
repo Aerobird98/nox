@@ -1,0 +1,11 @@
+try {
+  import fails;
+} else e {
+  print(e); // Expect: module failed
+}
+// A failed module is not cached: importing it again runs it again.
+try {
+  import fails;
+} else e {
+  print("again " .. e); // Expect: again module failed
+}

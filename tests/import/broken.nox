@@ -1,0 +1,2 @@
+// Module with a syntax error.
+var = 1;

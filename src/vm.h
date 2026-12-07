@@ -31,6 +31,7 @@ typedef struct sCallFrame {
     ObjClosure *closure;
     uint8_t *ip;
     Value *slots;
+    ObjString *module;  // The module this frame runs the top level of, or NULL.
 } CallFrame;
 
 // A try block being executed: where to resume, and what to unwind to.
@@ -55,6 +56,7 @@ struct NoxVM {
 
     Table globals;
     Table strings;
+    Table modules;  // Imported modules: name -> the value the module returned.
 
     Obj *objects;
 

@@ -83,6 +83,7 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
+importStmt     -> "import" IDENTIFIER ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;
@@ -99,7 +100,7 @@ A script is simply a series of *statement*s:
 
 ```
 statement      -> exprStmt | blockStmt | returnStmt | breakStmt | continueStmt
-               | ifStmt | forStmt | matchStmt | tryStmt | varStmt | funStmt ;
+               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | funStmt ;
 
 script         -> statement* EOF ;
 ```
@@ -139,7 +140,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break continue else false for fun if in match nil not or return true try var
+and break continue else false for fun if import in match nil not or return true try var
 ```
 
 ### Identifiers
@@ -501,6 +502,18 @@ try {
 }
 ```
 
+Code can be split into **modules**. `import name;` runs the module called `name` and binds the _value_ it returns to a variable of the same name. A module is an ordinary script whose variables and functions stay private to it; it usually ends by returning a map of what it wants to share. Each module runs only once, later imports reuse its _value_, and a module that imports itself (even through others) is an error. Where modules come from is up to the application embedding Nox; the `nox` command looks for `name.nox` next to the script it runs:
+
+```
+// shapes.nox
+fun area(w, h) { return w * h; }
+return [area = area];
+
+// main.nox
+import shapes;
+print(shapes.area(2, 3)); // 6
+```
+
 We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamicaly typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times. This means that variables do not have types, only values do. There are no type definitions in the language. All values carry their own type:
 
 ```
@@ -713,6 +726,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
+- **Modules** – `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
 - **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. They return `false` on a bad container or key instead of raising an error.
 
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
