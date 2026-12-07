@@ -18,7 +18,15 @@ typedef struct sParser {
 
     bool hadError;
     bool panic;
+
+    // The compiler is recursive: nested expressions, blocks and functions
+    // use the C stack. Past NOX_MAX_NESTING the compilation is given up
+    // (aborted) instead of overflowing it.
+    int nesting;
+    bool aborted;
 } Parser;
+
+#define NOX_MAX_NESTING 256
 
 typedef struct sLocal {
     Token identifier;
@@ -95,7 +103,7 @@ static void statement(Compiler *compiler);
 /* Parser */
 
 static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va_list args) {
-    if (parser->panic) {
+    if (parser->panic || parser->aborted) {
         return;
     }
 
@@ -141,6 +149,27 @@ static void syntaxError(Parser *parser, const char *message, ...) {
     va_start(args, message);
     syntaxErrorAtV(parser, &parser->previous, message, args);
     va_end(args);
+}
+
+// Enters [levels] of nesting. Too deep: reports it once and skips the rest of
+// the source, so every recursive rule finds the end and returns.
+static bool enterNesting(Parser *parser, int levels) {
+    parser->nesting += levels;
+    if (parser->nesting <= NOX_MAX_NESTING || parser->aborted) {
+        return !parser->aborted;
+    }
+
+    syntaxErrorAtCurrent(parser, "Too much nesting");
+    parser->aborted = true;
+    parser->lexer->current += strlen(parser->lexer->current);
+    parser->current.type = TOKEN_EOF;
+    parser->current.chars = parser->lexer->current;
+    parser->current.length = 0;
+    return false;
+}
+
+static void leaveNesting(Parser *parser, int levels) {
+    parser->nesting -= levels;
 }
 
 static void advance(Parser *parser) {
@@ -469,16 +498,22 @@ static int matchCompoundAssign(Parser *parser) {
 static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign);
 
 static void parsePrecedence(Compiler *compiler, Precedence precedence) {
+    if (!enterNesting(compiler->parser, 1)) {
+        leaveNesting(compiler->parser, 1);
+        return;
+    }
+
     advance(compiler->parser);
     ParseFn prefixRule = getRule(compiler->parser->previous.type)->prefix;
     if (prefixRule == NULL) {
         syntaxError(compiler->parser, "Expect expression");
-        return;
+    } else {
+        bool canAssign = precedence <= PREC_ASSIGNMENT;
+        prefixRule(compiler, canAssign);
+        parseInfix(compiler, precedence, canAssign);
     }
 
-    bool canAssign = precedence <= PREC_ASSIGNMENT;
-    prefixRule(compiler, canAssign);
-    parseInfix(compiler, precedence, canAssign);
+    leaveNesting(compiler->parser, 1);
 }
 
 // Continues an expression whose prefix part has already been compiled.
@@ -1608,7 +1643,22 @@ static void varStmt(Compiler *compiler) {
 }
 
 // Compiles a parameter list and body, leaving the new closure on the stack.
+// A nested function costs more C stack than a nested expression: its
+// compiler state lives there.
+#define FUNCTION_NESTING 4
+
+static void functionBody(Compiler *compiler, ObjString *identifier);
+
 static void function(Compiler *compiler, ObjString *identifier) {
+    if (enterNesting(compiler->parser, FUNCTION_NESTING)) {
+        functionBody(compiler, identifier);
+    } else {
+        emitOp(compiler, OP_NIL);  // Keeps the slot count right; never run.
+    }
+    leaveNesting(compiler->parser, FUNCTION_NESTING);
+}
+
+static void functionBody(Compiler *compiler, ObjString *identifier) {
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
 
@@ -1718,7 +1768,16 @@ static void tryStmt(Compiler *compiler) {
     patchJump(compiler, endJump);
 }
 
+static void statementBody(Compiler *compiler);
+
 static void statement(Compiler *compiler) {
+    if (enterNesting(compiler->parser, 1)) {
+        statementBody(compiler);
+    }
+    leaveNesting(compiler->parser, 1);
+}
+
+static void statementBody(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler);
     } else if (match(compiler->parser, TOKEN_VAR)) {
@@ -1760,6 +1819,8 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.lexer = &lexer;
     parser.hadError = false;
     parser.panic = false;
+    parser.nesting = 0;
+    parser.aborted = false;
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));

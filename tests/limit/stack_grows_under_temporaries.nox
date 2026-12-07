@@ -1,0 +1,167 @@
+// Interning a string needs a temporary stack slot beyond the frame's own.
+// When that slot is the one that makes the stack grow (and move), the
+// running frame must keep working. The frames differ in size so that some
+// depth ends exactly at the stack's capacity.
+var total = 0;
+var left = 0;
+var tag = "";
+fun f0() {
+  var a = "a";
+  if left > 0 {
+    left -= 1;
+    return f0();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f1() {
+  var a = "a";
+  var p0 = left;
+  if left > 0 {
+    left -= 1;
+    return f1();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f2() {
+  var a = "a";
+  var p0 = left;
+  var p1 = left;
+  if left > 0 {
+    left -= 1;
+    return f2();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f3() {
+  var a = "a";
+  var p0 = left;
+  var p1 = left;
+  var p2 = left;
+  if left > 0 {
+    left -= 1;
+    return f3();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f4() {
+  var a = "a";
+  var p0 = left;
+  var p1 = left;
+  var p2 = left;
+  var p3 = left;
+  if left > 0 {
+    left -= 1;
+    return f4();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f5() {
+  var a = "a";
+  var p0 = left;
+  var p1 = left;
+  var p2 = left;
+  var p3 = left;
+  var p4 = left;
+  if left > 0 {
+    left -= 1;
+    return f5();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f6() {
+  var a = "a";
+  var p0 = left;
+  var p1 = left;
+  var p2 = left;
+  var p3 = left;
+  var p4 = left;
+  var p5 = left;
+  if left > 0 {
+    left -= 1;
+    return f6();
+  }
+  a = a .. tag;
+  return a;
+}
+fun f7() {
+  var a = "a";
+  var p0 = left;
+  var p1 = left;
+  var p2 = left;
+  var p3 = left;
+  var p4 = left;
+  var p5 = left;
+  var p6 = left;
+  if left > 0 {
+    left -= 1;
+    return f7();
+  }
+  a = a .. tag;
+  return a;
+}
+var depth = 0;
+// One function at a time, a frame deeper each round, so that the small
+// frames reach the capacity before the big ones double it.
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k0";
+  total += #f0();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k1";
+  total += #f1();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k2";
+  total += #f2();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k3";
+  total += #f3();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k4";
+  total += #f4();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k5";
+  total += #f5();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k6";
+  total += #f6();
+  depth += 1;
+}
+depth = 0;
+for depth < 300 {
+  left = depth;
+  tag = "t" .. depth .. "k7";
+  total += #f7();
+  depth += 1;
+}
+print(total); // Expect: 15920
