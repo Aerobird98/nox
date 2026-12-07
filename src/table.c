@@ -10,7 +10,7 @@ void noxInitTable(Table *table) {
 }
 
 static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
-    uint32_t index = key->hash & (capacity - 1);
+    uint32_t index = noxStringHash(key) & (capacity - 1);
     Field *tombstone = NULL;
 
     for (;;) {
@@ -25,7 +25,7 @@ static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
                 if (tombstone == NULL)
                     tombstone = field;
             }
-        } else if (field->key == key) {
+        } else if (noxStringsEqual(field->key, key)) {
             // We found the key.
             return field;
         }
