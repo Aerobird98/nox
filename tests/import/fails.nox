@@ -1,0 +1,2 @@
+// Module whose top level raises an error.
+error("module failed");

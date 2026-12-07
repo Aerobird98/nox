@@ -1,0 +1,6 @@
+// Module imported by the import tests.
+var loads = 0;
+fun square(x) { return x * x; }
+fun cube(x) { return square(x) * x; }
+print("loading mathx");
+return [square = square, cube = cube, pi = 3.14];

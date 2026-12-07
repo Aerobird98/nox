@@ -173,6 +173,7 @@ static void synchronize(Parser *parser) {
             case TOKEN_BREAK:
             case TOKEN_CONTINUE:
             case TOKEN_MATCH:
+            case TOKEN_IMPORT:
             case TOKEN_TRY: {
                 return;
             }
@@ -254,6 +255,7 @@ static const int stackEffects[] = {
     [OP_GET_INDEX] = -1,
     [OP_SET_INDEX] = -2,
     [OP_DUP2] = 2,
+    [OP_IMPORT] = 1,
     [OP_TRY] = 0,
     [OP_END_TRY] = 0,
     [OP_FOR_ITER] = 0,  // Pushes the loop variables, accounted for by forInStmt.
@@ -1006,6 +1008,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
     {NULL, NULL, PREC_NONE},             // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
+    {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
     {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},             // TOKEN_EOF
 };
@@ -1534,6 +1537,23 @@ static void defineVariable(Compiler *compiler, uint16_t global) {
     emitShort(compiler, global);
 }
 
+// import name;
+//
+// Runs the module `name` (found by the host's loader) once and binds what it
+// returned to a variable of the same name.
+static void importStmt(Compiler *compiler) {
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect module name after 'import'");
+    Token name = compiler->parser->previous;
+    uint16_t module = makeIdentifierConstant(compiler, &name);
+    uint16_t global = declareVariable(compiler, &name);
+
+    emitOp(compiler, OP_IMPORT);
+    emitShort(compiler, module);
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after module name");
+
+    defineVariable(compiler, global);
+}
+
 static void varStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
     uint16_t global = declareVariable(compiler, &compiler->parser->previous);
@@ -1674,6 +1694,8 @@ static void statement(Compiler *compiler) {
         breakStmt(compiler);
     } else if (match(compiler->parser, TOKEN_CONTINUE)) {
         continueStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_IMPORT)) {
+        importStmt(compiler);
     } else if (match(compiler->parser, TOKEN_TRY)) {
         tryStmt(compiler);
     } else if (match(compiler->parser, TOKEN_MATCH)) {
@@ -1689,7 +1711,7 @@ static void statement(Compiler *compiler) {
     }
 }
 
-ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
+static ObjFunction *compile(VM *vm, const char *identifier, const char *source, bool isModule) {
     Lexer lexer;
     noxInitLexer(&lexer, source);
 
@@ -1703,6 +1725,10 @@ ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));
 
+    if (isModule) {
+        openScope(&compiler);
+    }
+
     advance(vm->compiler->parser);
     while (!match(vm->compiler->parser, TOKEN_EOF)) {
         statement(vm->compiler);
@@ -1711,6 +1737,14 @@ ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
     ObjFunction *function = closeCompiler(vm->compiler);
 
     return compiler.parser->hadError ? NULL : function;
+}
+
+ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
+    return compile(vm, identifier, source, false);
+}
+
+ObjFunction *noxCompileModule(VM *vm, const char *identifier, const char *source) {
+    return compile(vm, identifier, source, true);
 }
 
 void noxMarkCompilerRoots(VM *vm) {

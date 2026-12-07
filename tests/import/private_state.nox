@@ -1,0 +1,9 @@
+import counter;
+counter.next();
+print(counter.next()); // Expect: 2
+// The module's variables are its own, not globals.
+try {
+  print(count);
+} else e {
+  print(e); // Expect: Undefined variable 'count'
+}

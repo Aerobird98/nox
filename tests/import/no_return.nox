@@ -1,0 +1,2 @@
+// Module that returns nothing.
+var x = 1;

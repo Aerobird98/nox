@@ -44,6 +44,7 @@ void nox_init_config(NoxConfig *config) {
     config->write = defaultWrite;
     config->error = defaultError;
     config->userData = NULL;
+    config->load = NULL;
 }
 
 /* Lifetime */
@@ -63,6 +64,7 @@ NoxVM *nox_new(const NoxConfig *config) {
             defaults.error = config->error;
         }
         defaults.userData = config->userData;
+        defaults.load = config->load;
     }
 
     // The VM itself comes straight from the allocator: it cannot be counted
