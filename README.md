@@ -52,7 +52,10 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 *Expression*s produce *value*s and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
-primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | "(" expression ")" ;
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | ifExpr | matchExpr | "(" expression ")" ;
+ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
+matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
+branch         -> "{" expression "}" ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
@@ -542,6 +545,21 @@ match {
     statement;
 }
 ```
+
+Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Since there must always be a _value_, the `else` is required. Only the chosen branch is evaluated:
+
+```
+var size = if count > 10 { "big" } else { "small" };
+
+var name = match digit {
+    0 { "zero" }
+    1, 2, 3 { "few" }
+} else { "many" };
+
+return if n < 0 { -n } else { n };
+```
+
+At the start of a statement the two keywords keep their statement meaning.
 
 Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"List index out of bounds"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
 

@@ -1,0 +1,29 @@
+var x = 5;
+var size = if x > 3 { "big" } else { "small" };
+print(size); // Expect: big
+
+// Only the chosen branch is evaluated.
+fun loud(v) { print("evaluated " .. v); return v; }
+print(if false { loud(1) } else { loud(2) });
+// Expect: evaluated 2
+// Expect: 2
+
+// It can be chained and used inside larger expressions.
+fun grade(n) {
+    return if n >= 90 { "A" } else if n >= 70 { "B" } else { "C" };
+}
+print(grade(95), grade(75), grade(10)); // Expect: A B C
+print(1 + if x < 3 { 10 } else { 20 } + 1); // Expect: 22
+print([if true { 1 } else { 2 }, if nil { 1 } else { 2 }]); // Expect: [1, 2]
+print("%(if x == 5 { "five" } else { "other" })"); // Expect: five
+
+// Nested, with temporaries below it on the stack.
+fun nested(a, b) {
+    var list = [0];
+    list[0] = 2 * if a { if b { 1 } else { 2 } } else { 3 };
+    return list[0];
+}
+print(nested(true, true), nested(true, false), nested(false, true)); // Expect: 2 4 6
+
+// At the start of a statement `if` is still a statement.
+if x > 3 { print("statement"); } // Expect: statement

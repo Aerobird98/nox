@@ -1,0 +1,1 @@
+var a = if true { 1 }; // Expect syntax error: Expect 'else': an if expression needs a value on both paths near ';'.
