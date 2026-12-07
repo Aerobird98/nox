@@ -1,0 +1,88 @@
+# Contributing to Nox
+
+Everything in this repository is written in English: code, comments, commit
+messages, documentation, issues and pull requests.
+
+## Commits
+
+One commit holds one logical change that builds and passes the tests on its
+own. Unrelated changes go in separate commits.
+
+### Subject line
+
+- Imperative mood, as if completing "This commit will ...":
+  `Add for-in loops`, not `Added for-in loops` or `Adds for-in loops`.
+- Starts with a capital letter and has no trailing period.
+- At most 72 characters.
+- Says what changed, specifically. `Fix`, `Changes` or `Refactors` alone is
+  not a subject; name the thing that was fixed or changed.
+- No type prefixes (`feat:`, `fix:`) and no tags in brackets.
+- Code in the subject is written as it appears in the source: `#`, `..`,
+  `OP_LENGTH`, `nox_call`.
+
+The usual first words are `Add`, `Fix`, `Remove`, `Rename`, `Move`, `Update`,
+`Use`, `Speed up` and `Bump`. Documentation-only commits name the file:
+`Update README`, `Update IDEAS`.
+
+### Version numbers
+
+A commit that changes the version in `include/nox.h` ends its subject with
+the new version in parentheses:
+
+    Add fibers: yield, fiber(fn), done(f) and for-in over fibers (v0.16.0)
+
+A commit that does nothing but change the version is `Bump version to 0.10.0`.
+
+### Body
+
+The body is optional for small, self-explanatory changes. When present:
+
+- A blank line separates it from the subject.
+- Lines wrap at 72 characters.
+- It explains what changed and why, not how the diff reads. For a fix, say
+  what went wrong and when.
+- Lists use `- ` bullets with a hanging indent.
+- Trailers (`Co-Authored-By:` and the like) come last, after a blank line.
+
+Example:
+
+    Read test files as UTF-8 on every platform
+
+    The runner used the locale's encoding, which is cp1252 on Windows, so
+    the new string test (with non-ASCII text) failed to decode there.
+
+### Pull requests and merges
+
+- Branch from `master`; one topic per pull request.
+- The pull request title follows the subject line rules above.
+- Pull requests are merged with a merge commit, keeping GitHub's default
+  message (`Merge pull request #N from ...` with the title as the body).
+- CI must be green before merging.
+
+## Code style
+
+- C99. The public header must also stay usable from C++.
+- Formatting is defined by `.clang-format` (Google base, 4 spaces, no tabs,
+  no column limit). Run `clang-format` on the files you touch.
+- Public API names, declared in `include/nox.h`, are `nox_snake_case` for
+  functions, `NoxCamelCase` for types and `NOX_UPPER_CASE` for macros.
+- Internal symbols shared between source files are `noxCamelCase`. Anything
+  else is `static`. The library exports no unprefixed symbol.
+- Comments say why, not what, and are full sentences.
+
+## Tests
+
+- Every language feature and every fixed bug gets a test in `tests/`, in the
+  directory of the feature it belongs to. Expected output is written as
+  `// Expect: ...` comments in the `.nox` file.
+- C API changes are covered in `tests/api/api_test.c`.
+- Tests can also expect failures with `// Expect runtime error: ...` and
+  `// Expect syntax error: ...`.
+- `make test` must pass. `make sanitize` (ASan and UBSan) and `make stress`
+  (a collection on every allocation) must pass for changes to the VM, the
+  compiler or the garbage collector.
+
+## Documentation
+
+A change to the language or the C API updates `README.md` in the same pull
+request.

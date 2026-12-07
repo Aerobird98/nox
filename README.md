@@ -807,6 +807,8 @@ Otherwise it will signal an error.
 
 I would be glad if this could be useful for someone.
 
+The commit message, code style and testing conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 # License
 
 It is distributed under the [MIT license][], a short and simple permissive license with conditions _only_ requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
