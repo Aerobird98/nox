@@ -42,8 +42,8 @@ primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list
 ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
 matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
 branch         -> "{" expression "}" ;
-forExpr        -> "for" IDENTIFIER ( "," IDENTIFIER )? "in" expression "{" collect "}" ;
-collect        -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collect ) )? | expression ;
+forExpr        -> "for" ( IDENTIFIER ( "," IDENTIFIER )? "in" expression | expression )? "{" collect "}" ;
+collect        -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collect ) )? | "break" | expression ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;

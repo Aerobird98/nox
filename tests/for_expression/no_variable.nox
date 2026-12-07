@@ -1,1 +1,0 @@
-var a = for { 1 }; // Expect syntax error: Expect a loop variable: a for expression is 'for name in iterable { value }' near '{'.

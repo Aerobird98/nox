@@ -1,0 +1,1 @@
+var a = for { 1 }; // Expect syntax error: A for expression without a condition needs a 'break' to end near '}'.
