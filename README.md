@@ -818,6 +818,20 @@ The programs in `bench/` exercise one part of the interpreter each, and every on
 | objects   | maps used as records       | 0.039      | 0.046     | 0.105       |
 | string    | split, join and appending  | 0.049      | 0.064     | 0.043       |
 
+[Wren]() is the closest relative of Nox, so it is a reference point too (`--wren`). The same programs on Windows x86-64, Nox built with MinGW-w64 GCC 16 at `-O3` against the official `wren_cli` 0.4.0 release:
+
+| benchmark | Nox 0.16.9 | Wren 0.4.0 |
+| --------- | ---------- | ---------- |
+| closure   | 0.017      | 0.041      |
+| fib       | 0.027      | 0.067      |
+| fiber     | 0.024      | 0.045      |
+| list      | 0.028      | 0.463      |
+| loop      | 0.051      | 0.098      |
+| map       | 0.027      | 0.324      |
+| objects   | 0.038      | 0.103      |
+
+There is no Wren version of the string benchmark: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
+
 These are small programs and the numbers move with the machine and the compiler, so read them as an order of magnitude: Nox runs in the same class as the reference Lua interpreter. Run `make bench` to measure on your own machine.
 
 ## Contributing
