@@ -1,0 +1,367 @@
+/*
+ * Tests for the public C API (include/nox.h). Built and run by `make test`.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "nox.h"
+
+static int failures = 0;
+static int checks = 0;
+
+#define CHECK(condition)                                                     \
+    do {                                                                     \
+        checks++;                                                            \
+        if (!(condition)) {                                                  \
+            failures++;                                                      \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #condition);                                             \
+        }                                                                    \
+    } while (0)
+
+/* Captured output and errors. */
+
+static char output[4096];
+static char errors[4096];
+
+static void append(char *buffer, const char *text) {
+    size_t used = strlen(buffer);
+    snprintf(buffer + used, 4096 - used, "%s", text);
+}
+
+static void captureWrite(NoxVM *vm, const char *text) {
+    append(output, text);
+}
+
+static void captureError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    char buffer[600];
+    switch (type) {
+        case NOX_ERROR_SYNTAX:
+            snprintf(buffer, sizeof(buffer), "[syntax %s:%d] %s\n", chunk, line, message);
+            break;
+        case NOX_ERROR_RUNTIME:
+            snprintf(buffer, sizeof(buffer), "[runtime] %s\n", message);
+            break;
+        case NOX_ERROR_TRACE:
+            snprintf(buffer, sizeof(buffer), "[trace %s:%d]\n", chunk != NULL ? chunk : "-", line);
+            break;
+    }
+    append(errors, buffer);
+}
+
+/* A counting allocator, to check that everything is freed. */
+
+static long liveAllocations = 0;
+
+static void *countingReallocate(void *memory, size_t newSize, void *userData) {
+    long *counter = (long *)userData;
+    if (memory == NULL && newSize > 0) {
+        (*counter)++;
+    } else if (memory != NULL && newSize == 0) {
+        (*counter)--;
+    }
+
+    if (newSize == 0) {
+        free(memory);
+        return NULL;
+    }
+    return realloc(memory, newSize);
+}
+
+static NoxVM *newTestVM(void) {
+    output[0] = '\0';
+    errors[0] = '\0';
+
+    NoxConfig config;
+    nox_init_config(&config);
+    config.reallocate = countingReallocate;
+    config.write = captureWrite;
+    config.error = captureError;
+    config.userData = &liveAllocations;
+
+    NoxVM *vm = nox_new(&config);
+    nox_open_base(vm);
+    return vm;
+}
+
+/* Natives used by the tests. */
+
+static int add(NoxVM *vm, int argc) {
+    double a = nox_check_number(vm, 1);
+    double b = nox_check_number(vm, 2);
+    nox_push_number(vm, a + b);
+    return 1;
+}
+
+static int fail(NoxVM *vm, int argc) {
+    return nox_error(vm, "Failed with %d", 42);
+}
+
+// apply(f, x): calls the script function f with x from C.
+static int apply(NoxVM *vm, int argc) {
+    nox_push_value(vm, 1);
+    nox_push_value(vm, 2);
+    if (nox_call(vm, 1) != NOX_OK) {
+        return 0;  // The error propagates on its own.
+    }
+    return 1;
+}
+
+static int finalized = 0;
+
+static void finalizePoint(void *data) {
+    finalized++;
+}
+
+typedef struct {
+    double x, y;
+} Point;
+
+static int newPoint(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_new_userdata(vm, sizeof(Point), "Point", finalizePoint);
+    point->x = nox_check_number(vm, 1);
+    point->y = nox_check_number(vm, 2);
+    return 1;
+}
+
+static int pointX(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
+    if (point == NULL) {
+        return 0;
+    }
+    nox_push_number(vm, point->x);
+    return 1;
+}
+
+/* Tests */
+
+static void testOutputAndErrors(void) {
+    NoxVM *vm = newTestVM();
+
+    CHECK(nox_eval(vm, "script", "print(1 + 2);") == NOX_OK);
+    CHECK(strcmp(output, "3\n") == 0);
+
+    CHECK(nox_eval(vm, "script", "var;") == NOX_SYNTAX_ERROR);
+    CHECK(strstr(errors, "[syntax script:1] Expect identifier near ';'.") != NULL);
+
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "fun f() { return -nil; }\nf();") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Operand must be a number.\n[trace f:1]\n[trace script:2]\n") != NULL);
+
+    // The VM keeps working after errors.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(\"still alive\");") == NOX_OK);
+    CHECK(strcmp(output, "still alive\n") == 0);
+    CHECK(nox_get_top(vm) == 0);
+
+    nox_free(vm);
+}
+
+static void testNatives(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "add", add);
+    nox_register(vm, "fail", fail);
+
+    CHECK(nox_eval(vm, "script", "print(add(2, 3));") == NOX_OK);
+    CHECK(strcmp(output, "5\n") == 0);
+
+    CHECK(nox_eval(vm, "script", "add(1, \"x\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Bad argument #2 to 'add' (number expected, got string).") != NULL);
+
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "add(1);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "(number expected, got no value)") != NULL);
+
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "fail();") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Failed with 42.") != NULL);
+
+    nox_free(vm);
+}
+
+static void testCallFromC(void) {
+    NoxVM *vm = newTestVM();
+
+    CHECK(nox_eval(vm, "script", "fun greet(name) { return \"Hello, \" .. name; }") == NOX_OK);
+
+    CHECK(nox_get_global(vm, "greet") == NOX_TYPE_FUNCTION);
+    nox_push_string(vm, "Nox");
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_get_top(vm) == 1);
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "Hello, Nox") == 0);
+    nox_pop(vm, 1);
+
+    // A failing call is unwound and leaves the stack as it was.
+    CHECK(nox_eval(vm, "script", "fun broken(x) { return x + nil; }") == NOX_OK);
+    nox_push_number(vm, 7);  // Something below the call that must survive.
+    nox_get_global(vm, "broken");
+    nox_push_number(vm, 1);
+    CHECK(nox_call(vm, 1) == NOX_RUNTIME_ERROR);
+    CHECK(nox_get_top(vm) == 1);
+    CHECK(nox_to_number(vm, -1) == 7);
+    nox_set_top(vm, 0);
+
+    // Calling a native directly.
+    nox_register(vm, "add", add);
+    nox_get_global(vm, "add");
+    nox_push_number(vm, 40);
+    nox_push_number(vm, 2);
+    CHECK(nox_call(vm, 2) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 42);
+    nox_pop(vm, 1);
+
+    nox_free(vm);
+}
+
+static void testReentrancy(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "apply", apply);
+
+    CHECK(nox_eval(vm, "script",
+                   "fun double(x) { return x * 2; }\n"
+                   "fun twice(x) { return apply(double, apply(double, x)); }\n"
+                   "print(apply(twice, 5));") == NOX_OK);
+    CHECK(strcmp(output, "20\n") == 0);
+
+    // An error deep inside C -> script -> C -> script reaches the host once.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "fun bad(x) { return x .. -x; }\n"
+                   "fun outer(x) { return apply(bad, x); }\n"
+                   "apply(outer, \"s\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Operand must be a number.") != NULL);
+    CHECK(strstr(strstr(errors, "[runtime]") + 1, "[runtime]") == NULL);
+
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(apply(double, 21));") == NOX_OK);
+    CHECK(strcmp(output, "42\n") == 0);
+
+    nox_free(vm);
+}
+
+static void testStackAndGlobals(void) {
+    NoxVM *vm = newTestVM();
+
+    nox_push_nil(vm);
+    nox_push_bool(vm, false);
+    nox_push_number(vm, 1.5);
+    nox_push_lstring(vm, "a\0b", 3);
+    CHECK(nox_get_top(vm) == 4);
+    CHECK(nox_type(vm, 1) == NOX_TYPE_NIL);
+    CHECK(nox_type(vm, -3) == NOX_TYPE_BOOL);
+    CHECK(nox_type(vm, 3) == NOX_TYPE_NUMBER);
+    CHECK(nox_type(vm, 4) == NOX_TYPE_STRING);
+    CHECK(nox_type(vm, 5) == NOX_TYPE_NONE);
+    CHECK(!nox_to_bool(vm, 2));
+    CHECK(nox_to_bool(vm, 3));
+
+    size_t length;
+    CHECK(nox_to_string(vm, 4, &length) != NULL && length == 3);
+    CHECK(nox_to_string(vm, 3, NULL) == NULL);
+    CHECK(strcmp(nox_stringify(vm, 3, NULL), "1.5") == 0);
+    CHECK(nox_get_top(vm) == 5);
+
+    nox_set_top(vm, 2);
+    CHECK(nox_get_top(vm) == 2);
+    nox_set_top(vm, 6);
+    CHECK(nox_type(vm, 6) == NOX_TYPE_NIL);
+    nox_set_top(vm, 0);
+
+    nox_push_number(vm, 99);
+    nox_set_global(vm, "answer");
+    CHECK(nox_get_top(vm) == 0);
+    CHECK(nox_eval(vm, "script", "print(answer);") == NOX_OK);
+    CHECK(strcmp(output, "99\n") == 0);
+    CHECK(nox_get_global(vm, "missing") == NOX_TYPE_NIL);
+    nox_pop(vm, 1);
+
+    CHECK(nox_check_stack(vm, 10000));
+
+    nox_free(vm);
+}
+
+static void testHandles(void) {
+    NoxVM *vm = newTestVM();
+
+    CHECK(nox_eval(vm, "script", "fun make() { var s = \"kept\"; fun get() { return s; } return get; }") == NOX_OK);
+    nox_get_global(vm, "make");
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    NoxHandle *get = nox_ref(vm, -1);
+    nox_pop(vm, 1);
+
+    // Produce plenty of garbage so the collector runs.
+    CHECK(nox_eval(vm, "script", "make = nil; var i = 0; for i < 50000 { var g = \"garbage\" .. i; i = i + 1; }") == NOX_OK);
+
+    nox_push_ref(vm, get);
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "kept") == 0);
+    nox_pop(vm, 1);
+    nox_unref(vm, get);
+
+    // A handle that is never released is freed with the VM.
+    nox_push_string(vm, "leaked on purpose");
+    nox_ref(vm, -1);
+    nox_pop(vm, 1);
+
+    nox_free(vm);
+}
+
+static void testUserdata(void) {
+    finalized = 0;
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "Point", newPoint);
+    nox_register(vm, "pointX", pointX);
+
+    CHECK(nox_eval(vm, "script", "var p = Point(3, 4); print(pointX(p)); print(p);") == NOX_OK);
+    CHECK(strcmp(output, "3\nuserdata\n") == 0);
+
+    CHECK(nox_eval(vm, "script", "pointX(\"nope\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "(Point expected, got string)") != NULL);
+
+    // Unreachable points are finalized by the collector...
+    CHECK(nox_eval(vm, "script", "var i = 0; for i < 20000 { Point(i, i); i = i + 1; }") == NOX_OK);
+    CHECK(finalized > 0);
+
+    // ...and the rest when the VM is freed.
+    nox_free(vm);
+    CHECK(finalized == 20001);
+}
+
+static void testSeparateVMs(void) {
+    NoxVM *a = newTestVM();
+    NoxVM *b = newTestVM();
+
+    nox_eval(a, "a", "var who = \"a\";");
+    nox_eval(b, "b", "var who = \"b\";");
+
+    CHECK(nox_get_global(a, "who") == NOX_TYPE_STRING);
+    CHECK(strcmp(nox_to_string(a, -1, NULL), "a") == 0);
+    CHECK(nox_get_global(b, "who") == NOX_TYPE_STRING);
+    CHECK(strcmp(nox_to_string(b, -1, NULL), "b") == 0);
+
+    nox_free(a);
+    nox_free(b);
+}
+
+int main(void) {
+    testOutputAndErrors();
+    testNatives();
+    testCallFromC();
+    testReentrancy();
+    testStackAndGlobals();
+    testHandles();
+    testUserdata();
+    testSeparateVMs();
+
+    CHECK(liveAllocations == 0);
+
+    if (failures > 0) {
+        fprintf(stderr, "API tests: %d of %d checks failed\n", failures, checks);
+        return 1;
+    }
+
+    printf("API tests: %d checks passed\n", checks);
+    return 0;
+}

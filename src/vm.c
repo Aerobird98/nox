@@ -15,51 +15,57 @@ static void resetStack(VM *vm) {
     vm->upvalues = NULL;
 }
 
+// Report a runtime error with a stack trace through the error callback. The
+// stack is unwound later, by whoever started running code (see noxCall).
 static void runtimeError(VM *vm, const char *message, ...) {
+    char buffer[sizeof(vm->errorMessage)];
+
     va_list args;
     va_start(args, message);
-    vfprintf(stderr, message, args);
+    int length = vsnprintf(buffer, sizeof(buffer) - 1, message, args);
     va_end(args);
-    fputs(".\n", stderr);
+
+    if (length < 0) {
+        length = 0;
+    } else if (length > (int)sizeof(buffer) - 2) {
+        length = (int)sizeof(buffer) - 2;
+    }
+    buffer[length] = '.';
+    buffer[length + 1] = '\0';
+
+    vm->config.error(vm, NOX_ERROR_RUNTIME, NULL, -1, buffer);
 
     for (int i = vm->frameCount - 1; i >= 0; i--) {
         // Deep recursion would print thousands of identical lines: show only
         // the innermost and outermost frames.
         if (vm->frameCount > 20 && i == vm->frameCount - 11) {
-            fprintf(stderr, "... %d more frames ...\n", vm->frameCount - 20);
+            snprintf(buffer, sizeof(buffer), "... %d more frames ...", vm->frameCount - 20);
+            vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
             i = 10;
         }
 
         CallFrame *frame = &vm->frames[i];
-        ObjClosure *closure = frame->closure;
+        ObjFunction *function = frame->closure->function;
 
         // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - closure->function->chunk.code.values - 1;
+        size_t instruction = frame->ip - function->chunk.code.values - 1;
 
-        fprintf(stderr, "line %d in '%s'\n", closure->function->chunk.lines.values[instruction], closure->function->identifier->chars);
+        vm->config.error(vm, NOX_ERROR_TRACE, function->identifier->chars, function->chunk.lines.values[instruction], NULL);
     }
 
-    resetStack(vm);
+    vm->errorState = ERROR_RAISED;
 }
 
 // Grow one of the VM's own stacks. This never starts a garbage collection, so
 // pushing a value to keep it alive is always safe, even when the push has to
 // grow the stack.
 static void *growStack(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
-    void *result = realloc(pointer, newSize);
-    if (result == NULL) {
-        fprintf(stderr, "Out of memory.\n");
-        exit(70);  // EX_SOFTWARE
-    }
-
+    void *result = noxRawReallocate(vm, pointer, newSize);
     vm->bytesAllocated += newSize - oldSize;
     return result;
 }
 
-// Make sure the stack can hold [needed] more values above stackTop, growing
-// it if necessary. Growing moves the stack, so every pointer into it (frame
-// slots, open upvalues, stackTop) is relocated.
-static bool ensureStack(VM *vm, int needed) {
+bool noxEnsureStack(VM *vm, int needed) {
     int used = (int)(vm->stackTop - vm->stack);
     if (used + needed <= vm->stackCapacity) {
         return true;
@@ -78,7 +84,8 @@ static bool ensureStack(VM *vm, int needed) {
         capacity = STACK_MAX;
     }
 
-    // Pointers into the old stack are rebased by their offset from its start.
+    // Growing moves the stack, so every pointer into it (stackTop, frame
+    // slots, open upvalues) is rebased by its offset from the start.
     uintptr_t oldStack = (uintptr_t)vm->stack;
     vm->stack = (Value *)growStack(vm, vm->stack, sizeof(Value) * vm->stackCapacity, sizeof(Value) * capacity);
     vm->stackCapacity = capacity;
@@ -96,19 +103,52 @@ static bool ensureStack(VM *vm, int needed) {
     return true;
 }
 
-static bool callValue(VM *vm, Value callee, int argCount) {
-#define PUSH(value) (*vm->stackTop++ = value)
+static bool callNative(VM *vm, ObjNative *native, int argCount) {
+    if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
+        runtimeError(vm, "Too many nested native calls");
+        return false;
+    }
 
+    if (!noxEnsureStack(vm, NOX_MIN_STACK)) {
+        return false;
+    }
+
+    // The native's window starts at its first argument. Use offsets, not
+    // pointers: the native may grow (and so move) the stack.
+    int calleeSlot = (int)(vm->stackTop - vm->stack) - argCount - 1;
+    int savedApiStart = vm->apiStart;
+    ObjNative *savedNative = vm->native;
+
+    vm->apiStart = calleeSlot + 1;
+    vm->native = native;
+    vm->nativeDepth++;
+
+    int results = native->function(vm, argCount);
+
+    vm->nativeDepth--;
+    vm->native = savedNative;
+    vm->apiStart = savedApiStart;
+
+    if (vm->errorState == ERROR_PENDING) {
+        runtimeError(vm, "%s", vm->errorMessage);
+        return false;
+    }
+    if (vm->errorState == ERROR_RAISED) {
+        // A nox_call inside the native failed and was already reported.
+        return false;
+    }
+
+    Value result = results > 0 && vm->stackTop > vm->stack + calleeSlot + 1 ? vm->stackTop[-1] : NIL_VAL;
+    vm->stackTop = vm->stack + calleeSlot;
+    *vm->stackTop++ = result;
+    return true;
+}
+
+static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_NATIVE: {
-                ObjNative *native = AS_NATIVE(callee);
-                Value result = native->function(vm, argCount, vm->stackTop - argCount);
-
-                vm->stackTop -= argCount + 1;
-
-                PUSH(result);
-                return true;
+                return callNative(vm, AS_NATIVE(callee), argCount);
             }
             case OBJ_CLOSURE: {
                 ObjClosure *closure = AS_CLOSURE(callee);
@@ -130,7 +170,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 }
 
                 // The callee and its arguments are already on the stack.
-                if (!ensureStack(vm, closure->function->maxSlots - (argCount + 1))) {
+                if (!noxEnsureStack(vm, closure->function->maxSlots - (argCount + 1))) {
                     return false;
                 }
 
@@ -150,9 +190,6 @@ static bool callValue(VM *vm, Value callee, int argCount) {
     }
 
     runtimeError(vm, "Cannot resolve call");
-
-#undef PUSH
-
     return false;
 }
 
@@ -190,7 +227,9 @@ static void closeUpvalues(VM *vm, Value *last) {
     }
 }
 
-void noxInitVM(VM *vm) {
+void noxInitVM(VM *vm, const NoxConfig *config) {
+    vm->config = *config;
+
     // Every field the garbage collector looks at must be valid before the
     // first allocation, since any allocation may start a collection.
     vm->compiler = NULL;
@@ -200,6 +239,13 @@ void noxInitVM(VM *vm) {
     vm->grayStack = NULL;
     vm->grayCount = 0;
     vm->grayCapacity = 0;
+    vm->handles = NULL;
+
+    vm->apiStart = 0;
+    vm->native = NULL;
+    vm->nativeDepth = 0;
+    vm->errorState = ERROR_NONE;
+    vm->errorMessage[0] = '\0';
 
     vm->stack = NULL;
     vm->stackCapacity = 0;
@@ -218,7 +264,7 @@ void noxInitVM(VM *vm) {
 }
 
 void noxPush(VM *vm, Value value) {
-    if (ensureStack(vm, 1)) {
+    if (noxEnsureStack(vm, 1)) {
         *vm->stackTop++ = value;
     }
 }
@@ -227,31 +273,15 @@ Value noxPop(VM *vm) {
     return *(--vm->stackTop);
 }
 
-void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
-#define PUSH(value) (*vm->stackTop++ = value)
-#define DROP()      (vm->stackTop--)
-
-    // Keep both objects on the stack while allocating, relative to the current
-    // top so that this is safe to call even while the VM is running.
-    if (!ensureStack(vm, 2)) {
-        return;
+void noxFreeVM(VM *vm) {
+    while (vm->handles != NULL) {
+        NoxHandle *next = vm->handles->next;
+        noxRawReallocate(vm, vm->handles, 0);
+        vm->handles = next;
     }
 
-    ObjString *name = noxCopyString(vm, identifier, (int)strlen(identifier));
-    PUSH(OBJ_VAL(name));
-    ObjNative *function = noxNewNative(vm, native, name);
-    PUSH(OBJ_VAL(function));
-    noxTableSet(vm, &vm->globals, name, OBJ_VAL(function));
-    DROP();
-    DROP();
-
-#undef DROP
-#undef PUSH
-}
-
-void noxFreeVM(VM *vm) {
-    FREE_ARRAY(vm, Value, vm->stack, vm->stackCapacity);
-    FREE_ARRAY(vm, CallFrame, vm->frames, vm->frameCapacity);
+    noxRawReallocate(vm, vm->stack, 0);
+    noxRawReallocate(vm, vm->frames, 0);
 
     noxFreeTable(vm, &vm->globals);
     noxFreeTable(vm, &vm->strings);
@@ -263,10 +293,11 @@ void noxFreeVM(VM *vm) {
         objects = next;
     }
 
-    free(vm->grayStack);
+    noxRawReallocate(vm, vm->grayStack, 0);
 }
 
-static NoxResult run(VM *vm, ObjFunction *function) {
+// Run until the frame count drops back to [baseFrame].
+static NoxResult run(VM *vm, int baseFrame) {
 #define PUSH(value)     (*vm->stackTop++ = value)
 #define POP()           (*(--vm->stackTop))
 #define DROP()          (vm->stackTop--)
@@ -277,21 +308,6 @@ static NoxResult run(VM *vm, ObjFunction *function) {
 #define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_SHORT()])
 #define READ_STRING()   AS_STRING(READ_CONSTANT())
-
-    if (function == NULL) {
-        return NOX_SYNTAX_ERROR;
-    }
-
-    if (!ensureStack(vm, 1)) {
-        return NOX_RUNTIME_ERROR;
-    }
-
-    PUSH(OBJ_VAL(function));
-    ObjClosure *closure = noxNewClosure(vm, function);
-    DROP();
-    if (!callValue(vm, PUSH(OBJ_VAL(closure)), 0)) {
-        return NOX_RUNTIME_ERROR;
-    }
 
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
 
@@ -564,13 +580,12 @@ static NoxResult run(VM *vm, ObjFunction *function) {
                 closeUpvalues(vm, frame->slots);
 
                 vm->frameCount--;
-                if (vm->frameCount == 0) {
-                    DROP();
-                    return NOX_OK;
-                }
-
                 vm->stackTop = frame->slots;
                 PUSH(result);
+
+                if (vm->frameCount == baseFrame) {
+                    return NOX_OK;
+                }
 
                 frame = &vm->frames[vm->frameCount - 1];
                 break;
@@ -594,12 +609,56 @@ static NoxResult run(VM *vm, ObjFunction *function) {
 
 /* Interpreter */
 
-NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
-    // Reserve room up front, so that pushing the compiled function in run()
-    // cannot allocate (and collect it) before it is on the stack.
-    if (!ensureStack(vm, 2)) {
+NoxResult noxCall(VM *vm, int argCount) {
+    if (vm->nativeDepth == 0) {
+        vm->errorState = ERROR_NONE;
+    }
+
+    int calleeSlot = (int)(vm->stackTop - vm->stack) - argCount - 1;
+    int baseFrame = vm->frameCount;
+    int savedApiStart = vm->apiStart;
+
+    bool ok = callValue(vm, vm->stack[calleeSlot], argCount);
+    if (ok && vm->frameCount > baseFrame) {
+        ok = run(vm, baseFrame) == NOX_OK;
+    }
+
+    if (!ok) {
+        // Unwind everything this call started.
+        closeUpvalues(vm, vm->stack + calleeSlot);
+        vm->frameCount = baseFrame;
+        vm->stackTop = vm->stack + calleeSlot;
+        vm->apiStart = savedApiStart;
+
+        // Inside a native function the error keeps unwinding once the native
+        // returns; at the top level it ends here.
+        vm->errorState = vm->nativeDepth > 0 ? ERROR_RAISED : ERROR_NONE;
         return NOX_RUNTIME_ERROR;
     }
 
-    return run(vm, noxCompile(vm, identifier, source));
+    return NOX_OK;
+}
+
+NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
+    // Reserve room up front, so that pushing the compiled function cannot
+    // allocate (and collect it) before it is on the stack.
+    if (!noxEnsureStack(vm, 2)) {
+        return NOX_RUNTIME_ERROR;
+    }
+
+    ObjFunction *function = noxCompile(vm, identifier, source);
+    if (function == NULL) {
+        return NOX_SYNTAX_ERROR;
+    }
+
+    *vm->stackTop++ = OBJ_VAL(function);
+    ObjClosure *closure = noxNewClosure(vm, function);
+    vm->stackTop[-1] = OBJ_VAL(closure);
+
+    NoxResult result = noxCall(vm, 0);
+    if (result == NOX_OK) {
+        vm->stackTop--;  // The script's return value.
+    }
+
+    return result;
 }

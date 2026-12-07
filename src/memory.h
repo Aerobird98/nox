@@ -13,6 +13,10 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
 #define GROW_ARRAY(vm, type, pointer, oldCount, count) (type *)noxReallocate(vm, pointer, sizeof(type) * (oldCount), sizeof(type) * (count))
 #define FREE_ARRAY(vm, type, pointer, oldCount)        noxReallocate(vm, pointer, sizeof(type) * (oldCount), 0)
 
+/* Allocate through the configured allocator without counting the bytes or
+   starting a collection. Aborts when out of memory. */
+void *noxRawReallocate(VM *vm, void *pointer, size_t newSize);
+
 void noxMarkObject(VM *vm, Obj *object);
 void noxMarkValue(VM *vm, Value value);
 void noxCollectGarbage(VM *vm);

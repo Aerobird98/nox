@@ -1,26 +1,35 @@
-/* The base library: print() and read(). */
+/* The base library: print() and read(), written against the public API. */
 
-#include "vm.h"
+#include <stdio.h>
+#include <string.h>
 
-static Value printNative(VM *vm, int argCount, Value *args) {
-    if (argCount != 1) {
-        return NIL_VAL;
+#include "nox.h"
+
+static int printNative(NoxVM *vm, int argc) {
+    if (argc != 1) {
+        return 0;
     }
 
-    ObjString *string = noxStringifyValue(vm, args[0]);
-    printf("%s\n", string->chars);
-    return OBJ_VAL(string);
+    const char *text = nox_stringify(vm, 1, NULL);
+
+    // Go through the configured output so embedders can capture it.
+    nox_print(vm, text);
+    nox_print(vm, "\n");
+
+    return 1;  // The string form of the argument.
 }
 
-static Value readNative(VM *vm, int argCount, Value *args) {
+static int readNative(NoxVM *vm, int argc) {
     char buffer[1024];
     if (!fgets(buffer, sizeof(buffer), stdin)) {
-        printf("\n");
+        buffer[0] = '\0';
     }
-    return OBJ_VAL(noxCopyString(vm, buffer, (int)strlen(buffer)));
+
+    nox_push_string(vm, buffer);
+    return 1;
 }
 
 void nox_open_base(NoxVM *vm) {
-    noxDefineNative(vm, "print", printNative);
-    noxDefineNative(vm, "read", readNative);
+    nox_register(vm, "print", printNative);
+    nox_register(vm, "read", readNative);
 }
