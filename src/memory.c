@@ -91,6 +91,8 @@ static void markExecState(VM *vm, ExecState *state) {
 static void blackenObject(VM *vm, Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
+            // A view keeps the buffer's owner alive.
+            noxMarkObject(vm, (Obj *)((ObjString *)object)->owner);
             break;
         }
         case OBJ_NATIVE: {

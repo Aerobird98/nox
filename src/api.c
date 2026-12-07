@@ -328,7 +328,7 @@ const char *nox_to_string(NoxVM *vm, int index, size_t *length) {
     if (length != NULL) {
         *length = (size_t)string->length;
     }
-    return string->chars;
+    return noxCString(vm, string);
 }
 
 void *nox_to_userdata(NoxVM *vm, int index) {
@@ -344,7 +344,7 @@ const char *nox_stringify(NoxVM *vm, int index, size_t *length) {
     if (length != NULL) {
         *length = (size_t)string->length;
     }
-    return string->chars;
+    return noxCString(vm, string);
 }
 
 /* Lists and maps */

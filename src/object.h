@@ -39,6 +39,15 @@ struct sObjString {
     char *chars;
     uint32_t hash;
     bool hashed;
+    // Appending in place: a long string made by `..` gets a buffer with room
+    // to spare. Concatenating onto it again writes into that room, and the
+    // new string takes the buffer over: the old one becomes a view of its
+    // first [length] bytes, kept valid by [owner] (the string that has the
+    // buffer now, or a later view of it). A view's bytes are not followed by
+    // a NUL; noxCString gives it its own buffer when C needs one.
+    int capacity;      // Bytes in the buffer, if this string owns it.
+    ObjString *owner;  // NULL when this string owns its buffer.
+    bool exposed;      // C code holds its chars: never append in place.
 };
 
 typedef struct sObjNative {
@@ -138,6 +147,8 @@ static inline bool isObjType(Value value, ObjType type) {
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
 uint32_t noxHashChars(const char *chars, int length);
+ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
+const char *noxCString(VM *vm, ObjString *string);
 
 static inline uint32_t noxStringHash(ObjString *string) {
     if (!string->hashed) {
