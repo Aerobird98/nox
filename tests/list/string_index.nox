@@ -1,0 +1,2 @@
+var l = [1, 2];
+print(l["a"]); // Expect runtime error: List index must be an integer.

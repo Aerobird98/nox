@@ -223,6 +223,10 @@ NoxType nox_type(NoxVM *vm, int index) {
             return NOX_TYPE_STRING;
         case OBJ_USERDATA:
             return NOX_TYPE_USERDATA;
+        case OBJ_LIST:
+            return NOX_TYPE_LIST;
+        case OBJ_MAP:
+            return NOX_TYPE_MAP;
         default:
             return NOX_TYPE_FUNCTION;
     }
@@ -242,6 +246,10 @@ const char *nox_type_name(NoxType type) {
             return "function";
         case NOX_TYPE_USERDATA:
             return "userdata";
+        case NOX_TYPE_LIST:
+            return "list";
+        case NOX_TYPE_MAP:
+            return "map";
         default:
             return "no value";
     }
@@ -269,6 +277,14 @@ bool nox_is_function(NoxVM *vm, int index) {
 
 bool nox_is_userdata(NoxVM *vm, int index) {
     return nox_type(vm, index) == NOX_TYPE_USERDATA;
+}
+
+bool nox_is_list(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_LIST;
+}
+
+bool nox_is_map(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_MAP;
 }
 
 /* Reading */
@@ -313,6 +329,145 @@ const char *nox_stringify(NoxVM *vm, int index, size_t *length) {
         *length = (size_t)string->length;
     }
     return string->chars;
+}
+
+/* Lists and maps */
+
+void nox_new_list(NoxVM *vm) {
+    ObjList *list = noxNewList(vm);
+    noxPush(vm, OBJ_VAL(list));
+}
+
+void nox_new_map(NoxVM *vm) {
+    ObjMap *map = noxNewMap(vm);
+    noxPush(vm, OBJ_VAL(map));
+}
+
+int nox_len(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    if (slot == NULL) {
+        return -1;
+    }
+    if (IS_STRING(*slot)) {
+        return AS_STRING(*slot)->length;
+    }
+    if (IS_LIST(*slot)) {
+        return AS_LIST(*slot)->items.count;
+    }
+    if (IS_MAP(*slot)) {
+        return AS_MAP(*slot)->live;
+    }
+    return -1;
+}
+
+bool nox_get_index(NoxVM *vm, int index) {
+    // Read the container before touching the stack: a negative index is
+    // relative to the top. It stays reachable from its own slot.
+    Value *slot = slotAt(vm, index);
+    Value container = slot != NULL ? *slot : NIL_VAL;
+    if (nox_get_top(vm) < 1) {
+        noxPush(vm, NIL_VAL);
+        return false;
+    }
+
+    Value result;
+    // The key stays on the stack while a string index allocates.
+    const char *error = noxGetIndex(vm, container, vm->stackTop[-1], &result);
+    vm->stackTop[-1] = error == NULL ? result : NIL_VAL;
+    return error == NULL;
+}
+
+bool nox_set_index(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    Value container = slot != NULL ? *slot : NIL_VAL;
+    if (nox_get_top(vm) < 2) {
+        return false;
+    }
+
+    // Key and value stay on the stack while the container grows.
+    const char *error = noxSetIndex(vm, container, vm->stackTop[-2], vm->stackTop[-1]);
+    vm->stackTop -= 2;
+    return error == NULL;
+}
+
+NoxType nox_get_field(NoxVM *vm, int index, const char *name) {
+    Value *slot = slotAt(vm, index);
+    Value container = slot != NULL ? *slot : NIL_VAL;
+
+    nox_push_string(vm, name);
+    Value result;
+    const char *error = noxGetIndex(vm, container, vm->stackTop[-1], &result);
+    vm->stackTop[-1] = error == NULL ? result : NIL_VAL;
+    return nox_type(vm, -1);
+}
+
+bool nox_set_field(NoxVM *vm, int index, const char *name) {
+    Value *slot = slotAt(vm, index);
+    Value container = slot != NULL ? *slot : NIL_VAL;
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+
+    nox_push_string(vm, name);
+    const char *error = noxSetIndex(vm, container, vm->stackTop[-1], vm->stackTop[-2]);
+    vm->stackTop -= 2;
+    return error == NULL;
+}
+
+bool nox_append(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    if (slot == NULL || !IS_LIST(*slot) || nox_get_top(vm) < 1) {
+        return false;
+    }
+
+    ObjList *list = AS_LIST(*slot);
+    noxWriteValueArray(vm, &list->items, vm->stackTop[-1]);
+    vm->stackTop--;
+    return true;
+}
+
+bool nox_next(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    Value container = slot != NULL ? *slot : NIL_VAL;
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+
+    Value key = vm->stackTop[-1];
+    vm->stackTop--;
+
+    if (IS_LIST(container)) {
+        ObjList *list = AS_LIST(container);
+        int next = IS_NIL(key) ? 0 : (IS_NUMBER(key) ? (int)AS_NUMBER(key) + 1 : list->items.count);
+        if (next < 0 || next >= list->items.count) {
+            return false;
+        }
+        noxPush(vm, NUMBER_VAL(next));
+        noxPush(vm, list->items.values[next]);
+        return true;
+    }
+
+    if (IS_MAP(container)) {
+        ObjMap *map = AS_MAP(container);
+        int position = 0;
+        if (!IS_NIL(key)) {
+            position = noxMapFindPosition(map, key);
+            if (position < 0) {
+                return false;
+            }
+            position++;
+        }
+
+        Value nextKey, nextValue;
+        if (!noxMapNext(map, &position, &nextKey, &nextValue)) {
+            return false;
+        }
+        noxPush(vm, nextKey);
+        noxPush(vm, nextValue);
+        return true;
+    }
+
+    return false;
 }
 
 /* Errors and argument checks */

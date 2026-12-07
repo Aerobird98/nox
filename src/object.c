@@ -72,56 +72,184 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     return allocateString(vm, heapChars, length, hash);
 }
 
-static ObjString *stringifyObject(VM *vm, Value value) {
+/* Stringify */
+
+typedef struct {
+    VM *vm;
+    char *chars;
+    int length;
+    int capacity;
+    // The collections being printed, to show cycles as `[...]`.
+    Obj *open[NOX_MAX_PRINT_DEPTH];
+    int depth;
+} Buffer;
+
+static void bufferAppend(Buffer *buffer, const char *chars, int length) {
+    if (buffer->length + length + 1 > buffer->capacity) {
+        int capacity = buffer->capacity < 64 ? 64 : buffer->capacity;
+        while (buffer->length + length + 1 > capacity) {
+            capacity *= 2;
+        }
+        buffer->chars = GROW_ARRAY(buffer->vm, char, buffer->chars, buffer->capacity, capacity);
+        buffer->capacity = capacity;
+    }
+
+    memcpy(buffer->chars + buffer->length, chars, length);
+    buffer->length += length;
+    buffer->chars[buffer->length] = '\0';
+}
+
+static void bufferAppendString(Buffer *buffer, const char *chars) {
+    bufferAppend(buffer, chars, (int)strlen(chars));
+}
+
+static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings);
+
+static bool openCollection(Buffer *buffer, Obj *object) {
+    for (int i = 0; i < buffer->depth; i++) {
+        if (buffer->open[i] == object) {
+            bufferAppendString(buffer, "[...]");
+            return false;
+        }
+    }
+    if (buffer->depth == NOX_MAX_PRINT_DEPTH) {
+        bufferAppendString(buffer, "[...]");
+        return false;
+    }
+
+    buffer->open[buffer->depth++] = object;
+    return true;
+}
+
+static void stringifyList(Buffer *buffer, ObjList *list) {
+    if (!openCollection(buffer, (Obj *)list)) {
+        return;
+    }
+
+    bufferAppendString(buffer, "[");
+    for (int i = 0; i < list->items.count; i++) {
+        if (i > 0) {
+            bufferAppendString(buffer, ", ");
+        }
+        stringifyInto(buffer, list->items.values[i], true);
+    }
+    bufferAppendString(buffer, "]");
+    buffer->depth--;
+}
+
+static void stringifyMap(Buffer *buffer, ObjMap *map) {
+    if (!openCollection(buffer, (Obj *)map)) {
+        return;
+    }
+
+    if (map->live == 0) {
+        bufferAppendString(buffer, "[=]");
+        buffer->depth--;
+        return;
+    }
+
+    bufferAppendString(buffer, "[");
+    bool first = true;
+    int index = 0;
+    Value key, value;
+    while (noxMapNext(map, &index, &key, &value)) {
+        if (!first) {
+            bufferAppendString(buffer, ", ");
+        }
+        first = false;
+        stringifyInto(buffer, key, true);
+        bufferAppendString(buffer, " = ");
+        stringifyInto(buffer, value, true);
+    }
+    bufferAppendString(buffer, "]");
+    buffer->depth--;
+}
+
+static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
+    switch (value.type) {
+        case VAL_NUMBER: {
+            char number[32];
+            int length = snprintf(number, sizeof(number), "%.14g", AS_NUMBER(value));
+            bufferAppend(buffer, number, length);
+            return;
+        }
+        case VAL_BOOL: {
+            bufferAppendString(buffer, AS_BOOL(value) ? "true" : "false");
+            return;
+        }
+        case VAL_NIL: {
+            bufferAppendString(buffer, "nil");
+            return;
+        }
+        case VAL_OBJ: {
+            break;
+        }
+    }
+
     switch (OBJ_TYPE(value)) {
         case OBJ_STRING: {
-            return AS_STRING(value);
+            ObjString *string = AS_STRING(value);
+            if (quoteStrings) {
+                bufferAppendString(buffer, "\"");
+            }
+            bufferAppend(buffer, string->chars, string->length);
+            if (quoteStrings) {
+                bufferAppendString(buffer, "\"");
+            }
+            return;
         }
         case OBJ_NATIVE: {
-            return AS_NATIVE(value)->identifier;
+            ObjString *identifier = AS_NATIVE(value)->identifier;
+            bufferAppend(buffer, identifier->chars, identifier->length);
+            return;
         }
         case OBJ_FUNCTION: {
-            return AS_FUNCTION(value)->identifier;
-        }
-        case OBJ_UPVALUE: {
-            return noxCopyString(vm, "upvalue", 7);
+            ObjString *identifier = AS_FUNCTION(value)->identifier;
+            bufferAppend(buffer, identifier->chars, identifier->length);
+            return;
         }
         case OBJ_CLOSURE: {
-            return AS_CLOSURE(value)->function->identifier;
+            ObjString *identifier = AS_CLOSURE(value)->function->identifier;
+            bufferAppend(buffer, identifier->chars, identifier->length);
+            return;
+        }
+        case OBJ_UPVALUE: {
+            bufferAppendString(buffer, "upvalue");
+            return;
         }
         case OBJ_USERDATA: {
-            return noxCopyString(vm, "userdata", 8);
+            bufferAppendString(buffer, "userdata");
+            return;
         }
-        default: {
-            return noxCopyString(vm, "unknown", 7);
+        case OBJ_LIST: {
+            stringifyList(buffer, AS_LIST(value));
+            return;
+        }
+        case OBJ_MAP: {
+            stringifyMap(buffer, AS_MAP(value));
+            return;
         }
     }
 }
 
 ObjString *noxStringifyValue(VM *vm, Value value) {
-    switch (value.type) {
-        case VAL_NUMBER: {
-            char buffer[24];
-            int length = sprintf(buffer, "%.14g", AS_NUMBER(value));
-            return noxCopyString(vm, buffer, length);
-        }
-        case VAL_BOOL: {
-            if (AS_BOOL(value)) {
-                return noxCopyString(vm, "true", 4);
-            } else {
-                return noxCopyString(vm, "false", 5);
-            }
-        }
-        case VAL_NIL: {
-            return noxCopyString(vm, "nil", 3);
-        }
-        case VAL_OBJ: {
-            return stringifyObject(vm, value);
-        }
-        default: {
-            return noxCopyString(vm, "unknown", 7);
-        }
+    if (IS_STRING(value)) {
+        return AS_STRING(value);
     }
+
+    // The value must stay reachable (on the stack, say) while this runs: the
+    // buffer grows through the collector.
+    Buffer buffer;
+    buffer.vm = vm;
+    buffer.chars = NULL;
+    buffer.length = 0;
+    buffer.capacity = 0;
+    buffer.depth = 0;
+    stringifyInto(&buffer, value, false);
+
+    ObjString *string = noxCopyString(vm, buffer.chars, buffer.length);
+    FREE_ARRAY(vm, char, buffer.chars, buffer.capacity);
+    return string;
 }
 
 ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
@@ -131,6 +259,18 @@ ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer f
     userdata->size = size;
     memset(userdata->data, 0, size);
     return userdata;
+}
+
+ObjList *noxNewList(VM *vm) {
+    ObjList *list = ALLOCATE_OBJ(vm, ObjList, OBJ_LIST);
+    noxInitValueArray(&list->items);
+    return list;
+}
+
+ObjMap *noxNewMap(VM *vm) {
+    ObjMap *map = ALLOCATE_OBJ(vm, ObjMap, OBJ_MAP);
+    noxInitMapEntries(map);
+    return map;
 }
 
 ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier) {
@@ -215,6 +355,16 @@ void noxFreeObject(VM *vm, Obj *object) {
                 userdata->finalizer(userdata->data);
             }
             noxReallocate(vm, object, sizeof(ObjUserdata) + userdata->size, 0);
+            break;
+        }
+        case OBJ_LIST: {
+            noxFreeValueArray(vm, &((ObjList *)object)->items);
+            FREE(vm, ObjList, object);
+            break;
+        }
+        case OBJ_MAP: {
+            noxFreeMapEntries(vm, (ObjMap *)object);
+            FREE(vm, ObjMap, object);
             break;
         }
     }

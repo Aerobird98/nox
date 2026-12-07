@@ -1,0 +1,4 @@
+print([=]); // Expect: [=]
+var m = [name = "nox", "two words" = 2, 3 = "three", true = false];
+print(m); // Expect: ["name" = "nox", "two words" = 2, 3 = "three", true = false]
+print(#m); // Expect: 4

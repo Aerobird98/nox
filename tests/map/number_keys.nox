@@ -1,0 +1,6 @@
+var m = [=];
+m[1] = "one";
+m[-0] = "zero";
+print(m[1.0]); // Expect: one
+print(m[0]); // Expect: zero
+print(m["1"]); // Expect: nil
