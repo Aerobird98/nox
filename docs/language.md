@@ -658,10 +658,20 @@ counter->add(2);          // The same as counter.add(counter, 2).
 counter->add(1)->add(1);
 ```
 
-An arrow is always a call, so parentheses must follow the name, and like a field the name can be a keyword. It works on maps, on the objects of a class and on the userdata values of a host program. On anything else it is an error, and so is calling a name the object does not have:
+An arrow is always a call, so parentheses must follow the name, and like a field the name can be a keyword. It works on maps, on the objects of a class and on the userdata values of a host program. Calling a name the object does not have is an error:
 
 ```
 counter->reset(); // Error: Can only call functions and fibers (method 'reset' is nil).
+```
+
+Strings, lists and numbers have methods too: the functions of the `string`, `list` and `math` [modules](stdlib.md), which take the value as their first argument. No `import` is needed. A plain map that has no key of that name falls back to the `map` module in the same way:
+
+```
+"hello"->upper();        // "HELLO", the same as string.upper("hello").
+list->push(4);           // list.push(list, 4).
+3.7->floor();            // 3
+[a = 1]->keys();         // ["a"]
+"hello"->shout();        // Error: No method 'shout' on a string.
 ```
 
 A dot and an arrow never do the same thing by accident: `counter.add(2)` passes one argument where `add` expects two, and fails right there.

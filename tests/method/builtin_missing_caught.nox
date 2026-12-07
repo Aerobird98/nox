@@ -1,0 +1,5 @@
+try { [1]->shout(); } else error { print(error.kind, error.message); } // Expect: name No method 'shout' on a list
+try { 5->shout(); } else error { print(error.message); } // Expect: No method 'shout' on a number
+try { [=]->shout(); } else error { print(error.message); } // Expect: Can only call functions and fibers (method 'shout' is nil)
+try { nil->shout(); } else error { print(error.kind, error.message); } // Expect: type This value has no methods (got nil)
+try { range(3)->shout(); } else error { print(error.message); } // Expect: This value has no methods (got a range)

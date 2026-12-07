@@ -1,0 +1,1 @@
+true->not(); // Expect runtime error: This value has no methods (got a bool).

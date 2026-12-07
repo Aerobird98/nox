@@ -1,0 +1,1 @@
+"text"->shout(); // Expect runtime error: No method 'shout' on a string.

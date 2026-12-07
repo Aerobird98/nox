@@ -96,6 +96,8 @@ typedef struct {
     ObjNative *set;  // Called to assign a field; may be NULL.
 } UserdataType;
 
+enum { METHODS_STRING, METHODS_LIST, METHODS_MAP, METHODS_NUMBER, NOX_TYPE_METHODS };
+
 struct NoxVM {
     NoxConfig config;
 
@@ -122,6 +124,11 @@ struct NoxVM {
     int compilations;  // How many compilations have started.
     Table strings;
     Table modules;  // Imported modules: name -> the value the module returned.
+
+    // Where `value->name(...)` finds `name` for a value that is not an
+    // object: the registered modules called string, list, map and math
+    // (for numbers), or NULL (see nox_register_module).
+    ObjMap *typeMethods[NOX_TYPE_METHODS];
 
     Obj *objects;
 

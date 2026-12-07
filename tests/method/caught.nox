@@ -1,6 +1,6 @@
 var object = [=];
 try { object->missing(1, 2); } else e { print(e.kind, e.message); } // Expect: type Can only call functions and fibers (method 'missing' is nil)
-try { 1->missing(); } else e { print(e.kind); } // Expect: type
+try { 1->missing(); } else e { print(e.kind); } // Expect: name
 
 // The first argument still counts for the arity.
 object.one = fun(self) { return 1; };

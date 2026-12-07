@@ -1055,6 +1055,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->compilations = 0;
     noxInitTable(&vm->strings);
     noxInitTable(&vm->modules);
+    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
+        vm->typeMethods[i] = NULL;
+    }
 
     vm->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * STACK_INITIAL);
     vm->stackCapacity = STACK_INITIAL;
@@ -2475,17 +2478,24 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_METHOD) {
-                // receiver->name(...): the receiver becomes the function in
-                // its field `name`, then the receiver, the first argument.
+                // receiver->name(...): the receiver becomes the function
+                // called `name`, then the receiver, the first argument. An
+                // object or a map finds it among its own; a string, a list,
+                // a number, and a plain map that has no such key, in the
+                // module of their type.
                 Value name = READ_CONSTANT();
                 Value receiver = PEEK1();
                 Value function = NIL_VAL;
+                ObjMap *methods = NULL;
                 if (IS_MAP(receiver)) {
                     MapEntry *entry = smallMapFind(AS_MAP(receiver), name);
                     if (entry != NULL) {
                         function = entry->value;
                     } else {
                         noxMapLookup(AS_MAP(receiver), name, &function);
+                    }
+                    if (AS_MAP(receiver)->kind == MAP_PLAIN) {
+                        methods = vm->typeMethods[METHODS_MAP];
                     }
                 } else if (IS_USERDATA(receiver)) {
                     // May call the type's get function.
@@ -2497,16 +2507,26 @@ dispatch:
                     }
                     LOAD_FRAME();
                     function = POP();
-                } else {
-                    SYNC_IP(), operandError(vm, "Only maps and userdata have methods", receiver, 0, NULL);
-                    goto handleError;
+                } else if (IS_STRING(receiver)) {
+                    methods = vm->typeMethods[METHODS_STRING];
+                } else if (IS_LIST(receiver)) {
+                    methods = vm->typeMethods[METHODS_LIST];
+                } else if (IS_NUMBER(receiver)) {
+                    methods = vm->typeMethods[METHODS_NUMBER];
+                }
+                if (IS_NIL(function) && methods != NULL) {
+                    noxMapGet(methods, name, &function);
                 }
                 if (IS_NIL(function)) {
                     SYNC_IP();
                     if (IS_MAP(receiver) && AS_MAP(receiver)->kind != MAP_PLAIN) {
                         memberError(vm, AS_MAP(receiver), name, "method");
-                    } else {
+                    } else if (IS_MAP(receiver) || IS_USERDATA(receiver)) {
                         runtimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
+                    } else if (methods != NULL) {
+                        runtimeError(vm, "name", "No method '%s' on %s", AS_STRING(name)->chars, describeType(receiver));
+                    } else {
+                        operandError(vm, "This value has no methods", receiver, 0, NULL);
                     }
                     goto handleError;
                 }
