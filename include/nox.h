@@ -3,44 +3,183 @@
  *
  * This is the only header an embedding application needs. Everything under
  * src/ is internal and may change between versions.
+ *
+ * The API is built around a value stack, like Lua's. Every native function
+ * and every host call sees its own window of that stack:
+ *
+ *   - positive indices count from the bottom of the window: inside a native
+ *     function, 1 is the first argument;
+ *   - negative indices count from the top: -1 is the last pushed value.
+ *
+ * Errors never longjmp. A native function reports one with nox_error() (or a
+ * failed nox_check*() call); the error is raised as soon as the native
+ * returns. This keeps the API safe to use from C++ and easy to reason about.
  */
 #ifndef nox_h
 #define nox_h
+
+#include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  10
+#define NOX_VERSION_MINOR  11
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.10.0"
+#define NOX_VERSION_STRING "0.11.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
 
-/* The outcome of running a piece of source code. */
+/* A reference to a value that C code holds on to; see nox_ref(). */
+typedef struct NoxHandle NoxHandle;
+
+/* The outcome of compiling or running code. */
 typedef enum NoxResult {
     NOX_OK,
     NOX_SYNTAX_ERROR,
     NOX_RUNTIME_ERROR
 } NoxResult;
 
-/* Create a new VM. Returns NULL if memory could not be allocated. */
-NoxVM *nox_new(void);
+/* The types of values. */
+typedef enum NoxType {
+    NOX_TYPE_NONE = -1, /* An index with no value at it. */
+    NOX_TYPE_NIL,
+    NOX_TYPE_BOOL,
+    NOX_TYPE_NUMBER,
+    NOX_TYPE_STRING,
+    NOX_TYPE_FUNCTION,
+    NOX_TYPE_USERDATA
+} NoxType;
 
-/* Destroy a VM and free every object it owns. */
-void nox_free(NoxVM *vm);
+/* What an error callback is being told about. */
+typedef enum NoxErrorType {
+    NOX_ERROR_SYNTAX,  /* A compile error: [line] is where it is. */
+    NOX_ERROR_RUNTIME, /* A runtime error message; trace lines follow. */
+    NOX_ERROR_TRACE    /* One line of the stack trace, innermost first.
+                          [line] is -1 for a "frames omitted" note. */
+} NoxErrorType;
 
 /*
- * Compile and run [source] in [vm]. [name] identifies the chunk in error
- * messages (for example the file name, or "repl"). Globals persist between
- * calls on the same VM.
+ * A native function. Its arguments are at indices 1..argc. It returns the
+ * number of results it left on top of the stack: 0 (the call evaluates to
+ * nil) or 1. To fail, return nox_error(vm, ...).
+ */
+typedef int (*NoxCFunction)(NoxVM *vm, int argc);
+
+/* Called when a garbage-collected userdata is freed. */
+typedef void (*NoxFinalizer)(void *data);
+
+/*
+ * Allocator: like realloc, and newSize 0 means free. Must return NULL only on
+ * failure.
+ */
+typedef void *(*NoxReallocFn)(void *memory, size_t newSize, void *userData);
+
+/* Output of print(). */
+typedef void (*NoxWriteFn)(NoxVM *vm, const char *text);
+
+/* Error reporting. [chunk] is the chunk or function name, may be NULL. */
+typedef void (*NoxErrorFn)(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message);
+
+typedef struct NoxConfig {
+    NoxReallocFn reallocate; /* Default: realloc/free. */
+    NoxWriteFn write;        /* Default: writes to stdout. */
+    NoxErrorFn error;        /* Default: writes to stderr. */
+    void *userData;          /* Passed to reallocate; see nox_get_userdata. */
+} NoxConfig;
+
+/* Fill [config] with the defaults. */
+void nox_init_config(NoxConfig *config);
+
+/* Create a VM. [config] may be NULL for the defaults. NULL if out of memory. */
+NoxVM *nox_new(const NoxConfig *config);
+
+/* Destroy a VM, running the finalizers of every userdata it still owns. */
+void nox_free(NoxVM *vm);
+
+/* The config's userData. */
+void *nox_get_userdata(NoxVM *vm);
+
+/* Write [text] through the configured write callback (what print uses). */
+void nox_print(NoxVM *vm, const char *text);
+
+/* Define the base library: print(value) and read(). */
+void nox_open_base(NoxVM *vm);
+
+/*
+ * Compile and run [source]. [name] identifies the chunk in error messages.
+ * Globals persist between calls on the same VM.
  */
 NoxResult nox_eval(NoxVM *vm, const char *name, const char *source);
 
-/* Define the base library globals: print(value) and read(). */
-void nox_open_base(NoxVM *vm);
+/*
+ * Call the function at index -(argc + 1) with the [argc] values above it.
+ * On success they are replaced by the single result. On error the error has
+ * already been reported, they are removed, and when the caller is itself a
+ * native function the error propagates once it returns.
+ */
+NoxResult nox_call(NoxVM *vm, int argc);
+
+/* Stack. */
+int nox_get_top(NoxVM *vm);             /* Number of values in the window. */
+void nox_set_top(NoxVM *vm, int index); /* Grow (with nils) or shrink. */
+void nox_pop(NoxVM *vm, int count);
+bool nox_check_stack(NoxVM *vm, int extra); /* Room for [extra] more pushes. */
+void nox_push_value(NoxVM *vm, int index);  /* Push a copy. */
+
+/* Pushing. Up to 20 pushes are always safe; use nox_check_stack for more. */
+void nox_push_nil(NoxVM *vm);
+void nox_push_bool(NoxVM *vm, bool value);
+void nox_push_number(NoxVM *vm, double value);
+void nox_push_string(NoxVM *vm, const char *chars);
+void nox_push_lstring(NoxVM *vm, const char *chars, size_t length);
+void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name);
+/* Push a new userdata of [size] bytes and return its memory. [tag] names the
+   type (compared with strcmp by nox_check_userdata) and must outlive it. */
+void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer);
+
+/* Inspecting. */
+NoxType nox_type(NoxVM *vm, int index);
+const char *nox_type_name(NoxType type);
+bool nox_is_nil(NoxVM *vm, int index);
+bool nox_is_bool(NoxVM *vm, int index);
+bool nox_is_number(NoxVM *vm, int index);
+bool nox_is_string(NoxVM *vm, int index);
+bool nox_is_function(NoxVM *vm, int index);
+bool nox_is_userdata(NoxVM *vm, int index);
+
+/* Reading. Each returns a zero value when the type does not match. */
+bool nox_to_bool(NoxVM *vm, int index); /* Truthiness: only nil and false are false. */
+double nox_to_number(NoxVM *vm, int index);
+const char *nox_to_string(NoxVM *vm, int index, size_t *length); /* NULL if not a string. */
+void *nox_to_userdata(NoxVM *vm, int index);
+/* Push the string form of any value (as print shows it) and return it. */
+const char *nox_stringify(NoxVM *vm, int index, size_t *length);
+
+/* Argument checks for native functions: on a mismatch they report an error
+   (raised when the native returns) and return a zero value. */
+double nox_check_number(NoxVM *vm, int arg);
+const char *nox_check_string(NoxVM *vm, int arg, size_t *length);
+void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
+
+/* Report an error from a native function. Always returns 0, so a native can
+   end with: return nox_error(vm, "..."); */
+int nox_error(NoxVM *vm, const char *format, ...);
+
+/* Globals. nox_get_global pushes the value (nil if undefined) and returns its
+   type; nox_set_global pops the top value into the global. */
+NoxType nox_get_global(NoxVM *vm, const char *name);
+void nox_set_global(NoxVM *vm, const char *name);
+/* Shorthand for nox_push_cfunction + nox_set_global. */
+void nox_register(NoxVM *vm, const char *name, NoxCFunction function);
+
+/* Handles keep a value alive and reachable from C until released. */
+NoxHandle *nox_ref(NoxVM *vm, int index);
+void nox_push_ref(NoxVM *vm, NoxHandle *handle);
+void nox_unref(NoxVM *vm, NoxHandle *handle);
 
 #ifdef __cplusplus
 }

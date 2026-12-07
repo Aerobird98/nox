@@ -509,18 +509,48 @@ The source is split into a small library and a command line interpreter:
 - `include/nox.h` – the public C API, the only header an embedding application needs.
 - `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`). Internal names are prefixed with `nox`, public ones with `nox_`.
 - `cli/` – the `nox` executable, built only on top of `nox.h`.
-- `examples/embed.c` – a minimal embedding example (`make example`).
+- `examples/embed.c` – an embedding example (`make example`).
+- `tests/api/api_test.c` – tests for the C API, run by `make test`.
 
 Embedding Nox looks like this:
 
 ```c
 #include "nox.h"
 
-NoxVM *vm = nox_new();
-nox_open_base(vm);
-nox_eval(vm, "script", "print(\"Hello from Nox!\");");
-nox_free(vm);
+// A native function: arguments are at stack indices 1..argc.
+static int add(NoxVM *vm, int argc) {
+    double a = nox_check_number(vm, 1);  // Reports an error on a bad argument.
+    double b = nox_check_number(vm, 2);
+    nox_push_number(vm, a + b);
+    return 1;                            // One result, on top of the stack.
+}
+
+int main(void) {
+    NoxVM *vm = nox_new(NULL);           // Or pass a NoxConfig.
+    nox_open_base(vm);
+    nox_register(vm, "add", add);
+
+    nox_eval(vm, "script", "fun twice(x) { return add(x, x); }");
+
+    nox_get_global(vm, "twice");         // Call a script function from C.
+    nox_push_number(vm, 21);
+    if (nox_call(vm, 1) == NOX_OK) {
+        printf("%g\n", nox_to_number(vm, -1));  // 42
+        nox_pop(vm, 1);
+    }
+
+    nox_free(vm);
+}
 ```
+
+The C API in a nutshell (see `include/nox.h` for the details):
+
+- **Configuration** – `NoxConfig` sets the allocator, where `print` writes and where errors go. Each VM is independent; there is no global state.
+- **A value stack, like Lua’s** – positive indices count from the bottom of the current window (inside a native, 1 is the first argument), negative ones from the top. `nox_push_*`, `nox_to_*`, `nox_is_*`, `nox_type`, `nox_get_top`/`nox_set_top`.
+- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)` or a failed `nox_check_*`; it is raised when the native returns. Safe to use from C++.
+- **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
+- **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
+- **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
 
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
 
