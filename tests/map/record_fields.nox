@@ -1,0 +1,39 @@
+// The first four entries live inside the map; field access on such records
+// is the hot path. Reads, writes, deletes and growth past it must all agree.
+var p = [x = 1, y = 2];
+p.x += 10;
+p.y = p.x + p.y;
+print(p.x, p.y, p.z); // Expect: 11 13 nil
+p.z = 3;
+p.w = 4;
+print(#p, p.w);       // Expect: 4 4
+p.v = 5;              // Fifth entry: moves out of the map object.
+print(#p, p.x, p.v);  // Expect: 5 11 5
+p.x = nil;
+print(#p, p.x, p.y);  // Expect: 4 nil 13
+p.x = "back";
+var keys = "";
+for k, v in p { keys ..= k; }
+print(keys);          // Expect: yzwvx
+
+// A deleted field reads as nil and can be set again.
+var q = [a = 1, b = 2];
+q.a = nil;
+print(q.a, q[nil], #q); // Expect: nil nil 1
+q.a = 7;
+print(q.a, #q);         // Expect: 7 2
+
+// Number keys that are equal but not identical still find their entry.
+var n = [=];
+n[0] = "zero";
+print(n[-0], n[0.0]);   // Expect: zero zero
+
+// Many short-lived records survive collection.
+var sum = 0;
+var i = 0;
+for i < 20000 {
+  var r = [a = i, b = [c = i]];
+  sum += r.a - r.b.c + 1;
+  i += 1;
+}
+print(sum);             // Expect: 20000

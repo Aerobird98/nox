@@ -14,16 +14,18 @@
 #define MAP_SMALL 8
 
 void noxInitMapEntries(ObjMap *map) {
-    map->entries = NULL;
+    map->entries = map->inlineEntries;
     map->entryCount = 0;
-    map->entryCapacity = 0;
+    map->entryCapacity = MAP_INLINE_ENTRIES;
     map->live = 0;
     map->index = NULL;
     map->indexCapacity = 0;
 }
 
 void noxFreeMapEntries(VM *vm, ObjMap *map) {
-    FREE_ARRAY(vm, MapEntry, map->entries, map->entryCapacity);
+    if (map->entries != map->inlineEntries) {
+        FREE_ARRAY(vm, MapEntry, map->entries, map->entryCapacity);
+    }
     FREE_ARRAY(vm, int32_t, map->index, map->indexCapacity);
     noxInitMapEntries(map);
 }
@@ -200,8 +202,15 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
     }
 
     if (map->entryCount == map->entryCapacity) {
-        int capacity = GROW_CAPACITY(map->entryCapacity);
-        map->entries = GROW_ARRAY(vm, MapEntry, map->entries, map->entryCapacity, capacity);
+        int capacity = map->entryCapacity * 2;
+        if (map->entries == map->inlineEntries) {
+            // Outgrown the inline entries: move to the heap.
+            MapEntry *entries = ALLOCATE_ARRAY(vm, MapEntry, capacity);
+            memcpy(entries, map->inlineEntries, sizeof(MapEntry) * (size_t)map->entryCount);
+            map->entries = entries;
+        } else {
+            map->entries = GROW_ARRAY(vm, MapEntry, map->entries, map->entryCapacity, capacity);
+        }
         map->entryCapacity = capacity;
     }
 
