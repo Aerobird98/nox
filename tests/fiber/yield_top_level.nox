@@ -1,0 +1,2 @@
+yield 1;
+// Expect syntax error: Can't yield from top-level code near 'yield'.

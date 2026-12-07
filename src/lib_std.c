@@ -140,6 +140,23 @@ static int assertNative(NoxVM *vm, int argc) {
     return nox_error(vm, "Assertion failed");
 }
 
+// fiber(fn): a fiber that runs [fn], a function taking at most 1 argument.
+static int fiberNative(NoxVM *vm, int argc) {
+    if (!nox_new_fiber(vm, 1)) {
+        return nox_error(vm, "Bad argument #1 to 'fiber' (function of at most 1 parameter expected)");
+    }
+    return 1;
+}
+
+// done(fiber): whether the fiber has finished.
+static int doneNative(NoxVM *vm, int argc) {
+    if (!nox_is_fiber(vm, 1)) {
+        return nox_error(vm, "Bad argument #1 to 'done' (fiber expected, got %s)", nox_type_name(nox_type(vm, 1)));
+    }
+    nox_push_bool(vm, nox_fiber_done(vm, 1));
+    return 1;
+}
+
 /* math */
 
 static int mathAbs(NoxVM *vm, int argc) {
@@ -999,6 +1016,8 @@ void nox_open_libs(NoxVM *vm) {
     nox_register(vm, "str", strNative);
     nox_register(vm, "num", numNative);
     nox_register(vm, "assert", assertNative);
+    nox_register(vm, "fiber", fiberNative);
+    nox_register(vm, "done", doneNative);
 
     newModule(vm, "math", mathFunctions);
     nox_push_number(vm, 3.14159265358979323846);

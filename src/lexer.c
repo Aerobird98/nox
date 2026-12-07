@@ -153,6 +153,9 @@ static TokenType identifierType(Lexer *lexer) {
         case 'v': {
             return checkKeyword(lexer, 1, 2, "ar", TOKEN_VAR);
         }
+        case 'y': {
+            return checkKeyword(lexer, 1, 4, "ield", TOKEN_YIELD);
+        }
     }
 
     return TOKEN_IDENTIFIER;

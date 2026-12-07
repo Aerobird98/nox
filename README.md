@@ -62,7 +62,7 @@ equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
 assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" ) assignment
-                | Logical_or ;
+                | "yield" Logical_or? | Logical_or ;
 
 expression     -> assignment ;
 ```
@@ -140,7 +140,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break continue else false for fun if import in match nil not or return true try var
+and break continue else false for fun if import in match nil not or return true try var yield
 ```
 
 ### Identifiers
@@ -411,7 +411,7 @@ for {
 }
 ```
 
-`for` … `in` walks over the elements of a list, the keys of a map (in the order they were added) or the characters of a string. With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
+`for` … `in` walks over the elements of a list, the keys of a map (in the order they were added) or the characters of a string, or resumes a fiber until it finishes (see [Fibers](#fibers)). With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
 
 ```
 for item in list {
@@ -667,9 +667,50 @@ fn();
 
 Here, `inner()` accesses a variable declared outside of its body in the surrounding function. For that to work, `inner()` has to “hold on” to references to any surrounding variables that it uses so that they stay around even after `outer()` has returned, so the above example will print "outside inner".
 
+### Fibers
+
+A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `done(fiber)` tells whether that has happened:
+
+```
+var gen = fiber(fun() {
+  yield 1;
+  yield 2;
+  return 3;
+});
+print(gen(), gen(), gen());   // 1 2 3
+print(done(gen));             // true
+
+var echo = fiber(fun(x) {      // The first call's argument goes to x.
+  for true {
+    x = yield x * 2;            // Later ones arrive here.
+  }
+});
+print(echo(1), echo(5));      // 2 10
+```
+
+`for` … `in` resumes a fiber until it is done, so a fiber works as a generator. What it finally returns is not a loop value:
+
+```
+fun range(n) {
+  return fiber(fun() {
+    var i = 0;
+    for i < n {
+      yield i;
+      i += 1;
+    }
+  });
+}
+
+for i in range(3) {
+  print(i);                   // 0, 1, 2
+}
+```
+
+An error inside a fiber finishes it and is raised in whoever resumed it, where `try` can catch it. `yield` outside of any fiber is an error, and so is yielding from a function called by a native one (like a `list.sort` comparator), because the native’s C frame can’t be suspended. At the top level of a script `yield` is a syntax error.
+
 ## Standard library
 
-The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`) and `assert(condition, message)`.
+The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
 
 The rest lives in built-in modules, loaded like any other with `import`:
 
@@ -750,6 +791,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
 - **Modules** – `nox_register_module` makes a value (usually a map of native functions) importable by name. `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
 - **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. They return `false` on a bad container or key instead of raising an error.
+- **Fibers** – `nox_new_fiber` makes a fiber from a script function, `nox_call` resumes it (at most one argument; the result is what it yielded or returned), and `nox_fiber_done` tells whether it has finished. A game can keep a fiber per entity and resume each one every frame.
 
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
 

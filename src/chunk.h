@@ -41,6 +41,7 @@ typedef enum eOpCode {
     OP_IMPORT,
     OP_TRY,
     OP_END_TRY,
+    OP_YIELD,
     OP_NOT,
     OP_NEGATE,
     OP_CONCAT,

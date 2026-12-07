@@ -4,7 +4,7 @@
 #include "table.h"
 #include "vm.h"
 
-static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
+Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)noxReallocate(vm, NULL, 0, size);
     object->type = type;
     object->isMarked = false;
@@ -19,7 +19,7 @@ static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
     return object;
 }
 
-#define ALLOCATE_OBJ(vm, type, objType) (type *)allocateObject(vm, sizeof(type), objType)
+#define ALLOCATE_OBJ(vm, type, objType) (type *)noxAllocateObject(vm, sizeof(type), objType)
 
 static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash) {
     ObjString *string = ALLOCATE_OBJ(vm, ObjString, OBJ_STRING);
@@ -229,6 +229,10 @@ static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
             stringifyMap(buffer, AS_MAP(value));
             return;
         }
+        case OBJ_FIBER: {
+            bufferAppendString(buffer, "fiber");
+            return;
+        }
     }
 }
 
@@ -253,7 +257,7 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
 }
 
 ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
-    ObjUserdata *userdata = (ObjUserdata *)allocateObject(vm, sizeof(ObjUserdata) + size, OBJ_USERDATA);
+    ObjUserdata *userdata = (ObjUserdata *)noxAllocateObject(vm, sizeof(ObjUserdata) + size, OBJ_USERDATA);
     userdata->tag = tag;
     userdata->finalizer = finalizer;
     userdata->size = size;
@@ -299,6 +303,7 @@ ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot) {
     upvalue->location = slot;
     upvalue->closed = NIL_VAL;
     upvalue->next = NULL;
+    upvalue->fiber = vm->fiber;
     return upvalue;
 }
 
@@ -365,6 +370,11 @@ void noxFreeObject(VM *vm, Obj *object) {
         case OBJ_MAP: {
             noxFreeMapEntries(vm, (ObjMap *)object);
             FREE(vm, ObjMap, object);
+            break;
+        }
+        case OBJ_FIBER: {
+            noxFreeExecState(vm, &((ObjFiber *)object)->state);
+            FREE(vm, ObjFiber, object);
             break;
         }
     }
