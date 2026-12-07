@@ -22,15 +22,15 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
 #endif
     }
 
-    if (newSize == 0) {
-        free(pointer);
-        return NULL;
-    }
+    return noxRawReallocate(vm, pointer, newSize);
+}
 
-    void *result = realloc(pointer, newSize);
-    if (result == NULL) {
+void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
+    void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
+    if (result == NULL && newSize > 0) {
+        // There is no way to continue safely without the memory.
         fprintf(stderr, "Out of memory.\n");
-        exit(70);  // EX_SOFTWARE
+        abort();
     }
 
     return result;
@@ -49,12 +49,7 @@ void noxMarkObject(VM *vm, Obj *object) {
     // growing it never triggers a nested collection.
     if (vm->grayCapacity < vm->grayCount + 1) {
         vm->grayCapacity = GROW_CAPACITY(vm->grayCapacity);
-        Obj **grayStack = (Obj **)realloc(vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
-        if (grayStack == NULL) {
-            fprintf(stderr, "Out of memory.\n");
-            exit(70);  // EX_SOFTWARE
-        }
-        vm->grayStack = grayStack;
+        vm->grayStack = (Obj **)noxRawReallocate(vm, vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
     }
 
     vm->grayStack[vm->grayCount++] = object;
@@ -99,6 +94,9 @@ static void blackenObject(VM *vm, Obj *object) {
             noxMarkValue(vm, ((ObjUpvalue *)object)->closed);
             break;
         }
+        case OBJ_USERDATA: {
+            break;
+        }
         case OBJ_CLOSURE: {
             ObjClosure *closure = (ObjClosure *)object;
             noxMarkObject(vm, (Obj *)closure->function);
@@ -121,6 +119,10 @@ static void markRoots(VM *vm) {
 
     for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
         noxMarkObject(vm, (Obj *)upvalue);
+    }
+
+    for (NoxHandle *handle = vm->handles; handle != NULL; handle = handle->next) {
+        noxMarkValue(vm, handle->value);
     }
 
     markTable(vm, &vm->globals);

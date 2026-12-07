@@ -9,6 +9,8 @@
 #endif
 
 typedef struct sParser {
+    VM *vm;
+    const char *chunk;  // The name of the chunk, for error messages.
     Lexer *lexer;
 
     Token current;
@@ -85,26 +87,30 @@ static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va
 
     parser->panic = true;
 
-    fprintf(stderr, "line %d: ", token->line);
-
-    vfprintf(stderr, message, args);
+    char buffer[512];
+    int length = vsnprintf(buffer, sizeof(buffer), message, args);
+    if (length < 0) {
+        length = 0;
+    } else if (length >= (int)sizeof(buffer)) {
+        length = (int)sizeof(buffer) - 1;
+    }
 
     switch (token->type) {
         case TOKEN_EOF: {
-            fprintf(stderr, " near end.");
+            snprintf(buffer + length, sizeof(buffer) - length, " near end.");
             break;
         }
         case TOKEN_ERROR: {
-            // Do nothing.
+            // The lexer's message is complete.
             break;
         }
         default: {
-            fprintf(stderr, " near '%.*s'.", token->length, token->chars);
+            snprintf(buffer + length, sizeof(buffer) - length, " near '%.*s'.", token->length, token->chars);
             break;
         }
     }
 
-    fprintf(stderr, "\n");
+    parser->vm->config.error(parser->vm, NOX_ERROR_SYNTAX, parser->chunk, token->line, buffer);
 
     parser->hadError = true;
 }
@@ -992,6 +998,8 @@ ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
     noxInitLexer(&lexer, source);
 
     Parser parser;
+    parser.vm = vm;
+    parser.chunk = identifier;
     parser.lexer = &lexer;
     parser.hadError = false;
     parser.panic = false;

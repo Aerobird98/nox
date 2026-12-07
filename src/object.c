@@ -89,6 +89,9 @@ static ObjString *stringifyObject(VM *vm, Value value) {
         case OBJ_CLOSURE: {
             return AS_CLOSURE(value)->function->identifier;
         }
+        case OBJ_USERDATA: {
+            return noxCopyString(vm, "userdata", 8);
+        }
         default: {
             return noxCopyString(vm, "unknown", 7);
         }
@@ -121,7 +124,16 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
     }
 }
 
-ObjNative *noxNewNative(VM *vm, NativeFn function, ObjString *identifier) {
+ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
+    ObjUserdata *userdata = (ObjUserdata *)allocateObject(vm, sizeof(ObjUserdata) + size, OBJ_USERDATA);
+    userdata->tag = tag;
+    userdata->finalizer = finalizer;
+    userdata->size = size;
+    memset(userdata->data, 0, size);
+    return userdata;
+}
+
+ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier) {
     ObjNative *native = ALLOCATE_OBJ(vm, ObjNative, OBJ_NATIVE);
 
     native->identifier = identifier;
@@ -195,6 +207,14 @@ void noxFreeObject(VM *vm, Obj *object) {
             ObjClosure *closure = (ObjClosure *)object;
             FREE_ARRAY(vm, ObjUpvalue *, closure->upvalues, closure->upvalueCount);
             FREE(vm, ObjClosure, object);
+            break;
+        }
+        case OBJ_USERDATA: {
+            ObjUserdata *userdata = (ObjUserdata *)object;
+            if (userdata->finalizer != NULL) {
+                userdata->finalizer(userdata->data);
+            }
+            noxReallocate(vm, object, sizeof(ObjUserdata) + userdata->size, 0);
             break;
         }
     }
