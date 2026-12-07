@@ -76,6 +76,8 @@ typedef enum eTokenType {
     TOKEN_IN,
     TOKEN_TRY,
     TOKEN_IMPORT,
+    TOKEN_CLASS,
+    TOKEN_IS,
     TOKEN_YIELD,
     TOKEN_ERROR,
     TOKEN_EOF

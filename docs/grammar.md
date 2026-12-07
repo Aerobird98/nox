@@ -21,7 +21,7 @@ The lexical grammar is regular and used by the lexer to lex characters into toke
 DIGIT          -> "0" ... "9" ;
 ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
-KEYWORD        -> "and" | "break" | "continue" | "def" | "else" | "false" | "for" | "fun" | "if" | "import" | "in" | "match" | "nil" | "not" | "or" | "return" | "true" | "try" | "var" | "yield" ;
+KEYWORD        -> "and" | "break" | "class" | "continue" | "def" | "else" | "false" | "for" | "fun" | "if" | "import" | "in" | "is" | "match" | "nil" | "not" | "or" | "return" | "true" | "try" | "var" | "yield" ;
 NAME           -> IDENTIFIER | KEYWORD ;
 
 STRING         -> "\"" ( <any char except "\""> | "%(" expression ")" )* "\"" ;
@@ -59,7 +59,7 @@ shift          -> term ( ( "<<" | ">>" ) term )* ;
 Bitwise_and    -> shift ( "&" shift )* ;
 Bitwise_xor    -> Bitwise_and ( "^" Bitwise_and )* ;
 Bitwise_or     -> Bitwise_xor ( "|" Bitwise_xor )* ;
-comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" ) Bitwise_or )* ;
+comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" ) Bitwise_or )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
@@ -101,13 +101,16 @@ defStmt        -> "def" names "=" values ";" ;
 names          -> IDENTIFIER ( "," IDENTIFIER )* ;
 values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
+classStmt      -> "class" IDENTIFIER ( "is" call )? "{" ( fieldDecl | methodDecl )* "}" ;
+fieldDecl      -> "var" NAME ( "=" expression | ( "," NAME )* ) ";" ;
+methodDecl     -> "fun" NAME "(" parameters? ")" blockStmt ;
 ```
 
 A script is simply a series of *statement*s:
 
 ```
 statement      -> exprStmt | assignStmt | blockStmt | returnStmt | breakStmt | continueStmt
-               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | defStmt | funStmt ;
+               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | defStmt | funStmt | classStmt ;
 
 script         -> statement* EOF ;
 ```

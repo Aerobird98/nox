@@ -1,11 +1,11 @@
 // Short-lived objects with methods: every step makes two vectors and calls
-// their methods. Without classes each object carries its own functions.
-fun plus(self, other) { return Vector(self.x + other.x, self.y + other.y); }
-fun dot(self, other) { return self.x * other.x + self.y * other.y; }
-fun scale(self, k) { self.x *= k; self.y *= k; return self; }
-
-fun Vector(x, y) {
-  return [x = x, y = y, plus = plus, dot = dot, scale = scale];
+// their methods, as a class.
+class Vector {
+  var x, y;
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun plus(self, other) { return Vector(self.x + other.x, self.y + other.y); }
+  fun dot(self, other) { return self.x * other.x + self.y * other.y; }
+  fun scale(self, k) { self.x *= k; self.y *= k; return self; }
 }
 
 var sum = 0;

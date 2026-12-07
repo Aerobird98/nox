@@ -1,0 +1,32 @@
+// Classes, their initializers and their objects survive collections that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = Node(depth - 1); }
+      }
+    }
+    fun total(self) {
+      var sum = self.weight;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node;
+}
+
+var Node = build();
+var sum = 0;
+for round in range(20) {
+  var tree = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Expect: 2420 node 0

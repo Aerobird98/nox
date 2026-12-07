@@ -40,6 +40,13 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value);
    noxMapSet; may start a collection. */
 bool noxMapRoom(VM *vm, ObjMap *map);
 bool noxMapDelete(ObjMap *map, Value key);
+// Makes the empty map [to] hold what [from], which never had a key removed,
+// holds: the same entries in the same order, nil values included.
+void noxMapCopyEntries(VM *vm, ObjMap *to, ObjMap *from);
+// Stores a value, nil too, under a key the map has; false if it has not.
+bool noxMapReplace(VM *vm, ObjMap *map, Value key, Value value);
+// Adds a key the map does not have, with any value, nil too.
+void noxMapAdd(VM *vm, ObjMap *map, Value key, Value value);
 // Iteration in insertion order: starting at position *position, finds the
 // next entry, returns it and moves *position past it. Returns false at the end.
 bool noxMapNext(ObjMap *map, int *position, Value *key, Value *value);

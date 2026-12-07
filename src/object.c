@@ -344,12 +344,23 @@ static void stringifyList(Buffer *buffer, ObjList *list) {
 }
 
 static void stringifyMap(Buffer *buffer, ObjMap *map) {
+    // A class reads as "class Name", an object as "Name [field = value]".
+    if (map->kind == MAP_CLASS) {
+        bufferAppendString(buffer, "class ");
+        bufferAppendString(buffer, ((ObjClass *)map)->name->chars);
+        return;
+    }
+    if (map->kind == MAP_OBJECT) {
+        bufferAppendString(buffer, noxClassOf(map)->name->chars);
+        bufferAppendString(buffer, " ");
+    }
+
     if (!openCollection(buffer, (Obj *)map)) {
         return;
     }
 
     if (map->live == 0) {
-        bufferAppendString(buffer, "[=]");
+        bufferAppendString(buffer, map->kind == MAP_OBJECT ? "[]" : "[=]");
         buffer->depth--;
         return;
     }
@@ -363,7 +374,8 @@ static void stringifyMap(Buffer *buffer, ObjMap *map) {
             bufferAppendString(buffer, ", ");
         }
         first = false;
-        stringifyInto(buffer, key, true);
+        // The fields of an object are names; the keys of a map are values.
+        stringifyInto(buffer, key, map->kind != MAP_OBJECT);
         bufferAppendString(buffer, " = ");
         stringifyInto(buffer, value, true);
     }
@@ -570,7 +582,34 @@ ObjMap *noxNewMap(VM *vm) {
     ObjMap *map = ALLOCATE_OBJ(vm, ObjMap, OBJ_MAP);
     noxInitMapEntries(map);
     map->parent = NULL;
+    map->kind = MAP_PLAIN;
     return map;
+}
+
+ObjClass *noxNewClass(VM *vm, ObjString *name) {
+    ObjClass *klass = ALLOCATE_OBJ(vm, ObjClass, OBJ_MAP);
+    noxInitMapEntries(&klass->map);
+    klass->map.parent = NULL;
+    klass->map.kind = MAP_CLASS;
+    klass->name = name;
+    klass->fields = NULL;
+    klass->init = NULL;
+    noxInitValueArray(&klass->initializers);
+
+    noxPush(vm, OBJ_VAL(klass));
+    klass->fields = noxNewMap(vm);
+    noxPop(vm);
+    return klass;
+}
+
+ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
+    ObjMap *object = noxNewMap(vm);
+    object->kind = MAP_OBJECT;
+    object->parent = &klass->map;
+    noxPush(vm, OBJ_VAL(object));
+    noxMapCopyEntries(vm, object, klass->fields);
+    noxPop(vm);
+    return object;
 }
 
 ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier) {
@@ -672,7 +711,12 @@ void noxFreeObject(VM *vm, Obj *object) {
         }
         case OBJ_MAP: {
             noxFreeMapEntries(vm, (ObjMap *)object);
-            FREE(vm, ObjMap, object);
+            if (((ObjMap *)object)->kind == MAP_CLASS) {
+                noxFreeValueArray(vm, &((ObjClass *)object)->initializers);
+                FREE(vm, ObjClass, object);
+            } else {
+                FREE(vm, ObjMap, object);
+            }
             break;
         }
         case OBJ_FIBER: {

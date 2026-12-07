@@ -517,7 +517,7 @@ static const char *describeType(Value value) {
         case OBJ_LIST:
             return "a list";
         case OBJ_MAP:
-            return "a map";
+            return AS_MAP(value)->kind == MAP_CLASS ? "a class" : AS_MAP(value)->kind == MAP_OBJECT ? "an object" : "a map";
         case OBJ_FIBER:
             return "a fiber";
         case OBJ_RANGE:
@@ -721,6 +721,7 @@ static void concatError(VM *vm) {
 static NoxResult run(VM *vm, int baseFrame);
 static NoxResult runLoop(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
+static bool construct(VM *vm, ObjClass *klass, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
 
 // What run() returns when the fiber it runs yields.
@@ -820,6 +821,63 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     return true;
 }
 
+// Calling a class makes an object of it: with the class and the arguments
+// on the stack, the new object takes the place of the class, and frames are
+// set up to run the class's field initializers and then its `init` with the
+// arguments. `init` returns the object, so that is the value of the call.
+static bool construct(VM *vm, ObjClass *klass, int argCount) {
+    int expected = klass->init != NULL ? klass->init->function->arity - 1 : 0;
+    if (argCount != expected) {
+        runtimeError(vm, "arity", "Expect %d arguments to make %s but got %d", expected, klass->name->chars, argCount);
+        return false;
+    }
+
+    // The class stays reachable through the object.
+    ObjMap *object = noxNewObject(vm, klass);
+    vm->stackTop[-argCount - 1] = OBJ_VAL(object);
+
+    if (klass->init != NULL) {
+        // The object is also the first argument of init.
+        if (!noxEnsureStack(vm, 1)) {
+            return false;
+        }
+        Value *first = vm->stackTop - argCount;
+        memmove(first + 1, first, sizeof(Value) * (size_t)argCount);
+        *first = OBJ_VAL(object);
+        vm->stackTop++;
+        if (!callValue(vm, OBJ_VAL(klass->init), argCount + 1)) {
+            return false;
+        }
+    }
+
+    // On top of that, to run first: the initializers, the last one deepest.
+    for (int i = klass->initializers.count - 1; i >= 0; i--) {
+        if (!noxEnsureStack(vm, 2)) {
+            return false;
+        }
+        *vm->stackTop++ = klass->initializers.values[i];
+        *vm->stackTop++ = OBJ_VAL(object);
+        if (!callValue(vm, klass->initializers.values[i], 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The error of reading or calling something an object or a class does not
+// have.
+static void memberError(VM *vm, ObjMap *map, Value key, const char *what) {
+    const char *name = noxClassOf(map)->name->chars;
+    if (map->kind == MAP_CLASS) {
+        what = "function";
+    }
+    if (IS_STRING(key)) {
+        runtimeError(vm, "name", "%s has no %s '%s'", name, what, AS_STRING(key)->chars);
+    } else {
+        runtimeError(vm, "name", "%s has no such %s", name, what);
+    }
+}
+
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
@@ -863,6 +921,13 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 frame->slots = vm->stackTop - argCount - 1;
                 frame->module = NULL;
                 return true;
+            }
+
+            case OBJ_MAP: {
+                if (AS_MAP(callee)->kind == MAP_CLASS) {
+                    return construct(vm, AS_CLASS(callee), argCount);
+                }
+                break;
             }
 
             default: {
@@ -1277,6 +1342,9 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
 
     if (IS_MAP(object)) {
         if (!noxMapLookup(AS_MAP(object), key, result)) {
+            if (AS_MAP(object)->kind != MAP_PLAIN) {
+                return "No such field";
+            }
             *result = NIL_VAL;
         }
         return NULL;
@@ -1397,6 +1465,13 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
             return "Map key cannot be NaN";
         }
         ObjMap *map = AS_MAP(object);
+        if (map->kind == MAP_CLASS) {
+            return "A class cannot be changed";
+        }
+        if (map->kind == MAP_OBJECT) {
+            // An object has the fields of its class, no more and no fewer.
+            return noxMapReplace(vm, map, key, value) ? NULL : "No such field";
+        }
         if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
             return noxOutOfMemory;
         }
@@ -1494,6 +1569,13 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
         [OP_LOOP] = &&op_OP_LOOP,
         [OP_CALL] = &&op_OP_CALL,
         [OP_METHOD] = &&op_OP_METHOD,
+        [OP_CLASS] = &&op_OP_CLASS,
+        [OP_INHERIT] = &&op_OP_INHERIT,
+        [OP_CLASS_METHOD] = &&op_OP_CLASS_METHOD,
+        [OP_CLASS_FIELD] = &&op_OP_CLASS_FIELD,
+        [OP_CLASS_INITIALIZER] = &&op_OP_CLASS_INITIALIZER,
+        [OP_FIELDS_END] = &&op_OP_FIELDS_END,
+        [OP_IS] = &&op_OP_IS,
         [OP_CLOSURE] = &&op_OP_CLOSURE,
         [OP_YIELD] = &&op_OP_YIELD,
         [OP_RETURN] = &&op_OP_RETURN,
@@ -1974,6 +2056,10 @@ dispatch:
                     if (entry != NULL) {
                         result = entry->value;
                     } else if (!noxMapLookup(AS_MAP(PEEK2()), PEEK1(), &result)) {
+                        if (AS_MAP(PEEK2())->kind != MAP_PLAIN) {
+                            SYNC_IP(), memberError(vm, AS_MAP(PEEK2()), PEEK1(), "field");
+                            goto handleError;
+                        }
                         result = NIL_VAL;
                     }
                     DROP();
@@ -2022,6 +2108,27 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_SET_INDEX) {
+                if (IS_MAP(PEEKN(2)) && AS_MAP(PEEKN(2))->kind != MAP_PLAIN) {
+                    // An object keeps exactly the fields of its class, and
+                    // a class is closed.
+                    ObjMap *map = AS_MAP(PEEKN(2));
+                    if (map->kind == MAP_CLASS) {
+                        SYNC_IP(), runtimeError(vm, "type", "A class cannot be changed (%s)", noxClassOf(map)->name->chars);
+                        goto handleError;
+                    }
+                    MapEntry *entry = smallMapFind(map, PEEK2());
+                    if (entry != NULL) {
+                        noxBarrier(vm, PEEK1());
+                        entry->value = PEEK1();
+                    } else if (!noxMapReplace(vm, map, PEEK2(), PEEK1())) {
+                        SYNC_IP(), memberError(vm, map, PEEK2(), "field");
+                        goto handleError;
+                    }
+                    vm->stackTop[-3] = PEEK1();
+                    DROP();
+                    DROP();
+                    DISPATCH();
+                }
                 if (IS_MAP(PEEKN(2)) && IS_STRING(PEEK2())) {
                     // x.name = value: a string is always a valid key.
                     MapEntry *entry = IS_NIL(PEEK1()) ? NULL : smallMapFind(AS_MAP(PEEKN(2)), PEEK2());
@@ -2395,7 +2502,12 @@ dispatch:
                     goto handleError;
                 }
                 if (IS_NIL(function)) {
-                    SYNC_IP(), runtimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
+                    SYNC_IP();
+                    if (IS_MAP(receiver) && AS_MAP(receiver)->kind != MAP_PLAIN) {
+                        memberError(vm, AS_MAP(receiver), name, "method");
+                    } else {
+                        runtimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
+                    }
                     goto handleError;
                 }
                 vm->stackTop[-1] = function;
@@ -2430,7 +2542,7 @@ dispatch:
                 }
 
                 if (!IS_OBJ(callee) || (OBJ_TYPE(callee) != OBJ_CLOSURE && OBJ_TYPE(callee) != OBJ_NATIVE &&
-                                        OBJ_TYPE(callee) != OBJ_FIBER)) {
+                                        OBJ_TYPE(callee) != OBJ_FIBER && !IS_CLASS(callee))) {
                     operandError(vm, "Can only call functions and fibers", callee, argCount, NULL);
                     goto handleError;
                 }
@@ -2440,6 +2552,120 @@ dispatch:
                 }
 
                 LOAD_FRAME();
+                DISPATCH();
+            }
+            CASE(OP_CLASS) {
+                ObjString *name = READ_STRING();
+                SYNC_IP();
+                PUSH(OBJ_VAL(noxNewClass(vm, name)));
+                DISPATCH();
+            }
+            CASE(OP_INHERIT) {
+                // The class, still empty, and what it inherits from.
+                ObjClass *klass = AS_CLASS(PEEK2());
+                SYNC_IP();
+                if (!IS_CLASS(PEEK1())) {
+                    operandError(vm, "A class can only inherit from a class", PEEK1(), 0, NULL);
+                    goto handleError;
+                }
+                ObjClass *parent = AS_CLASS(PEEK1());
+                if (!noxMapSetParent(vm, &klass->map, &parent->map)) {
+                    runtimeError(vm, "overflow", "Too many classes inherit from one another");
+                    goto handleError;
+                }
+                // It starts with the fields, initializers and init of its
+                // parent.
+                noxMapCopyEntries(vm, klass->fields, parent->fields);
+                for (int i = 0; i < parent->initializers.count; i++) {
+                    noxWriteValueArray(vm, &klass->initializers, parent->initializers.values[i]);
+                }
+                klass->init = parent->init;
+                noxBarrierObject(vm, klass->init);
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_CLASS_METHOD) {
+                Value name = READ_CONSTANT();
+                ObjClass *klass = AS_CLASS(PEEK2());
+                Value existing;
+                SYNC_IP();
+                if (noxMapGet(&klass->map, name, &existing) || noxMapGet(klass->fields, name, &existing)) {
+                    runtimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                    goto handleError;
+                }
+                if (!noxMapRoom(vm, &klass->map)) {
+                    runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
+                noxMapSet(vm, &klass->map, name, PEEK1());
+                if (AS_STRING(name)->length == 4 && memcmp(AS_STRING(name)->chars, "init", 4) == 0) {
+                    klass->init = AS_CLOSURE(PEEK1());
+                }
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_CLASS_FIELD) {
+                Value name = READ_CONSTANT();
+                ObjClass *klass = AS_CLASS(PEEK2());
+                Value existing;
+                SYNC_IP();
+                if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
+                    runtimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                    goto handleError;
+                }
+                if (klass->fields->live >= NOX_MAX_FIELDS) {
+                    runtimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
+                    goto handleError;
+                }
+                if (!noxMapRoom(vm, klass->fields)) {
+                    runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
+                noxMapAdd(vm, klass->fields, name, PEEK1());
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_CLASS_INITIALIZER) {
+                ObjClass *klass = AS_CLASS(PEEK2());
+                SYNC_IP();
+                if (!noxValueArrayRoom(vm, &klass->initializers, 1)) {
+                    runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
+                noxBarrier(vm, PEEK1());
+                noxWriteValueArray(vm, &klass->initializers, PEEK1());
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_FIELDS_END) {
+                // The end of a field initializer: like a return, but it
+                // leaves nothing, so what was set up under it (see
+                // construct) goes on as if it had never run.
+                closeUpvalues(vm, frame->slots);
+                vm->frameCount--;
+                while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > vm->frameCount) {
+                    vm->handlerCount--;
+                }
+                vm->stackTop = frame->slots;
+                if (NOX_UNLIKELY(vm->frameCount <= vm->returnStop)) {
+                    goto returnStop;
+                }
+                LOAD_FRAME();
+                DISPATCH();
+            }
+            CASE(OP_IS) {
+                if (!IS_CLASS(PEEK1())) {
+                    SYNC_IP(), operandError(vm, "The right side of 'is' must be a class", PEEK1(), 0, NULL);
+                    goto handleError;
+                }
+                bool is = false;
+                if (IS_OBJECT(PEEK2())) {
+                    for (ObjMap *klass = AS_MAP(PEEK2())->parent; klass != NULL && !is; klass = klass->parent) {
+                        is = klass == AS_MAP(PEEK1());
+                    }
+                }
+                DROP();
+                vm->stackTop[-1] = BOOL_VAL(is);
                 DISPATCH();
             }
             CASE(OP_CLOSURE) {

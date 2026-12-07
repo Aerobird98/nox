@@ -1,0 +1,35 @@
+// An initial value that is not a constant is computed for every object,
+// so objects never share a list by accident.
+import list;
+
+var made = 0;
+fun next() { made += 1; return made; }
+
+class Bag {
+  var items = [];
+  var id = next();
+  var double = self.id * 2;
+  var limit = -1;
+
+  fun add(self, item) { list.push(self.items, item); return self; }
+}
+
+var a = Bag();
+var b = Bag();
+a->add(1)->add(2);
+print(a.items, b.items); // Expect: [1, 2] []
+print(a.id, b.id, a.double, b.double, a.limit); // Expect: 1 2 2 4 -1
+
+// Initializers run before init, the parent's first.
+class Sack is Bag {
+  var tag = "sack " .. self.id;
+  fun init(self, extra) { self.tag ..= " " .. #self.items .. extra; }
+}
+print(Sack("!").tag, made); // Expect: sack 3 0! 3
+
+// An initializer can close over what is around the class.
+fun maker(start) {
+  class Counter { var count = start + 1; }
+  return Counter;
+}
+print(maker(10)().count, maker(20)().count); // Expect: 11 21

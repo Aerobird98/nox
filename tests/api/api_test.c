@@ -610,6 +610,59 @@ static void testParents(void) {
     nox_free(vm);
 }
 
+static void testClasses(void) {
+    NoxVM *vm = newTestVM();
+
+    CHECK(nox_eval(vm, "script",
+                   "class Enemy {\n"
+                   "  var hp = 10;\n"
+                   "  var items = [];\n"
+                   "  var x;\n"
+                   "  fun init(self, x) { self.x = x; }\n"
+                   "  fun hit(self, n) { self.hp -= n; return self.hp; }\n"
+                   "}\n"
+                   "class Crate { var items = [1]; }") == NOX_OK);
+
+    // The host makes an object by calling the class.
+    nox_get_global(vm, "Enemy");
+    CHECK(nox_type(vm, -1) == NOX_TYPE_MAP);
+    nox_push_number(vm, 7);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_type(vm, -1) == NOX_TYPE_MAP);
+    CHECK(nox_get_field(vm, -1, "x") == NOX_TYPE_NUMBER && nox_to_number(vm, -1) == 7);
+    CHECK(nox_get_field(vm, -2, "items") == NOX_TYPE_LIST);
+    CHECK(nox_get_field(vm, -3, "hit") == NOX_TYPE_FUNCTION);
+    nox_pop(vm, 3);
+
+    // Its fields are fixed for the host too, and it keeps its class.
+    nox_push_number(vm, 3);
+    CHECK(nox_set_field(vm, -2, "hp"));
+    nox_push_number(vm, 3);
+    CHECK(!nox_set_field(vm, -2, "speed"));
+    nox_new_map(vm);
+    CHECK(!nox_set_parent(vm, -2));
+    CHECK(nox_get_field(vm, -1, "speed") == NOX_TYPE_NIL);
+    nox_pop(vm, 1);
+    nox_set_global(vm, "made");
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(made, made is Enemy, made->hit(1));") == NOX_OK);
+    CHECK(strcmp(output, "Enemy [hp = 2, items = [], x = 7] true 2\n") == 0);
+
+    // A class with initializers and no init, and the wrong arguments.
+    nox_get_global(vm, "Crate");
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(nox_get_field(vm, -1, "items") == NOX_TYPE_LIST);
+    nox_pop(vm, 2);
+    CHECK(nox_get_top(vm) == 0);
+    nox_get_global(vm, "Enemy");
+    errors[0] = '\0';
+    CHECK(nox_call(vm, 0) == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect 1 arguments to make Enemy but got 0") != NULL);
+    CHECK(nox_get_top(vm) == 0);
+
+    nox_free(vm);
+}
+
 static void testCollections(void) {
     NoxVM *vm = newTestVM();
 
@@ -1218,6 +1271,7 @@ int main(void) {
     testHandles();
     testUserdata();
     testParents();
+    testClasses();
     testCollections();
     testTryCatch();
     testImport();

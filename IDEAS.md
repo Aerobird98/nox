@@ -10,11 +10,11 @@
 - [x] Consider support for functional programing paradigms.
   - Have first-class functions and closures.
 - [ ] Consider support for prototype-based programing paradigms.
-  - **Status:** Deferred, together with methods.
+  - **Status:** Partly: a map can have a parent it reads missing keys from, which is what classes are built on, but only the host can set one (`nox_set_parent`).
   - Have Finch-like objects and messages.
   - Everything is an object, even built-in types.
-- [ ] Consider support for object-oriented programing paradigms.
-  - **Status:** Deferred: maps with function fields cover it for now.
+- [x] Consider support for object-oriented programing paradigms.
+  - **Status:** Done as classes over maps: `class Name is Parent { var field; fun method(self) { } }`. An object is a map whose parent is its class, with exactly the fields the class declares; `self` is an ordinary first parameter passed by `->`.
   - Have Wren-like (or Lox variant) classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
 - [ ] Consider support for a hashtag `#` instead of slashes `//` for comments.

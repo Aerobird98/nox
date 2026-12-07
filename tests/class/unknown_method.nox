@@ -1,0 +1,3 @@
+class Enemy { var hp = 10; }
+class Boss is Enemy {}
+Boss()->fly(); // Expect runtime error: Boss has no method 'fly'.

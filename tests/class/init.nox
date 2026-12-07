@@ -1,0 +1,21 @@
+// init gets the new object and the arguments of the call, and the call
+// gives the object whatever init does.
+class Pair {
+  var first, second;
+  fun init(self, first, second) {
+    self.first = first;
+    if second == nil { return; }
+    self.second = second;
+  }
+}
+print(Pair(1, 2), Pair(1, nil)); // Expect: Pair [first = 1, second = 2] Pair [first = 1, second = nil]
+
+// Called by hand it is an ordinary function that returns the object.
+var pair = Pair(1, 2);
+print(Pair.init(pair, 5, 6) == pair, pair.first); // Expect: true 5
+
+// Without an init a class takes no arguments.
+class Plain { var value = 1; }
+print(Plain().value); // Expect: 1
+try { Plain(1); } else error { print(error.kind, error.message); } // Expect: arity Expect 0 arguments to make Plain but got 1
+try { Pair(1); } else error { print(error.kind, error.message); } // Expect: arity Expect 2 arguments to make Pair but got 1

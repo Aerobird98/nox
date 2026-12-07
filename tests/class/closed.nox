@@ -1,0 +1,2 @@
+class Enemy { fun hit(self) {} }
+Enemy.hit = fun(self) {}; // Expect runtime error: A class cannot be changed (Enemy).

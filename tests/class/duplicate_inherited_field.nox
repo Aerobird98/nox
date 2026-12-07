@@ -1,0 +1,2 @@
+class Enemy { var hp = 10; }
+class Boss is Enemy { var hp = 100; } // Expect runtime error: Boss already has 'hp'.

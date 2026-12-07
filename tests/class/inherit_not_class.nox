@@ -1,0 +1,2 @@
+var base = [=];
+class Enemy is base {} // Expect runtime error: A class can only inherit from a class (global 'base' is a map).

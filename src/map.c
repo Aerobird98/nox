@@ -326,3 +326,37 @@ int noxMapFindPosition(ObjMap *map, Value key) {
     int32_t *slot = findSlot(map, key);
     return *slot >= 0 ? *slot : -1;
 }
+
+void noxMapCopyEntries(VM *vm, ObjMap *to, ObjMap *from) {
+    if (from->entryCount > MAP_INLINE_ENTRIES) {
+        to->entries = ALLOCATE_ARRAY(vm, MapEntry, from->entryCapacity);
+        to->entryCapacity = from->entryCapacity;
+    }
+    memcpy(to->entries, from->entries, sizeof(MapEntry) * (size_t)from->entryCount);
+    to->entryCount = from->entryCount;
+    to->live = from->live;
+
+    if (from->index != NULL) {
+        to->index = ALLOCATE_ARRAY(vm, int32_t, from->indexCapacity);
+        to->indexCapacity = from->indexCapacity;
+        memcpy(to->index, from->index, sizeof(int32_t) * (size_t)from->indexCapacity);
+    }
+}
+
+bool noxMapReplace(VM *vm, ObjMap *map, Value key, Value value) {
+    int position = noxMapFindPosition(map, key);
+    if (position < 0) {
+        return false;
+    }
+    noxBarrier(vm, value);
+    map->entries[position].value = value;
+    return true;
+}
+
+void noxMapAdd(VM *vm, ObjMap *map, Value key, Value value) {
+    // noxMapSet takes nil for "remove": add something, then make it nil.
+    noxMapSet(vm, map, key, IS_NIL(value) ? TRUE_VAL : value);
+    if (IS_NIL(value)) {
+        map->entries[noxMapFindPosition(map, key)].value = NIL_VAL;
+    }
+}

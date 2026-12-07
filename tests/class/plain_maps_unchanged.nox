@@ -1,0 +1,6 @@
+// A plain map stays free: any key, nil for a missing one, and -> works.
+class Enemy {}
+var map = [get = fun(self) { return self.value; }];
+map.value = 5;
+map.extra = nil;
+print(map->get(), map.missing, map is Enemy, type(map)); // Expect: 5 nil false map

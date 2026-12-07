@@ -62,6 +62,13 @@ typedef enum eOpCode {
     OP_LOOP,
     OP_CALL,
     OP_METHOD,
+    OP_CLASS,
+    OP_INHERIT,
+    OP_CLASS_METHOD,
+    OP_CLASS_FIELD,
+    OP_CLASS_INITIALIZER,
+    OP_FIELDS_END,
+    OP_IS,
     OP_CLOSURE,
     OP_RETURN,
 

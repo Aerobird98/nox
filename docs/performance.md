@@ -25,12 +25,12 @@ The programs in `bench/` exercise one part of the interpreter each, and every on
 | map       | 0.027      | 0.324      |
 | objects   | 0.038      | 0.103      |
 
-Two more programs call functions kept in objects, written `object->name(...)` in Nox and as classes in Lua (metatables), Python and Wren. Nox has no classes: in `instances` every vector is a map that carries its own three functions next to its two numbers. On the same Linux machine, with Nox 0.36.0:
+Two more programs are about objects: classes with fields and methods in every language (metatables in Lua). On the same Linux machine, with Nox 0.38.0:
 
-| benchmark | what it stresses                         | Nox 0.36.0 | Lua 5.4.6 | Python 3.13 |
+| benchmark | what it stresses                         | Nox 0.38.0 | Lua 5.4.6 | Python 3.13 |
 | --------- | ---------------------------------------- | ---------- | --------- | ----------- |
-| method    | method calls on two long-lived objects   | 0.107      | 0.169     | 0.233       |
-| instances | short-lived objects with three methods   | 0.124      | 0.122     | 0.131       |
+| method    | method calls on two long-lived objects   | 0.104      | 0.162     | 0.219       |
+| instances | short-lived objects with three methods   | 0.101      | 0.117     | 0.120       |
 
 There is no Wren version of the string benchmark: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
 

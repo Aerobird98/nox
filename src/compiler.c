@@ -82,6 +82,10 @@ struct sCompiler {
     const char *storeEnd;
     int storeSlot;
     bool stored;
+
+    // The `init` of a class: it returns the object it was given, whatever
+    // way it ends, so that making an object is a call of it.
+    bool isInit;
 };
 
 typedef enum ePrecedence {
@@ -222,6 +226,7 @@ static void synchronize(Parser *parser) {
 
         switch (parser->current.type) {
             case TOKEN_FUN:
+            case TOKEN_CLASS:
             case TOKEN_VAR:
             case TOKEN_DEF:
             case TOKEN_IF:
@@ -337,6 +342,13 @@ static const int stackEffects[] = {
     [OP_LOOP] = 0,
     [OP_CALL] = 0,
     [OP_METHOD] = 1,  // The receiver becomes the function and the receiver.
+    [OP_CLASS] = 1,
+    [OP_INHERIT] = -1,
+    [OP_CLASS_METHOD] = -1,
+    [OP_CLASS_FIELD] = -1,
+    [OP_CLASS_INITIALIZER] = -1,
+    [OP_FIELDS_END] = 0,
+    [OP_IS] = -1,
     [OP_CLOSURE] = 1,
     [OP_RETURN] = -1,
     [OP_ADD_CONST] = 0,
@@ -503,7 +515,12 @@ static void emitLoop(Compiler *compiler, int loopStart) {
 }
 
 static void emitReturn(Compiler *compiler) {
-    emitOp(compiler, OP_NIL);
+    if (compiler->isInit) {
+        emitOp(compiler, OP_GET_LOCAL);  // self, the first parameter.
+        emitByte(compiler, 1);
+    } else {
+        emitOp(compiler, OP_NIL);
+    }
     emitOp(compiler, OP_RETURN);
 }
 
@@ -522,6 +539,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->lastSet = -1;
     compiler->jumpTarget = -1;
     compiler->tryDepth = 0;
+    compiler->isInit = false;
 
     // Link the compiler in first, so the GC can find the function as soon as
     // it exists, and keep the name alive while the function is allocated.
@@ -1314,6 +1332,14 @@ static void comparisonChain(Compiler *compiler, TokenType operatorType, int oper
     patchJump(compiler, endJump);
 }
 
+// `value is Class`: whether the value is an object of the class or of a
+// class that inherits from it.
+static void isOperator(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
+    emitOp(compiler, OP_IS);
+}
+
 static void binary(Compiler *compiler, bool canAssign) {
     // Remember the operator.
     TokenType operatorType = compiler->parser->previous.type;
@@ -2095,6 +2121,8 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
     {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
+    {NULL, NULL, PREC_NONE},             // TOKEN_CLASS
+    {NULL, isOperator, PREC_COMPARISON}, // TOKEN_IS
     {yield, NULL, PREC_NONE},            // TOKEN_YIELD
     {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},             // TOKEN_EOF
@@ -2129,6 +2157,9 @@ static void returnStmt(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_SEMICOLON)) {
         emitReturn(compiler);
     } else {
+        if (compiler->isInit) {
+            syntaxErrorAtCurrent(compiler->parser, "Cannot return a value from 'init'");
+        }
         expression(compiler);
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
         emitOp(compiler, OP_RETURN);
@@ -2851,20 +2882,40 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
 // compiler state lives there.
 #define FUNCTION_NESTING 4
 
-static void functionBody(Compiler *compiler, ObjString *identifier);
+static void functionBody(Compiler *compiler, ObjString *identifier, bool isInit);
 
-static void function(Compiler *compiler, ObjString *identifier) {
+static void functionOfKind(Compiler *compiler, ObjString *identifier, bool isInit) {
     if (enterNesting(compiler->parser, FUNCTION_NESTING)) {
-        functionBody(compiler, identifier);
+        functionBody(compiler, identifier, isInit);
     } else {
         emitOp(compiler, OP_NIL);  // Keeps the slot count right; never run.
     }
     leaveNesting(compiler->parser, FUNCTION_NESTING);
 }
 
-static void functionBody(Compiler *compiler, ObjString *identifier) {
+static void function(Compiler *compiler, ObjString *identifier) {
+    functionOfKind(compiler, identifier, false);
+}
+
+// Ends the function [functionCompiler] was compiling and has [compiler],
+// the one around it, make a closure of it.
+static void emitClosure(Compiler *compiler, Compiler *functionCompiler) {
+    ObjFunction *fn = closeCompiler(functionCompiler);
+
+    uint16_t constant = makeConstant(compiler, OBJ_VAL(fn));
+    emitOp(compiler, OP_CLOSURE);
+    emitShort(compiler, constant);
+
+    for (int i = 0; i < fn->upvalueCount; i++) {
+        emitByte(compiler, functionCompiler->upvalues[i].isLocal ? 1 : 0);
+        emitByte(compiler, functionCompiler->upvalues[i].index);
+    }
+}
+
+static void functionBody(Compiler *compiler, ObjString *identifier, bool isInit) {
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
+    functionCompiler.isInit = isInit;
 
     openScope(&functionCompiler);
 
@@ -2892,16 +2943,10 @@ static void functionBody(Compiler *compiler, ObjString *identifier) {
 
     closeScope(&functionCompiler);
 
-    ObjFunction *fn = closeCompiler(&functionCompiler);
-
-    uint16_t constant = makeConstant(compiler, OBJ_VAL(fn));
-    emitOp(compiler, OP_CLOSURE);
-    emitShort(compiler, constant);
-
-    for (int i = 0; i < fn->upvalueCount; i++) {
-        emitByte(compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);
-        emitByte(compiler, functionCompiler.upvalues[i].index);
+    if (isInit && functionCompiler.function->arity == 0) {
+        syntaxError(functionCompiler.parser, "'init' needs a parameter for the object it sets up");
     }
+    emitClosure(compiler, &functionCompiler);
 }
 
 // An anonymous function expression: `fun (params) { body }`.
@@ -2925,6 +2970,149 @@ static void funStmt(Compiler *compiler) {
     initializeVariable(compiler);
 
     function(compiler, noxCopyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length));
+
+    defineVariable(compiler, global);
+}
+
+// Whether the initial value of a field coming up is a constant: a number
+// (maybe negative), a plain string, true, false or nil, right before the
+// `;`. Such a value is shared by every object, safely, and costs nothing
+// when an object is made.
+static bool isConstantField(Parser *parser) {
+    Lexer saved = *parser->lexer;
+    Token token = parser->current;
+    if (token.type == TOKEN_MINUS) {
+        token = noxLexToken(parser->lexer);
+        if (token.type != TOKEN_NUMBER) {
+            *parser->lexer = saved;
+            return false;
+        }
+    }
+    bool literal = token.type == TOKEN_NUMBER || token.type == TOKEN_STRING || token.type == TOKEN_TRUE ||
+                   token.type == TOKEN_FALSE || token.type == TOKEN_NIL;
+    bool ends = literal && noxLexToken(parser->lexer).type == TOKEN_SEMICOLON;
+    *parser->lexer = saved;
+    return ends;
+}
+
+// A field whose initial value has to be computed for every object, like
+// `var items = [];`, becomes a function of the class: it takes the new
+// object and assigns the field.
+static void fieldInitializer(Compiler *compiler, Token *name) {
+    VM *vm = compiler->vm;
+    Compiler initializer;
+    initCompiler(vm, compiler->parser, &initializer, noxCopyString(vm, name->chars, name->length));
+    openScope(&initializer);
+
+    Token self;
+    self.type = TOKEN_IDENTIFIER;
+    self.chars = "self";
+    self.length = 4;
+    self.line = name->line;
+    initializer.function->arity = 1;
+    defineVariable(&initializer, declareVariable(&initializer, &self));
+    adjustSlots(&initializer, 1);
+
+    emitOp(&initializer, OP_GET_LOCAL);
+    emitByte(&initializer, 1);
+    emitOp(&initializer, OP_CONSTANT);
+    emitShort(&initializer, makeIdentifierConstant(&initializer, name));
+    expression(&initializer);
+    emitOp(&initializer, OP_SET_INDEX);
+    emitOp(&initializer, OP_POP);
+    emitOp(&initializer, OP_FIELDS_END);
+
+    closeScope(&initializer);
+    emitClosure(compiler, &initializer);
+    emitOp(compiler, OP_CLASS_INITIALIZER);
+}
+
+// `var name;`, `var a, b;` or `var name = value;` in a class.
+static void fieldDeclaration(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    int count = 0;
+    Token name;
+    do {
+        if (isKeyword(parser->current)) {
+            advance(parser);
+        } else {
+            consume(parser, TOKEN_IDENTIFIER, "Expect field name");
+        }
+        name = parser->previous;
+        count++;
+
+        if (count > 1 || !check(parser, TOKEN_EQUAL)) {
+            emitOp(compiler, OP_NIL);
+            emitOp(compiler, OP_CLASS_FIELD);
+            emitShort(compiler, makeIdentifierConstant(compiler, &name));
+        }
+    } while (match(parser, TOKEN_COMMA));
+
+    if (match(parser, TOKEN_EQUAL)) {
+        if (count > 1) {
+            syntaxError(parser, "A field with an initial value needs a 'var' of its own");
+        } else if (isConstantField(parser)) {
+            expression(compiler);
+            emitOp(compiler, OP_CLASS_FIELD);
+            emitShort(compiler, makeIdentifierConstant(compiler, &name));
+        } else {
+            emitOp(compiler, OP_NIL);
+            emitOp(compiler, OP_CLASS_FIELD);
+            emitShort(compiler, makeIdentifierConstant(compiler, &name));
+            if (enterNesting(parser, FUNCTION_NESTING)) {
+                fieldInitializer(compiler, &name);
+            }
+            leaveNesting(parser, FUNCTION_NESTING);
+        }
+    }
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after field");
+}
+
+// class Name is Parent { var field = value; fun method(self) { } }
+//
+// Makes a class and binds it to a variable, like `fun` does a function. The
+// class stays on top of the stack while its body adds to it.
+static void classStmt(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    consume(parser, TOKEN_IDENTIFIER, "Expect class name");
+    Token name = parser->previous;
+    uint16_t nameConstant = makeIdentifierConstant(compiler, &name);
+    uint16_t global = declareVariable(compiler, &name);
+
+    emitOp(compiler, OP_CLASS);
+    emitShort(compiler, nameConstant);
+    // A local class can be named by its own functions.
+    initializeVariable(compiler);
+
+    if (match(parser, TOKEN_IS)) {
+        parsePrecedence(compiler, PREC_CALL);
+        emitOp(compiler, OP_INHERIT);
+    }
+
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before class body");
+    while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
+        if (match(parser, TOKEN_VAR)) {
+            fieldDeclaration(compiler);
+        } else if (match(parser, TOKEN_FUN)) {
+            if (isKeyword(parser->current)) {
+                advance(parser);
+            } else {
+                consume(parser, TOKEN_IDENTIFIER, "Expect function name");
+            }
+            Token function = parser->previous;
+            bool isInit = function.length == 4 && memcmp(function.chars, "init", 4) == 0;
+            functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);
+            emitOp(compiler, OP_CLASS_METHOD);
+            emitShort(compiler, makeIdentifierConstant(compiler, &function));
+        } else {
+            syntaxErrorAtCurrent(parser, "Expect 'var' or 'fun' in a class");
+            advance(parser);
+        }
+        if (parser->panic) {
+            synchronize(parser);
+        }
+    }
+    consume(parser, TOKEN_RIGHT_BRACE, "Unterminated class body");
 
     defineVariable(compiler, global);
 }
@@ -2984,6 +3172,8 @@ static void statement(Compiler *compiler) {
 static void statementBody(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_CLASS)) {
+        classStmt(compiler);
     } else if (match(compiler->parser, TOKEN_VAR)) {
         declarationStmt(compiler, false);
     } else if (match(compiler->parser, TOKEN_DEF)) {

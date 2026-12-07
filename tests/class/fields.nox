@@ -1,0 +1,28 @@
+// Every object has all the fields of its class, in the order they were
+// declared; one without an initial value starts as nil.
+class Point {
+  var x, y;
+  var name = "point";
+  var in = true;
+}
+
+var point = Point();
+print(#point, point.x, point.name, point.in); // Expect: 4 nil point true
+for name, value in point { print(name, value); }
+// Expect: x nil
+// Expect: y nil
+// Expect: name point
+// Expect: in true
+
+// Assigning nil keeps the field.
+point.name = nil;
+print(#point, point.name, point); // Expect: 4 nil Point [x = nil, y = nil, name = nil, in = true]
+
+// Brackets read and assign fields too.
+point["x"] = 5;
+point.y = point["x"] * 2;
+print(point.x, point["y"]); // Expect: 5 10
+
+// A field can hold a function, and be called like one.
+point.name = fun(self) { return self.x; };
+print(point->name(), point.name(point)); // Expect: 5 5

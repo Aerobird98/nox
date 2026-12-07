@@ -1,0 +1,23 @@
+// A class has fields and functions; calling it makes an object.
+class Enemy {
+  var hp = 10;
+  var x, y;
+
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun hit(self, n) { self.hp -= n; return self; }
+  fun alive(self) { return self.hp > 0; }
+}
+
+var enemy = Enemy(3, 4);
+print(enemy.hp, enemy.x, enemy.y); // Expect: 10 3 4
+print(enemy->hit(4)->hit(1).hp, enemy->alive()); // Expect: 5 true
+print(enemy->hit(5)->alive()); // Expect: false
+
+// Objects do not share their fields.
+var other = Enemy(0, 0);
+print(other.hp, enemy.hp); // Expect: 10 0
+
+print(type(Enemy), type(enemy)); // Expect: class object
+print(Enemy); // Expect: class Enemy
+print(enemy); // Expect: Enemy [hp = 0, x = 3, y = 4]
+print("%(enemy) of %(Enemy)"); // Expect: Enemy [hp = 0, x = 3, y = 4] of class Enemy

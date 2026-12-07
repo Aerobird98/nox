@@ -1,0 +1,2 @@
+class Enemy { fun make() { return Enemy(); } }
+Enemy.build(); // Expect runtime error: Enemy has no function 'build'.
