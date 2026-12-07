@@ -30,6 +30,9 @@ static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash)
     string->chars = chars;
     string->hash = hash;
     string->hashed = true;
+    string->capacity = length + 1;
+    string->owner = NULL;
+    string->exposed = false;
 
     if (length > NOX_SHORT_STRING) {
         string->hashed = false;  // Not interned; hashed on demand.
@@ -102,6 +105,76 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
 
 bool noxObjectsEqual(Obj *a, Obj *b) {
     return a->type == OBJ_STRING && b->type == OBJ_STRING && noxStringsEqual((ObjString *)a, (ObjString *)b);
+}
+
+// [a] followed by [b]. Both must be reachable (on the stack, say): this
+// allocates.
+ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
+    int length = a->length + b->length;
+
+    // Short results are interned; so is anything onto a short string, which
+    // is rarely the start of a long build-up.
+    if (a->length <= NOX_SHORT_STRING) {
+        char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
+        memcpy(chars, a->chars, a->length);
+        memcpy(chars + a->length, b->chars, b->length);
+        chars[length] = '\0';
+        return noxTakeString(vm, chars, length);
+    }
+
+    ObjString *result = ALLOCATE_OBJ(vm, ObjString, OBJ_STRING);
+    result->length = 0;
+    result->chars = NULL;
+    result->hash = 0;
+    result->hashed = false;
+    result->capacity = 0;
+    result->owner = NULL;
+    result->exposed = false;
+
+    if (a->owner == NULL && !a->exposed && a->capacity > length) {
+        // Room to spare after [a]: append in place and take the buffer over.
+        // ([b] may be a view of the same buffer; its bytes come before.)
+        memcpy(a->chars + a->length, b->chars, b->length);
+        a->chars[length] = '\0';
+        result->chars = a->chars;
+        result->capacity = a->capacity;
+        a->capacity = 0;
+        a->owner = result;
+    } else {
+        // A new buffer with room for more: strings built piece by piece
+        // then cost one copy per doubling, not one per piece.
+        noxPush(vm, OBJ_VAL(result));
+        int capacity = length + length / 2 + 16;
+        char *chars = ALLOCATE_ARRAY(vm, char, capacity);
+        noxPop(vm);
+        memcpy(chars, a->chars, a->length);
+        memcpy(chars + a->length, b->chars, b->length);
+        chars[length] = '\0';
+        result->chars = chars;
+        result->capacity = capacity;
+    }
+
+    result->length = length;
+    return result;
+}
+
+// The string's bytes followed by a NUL, for C code. A view gets its own
+// buffer first, and the string is never appended to in place afterwards, so
+// the NUL stays put for as long as the string lives. This never starts a
+// collection.
+const char *noxCString(VM *vm, ObjString *string) {
+    string->exposed = true;
+    if (string->owner != NULL) {
+        size_t size = (size_t)string->length + 1;
+        char *chars = (char *)noxRawReallocate(vm, NULL, size);
+        vm->bytesAllocated += size;
+        memcpy(chars, string->chars, (size_t)string->length);
+        chars[string->length] = '\0';
+        string->chars = chars;
+        string->capacity = string->length + 1;
+        string->owner = NULL;
+    }
+    return string->chars;
 }
 
 /* Stringify */
@@ -385,7 +458,9 @@ void noxFreeObject(VM *vm, Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
             ObjString *string = (ObjString *)object;
-            FREE_ARRAY(vm, char, string->chars, string->length + 1);
+            if (string->owner == NULL) {
+                FREE_ARRAY(vm, char, string->chars, string->capacity);
+            }
             FREE(vm, ObjString, object);
             break;
         }

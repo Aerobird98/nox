@@ -948,16 +948,7 @@ dispatch:
                 // the new strings stay reachable while the result is built.
                 vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
                 vm->stackTop[-2] = OBJ_VAL(noxStringifyValue(vm, PEEK2()));
-                ObjString *b = AS_STRING(PEEK1());
-                ObjString *a = AS_STRING(PEEK2());
-
-                int length = a->length + b->length;
-                char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
-                memcpy(chars, a->chars, a->length);
-                memcpy(chars + a->length, b->chars, b->length);
-                chars[length] = '\0';
-
-                ObjString *c = noxTakeString(vm, chars, length);
+                ObjString *c = noxConcatStrings(vm, AS_STRING(PEEK2()), AS_STRING(PEEK1()));
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));
@@ -1146,7 +1137,7 @@ dispatch:
                 // Keep the source alive while compiling, then replace it with
                 // the module's function and closure.
                 PUSH(source);
-                ObjFunction *function = noxCompileModule(vm, name->chars, AS_STRING(source)->chars);
+                ObjFunction *function = noxCompileModule(vm, name->chars, noxCString(vm, AS_STRING(source)));
                 if (function == NULL) {
                     DROP();
                     SYNC_IP(), runtimeError(vm, "Cannot compile module '%s'", name->chars);
