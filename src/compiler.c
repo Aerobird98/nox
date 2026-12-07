@@ -728,7 +728,46 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
-    Number number = strtod(compiler->parser->previous.chars, NULL);
+    const char *chars = compiler->parser->previous.chars;
+    int length = compiler->parser->previous.length;
+    Number number = 0;
+
+    if (length > 2 && chars[0] == '0' && (chars[1] == 'x' || chars[1] == 'X' || chars[1] == 'b' || chars[1] == 'B')) {
+        // Hexadecimal or binary integer; underscores separate digits.
+        int base = (chars[1] == 'x' || chars[1] == 'X') ? 16 : 2;
+
+        for (int i = 2; i < length; i++) {
+            char c = chars[i];
+
+            if (c == '_') {
+                continue;
+            }
+
+            int digit = c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
+            number = number * base + digit;
+        }
+    } else {
+        // Copy the literal without its underscores for strtod.
+        char buffer[128];
+        int count = 0;
+
+        for (int i = 0; i < length; i++) {
+            if (chars[i] == '_') {
+                continue;
+            }
+
+            if (count == (int)sizeof(buffer) - 1) {
+                syntaxError(compiler->parser, "Number literal is too long");
+                return;
+            }
+
+            buffer[count++] = chars[i];
+        }
+
+        buffer[count] = '\0';
+        number = strtod(buffer, NULL);
+    }
+
     emitConstant(compiler, NUMBER_VAL(number));
 }
 

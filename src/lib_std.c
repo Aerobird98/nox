@@ -1067,6 +1067,10 @@ void nox_open_libs(NoxVM *vm) {
     nox_set_field(vm, -2, "pi");
     nox_push_number(vm, HUGE_VAL);
     nox_set_field(vm, -2, "huge");
+    nox_push_number(vm, HUGE_VAL);
+    nox_set_field(vm, -2, "inf");
+    nox_push_number(vm, NAN);
+    nox_set_field(vm, -2, "nan");
     nox_register_module(vm, "math");
 
     newModule(vm, "string", stringFunctions);

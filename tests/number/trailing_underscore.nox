@@ -1,0 +1,1 @@
+print(1_); // Expect syntax error: Malformed number.

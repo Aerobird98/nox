@@ -37,7 +37,10 @@ ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
 
 STRING         -> "\"" <any char except "\"">* "\"" ;
-NUMBER         -> DIGIT+ ( "." DIGIT+ )? ;
+NUMBER         -> DIGITS ( "." DIGITS )? ( ( "e" | "E" ) ( "+" | "-" )? DIGITS )?
+                | "0" ( "x" | "X" ) HEX ( "_"? HEX )*
+                | "0" ( "b" | "B" ) BIT ( "_"? BIT )* ;
+DIGITS         -> DIGIT ( "_"? DIGIT )* ;
 BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
@@ -169,11 +172,15 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   false; // Not *not* false.
   ```
 
-- **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point. There are only two distinct *literal*s for numbers:
+- **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point. Number *literal*s come in a few forms, and an underscore may separate digits in any of them:
 
   ```
-  1234;   // An integer.
-  12.34;  // A decimal number.
+  1234;       // An integer.
+  12.34;      // A decimal number.
+  1.5e3;      // With an exponent: 1500.
+  0xff;       // Hexadecimal: 255.
+  0b1010;     // Binary: 10.
+  1_000_000;  // Underscores make long numbers readable.
   ```
 
 - **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string.Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\n`, `\t` and `\0`:
@@ -716,7 +723,7 @@ The functions everyone needs are always there: `print(...)`, `read()`, `error(va
 
 The rest lives in built-in modules, loaded like any other with `import`:
 
-- **math** – `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan(y, x)`, `exp`, `log(x, base)`, `min(...)`, `max(...)`, `clamp(x, low, high)`, `random()` (in [0, 1)), `random(n)` (an integer in [0, n)), `random(m, n)` (an integer in [m, n]), `seed(n)`, and the constants `pi` and `huge`.
+- **math** – `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan(y, x)`, `exp`, `log(x, base)`, `min(...)`, `max(...)`, `clamp(x, low, high)`, `random()` (in [0, 1)), `random(n)` (an integer in [0, n)), `random(m, n)` (an integer in [m, n]), `seed(n)`, and the constants `pi`, `inf` (infinity, also available as `huge`) and `nan`.
 - **string** – `sub(s, start, end)`, `find(s, part, start)`, `upper`, `lower`, `trim`, `split(s, separator)`, `join(list, separator)`, `rep(s, n)`, `starts(s, prefix)`, `ends(s, suffix)`, `replace(s, old, new)`, `byte(s, position)` and `char(byte, ...)`. Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.
 - **list** – `push(list, value, ...)`, `pop(list)`, `insert(list, position, value)`, `remove(list, position)`, `slice(list, start, end)`, `concat(a, b)`, `reverse(list)`, `index(list, value)`, `contains(list, value)`, `copy(list)` and `sort(list, less)`. `sort` is stable; without `less` it sorts numbers or strings in ascending order.
 - **map** – `keys(map)`, `values(map)` (both in insertion order), `has(map, key)`, `remove(map, key)` and `copy(map)`.

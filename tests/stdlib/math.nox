@@ -6,3 +6,5 @@ print(math.log(8, 2), math.min(3, 1, 2), math.max(3, 1, 2)); // Expect: 3 1 3
 print(math.clamp(5, 0, 3), math.clamp(-1, 0, 3)); // Expect: 3 0
 print(math.sin(0), math.cos(0), math.atan(1, 1) * 4 == math.pi); // Expect: 0 1 true
 print(math.huge > 10 ** 308); // Expect: true
+print(math.inf, -math.inf, math.inf == math.huge, math.inf == 1 / 0); // Expect: inf -inf true true
+print(math.nan, math.nan == math.nan, math.nan != math.nan); // Expect: nan false true
