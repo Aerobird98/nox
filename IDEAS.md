@@ -5,59 +5,80 @@
 - [x] Consider support for imperative programing paradigms.
   - Have statements with side effects alongside expressions.
 - [ ] Consider support for declarative programming paradigms.
+  - **Status:** Decided against.
   - Have “pure” functions, no statements with side effects only expressions.
 - [x] Consider support for functional programing paradigms.
   - Have first-class functions and closures.
 - [ ] Consider support for prototype-based programing paradigms.
+  - **Status:** Deferred, together with methods.
   - Have Finch-like objects and messages.
   - Everything is an object, even built-in types.
 - [ ] Consider support for object-oriented programing paradigms.
+  - **Status:** Deferred: maps with function fields cover it for now.
   - Have Wren-like (or Lox variant) classes, instances, fields and methods.
   - Have them separate or let everything be a class, even built-in types.
 - [ ] Consider support for a hashtag `#` instead of slashes `//` for comments.
+  - **Status:** Decided against: `#` is the length operator.
   - Support multiple syntax for comments at once?
 - [x] Consider support for block-comments like `/* comment */`.
 - [x] Consider support for proper nesting in block-comments like `/* a /* nested /* block */ comment */ . */`.
 - [x] Consider support for the `not` keyword for “logical not” alongside the prefix bang `!`.
-- [ ] Consider support for a power operator like `**`.
-- [ ] Consider support for a modulo operator like `%`.
-- [ ] Consider support for an integer division operator like `//` or use something else.
-- [ ] Consider support for bitwise operators like `&`, `|`, `^`, `~`, `<<` or `>>` while fixing C’s presedence.
+- [x] Consider support for a power operator like `**`.
+- [x] Consider support for a modulo operator like `%`.
+  - **Status:** Floored, like Lua and Python.
+- [x] Consider support for an integer division operator like `//` or use something else.
+  - **Status:** Done as the backslash: `7 \ 2`.
+- [x] Consider support for bitwise operators like `&`, `|`, `^`, `~`, `<<` or `>>` while fixing C’s presedence.
 - [x] Consider support for ampersands `&&` and pipes `||` for “logical and” and “logical or” alongside the keywords `and` and `or`.
 - [x] Consider support for escape sequences in strings like `\\`, `\"`, `\n`, `\t` or `\0`.
 - [ ] Consider support for “short” multiply notation like `2 (2 (2 + 2))` which is the same as `2 * (2 * (2 + 2))`.
-- [ ] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
-- [ ] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`.
+  - **Status:** Decided against.
+- [x] Consider support for chained comparison and equality operators like `a < b < c` and `a == b != c`.
+  - **Status:** Done for `<`, `<=`, `>` and `>=`; equality does not chain.
+- [x] Consider support for allowing the separation of successive digits with an underscore `_` for readability like `10_000` is `10000`.
 - [ ] Consider support for true signed number literals like `-1` or `-1.0` instead of relying on the negate `-` operator as the only way to produce signed numbers. (Trade complexity for speed)
-- [ ] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
-- [ ] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
+  - **Status:** Decided against.
+- [x] Consider support for some fancy notations for number literals like `0.0314159e02`, `0.0314159e+02`, `314.159e-02`, `0xff`, `0x1p-2`, `0x1p+2`, `0x1p02`, `0x2.p10`, `0x1.Fp+0` or `0x1.Fp-0` and others. (Trade complexity for usability)
+  - **Status:** Done: exponents, `0xff` and `0b1010`; no hexadecimal floats.
+- [x] Consider support for compound assignment like `+=`, `-=`, `\=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` or `>>=`.
 - [ ] Consider support for increment, decrement operators like `++` or `--`.
-- [ ] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of relying what the C compiler gives you like `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` on some platforms for consistency. (Trade complexity for consistency)
+  - **Status:** Decided against: `+= 1` is enough.
+- [x] Consider support for `nan`, `-nan`, `inf` and `-inf` as number literals and as the results of operations like `0/0`, `1/0` and `-1/0` respectively instead of relying what the C compiler gives you like `1.#IND`, `-1.#IND`, `1.#INF` and `-1.#INF` on some platforms for consistency. (Trade complexity for consistency)
+  - **Status:** Done as `math.nan` and `math.inf`, printed the same on every platform.
 - [ ] Consider support for C’s ternary (conditional) `?:` operator.
-- [ ] Consider support for a ternary operator using keywords like `condition if expression else expression`.
+  - **Status:** Not needed: `if` is an expression.
+- [x] Consider support for a ternary operator using keywords like `condition if expression else expression`.
+  - **Status:** Done as `if condition { a } else { b }`, and `match` works the same way.
 - [ ] Consider support for the absence of semi-colons in certain conditions.
-- [ ] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
+  - **Status:** Decided against.
+- [x] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
-- [ ] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead or alongside of the dots `..` concatenation operator. (Trade complexity for usability)
+- [x] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead or alongside of the dots `..` concatenation operator. (Trade complexity for usability)
+  - **Status:** Done as `"%(expression)"`, without formatting.
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.
   - It makes sense because the top-level is almost like an implicitly created `main` function.
 - [ ] Consider support for allowing implicit variable declarations with everything uninitialized, initialized to `nil`.
+  - **Status:** Decided against.
   - It would give us a natural way to un-declare a variable and provide a way for safe in-language sandboxing.
   - It would mess up our carefully designed scope rules.
   - Maybe enable it only for the top level global variables?
 - [ ] Consider support for less constrained arity checking, or non at all.
+  - **Status:** Decided against: arity stays strict.
   - If you pass too many arguments, the extra ones will be ignored (or maybe emit an error?). If you don’t pass enough, it will assign `nil` to the missing ones.
   - It makes sense since a parameter without an argument is an uninitialized but declared variable which according to our rules sould be `nil` (not declared, just defined, declaration happens with initialization. Definition has a special marked state between non- and initialized state).
   - Passing too many however sould be an error since the extra ones are unnecessary.
 - [ ] Consider support for overloading by arity in function declarations thus `fun f(a) {}` and `fun f(a, b) {}` are two different functions.
-- [ ] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
+  - **Status:** Deferred.
+- [x] Consider support for in-mutable constant variables declared with `const` like `const PI = 3.14;`.
+  - **Status:** Done with the `def` keyword: `def PI = 3.14;`.
   - Variables declared with `var` are remain mutable.
-- [ ] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
-- [ ] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
-- [ ] Consider support for multi-value returns like `return 1, 2, 3;`.
-- [ ] Consider support for some user-facing APIs.
+- [x] Consider support for multi-variable declarations like `var a, b, c = 1, 2, 3;` or `var a, b, c;`.
+- [x] Consider support for multi-variable assignment like `a, b, c = 3, 2, 1;`.
+- [x] Consider support for multi-value returns like `return 1, 2, 3;`.
+  - **Status:** Done by returning a list and unpacking it: `var a, b = f();`.
+- [x] Consider support for some user-facing APIs.
   - We sould at very least need a way to...
     - Resolve _global_ variables defined in the language from C (and hold onto them),
     - Define _global_ variables accessible by the language, written in C,
@@ -66,32 +87,38 @@
     - Call _native_ functions defined in C from the language.
     - Call _foreign_ functions defined in the language from C (and hold onto them).
   - We also need proper error handling for _native_ functions, like for arity- and/or type releated errors.
-- [ ] Consider support for first-class collections or compound literals.
+- [x] Consider support for first-class collections or compound literals.
+  - **Status:** Done: lists and maps.
   - Arrays like `[ 0, 1, 2, 3 ];` with ordered number keys numbered from `0` and support for any types as values.
   - Dictionaries like `[ a = 0, b = 1, c = d() {} ];` with string keys and support for any types as values.
   - Lua-like tables like dictionaries, with support for all types both as keys and values.
   - C-like structs.
 - [x] Consider support for a length operator like `#` for strings and collections.
-- [ ] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
+- [x] Consider support for subscript operators like `[0]`, `[-1]`, `[2, 3, 5]` to index into strings and collections.
+  - **Status:** Done with a single index and slices like `list[1:3]`; no multi-index.
   - Negative-indices count from the end of strings and collections.
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
-- [ ] Consider support for a field access operator like `.` for collections.
+- [x] Consider support for a field access operator like `.` for collections.
 - [ ] Consider support for a method access operator like `:` for collections.
-- [ ] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
+  - **Status:** Deferred, together with methods.
+- [x] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
+  - **Status:** Done as the `range(start, end, step)` function instead of a literal.
   - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the dots `..` token).
   - Resolve them at compile time, like `0..3` could mean: insert `0, 1, 2, 3` into user code.
-- [ ] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
+- [x] Consider support for special `for` loop statements like `for i in 0..10 {}`, `for i in 0...10 {}`, `for c in string {}` or `for k in collection {}`.
   - These constucts sould always require braces `{ }`.
-- [ ] Consider support for some kind of concurency.
+- [x] Consider support for some kind of concurency.
+  - **Status:** Done: fibers with `yield`.
   - Wren-like *fiber*s.
   - We need to integrate them coherently into the existing ecosystem to play along well with standard functions and closures we already have.
   - Here are a few keywords to think on like `go`, `call`, `try`, `yield`, `abort`, `defer`, `panic`, and `recover`.
-- [ ] Consider support for some kind of modularity.
+- [x] Consider support for some kind of modularity.
   - Handle Cyclic loading gracefully.
-- [ ] Consider support for a proper standard library. (Or leave it to the end-user, but we still need to provide proper API support for it.)
-- [ ] Consider support for a good enough, comprehensive test suite (end-to-end) or unit tests.
-- [ ] Consider support for an automated test runner.
-- [ ] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
+- [x] Consider support for a proper standard library. (Or leave it to the end-user, but we still need to provide proper API support for it.)
+- [x] Consider support for a good enough, comprehensive test suite (end-to-end) or unit tests.
+- [x] Consider support for an automated test runner.
+- [x] Consider support for detailed comments and notes on; or documentation of; the implementation, scemantics, syntax, grammar and basic usage of the language and the user-facing APIs if any.
+  - **Status:** See `docs/`.
 - [ ] Consider optimizing the language implementation to make it faster, more compact, more elegant, more balanced, and more performant.
   - Zero static data,
   - lexer,

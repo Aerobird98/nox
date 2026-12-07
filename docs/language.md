@@ -1,0 +1,744 @@
+# The Nox language
+
+Nox’s syntax is designed to be familiar to people coming from C-like languages while being a bit simpler and more streamlined. It supports mainly functional and imperative programming paradigms.
+
+This is the tour of the whole language. The formal rules are in the [grammar](grammar.md), the built-in functions and modules in the [standard library](stdlib.md).
+
+- [Comments](#comments), [Keywords](#keywords), [Identifiers](#identifiers)
+- [Values](#values)
+- [Expressions](#expressions): [arithmetic](#arithmetic), [comparison](#comparison-and-equality), [logical](#logical), [bitwise](#bitwise), [strings](#string), [indexing and slices](#indexing), [precedence](#precedence-and-associativity)
+- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops](#loops), [functions](#functions), [errors](#errors), [modules](#modules)
+- [Scope](#scope) and closures
+- [Fibers](#fibers)
+
+## Comments
+
+Line-comments begin with slashes `//` and end at the end of the line:
+
+```
+// This is a line-comment.
+```
+
+Block-comments begin with slash-asterisk `/*` and end with asterisk-slash `*/`. They can span multiple lines:
+
+```
+/* This
+   is
+   a
+   multi-line
+   block-comment. */
+```
+
+Unlike C and other languages, block comments can nest in Nox:
+
+```
+/* This is /* a nested */ block-comment. */
+```
+
+This is handy because it lets us easily comment out an entire block of code, even if it already contains block-comments.
+
+## Keywords
+
+One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
+
+```
+and break continue def else false for fun if import in match nil not or return true try var yield
+```
+
+## Identifiers
+
+The rules are similar to C and other languages. Identifiers begin with a letter or underscore and may contain letters, digits, and underscores. Case is sensitive:
+
+```
+hi
+camelCase
+PascalCase
+_under_score
+abc123
+ALL_CAPS
+```
+
+## Values
+
+In Nox’s little universe, the atoms that make up all matter are the built-in **values** and their **literal**s. There are only a few:
+
+- **Booleans** – You can’t code without logic and you can’t logic without Boolean _values_. “true” and “false”, the yin and yang of software. There are two Boolean _values_ and a _literal_ for each one:
+
+  ```
+  true;  // Not false.
+  false; // Not *not* false.
+  ```
+
+- **Numbers** – Since they can represent a wide range of integers as well, Nox only has one kind of number: double-precision floating point. Number *literal*s come in a few forms, and an underscore may separate digits in any of them:
+
+  ```
+  1234;       // An integer.
+  12.34;      // A decimal number.
+  1.5e3;      // With an exponent: 1500.
+  0xff;       // Hexadecimal: 255.
+  0b1010;     // Binary: 10.
+  1_000_000;  // Underscores make long numbers readable.
+  ```
+
+- **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string. Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\%`, `\n`, `\t` and `\0`:
+
+  ```
+  "A string"; // A string.
+  "";         // The empty string.
+  "123";      // This is a string, not a number.
+  ```
+
+- **Functions** – We create them either with `fun` *statement*s or with anonymous `fun` *expression*s, both of which we discuss later on.
+
+- **Lists** – An ordered, growable sequence of *value*s of any type, written in brackets `[ ]`:
+
+  ```
+  [];                // The empty list.
+  [1, "two", [3]];   // Lists can hold anything, even other lists.
+  ```
+
+- **Maps** – A collection of `key = value` pairs, also written in brackets `[ ]`. A bare identifier key is a string, any other key is an _expression_, and a parenthesized identifier uses the variable’s _value_. Any _value_ but `nil` and NaN can be a key. Maps remember the order in which keys were added:
+
+  ```
+  [=];                              // The empty map.
+  [name = "Nox", version = 1];      // String keys.
+  [1 = "one", "two words" = 2];     // Number and string literal keys.
+  [(key) = value];                  // A key taken from a variable.
+  ```
+
+- **Ranges** – The built-in `range` function makes a sequence of evenly spaced numbers without storing them, mostly to count with a `for` … `in` loop. The end is not included:
+
+  ```
+  range(5);         // 0, 1, 2, 3, 4.
+  range(2, 5);      // 2, 3, 4.
+  range(10, 0, -2); // 10, 8, 6, 4, 2: the third argument is the step.
+  ```
+
+- **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
+
+All values in Nox are first-class values. This means that all values can be stored in variables, passed as arguments to other functions, and returned as results. Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
+
+## Expressions
+
+If built-in *value*s and their *literal*s are atoms, then **expression**s must be the molecules. Most of these will be familiar.
+
+### Arithmetic
+
+Nox features the basic arithmetic **operator**s we know and love from C and other languages:
+
+```
+add + me;
+subtract - me;
+multiply * me;
+divide / me;
+modulo % me;
+whole \ division;
+power ** me;
+```
+
+The modulo `%` operator is floored, so the result takes the sign of the divisor, as in Lua and Python: `-7 % 3` is `2`. The backslash `\` operator is **integer division**: it divides and rounds down to a whole number, so `7 \ 2` is `3`, `-7 \ 2` is `-4`, and `a` always equals `(a \ b) * b + a % b`. The power `**` operator is right-associative and binds tighter than a negation on its left, so `2 ** 3 ** 2` is `512` and `-2 ** 2` is `-4`.
+
+The minus `-` operator can be used to negate a number as well:
+
+```
+-negateMe;
+```
+
+### Comparison and Equality
+
+Then we have a few more operators that always return a Boolean result:
+
+```
+less < than;
+lessThan <= orEqual;
+greater > than;
+greaterThan >= orEqual;
+```
+
+All of these operators work on numbers, and it’s an error to pass any other types to them.
+
+Comparisons can be **chained**, as in mathematics: `a < b <= c` means `a < b and b <= c`, except that `b` is evaluated only once. The chain stops at the first comparison that fails, without evaluating what comes after it:
+
+```
+if 0 <= index < #list { }
+low < middle < high;
+```
+
+Only these four operators chain. `==` and `!=` compare the results on their two sides as before, so `a < b == true` still reads as `(a < b) == true`.
+
+We can test two *value*s of any kind for equality or inequality:
+
+```
+1 == 2;         // false
+"cat" != "dog"; // true
+```
+
+Even different types. *Value*s of different types are _never_ equivalent. Nox dislikes implicit type conversions:
+
+```
+3.14 == "pi"; // false
+```
+
+### Logical
+
+The `not` logical operator or a prefix bang `!` returns `false` if its operand is `true`, and vice versa:
+
+```
+not true;  // false
+not false; // true
+
+!true;     // false
+!false;    // true
+```
+
+An `and` logical operator or ampersands `&&` determines if two *value*s are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
+
+```
+true and false; // false
+true and true;  // true
+
+true && false; // false
+true && true;  // true
+```
+
+And an `or` logical operator or pipes `||` determines if _either_ of two *value*s (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
+
+```
+false or false; // false
+false or true;  // true
+
+false || false; // false
+false || true;  // true
+```
+
+### Bitwise
+
+The bitwise operators treat their operands as 32-bit unsigned integers, so the result is never negative: a number is truncated toward zero and wrapped into the range first, which makes `-1` the same as `0xffffffff`:
+
+```
+0b1100 & 0b1010; // 8, and: bits set in both
+0b1100 | 0b1010; // 14, or: bits set in either
+0b1100 ^ 0b1010; // 6, xor: bits set in only one
+~0;              // 4294967295, not: every bit flipped
+1 << 4;          // 16, shift left
+0xff00 >> 8;     // 255, shift right
+```
+
+The shifts fill with zeros, and shifting by 32 or more leaves `0`. Unlike in C, these operators bind tighter than the comparisons, so `flags & mask == 0` tests what it reads as. It’s an error to use them on anything but numbers.
+
+### String
+
+The dots `..` operator is used to concatenate two *value*s of any type as a string:
+
+```
+concatenate .. me;
+```
+
+A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
+
+```
+var name = "Nox";
+"Hello, %(name)!";             // Hello, Nox!
+"2 + 2 = %(2 + 2)";            // 2 + 2 = 4
+"%(#name) letters, 100\%(ish)"; // 3 letters, 100%(ish)
+```
+
+A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
+
+```
+#MeasureMe
+```
+
+### Indexing
+
+Brackets `[ ]` after a list, map or string read one of its elements. Lists and strings are indexed from `0`, and a negative index counts from the end, so `-1` is the last element. Indexing a string gives a one-character string. Reading outside a list or string is an error, while reading a missing map key gives `nil`:
+
+```
+var list = [10, 20, 30];
+list[0];          // 10
+list[-1];         // 30
+"hello"[1];       // "e"
+
+var map = [name = "Nox"];
+map["name"];      // "Nox"
+map.name;         // The same: a dot reads a string key.
+map.missing;      // nil
+```
+
+Lists and maps can be changed in place with any kind of assignment. Assigning at index `#list` appends to a list, and assigning `nil` to a map key removes it:
+
+```
+list[0] = 1;
+list[#list] = 40;  // Append.
+list[1] += 5;
+map.version = 2;
+map.name = nil;    // Remove the key.
+```
+
+A **slice** copies a part of a list or a string: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
+
+```
+var list = [10, 20, 30, 40];
+list[1:3];        // [20, 30]
+list[:2];         // [10, 20]
+list[-2:];        // [30, 40]
+list[:];          // A copy of the whole list.
+"hello world"[:5]; // "hello"
+```
+
+The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents.
+
+### Precedence and associativity
+
+All of these operators have the same precedence and associativity that you’d expect coming from C and other languages. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
+
+| PREC. | OPERATOR                                                             | DESCRIPTION                              | ASSOCIATES |
+| ----- | -------------------------------------------------------------------- | ---------------------------------------- | ---------- |
+| 15    | `identifier` `nil` `true` `false` `"string"` `123`                   | Identifier, Literal                      | Left       |
+| 14    | `( )` `[ ]` `[ : ]` `.`                                              | Call, Index, Slice, Field                | Left       |
+| 13    | `**`                                                                 | Power                                    | Right      |
+| 12    | `!` `not` `-` `#` `~`                                                | Logical not, Negate, Length, Bitwise not | Right      |
+| 11    | `*` `/` `%` `\`                                                     | Multiply, Divide, Modulo, Integer divide | Left       |
+| 10    | `+` `-` `..`                                                         | Add, Subtract, Concatenate               | Left       |
+| 9     | `<<` `>>`                                                            | Shift left, Shift right                  | Left       |
+| 8     | `&`                                                                  | Bitwise and                              | Left       |
+| 7     | `^`                                                                  | Bitwise xor                              | Left       |
+| 6     | `\|`                                                                 | Bitwise or                               | Left       |
+| 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Chained    |
+| 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
+| 3     | `&&` `and`                                                           | Logical and                              | Left       |
+| 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
+| 1     | `=` `+=` `-=` `*=` `/=` `%=` `\=` `**=` `..=` `&=` `\|=` `^=` `<<=` `>>=` | Assignment                         | Right      |
+| 0     |                                                                      |                                          |            |
+
+It shows which *expression*s have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of *expression*s are ordered.
+
+In cases where the precedence isn’t what you want, you can use parentheses `( )` to group stuff:
+
+```
+12 + 12 / 2;   // 18
+(12 + 12) / 2; // 12
+```
+
+## Statements
+
+Nox has both *expression*s and **statement**s. Where an _expression_’s main job is to produce a _value_, a _statement_’s job is to produce an effect.
+
+A semi-colon `;` is used to separate *statement*s:
+
+```
+statement; statement;
+statement;
+```
+
+An _expression_ followed by a semi-colon `;` promotes the _expression_ to _statement-hood_. This is called an **expression statement**:
+
+```
+"expression";
+```
+
+If you want to pack a series of *statement*s where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for *block*s, they also “create” **scopes** which we will discuss later:
+
+```
+{
+  statement;
+  statement;
+}
+```
+
+### Variables
+
+We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamically typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times. This means that variables do not have types, only values do. There are no type definitions in the language. All values carry their own type:
+
+```
+var someVar = "value";
+```
+
+If the initializer is omitted, the variable’s _value_ defaults to `nil`.
+
+```
+var nilVar;
+```
+
+We can reference already defined variables through their identifier:
+
+```
+someVar;
+```
+
+And assign to them with the equality `=` operator. It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
+
+```
+someVar = "value";
+```
+
+Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
+
+```
+count += 1;
+name ..= "!";
+```
+
+### Constants
+
+A `def` *statement* declares a **constant**: a variable that must be given a _value_ and can’t be assigned to afterwards. Assigning to one is an error the compiler reports before the script runs. It is the name that is fixed, not what it refers to: a list or map held by a constant can still change.
+
+```
+def maxSpeed = 120;
+maxSpeed = 130;      // Error: Cannot assign to constant 'maxSpeed'.
+
+def colors = ["red"];
+colors[0] = "green"; // Fine: the list changes, the constant still names it.
+```
+
+### Several values at once
+
+`var` and `def` can declare several names at once, and an assignment can have several targets. With as many *value*s as names, each name gets its own _value_. All *value*s are evaluated before anything is stored, so two variables can be swapped without a helper:
+
+```
+var width, height = 4, 3;
+width, height = height, width;
+print(width, height); // 3 4
+```
+
+With a single _value_ on the right, it must be a list holding exactly one element per name, and it is **unpacked**. This is how a function returns more than one _value_:
+
+```
+fun divide(a, b) {
+    return [(a - a % b) / b, a % b];
+}
+
+var quotient, remainder = divide(17, 5);
+print(quotient, remainder); // 3 2
+```
+
+Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
+
+### if
+
+Nox’s `if` *statement*s are like its `for` loops; the _expression_ need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
+
+```
+if condition {
+    statement;
+    statement;
+}
+else if condition {
+    statement;
+    statement;
+}
+else if condition {
+    statement;
+    statement;
+}
+else {
+    statement;
+    statement;
+}
+```
+
+### match
+
+When one _value_ has to be compared against many, `match` is clearer than a chain of `if`s. The subject is evaluated once and compared with `==` against each case in order. A case may list several *value*s separated by commas. Only the first matching case runs, there is no fall-through, and the optional `else` runs when nothing matched:
+
+```
+match value {
+    1 {
+        statement;
+    }
+    2, 3 {
+        statement;
+    }
+} else {
+    statement;
+}
+```
+
+Without a subject, `match` runs the first case whose _expression_ is truthy, so it is a tidy replacement for long `if`/`else if` chains. Like `if`, the `else` clause can be another `match`:
+
+```
+match {
+    x < 0 { statement; }
+    x > 100, x == 42 { statement; }
+} else match y {
+    "a" { statement; }
+} else {
+    statement;
+}
+```
+
+### Conditional expressions
+
+Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Since there must always be a _value_, the `else` is required. Only the chosen branch is evaluated:
+
+```
+var size = if count > 10 { "big" } else { "small" };
+
+var name = match digit {
+    0 { "zero" }
+    1, 2, 3 { "few" }
+} else { "many" };
+
+return if n < 0 { -n } else { n };
+```
+
+At the start of a statement the two keywords keep their statement meaning.
+
+### Loops
+
+C’s “while” _statement_ is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condition of `for` *statement*s and the braces `{ }` are always required.
+
+```
+for condition {
+    statement;
+    statement;
+}
+```
+
+If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
+
+```
+for {
+    statement;
+    statement;
+}
+```
+
+`break` leaves the innermost loop right away and `continue` jumps straight to its next condition check. Both are only allowed inside a loop.
+
+```
+for {
+    if done { break; }
+    if skip { continue; }
+    statement;
+}
+```
+
+`for` … `in` walks over the elements of a list, the keys of a map (in the order they were added), the characters of a string or the numbers of a range, or resumes a fiber until it finishes (see [Fibers](#fibers)). With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
+
+```
+for item in list {
+    statement;
+}
+for index, item in list {
+    statement;
+}
+for key, value in map {
+    statement;
+}
+for i in range(10) {
+    statement; // i goes from 0 to 9
+}
+```
+
+A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check or the iterable was empty. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
+
+```
+for condition {
+    statement;
+} else for otherCondition {
+    statement;
+} else {
+    statement; // neither loop ran
+}
+```
+
+### Functions
+
+We declare functions with `fun` *statement*s. They are kinds of *literal*s — notations that produce *value*s of a built-in type:
+
+```
+fun someFun() {}
+```
+
+You can declare a function with **parameter**s as well:
+
+```
+fun someFun(a, b) {}
+```
+
+The body of a function is surrounded by braces `{ }` and it functions much like *block*s. Inside them you can return a _value_ using a `return` _statement_. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
+
+```
+fun someFun() {
+  return value;
+}
+```
+
+A function call with **argument**s looks the same as it does in C and other languages:
+
+```
+someFun(a, b);
+```
+
+You can call a function without passing anything to it as well. Remember, functions are first-class in Nox so the parentheses are mandatory:
+
+```
+someFun(); // This is a function call.
+```
+
+If you leave them off, it doesn’t call the function, it just refers to it:
+
+```
+someFun;   // This is just a reference.
+```
+
+Leave off the name and `fun` becomes an _expression_ that produces an **anonymous function**. It can be stored, passed to another function or returned, and like any function it can capture the variables around it:
+
+```
+var add = fun(a, b) { return a + b; };
+
+fun counter() {
+  var n = 0;
+  return fun() { n += 1; return n; };
+}
+
+fun() { print("called right away"); }();
+```
+
+### Errors
+
+Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"List index out of bounds"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
+
+```
+try {
+    error([code = 404, reason = "not found"]);
+} else e {
+    print(e.code);   // 404
+}
+
+try {
+    var count = nil;
+    var sum = count + 1;
+} else e {
+    print(e);        // Operands must be numbers (local 'count' is nil)
+}
+```
+
+The message of a runtime error says what the offending _value_ was and, when it was read straight from a variable or a field, which one: `local 'count'`, `global 'config'`, `upvalue 'total'` or `field 'volume'`. Calling `settings.missing()` reports `Can only call functions and fibers (field 'missing' is nil)`.
+
+### Modules
+
+Code can be split into **modules**. `import name;` runs the module called `name` and binds the _value_ it returns to a variable of the same name. A module is an ordinary script whose variables and functions stay private to it; it usually ends by returning a map of what it wants to share. Each module runs only once, later imports reuse its _value_, and a module that imports itself (even through others) is an error. Where modules come from is up to the application embedding Nox; the `nox` command looks for `name.nox` next to the script it runs:
+
+```
+// shapes.nox
+fun area(w, h) { return w * h; }
+return [area = area];
+
+// main.nox
+import shapes;
+print(shapes.area(2, 3)); // 6
+```
+
+## Scope
+
+Nox is a lexically scoped language. A variable usage thus refers to the preceding declaration with the same identifier in the innermost scope that encloses the _expression_ where the variable is used. Too much? Read on.
+
+In Nox, every _block_ “creates” a scope which can have its own variables visible only inside its body:
+
+```
+{
+  var a = 1;
+  print(a);       // 1
+  {
+    var b = 2;
+    print(a);     // 1
+    print(b);     // 2
+    {
+      var c = 3;
+      print(a);   // 1
+      print(b);   // 2
+      print(c);   // 3
+    }
+    print(a);     // 1
+    print(b);     // 2
+    //print(c);   // Error: Undefined variable 'c'.
+  }
+  print(a);       // 1
+  //print(b);     // Error: Undefined variable 'b'.
+  //print(c);     // Error: Undefined variable 'c'.
+}
+```
+
+It’s an error to have two variables with the same identifier in the same scope:
+
+```
+{
+  var a = 1;
+  var a = 1; // Error: Variable is already in scope near 'a'.
+}
+```
+
+But it’s OK to have two variables with the same identifier in different scopes, even when the scopes overlap such that both are visible at the same time. That’s _shadowing_ and is not an error:
+
+```
+{
+  var a = 1;
+  print(a);    // 1
+  {
+    var a = 2;
+    print(a);  // 2
+  }
+}
+```
+
+Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures**. A variable used by a closure is called an **upvalue** inside its body:
+
+```
+fun outer() {
+  var outsideInner = "outside inner";
+
+  fun inner() {
+    print(outsideInner);
+  }
+
+  return inner;
+}
+
+var fn = outer();
+fn();
+```
+
+Here, `inner()` accesses a variable declared outside of its body in the surrounding function. For that to work, `inner()` has to “hold on” to references to any surrounding variables that it uses so that they stay around even after `outer()` has returned, so the above example will print "outside inner".
+
+## Fibers
+
+A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `done(fiber)` tells whether that has happened:
+
+```
+var gen = fiber(fun() {
+  yield 1;
+  yield 2;
+  return 3;
+});
+print(gen(), gen(), gen());   // 1 2 3
+print(done(gen));             // true
+
+var echo = fiber(fun(x) {      // The first call's argument goes to x.
+  for true {
+    x = yield x * 2;            // Later ones arrive here.
+  }
+});
+print(echo(1), echo(5));      // 2 10
+```
+
+`for` … `in` resumes a fiber until it is done, so a fiber works as a generator. What it finally returns is not a loop value:
+
+```
+fun range(n) {
+  return fiber(fun() {
+    var i = 0;
+    for i < n {
+      yield i;
+      i += 1;
+    }
+  });
+}
+
+for i in range(3) {
+  print(i);                   // 0, 1, 2
+}
+```
+
+An error inside a fiber finishes it and is raised in whoever resumed it, where `try` can catch it. `yield` outside of any fiber is an error, and so is yielding from a function called by a native one (like a `list.sort` comparator), because the native’s C frame can’t be suspended. At the top level of a script `yield` is a syntax error.

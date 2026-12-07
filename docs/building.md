@@ -1,0 +1,39 @@
+# Building and running
+
+Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3. On Windows `make.bat` drives the same makefile with MinGW, with or without a Unix shell on the `PATH`.
+
+- Run `make` or `make GG=0` to build like _normal_.
+- Run `make GG=1` to build in verbose _debug_.
+- Run `make clean` to clean built files.
+- Run `make test` to build and run the test suite (needs Python 3).
+- Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
+- Values are NaN-boxed (8 bytes) and the interpreter dispatches with computed gotos on GCC and Clang. `make NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0"` builds the portable configuration (a tagged union and a plain `switch`), for platforms where pointers don't fit in 48 bits.
+- Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--lua` / `--wren` / `--python` time idiomatic versions of the same programs in Lua, Wren and Python as reference points (`--lua-bin` and `--wren-bin` name the interpreters; Wren's is `wren_cli`).
+
+## The source tree
+
+The source is split into a small library and a command line interpreter:
+
+- `include/nox.h` – the public C API, the only header an embedding application needs.
+- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`, `error`) and the standard library (`lib_std.c`). Internal names are prefixed with `nox`, public ones with `nox_`.
+- `cli/` – the `nox` executable, built only on top of `nox.h`.
+- `examples/embed.c` – an embedding example (`make example`).
+- `tests/api/api_test.c` – tests for the C API, run by `make test`.
+
+## Running scripts and the REPL
+
+Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately. An _expression_ typed without its semicolon is evaluated and its _value_ printed. Input that isn’t finished yet, like a function whose block is still open, continues on the next line; an empty line gives up on it:
+
+```
+x> 1 + 2
+3
+x> fun double(n) {
+..   return n * 2;
+.. }
+x> double(21)
+42
+```
+
+If you run it with a single _argument_, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension. Actually the compiler does not complain if you pass it any other file extension as long as it contains valid source code.
+
+Otherwise it will signal an error.
