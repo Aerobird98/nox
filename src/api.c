@@ -1,5 +1,7 @@
 /* The public C API declared in include/nox.h. */
 
+#include <math.h>
+
 #include "memory.h"
 #include "vm.h"
 
@@ -176,6 +178,11 @@ void nox_push_bool(NoxVM *vm, bool value) {
 }
 
 void nox_push_number(NoxVM *vm, double value) {
+    if (value != value) {
+        // Any NaN from the host becomes the plain one: with NaN boxing an
+        // arbitrary NaN payload could pass for another kind of value.
+        value = (double)NAN;
+    }
     noxPush(vm, NUMBER_VAL(value));
 }
 
@@ -209,16 +216,14 @@ NoxType nox_type(NoxVM *vm, int index) {
     }
 
     Value value = *slot;
-    switch (value.type) {
-        case VAL_NIL:
-        case VAL_UNDEFINED:
-            return NOX_TYPE_NIL;
-        case VAL_BOOL:
-            return NOX_TYPE_BOOL;
-        case VAL_NUMBER:
-            return NOX_TYPE_NUMBER;
-        case VAL_OBJ:
-            break;
+    if (IS_NUMBER(value)) {
+        return NOX_TYPE_NUMBER;
+    }
+    if (IS_BOOL(value)) {
+        return NOX_TYPE_BOOL;
+    }
+    if (!IS_OBJ(value)) {
+        return NOX_TYPE_NIL;  // nil (or an undefined global's slot).
     }
 
     switch (OBJ_TYPE(value)) {
@@ -561,7 +566,7 @@ NoxType nox_get_global(NoxVM *vm, const char *name) {
     Value slot;
     if (noxTableGet(&vm->globals, identifier, &slot)) {
         value = vm->globalValues.values[(int)AS_NUMBER(slot)];
-        if (value.type == VAL_UNDEFINED) {
+        if (IS_UNDEFINED(value)) {
             value = NIL_VAL;
         }
     }

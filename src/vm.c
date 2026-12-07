@@ -791,7 +791,7 @@ dispatch:
             CASE(OP_GET_GLOBAL) {
                 uint16_t slot = READ_SHORT();
                 Value value = vm->globalValues.values[slot];
-                if (value.type == VAL_UNDEFINED) {
+                if (IS_UNDEFINED(value)) {
                     SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
@@ -805,7 +805,7 @@ dispatch:
             }
             CASE(OP_SET_GLOBAL) {
                 uint16_t slot = READ_SHORT();
-                if (vm->globalValues.values[slot].type == VAL_UNDEFINED) {
+                if (IS_UNDEFINED(vm->globalValues.values[slot])) {
                     SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
@@ -1219,7 +1219,28 @@ dispatch:
             CASE(OP_CALL) {
                 uint8_t argCount = READ_BYTE();
                 SYNC_IP();
-                if (!callValue(vm, PEEKN(argCount), argCount)) {
+                Value callee = PEEKN(argCount);
+
+                // Fast path: a script function with the right arity, a free
+                // frame and room on the stack (the common case). Anything
+                // else, errors included, goes through callValue. Frame
+                // capacities are powers of two up to FRAMES_MAX, so a free
+                // frame is never past the limit.
+                if (IS_OBJ(callee) && OBJ_TYPE(callee) == OBJ_CLOSURE) {
+                    ObjClosure *closure = AS_CLOSURE(callee);
+                    ObjFunction *function = closure->function;
+                    if (argCount == function->arity && vm->frameCount < vm->frameCapacity &&
+                        (vm->stackTop - vm->stack) + function->maxSlots <= vm->stackCapacity) {
+                        frame = &vm->frames[vm->frameCount++];
+                        frame->closure = closure;
+                        frame->ip = ip = function->chunk.code.values;
+                        frame->slots = slots = vm->stackTop - argCount - 1;
+                        frame->module = NULL;
+                        DISPATCH();
+                    }
+                }
+
+                if (!callValue(vm, callee, argCount)) {
                     goto handleError;
                 }
 
