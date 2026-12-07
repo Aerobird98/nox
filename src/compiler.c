@@ -8,6 +8,10 @@
     #include "debug.h"
 #endif
 
+// How many open brackets the parser keeps track of; deeper ones count as
+// plain ones.
+#define NOX_MAX_BRACKETS 512
+
 typedef struct sParser {
     VM *vm;
     const char *chunk;  // The name of the chunk, for error messages.
@@ -18,6 +22,12 @@ typedef struct sParser {
 
     bool hadError;
     bool panic;
+
+    // The brackets that are open where the parser is, innermost last:
+    // whether each is the `[` of an index or slice, directly inside which a
+    // colon separates the bounds of a slice and does not call a method.
+    bool subscripts[NOX_MAX_BRACKETS];
+    int bracketCount;
 
     // The compiler is recursive: nested expressions, blocks and functions
     // use the C stack. Past NOX_MAX_NESTING the compilation is given up
@@ -193,7 +203,50 @@ static void leaveNesting(Parser *parser, int levels) {
     parser->nesting -= levels;
 }
 
+// Keeps track of the open brackets as their tokens are consumed. A string
+// piece that ends with "%(" opens one too, and the piece that follows the
+// interpolated expression closes it with its ")".
+static void trackBrackets(Parser *parser, Token token) {
+    bool closes = false;
+    bool opens = false;
+    switch (token.type) {
+        case TOKEN_LEFT_PAREN:
+        case TOKEN_LEFT_BRACKET:
+        case TOKEN_LEFT_BRACE:
+            opens = true;
+            break;
+        case TOKEN_RIGHT_PAREN:
+        case TOKEN_RIGHT_BRACKET:
+        case TOKEN_RIGHT_BRACE:
+            closes = true;
+            break;
+        case TOKEN_STRING:
+        case TOKEN_INTERPOLATION:
+            closes = token.length > 0 && token.chars[0] == ')';
+            opens = token.type == TOKEN_INTERPOLATION;
+            break;
+        default:
+            return;
+    }
+
+    if (closes && parser->bracketCount > 0) {
+        parser->bracketCount--;
+    }
+    if (opens) {
+        if (parser->bracketCount < NOX_MAX_BRACKETS) {
+            parser->subscripts[parser->bracketCount] = false;
+        }
+        parser->bracketCount++;
+    }
+}
+
+// Whether the parser is directly inside the brackets of an index or slice.
+static bool inSubscript(Parser *parser) {
+    return parser->bracketCount > 0 && parser->bracketCount <= NOX_MAX_BRACKETS && parser->subscripts[parser->bracketCount - 1];
+}
+
 static void advance(Parser *parser) {
+    trackBrackets(parser, parser->current);
     parser->previous = parser->current;
 
     for (;;) {
@@ -336,6 +389,7 @@ static const int stackEffects[] = {
     [OP_OR] = 0,
     [OP_LOOP] = 0,
     [OP_CALL] = 0,
+    [OP_METHOD] = 1,  // The receiver becomes the function and the receiver.
     [OP_CLOSURE] = 1,
     [OP_RETURN] = -1,
     [OP_ADD_CONST] = 0,
@@ -691,6 +745,11 @@ static void parsePrecedence(Compiler *compiler, Precedence precedence) {
 // Continues an expression whose prefix part has already been compiled.
 static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign) {
     while (precedence <= getRule(compiler->parser->current.type)->precedence) {
+        // Directly inside index brackets a colon is the slice's, as in
+        // `list[first:last]`; a method call there goes in parentheses.
+        if (compiler->parser->current.type == TOKEN_COLON && inSubscript(compiler->parser)) {
+            break;
+        }
         advance(compiler->parser);
         ParseFn infixRule = getRule(compiler->parser->previous.type)->infix;
         infixRule(compiler, canAssign);
@@ -1163,6 +1222,42 @@ static void call(Compiler *compiler, bool canAssign) {
     adjustSlots(compiler, -argCount);
 }
 
+// `receiver:name(arguments)` calls the function in the receiver's field
+// `name` with the receiver as its first argument, ahead of the ones given:
+// `receiver.name(receiver, arguments)`, with the receiver evaluated once.
+static bool isKeyword(Token token);
+
+static void method(Compiler *compiler, bool canAssign) {
+    Parser *parser = compiler->parser;
+    (void)canAssign;
+
+    if (isKeyword(parser->current)) {
+        advance(parser);
+    } else {
+        consume(parser, TOKEN_IDENTIFIER, "Expect method name after ':'");
+    }
+    uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after method name");
+
+    emitOp(compiler, OP_METHOD);
+    emitShort(compiler, name);
+
+    int argCount = 1;  // The receiver.
+    if (!check(parser, TOKEN_RIGHT_PAREN)) {
+        do {
+            expression(compiler);
+            argCount++;
+            if (argCount == UINT8_MAX) {
+                syntaxError(parser, "Too many arguments");
+            }
+        } while (match(parser, TOKEN_COMMA));
+    }
+    consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
+    emitOp(compiler, OP_CALL);
+    emitByte(compiler, argCount);
+    adjustSlots(compiler, -argCount);
+}
+
 static void unary(Compiler *compiler, bool canAssign) {
     // Remember the operator.
     TokenType operatorType = compiler->parser->previous.type;
@@ -1536,6 +1631,10 @@ static void indexAccess(Compiler *compiler, bool canAssign) {
 // can be left out.
 static void subscript(Compiler *compiler, bool canAssign) {
     Parser *parser = compiler->parser;
+    // The `[` was just consumed: mark it as this kind of bracket.
+    if (parser->bracketCount > 0 && parser->bracketCount <= NOX_MAX_BRACKETS) {
+        parser->subscripts[parser->bracketCount - 1] = true;
+    }
     bool isSlice = check(parser, TOKEN_COLON);
     if (isSlice) {
         emitOp(compiler, OP_NIL);
@@ -1999,7 +2098,7 @@ static ParseRule rules[] = {
     {unary, binary, PREC_TERM},          // TOKEN_MINUS
     {NULL, binary, PREC_TERM},           // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},             // TOKEN_SEMICOLON
-    {NULL, NULL, PREC_NONE},             // TOKEN_COLON
+    {NULL, method, PREC_CALL},           // TOKEN_COLON
     {unary, NULL, PREC_NONE},            // TOKEN_TILDE
     {NULL, binary, PREC_FACTOR},         // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},         // TOKEN_STAR
@@ -3004,6 +3103,9 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.panic = false;
     parser.nesting = 0;
     parser.aborted = false;
+    parser.bracketCount = 0;
+    parser.current.type = TOKEN_ERROR;  // Nothing consumed yet.
+    parser.current.length = 0;
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));

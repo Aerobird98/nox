@@ -7,7 +7,7 @@ This is the tour of the whole language. The formal rules are in the [grammar](gr
 - [Comments](#comments), [Keywords](#keywords), [Identifiers](#identifiers)
 - [Values](#values)
 - [Expressions](#expressions): [arithmetic](#arithmetic), [comparison](#comparison-and-equality), [logical](#logical), [bitwise](#bitwise), [strings](#string), [indexing and slices](#indexing), [precedence](#precedence-and-associativity)
-- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops and list building](#loops), [functions](#functions), [errors](#errors), [modules](#modules)
+- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops and list building](#loops), [functions](#functions), [method calls](#method-calls), [errors](#errors), [modules](#modules)
 - [Scope](#scope) and closures
 - [Fibers](#fibers)
 
@@ -301,7 +301,7 @@ All of these operators have the same precedence and associativity that you’d e
 | PREC. | OPERATOR                                                             | DESCRIPTION                              | ASSOCIATES |
 | ----- | -------------------------------------------------------------------- | ---------------------------------------- | ---------- |
 | 15    | `identifier` `nil` `true` `false` `"string"` `123`                   | Identifier, Literal                      | Left       |
-| 14    | `( )` `[ ]` `[ : ]` `.`                                              | Call, Index, Slice, Field                | Left       |
+| 14    | `( )` `[ ]` `[ : ]` `.` `:`                                          | Call, Index, Slice, Field, Method call   | Left       |
 | 13    | `**`                                                                 | Power                                    | Right      |
 | 12    | `!` `not` `-` `#` `~`                                                | Logical not, Negate, Length, Bitwise not | Right      |
 | 11    | `*` `/` `%` `\`                                                     | Multiply, Divide, Modulo, Integer divide | Left       |
@@ -636,6 +636,45 @@ fun counter() {
 }
 
 fun() { print("called right away"); }();
+```
+
+### Method calls
+
+Nox has no classes. An object is a map, and its functions are fields like any other. Such a function needs the object it works on, so it takes it as its first parameter, by convention named `self`:
+
+```
+fun Counter(start) {
+  return [
+    count = start,
+    add = fun(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.count; }
+  ];
+}
+
+var counter = Counter(1);
+counter.add(counter, 2);
+```
+
+Writing the object twice gets old quickly, so a colon `:` does it for you. `object:name(arguments)` looks up the field `name` in the object and calls it with the object itself as the first argument. The object is evaluated only once, and the calls chain:
+
+```
+counter:add(2);              // The same as counter.add(counter, 2).
+counter:add(1):add(1):get(); // 5
+```
+
+A colon is always a call, so parentheses must follow the name, and like a field the name can be a keyword. It works on maps and on the userdata values of a host program. On anything else it is an error, and so is calling a name the object does not have:
+
+```
+counter:reset(); // Error: Can only call functions and fibers (method 'reset' is nil).
+```
+
+A dot and a colon never do the same thing by accident: `counter.get()` passes no arguments at all, and fails right there because `get` expects one.
+
+There is one place where the colon already means something: directly inside index brackets it separates the bounds of a [slice](#indexing). A method call there goes in parentheses:
+
+```
+list[a:b];         // A slice from a to b.
+list[(object:n())]; // An index: the result of the call.
 ```
 
 ### Errors

@@ -1,0 +1,2 @@
+var object = [get = fun(self) { return 1; }];
+print(object:get); // Expect syntax error: Expect left paren '(' after method name near ')'.

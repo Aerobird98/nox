@@ -1486,6 +1486,7 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_OR] = &&op_OP_OR,
         [OP_LOOP] = &&op_OP_LOOP,
         [OP_CALL] = &&op_OP_CALL,
+        [OP_METHOD] = &&op_OP_METHOD,
         [OP_CLOSURE] = &&op_OP_CLOSURE,
         [OP_YIELD] = &&op_OP_YIELD,
         [OP_RETURN] = &&op_OP_RETURN,
@@ -2357,6 +2358,41 @@ dispatch:
                     }
                 }
                 ip -= offset;
+                DISPATCH();
+            }
+            CASE(OP_METHOD) {
+                // receiver:name(...): the receiver becomes the function in
+                // its field `name`, then the receiver, the first argument.
+                Value name = READ_CONSTANT();
+                Value receiver = PEEK1();
+                Value function = NIL_VAL;
+                if (IS_MAP(receiver)) {
+                    MapEntry *entry = smallMapFind(AS_MAP(receiver), name);
+                    if (entry != NULL) {
+                        function = entry->value;
+                    } else {
+                        noxMapGet(AS_MAP(receiver), name, &function);
+                    }
+                } else if (IS_USERDATA(receiver)) {
+                    // May call the type's get function.
+                    PUSH(receiver);
+                    PUSH(name);
+                    SYNC_IP();
+                    if (!userdataGet(vm)) {
+                        goto handleError;
+                    }
+                    LOAD_FRAME();
+                    function = POP();
+                } else {
+                    SYNC_IP(), operandError(vm, "Only maps and userdata have methods", receiver, 0, NULL);
+                    goto handleError;
+                }
+                if (IS_NIL(function)) {
+                    SYNC_IP(), runtimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
+                    goto handleError;
+                }
+                vm->stackTop[-1] = function;
+                PUSH(receiver);
                 DISPATCH();
             }
             CASE(OP_CALL) {
