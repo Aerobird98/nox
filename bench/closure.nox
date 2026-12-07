@@ -1,0 +1,13 @@
+fun counter() {
+  var n = 0;
+  return fun() { n += 1; return n; };
+}
+var total = 0;
+var i = 0;
+for i < 2000 {
+  var c = counter();
+  var j = 0;
+  for j < 500 { total += c(); j += 1; }
+  i += 1;
+}
+print(total);

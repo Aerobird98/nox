@@ -1,0 +1,4 @@
+fun set() {
+  notYet = 1; // Expect runtime error: Undefined variable 'notYet'.
+}
+set();
