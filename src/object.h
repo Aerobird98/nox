@@ -126,6 +126,7 @@ struct sObjMap {
     int entryCount;     // Used entries, deleted ones included.
     int entryCapacity;
     int live;           // Entries, which is what `#` reports.
+    int scanned;        // Entries the collector has marked so far (as in ObjList).
     int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
     int indexCapacity;  // Always zero or a power of two.
     MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.

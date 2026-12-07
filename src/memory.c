@@ -284,13 +284,26 @@ static void blackenObject(VM *vm, Obj *object) {
             break;
         }
         case OBJ_MAP: {
+            // A large map goes a piece at a time, like a long list.
             ObjMap *map = (ObjMap *)object;
-            for (int i = 0; i < map->entryCount; i++) {
+            int count = map->entryCount;
+            int start = vm->gcVerifying || map->scanned > count ? 0 : map->scanned;
+            int end = count;
+            if (!vm->gcVerifying && vm->gcChunked && end - start > GC_SCAN_CHUNK / 2) {
+                end = start + GC_SCAN_CHUNK / 2;
+            }
+            if (!vm->gcVerifying) {
+                map->scanned = end < count ? end : 0;
+                if (end < count) {
+                    pushGray(vm, object);
+                }
+            }
+            for (int i = start; i < end; i++) {
                 noxMarkValue(vm, map->entries[i].key);
                 noxMarkValue(vm, map->entries[i].value);
             }
-            if (map->entryCount > MAP_INLINE_ENTRIES) {
-                vm->gcWork += (size_t)map->entryCount * sizeof(MapEntry);
+            if (count > MAP_INLINE_ENTRIES) {
+                vm->gcWork += (size_t)(end - start) * sizeof(MapEntry);
             }
             break;
         }
