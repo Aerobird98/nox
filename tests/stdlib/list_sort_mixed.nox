@@ -1,0 +1,2 @@
+import list;
+list.sort([1, "a"]); // Expect runtime error: Cannot compare number with string (pass a comparison function to sort).

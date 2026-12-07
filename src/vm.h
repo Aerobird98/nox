@@ -87,6 +87,8 @@ struct NoxVM {
     int handlerCount;
 
     NoxHandle *handles;
+
+    uint64_t randomState;  // For math.random.
 };
 
 void noxInitVM(VM *vm, const NoxConfig *config);
@@ -102,6 +104,9 @@ bool noxEnsureStack(VM *vm, int needed);
 /* Call the value at stackTop[-argCount - 1] and run it to completion,
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
+
+// The stack slot for a C API index, or NULL if there is no value there.
+Value *noxApiSlot(VM *vm, int index);
 
 // Read and write `object[key]`. They return NULL, or an error message.
 const char *noxGetIndex(VM *vm, Value object, Value key, Value *result);

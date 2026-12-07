@@ -118,7 +118,7 @@ int main(int argc, const char *argv[]) {
         return 70;  // EX_SOFTWARE
     }
 
-    nox_open_base(vm);
+    nox_open_libs(vm);
 
     NoxResult result = NOX_OK;
 

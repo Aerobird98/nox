@@ -11,11 +11,13 @@ expectations written in comments:
     // Expect syntax error: <stderr text>    (exit code 65)
 """
 import re, subprocess, sys, pathlib
+# Test files are UTF-8 whatever the platform's locale; never fail on printing.
+sys.stdout.reconfigure(errors="replace")
 nox = sys.argv[1] if len(sys.argv) > 1 else "./nox"
 root = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "tests")
 fails = []; n = 0
 for f in sorted(root.rglob("*.nox")):
-    src = f.read_text()
+    src = f.read_text(encoding="utf-8")
     # Modules that tests import start with a `// Module` line.
     if src.startswith("// Module"): continue
     exp = []; rt = None; se = []
@@ -26,7 +28,7 @@ for f in sorted(root.rglob("*.nox")):
         else: exp.append(txt)
     n += 1
     try:
-        p = subprocess.run([nox, str(f)], capture_output=True, text=True, timeout=10)
+        p = subprocess.run([nox, str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     except subprocess.TimeoutExpired:
         fails.append((f, "TIMEOUT")); continue
     out = p.stdout.splitlines(); err = p.stderr
