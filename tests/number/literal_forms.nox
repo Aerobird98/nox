@@ -1,0 +1,32 @@
+// Exponents.
+print(1e3);     // Expect: 1000
+print(1E3);     // Expect: 1000
+print(2.5e-3);  // Expect: 0.0025
+print(1e+2);    // Expect: 100
+print(12.5e1);  // Expect: 125
+print(1e308 * 10 == 1 / 0); // Expect: true
+
+// Hexadecimal and binary integers.
+print(0xff);        // Expect: 255
+print(0XFF);        // Expect: 255
+print(0x0);         // Expect: 0
+print(0xdead_beef); // Expect: 3735928559
+print(0b1010);      // Expect: 10
+print(0B1);         // Expect: 1
+print(0b1111_0000); // Expect: 240
+print(0x1fffffffffffff); // Expect: 9007199254740991
+
+// Underscores separate digits.
+print(10_000);      // Expect: 10000
+print(1_000_000.5); // Expect: 1000000.5
+print(1_0.2_5);     // Expect: 10.25
+print(1e1_0);       // Expect: 10000000000
+
+// A leading zero is still decimal.
+print(010); // Expect: 10
+
+// The exponent needs digits, otherwise the letter is not part of it.
+var list = [1, 2];
+print(1 .. "e"); // Expect: 1e
+print(-0x10);    // Expect: -16
+print(0xff + 1); // Expect: 256

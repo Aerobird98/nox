@@ -169,19 +169,66 @@ static Token identifier(Lexer *lexer) {
     return makeToken(lexer, identifierType(lexer));
 }
 
+static bool isHexDigit(char c) {
+    return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+static bool isBinaryDigit(char c) {
+    return c == '0' || c == '1';
+}
+
+// Consumes a run of digits. An underscore may separate two digits, as in
+// 10_000, so it is only taken when a digit follows it.
+static void digits(Lexer *lexer, bool (*isValid)(char c)) {
+    for (;;) {
+        if (isValid(peek(lexer))) {
+            advance(lexer);
+        } else if (peek(lexer) == '_' && isValid(peekNext(lexer))) {
+            advance(lexer);
+        } else {
+            break;
+        }
+    }
+}
+
 static Token number(Lexer *lexer) {
-    while (isDigit(peek(lexer))) {
+    // Hexadecimal (0xff) and binary (0b1010) integers.
+    if (lexer->source[0] == '0' && (peek(lexer) == 'x' || peek(lexer) == 'X') && isHexDigit(peekNext(lexer))) {
         advance(lexer);
+        digits(lexer, isHexDigit);
+    } else if (lexer->source[0] == '0' && (peek(lexer) == 'b' || peek(lexer) == 'B') &&
+               isBinaryDigit(peekNext(lexer))) {
+        advance(lexer);
+        digits(lexer, isBinaryDigit);
+    } else {
+        digits(lexer, isDigit);
+
+        // Look for a fractional part.
+        if (peek(lexer) == '.' && isDigit(peekNext(lexer))) {
+            // Consume the ".".
+            advance(lexer);
+            digits(lexer, isDigit);
+        }
+
+        // Look for an exponent: 1e3, 2.5E-4.
+        if (peek(lexer) == 'e' || peek(lexer) == 'E') {
+            char next = peekNext(lexer);
+
+            if (isDigit(next) || ((next == '+' || next == '-') && isDigit(lexer->current[2]))) {
+                advance(lexer);
+                advance(lexer);
+                digits(lexer, isDigit);
+            }
+        }
     }
 
-    // Look for a fractional part.
-    if (peek(lexer) == '.' && isDigit(peekNext(lexer))) {
-        // Consume the ".".
-        advance(lexer);
-
-        while (isDigit(peek(lexer))) {
+    // A letter or digit glued to a number (12abc, 0b12, 0xfg) is a mistake.
+    if (isAlpha(peek(lexer)) || isDigit(peek(lexer))) {
+        while (isAlpha(peek(lexer)) || isDigit(peek(lexer))) {
             advance(lexer);
         }
+
+        return errorToken(lexer, "Malformed number.");
     }
 
     return makeToken(lexer, TOKEN_NUMBER);

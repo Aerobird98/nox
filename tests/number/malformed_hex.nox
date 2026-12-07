@@ -1,0 +1,1 @@
+print(0xfg); // Expect syntax error: Malformed number.
