@@ -722,3 +722,35 @@ bool nox_fiber_done(NoxVM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
     return slot != NULL && IS_FIBER(*slot) && AS_FIBER(*slot)->status == FIBER_DONE;
 }
+
+/* Garbage collector */
+
+void nox_gc_collect(NoxVM *vm) {
+    noxCollectGarbage(vm);
+}
+
+bool nox_gc_step(NoxVM *vm, int kilobytes) {
+    size_t bytes = kilobytes > 0 ? (size_t)kilobytes * 1024 : GC_STEP_BYTES;
+    return noxCollectStep(vm, bytes / 100 * (size_t)vm->gcStepMultiplier);
+}
+
+void nox_gc_stop(NoxVM *vm) {
+    vm->gcStopped = true;
+}
+
+void nox_gc_start(NoxVM *vm) {
+    vm->gcStopped = false;
+}
+
+size_t nox_gc_bytes(NoxVM *vm) {
+    return vm->bytesAllocated;
+}
+
+void nox_gc_tune(NoxVM *vm, int pause, int stepMultiplier) {
+    if (pause > 0) {
+        vm->gcPause = pause < 100 ? 100 : pause;
+    }
+    if (stepMultiplier > 0) {
+        vm->gcStepMultiplier = stepMultiplier < 100 ? 100 : stepMultiplier;
+    }
+}

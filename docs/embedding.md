@@ -50,4 +50,23 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
 - **Modules** – `nox_register_module` makes a value (usually a map of native functions) importable by name. `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
 - **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. `nox_new_range` makes what `range` does. They return `false` on a bad container or key instead of raising an error.
+- **Garbage collector** – it is incremental: a collection is cut into small steps that run as the script allocates, so the program never stops for a whole collection. Nothing needs to be done for it to work. A host with a rhythm of its own can drive it: `nox_gc_stop` turns the automatic steps off, `nox_gc_step(vm, kilobytes)` does a slice when there is time to spare (it returns `true` when a cycle has finished), `nox_gc_start` hands control back. `nox_gc_collect` runs a full collection, `nox_gc_bytes` tells how much memory the VM’s objects use and `nox_gc_tune(vm, pause, stepMultiplier)` trades memory for work: the heap may grow to `pause` percent of what survived the last cycle before the next one starts (200 by default), and the collector works at `stepMultiplier` percent of the speed of allocation (400 by default).
 - **Fibers** – `nox_new_fiber` makes a fiber from a script function, `nox_call` resumes it (at most one argument; the result is what it yielded or returned), and `nox_fiber_done` tells whether it has finished. A game can keep a fiber per entity and resume each one every frame.
+
+## The collector in a game loop
+
+Left alone, the collector takes its steps whenever the script allocates. A game that would rather pay for collection at a moment of its own choosing, after the frame is drawn, stops it and steps it by hand:
+
+```c
+nox_gc_stop(vm);
+
+while (running) {
+    update(vm);            // Calls into scripts; nothing is collected here.
+    render();
+    nox_gc_step(vm, 64);   // A slice of collection, sized like 64 KB of allocation.
+}
+```
+
+The steps have to keep up with what the scripts allocate per frame, or the heap grows; `nox_gc_bytes` shows whether they do. A larger step, or several while there is time left in the frame, catches up.
+
+A native function that stores a value inside a userdata of its own does not need to tell the collector anything: userdata hold no Nox values. Everything else goes through the API, which does the bookkeeping.

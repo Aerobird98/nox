@@ -1,0 +1,19 @@
+// Values stored into objects the collector may already have looked at.
+fun churn(n) {
+    var junk = nil;
+    for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// Interned strings that die and are asked for again while the sweep has
+// not reached them yet. Each name is held for 20 steps and asked for again
+// 20 steps after it was dropped, so whenever marking ends some name is dead
+// but about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+    var held = ring[step % 20];
+    if step >= 20 and num(held[5:]) != (step - 20) % 40 { ok = false; }
+    ring[step % 20] = "name " .. (step % 40);
+    churn(2);
+}
+print(ok); // Expect: true

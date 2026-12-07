@@ -29,4 +29,16 @@ There is no Wren version of the string benchmark: joining a hundred thousand str
 
 These are small programs and the numbers move with the machine and the compiler, so read them as an order of magnitude: Nox runs in the same class as the reference Lua interpreter. Run `make bench` to measure on your own machine.
 
+## Garbage collection pauses
+
+The collector is incremental: a cycle is split into steps that run as the script allocates. What matters for a game or anything interactive is the longest single step, since that is how long the script is held up. The programs in `bench/gc/` measure it (`make NOX_FLAGS=-DNOX_GC_TRACE`, then run them); here against the stop-the-world collector Nox had up to 0.28, on Linux x86-64 with GCC 13 at `-O3`:
+
+| program | what it does                                    | longest pause before | longest pause now | peak heap before | peak heap now |
+| ------- | ----------------------------------------------- | -------------------- | ----------------- | ---------------- | ------------- |
+| frames  | 5,000 entities updated for 300 frames           | 3.4 ms               | 0.26 ms           | 5.9 MB           | 6.9 MB        |
+| tree    | a tree of 262,000 nodes, many short-lived trees | 25 ms                | 0.09 ms           | 64 MB            | 62 MB         |
+| heap    | 300,000 records in one list, steady garbage     | 87 ms                | 7 ms              | 205 MB           | 224 MB        |
+
+The total time spent collecting and the running time of the programs stayed the same or went down. The heap peaks a little higher because the script keeps allocating while a cycle is under way. A single object is still looked at in one piece, which is what the `heap` program shows: its 300,000-element list alone takes a few milliseconds.
+
 [wren]: https://wren.io

@@ -1,0 +1,37 @@
+// Values stored into objects the collector may already have looked at.
+fun churn(n) {
+    var junk = nil;
+    for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// A map field that is assigned again and again, and list.insert.
+import list;
+var state = [current = nil, count = 0];
+var queue = [];
+var ok = true;
+for i in range(250) {
+    state.current = ["current " .. i];
+    list.insert(queue, 0, ["queued " .. i]);
+    if #queue > 20 { list.pop(queue); }
+    churn(8);
+    if state.current[0] != "current " .. i or queue[0][0] != "queued " .. i { ok = false; }
+}
+for i, q in queue {
+    if type(q[0]) != "string" { ok = false; }
+}
+print(ok); // Expect: true
+
+// Closures that capture several variables whose scope ends right away.
+var triples = [];
+for i in range(200) {
+    var a = ["a" .. i];
+    var b = ["b" .. i];
+    var c = ["c" .. i];
+    triples[#triples] = fun() { return a[0] .. b[0] .. c[0]; };
+    churn(4);
+}
+ok = true;
+for i, f in triples {
+    if f() != "a%(i)b%(i)c%(i)" { ok = false; }
+}
+print(ok); // Expect: true

@@ -748,6 +748,69 @@ static void testStringViews(void) {
     nox_free(vm);
 }
 
+static void testCollector(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "Point", newPoint);
+
+    // A full collection frees what is unreachable, right away.
+    CHECK(nox_eval(vm, "script", "var keep = []; for i in range(2000) { keep[i] = [i, \"item \" .. i]; }") == NOX_OK);
+    nox_gc_collect(vm);
+    size_t full = nox_gc_bytes(vm);
+    CHECK(full > 0);
+    CHECK(nox_eval(vm, "script", "keep = nil;") == NOX_OK);
+    nox_gc_collect(vm);
+    CHECK(nox_gc_bytes(vm) < full / 2);
+
+    // Stopped, nothing is collected however much is allocated...
+    finalized = 0;
+    nox_gc_stop(vm);
+    size_t before = nox_gc_bytes(vm);
+    CHECK(nox_eval(vm, "script", "for i in range(20000) { var p = Point(i, i); var junk = [i, i]; }") == NOX_OK);
+    CHECK(finalized == 0);
+    CHECK(nox_gc_bytes(vm) > before + 1024 * 1024);
+
+    // ...until the host steps the collector itself, a slice at a time. A
+    // cycle that was under way finishes first; the one after it frees
+    // everything that was already garbage when it began.
+    int steps = 0;
+    int cycles = 0;
+    while (cycles < 2 && steps < 1000000) {
+        if (nox_gc_step(vm, 16)) {
+            cycles++;
+        }
+        steps++;
+    }
+    CHECK(cycles == 2);
+    CHECK(steps > 10);  // It took many slices, not one long pause.
+    CHECK(finalized == 20000);
+    CHECK(nox_gc_bytes(vm) < before + 64 * 1024);
+
+    // Scripts run normally in between the slices of a cycle.
+    CHECK(nox_eval(vm, "script", "var live = for i in range(3000) { [value = i] };") == NOX_OK);
+    bool ok = true;
+    for (int i = 0; i < 400; i++) {
+        nox_gc_step(vm, 1);
+        if (nox_eval(vm, "script", "live[#live] = [value = #live]; live[0] = [value = 0];") != NOX_OK) {
+            ok = false;
+        }
+    }
+    CHECK(ok);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var sum = 0; for item in live { sum += item.value; } print(sum);") == NOX_OK);
+    CHECK(strcmp(output, "5778300\n") == 0);
+
+    // Started again, it keeps the heap bounded by itself.
+    nox_gc_start(vm);
+    nox_gc_tune(vm, 150, 800);
+    nox_gc_tune(vm, 0, 0);  // Zero keeps the settings.
+    nox_gc_collect(vm);
+    size_t settled = nox_gc_bytes(vm);
+    CHECK(nox_eval(vm, "script", "for i in range(200000) { var junk = [i, i, i]; }") == NOX_OK);
+    CHECK(nox_gc_bytes(vm) < settled * 3 + 4 * 1024 * 1024);
+
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -891,6 +954,7 @@ int main(void) {
     testRanges();
     testFibers();
     testStringViews();
+    testCollector();
     testHostProtection();
     testSeparateVMs();
 

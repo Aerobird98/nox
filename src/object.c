@@ -11,7 +11,7 @@
 Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)noxReallocate(vm, NULL, 0, size);
     object->type = type;
-    object->isMarked = false;
+    object->mark = vm->gcWhite;
     object->size = size;
     object->next = vm->objects;
     vm->objects = object;
@@ -99,6 +99,8 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
     ObjString *string = noxTableFindString(&vm->strings, chars, length, hash);
     if (string == NULL) {
         string = allocateShortString(vm, chars, length, hash);
+    } else {
+        noxResurrect(vm, (Obj *)string);
     }
     noxPush(vm, OBJ_VAL(string));
     FREE_ARRAY(vm, char, chars, length + 1);
@@ -114,6 +116,7 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
         uint32_t hash = noxHashChars(chars, length);
         ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
         if (interned != NULL) {
+            noxResurrect(vm, (Obj *)interned);
             return interned;
         }
         return allocateShortString(vm, chars, length, hash);
@@ -204,6 +207,7 @@ ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
         result->capacity = a->capacity;
         a->capacity = 0;
         a->owner = result;
+        noxBarrierObject(vm, result);
     } else {
         // A new buffer with room for more: strings built piece by piece
         // then cost one copy per doubling, not one per piece.
@@ -583,7 +587,10 @@ void noxFreeObject(VM *vm, Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
             ObjString *string = (ObjString *)object;
-            if (string->owner == NULL && !IS_INLINE_STRING(string)) {
+            if (IS_INLINE_STRING(string)) {
+                // Interned: the string table must not find it any more.
+                noxTableDel(&vm->strings, string);
+            } else if (string->owner == NULL) {
                 FREE_ARRAY(vm, char, string->chars, string->capacity);
             }
             // A short string's allocation includes its bytes.

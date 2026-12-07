@@ -1644,10 +1644,21 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
     leaveNesting(parser, 1);
 }
 
-// Compiles the body of a for expression, appending its value to the list in
-// [listSlot]. A body that is an `if` may leave out the `else`: an iteration
-// that takes no branch adds nothing, which filters the elements.
-static void collectValue(Compiler *compiler, int listSlot) {
+// What the body of a for expression needs to know about its loop.
+typedef struct {
+    int listSlot;    // The slot of the list being built.
+    int scopeDepth;  // Locals deeper than this are popped by break.
+    int breakJumps[UINT8_COUNT];
+    int breakCount;
+} Collect;
+
+static void discardLocals(Compiler *compiler, int depth);
+
+// Compiles the body of a for expression, appending its value to the list. A
+// body that is an `if` may leave out the `else`: an iteration that takes no
+// branch adds nothing, which filters the elements. A branch may also be just
+// `break`, which ends the loop with the list as it is.
+static void collectValue(Compiler *compiler, Collect *collect) {
     Parser *parser = compiler->parser;
     if (!enterNesting(parser, 1)) {
         return;
@@ -1657,28 +1668,38 @@ static void collectValue(Compiler *compiler, int listSlot) {
         expression(compiler);
         consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
         int thenJump = emitJump(compiler, OP_JUMP_IF_FALSE);
-        collectValue(compiler, listSlot);
+        collectValue(compiler, collect);
         consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
 
         if (match(parser, TOKEN_ELSE)) {
             int elseJump = emitJump(compiler, OP_JUMP);
             patchJump(compiler, thenJump);
             if (check(parser, TOKEN_IF)) {
-                collectValue(compiler, listSlot);
+                collectValue(compiler, collect);
             } else {
                 consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
-                collectValue(compiler, listSlot);
+                collectValue(compiler, collect);
                 consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
             }
             patchJump(compiler, elseJump);
         } else {
             patchJump(compiler, thenJump);
         }
+    } else if (match(parser, TOKEN_BREAK)) {
+        if (check(parser, TOKEN_SEMICOLON)) {
+            syntaxErrorAtCurrent(parser, "In a for expression 'break' stands alone in its branch, without ';'");
+        }
+        discardLocals(compiler, collect->scopeDepth);
+        if (collect->breakCount == UINT8_COUNT) {
+            syntaxError(parser, "Too many breaks in loop");
+        } else {
+            collect->breakJumps[collect->breakCount++] = emitJump(compiler, OP_JUMP);
+        }
     } else if (check(parser, TOKEN_RIGHT_BRACE)) {
         syntaxErrorAtCurrent(parser, "Expect expression: the body of a for expression needs a value");
     } else {
         emitOp(compiler, OP_GET_LOCAL);
-        emitByte(compiler, (uint8_t)listSlot);
+        emitByte(compiler, (uint8_t)collect->listSlot);
         expression(compiler);
         if (check(parser, TOKEN_SEMICOLON)) {
             syntaxErrorAtCurrent(parser, "The body of a for expression is a single expression without ';'");
@@ -1690,8 +1711,10 @@ static void collectValue(Compiler *compiler, int listSlot) {
     leaveNesting(parser, 1);
 }
 
-// `for name in iterable { value }` where an expression is expected: a new
-// list of the body's value in each iteration.
+// `for ... { value }` where an expression is expected: a new list of the
+// body's value in each iteration. Like the statement it loops over an
+// iterable (`for name in iterable`), while a condition holds (`for
+// condition`) or until a break (`for`).
 //
 // The loop needs real local variables, and a local's index is its stack slot.
 // In the middle of an expression there may be temporaries on the stack, and
@@ -1699,27 +1722,38 @@ static void collectValue(Compiler *compiler, int listSlot) {
 // by hidden locals for the duration and the pending variables set aside.
 //
 //         OP_NEW_LIST              (hidden local: the result)
-//         <iterable>               (hidden local)
-//         <0>                      (hidden local: the iteration position)
-//         OP_FOR_ITER exit
-//   body: OP_GET_LOCAL list, <value>, OP_LIST_APPEND, OP_POP
-//         <pop loop variables>
-//         OP_FOR_ITER exit
+//
+//   over an iterable:                    with a condition:
+//         <iterable>, <0>  (hidden)      start: <condition>
+//         OP_FOR_ITER exit                      OP_JUMP_IF_FALSE exit
+//   body: <collect the value>                   <collect the value>
+//         <pop loop variables>                  OP_LOOP start
+//         OP_FOR_ITER exit                exit:
 //         OP_LOOP body
 //   exit: <pop iterable and position>
+//
+// Collecting the value is OP_GET_LOCAL list, <value>, OP_LIST_APPEND, OP_POP.
+// A break pops the loop variables and jumps to exit.
 static void forExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
 
+    // As in the statement: `for name in` and `for name, name in` iterate,
+    // anything else is a condition.
     Token names[2];
-    int nameCount = 1;
-    consume(parser, TOKEN_IDENTIFIER, "Expect a loop variable: a for expression is 'for name in iterable { value }'");
-    names[0] = parser->previous;
-    if (match(parser, TOKEN_COMMA)) {
-        consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
+    int nameCount = 0;
+    bool startsWithIdentifier = false;
+    if (match(parser, TOKEN_IDENTIFIER)) {
         names[nameCount++] = parser->previous;
+        if (match(parser, TOKEN_COMMA)) {
+            consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
+            names[nameCount++] = parser->previous;
+            consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
+        } else if (!match(parser, TOKEN_IN)) {
+            nameCount = 0;
+            startsWithIdentifier = true;
+        }
     }
-    consume(parser, TOKEN_IN, "Expect 'in': a for expression is 'for name in iterable { value }'");
     if (parser->panic) {
         return;
     }
@@ -1744,45 +1778,80 @@ static void forExpr(Compiler *compiler, bool canAssign) {
 
     emitOp(compiler, OP_NEW_LIST);
     addHiddenLocal(compiler);
-    int listSlot = compiler->localCount - 1;
+
+    Collect collect;
+    collect.listSlot = compiler->localCount - 1;
+    collect.breakCount = 0;
 
     openScope(compiler);
-    expression(compiler);
-    addHiddenLocal(compiler);
-    int iterableSlot = compiler->localCount - 1;
-    emitConstant(compiler, NUMBER_VAL(0));
-    addHiddenLocal(compiler);
-    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+    collect.scopeDepth = compiler->scopeDepth;
 
-    emitOp(compiler, OP_FOR_ITER);
-    emitByte(compiler, (uint8_t)iterableSlot);
-    emitByte(compiler, (uint8_t)nameCount);
-    int emptyJump = compiler->function->chunk.code.count;
-    emitShort(compiler, 0xffff);
+    if (nameCount > 0) {
+        expression(compiler);
+        addHiddenLocal(compiler);
+        int iterableSlot = compiler->localCount - 1;
+        emitConstant(compiler, NUMBER_VAL(0));
+        addHiddenLocal(compiler);
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
 
-    int bodyStart = compiler->function->chunk.code.count;
-    openScope(compiler);
-    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
-    if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
-        syntaxError(parser, "Variable with this name already declared in this scope");
+        emitOp(compiler, OP_FOR_ITER);
+        emitByte(compiler, (uint8_t)iterableSlot);
+        emitByte(compiler, (uint8_t)nameCount);
+        int emptyJump = compiler->function->chunk.code.count;
+        emitShort(compiler, 0xffff);
+
+        int bodyStart = compiler->function->chunk.code.count;
+        openScope(compiler);
+        adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
+        if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
+            syntaxError(parser, "Variable with this name already declared in this scope");
+        }
+        for (int i = 0; i < nameCount; i++) {
+            addLocal(compiler, names[i]);
+            markInitialized(compiler);
+        }
+        collectValue(compiler, &collect);
+        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
+        closeScope(compiler);
+
+        emitOp(compiler, OP_FOR_ITER);
+        emitByte(compiler, (uint8_t)iterableSlot);
+        emitByte(compiler, (uint8_t)nameCount);
+        int exitJump = compiler->function->chunk.code.count;
+        emitShort(compiler, 0xffff);
+        emitLoop(compiler, bodyStart);
+
+        patchJump(compiler, exitJump);
+        patchJump(compiler, emptyJump);
+    } else {
+        int loopStart = compiler->function->chunk.code.count;
+        int exitJump = -1;
+        if (startsWithIdentifier) {
+            // Finish the condition the identifier started.
+            literal(compiler, true);
+            parseInfix(compiler, PREC_ASSIGNMENT, true);
+            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+            exitJump = emitJump(compiler, OP_JUMP_IF_FALSE);
+        } else if (!match(parser, TOKEN_LEFT_BRACE)) {
+            expression(compiler);
+            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+            exitJump = emitJump(compiler, OP_JUMP_IF_FALSE);
+        }
+
+        collectValue(compiler, &collect);
+        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
+        emitLoop(compiler, loopStart);
+
+        if (exitJump >= 0) {
+            patchJump(compiler, exitJump);
+        } else if (collect.breakCount == 0 && !parser->panic) {
+            syntaxError(parser, "A for expression without a condition needs a 'break' to end");
+        }
     }
-    for (int i = 0; i < nameCount; i++) {
-        addLocal(compiler, names[i]);
-        markInitialized(compiler);
+
+    for (int i = 0; i < collect.breakCount; i++) {
+        patchJump(compiler, collect.breakJumps[i]);
     }
-    collectValue(compiler, listSlot);
-    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
-    closeScope(compiler);
-
-    emitOp(compiler, OP_FOR_ITER);
-    emitByte(compiler, (uint8_t)iterableSlot);
-    emitByte(compiler, (uint8_t)nameCount);
-    int exitJump = compiler->function->chunk.code.count;
-    emitShort(compiler, 0xffff);
-    emitLoop(compiler, bodyStart);
-
-    patchJump(compiler, exitJump);
-    patchJump(compiler, emptyJump);
     closeScope(compiler);
 
     // The list stays on the stack as the value; the temporaries below it

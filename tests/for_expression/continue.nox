@@ -1,0 +1,1 @@
+var a = for x in [1] { if x { continue } }; // Expect syntax error: Expect expression near 'continue'.

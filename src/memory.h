@@ -19,6 +19,35 @@ void *noxRawReallocate(VM *vm, void *pointer, size_t newSize);
 
 void noxMarkObject(VM *vm, Obj *object);
 void noxMarkValue(VM *vm, Value value);
+/* A full collection, start to finish. */
 void noxCollectGarbage(VM *vm);
+/* About [budget] units of collection work (one unit is roughly one byte of
+   heap looked at). Returns whether this finished a cycle. */
+bool noxCollectStep(VM *vm, size_t budget);
+/* Has a marked object looked at again: for the ones the program rewrites
+   wholesale, like a fiber whose stack was just saved into it. */
+void noxRegray(VM *vm, Obj *object);
+/* Keeps an object the sweep has not reached yet from being freed: an
+   interned string that is in use again. */
+void noxResurrect(VM *vm, Obj *object);
+
+/* The write barrier. A reference stored into an object on the heap while a
+   collection is marking must go through one of these (storing into a stack
+   slot or a global needs nothing). */
+#define noxBarrier(vm, value)                \
+    do {                                     \
+        if ((vm)->gcState == GC_MARK) {      \
+            noxMarkValue(vm, value);         \
+        }                                    \
+    } while (0)
+#define noxBarrierObject(vm, object)                 \
+    do {                                             \
+        if ((vm)->gcState == GC_MARK) {              \
+            noxMarkObject(vm, (Obj *)(object));      \
+        }                                            \
+    } while (0)
+#ifdef NOX_GC_TRACE
+void noxTraceReport(VM *vm);
+#endif
 
 #endif

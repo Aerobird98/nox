@@ -123,10 +123,21 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
 
-# Like sanitize, but collect garbage on every allocation to flush out GC bugs.
+# Like sanitize, with the collector at its most disruptive. Twice: first a
+# full collection on every allocation, which frees at once anything that is
+# not reachable when it should be; then (NOX_STRESS_GC=N) a sliver of an
+# incremental cycle on every allocation, which checks that nothing the
+# collector has already looked at gets to hide an unmarked object.
+STRESS_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 .PHONY: stress
 stress: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -DNOX_STRESS_GC -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
+	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
+	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test_repl.py ./$(NM)
+	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/embed
+	@ $(MAKE) clean
+	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
