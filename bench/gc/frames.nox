@@ -1,0 +1,19 @@
+// A game loop: a few thousand entities that live on, and temporary values
+// made and dropped every frame.
+var entities = [];
+for i in range(5000) {
+    entities[#entities] = [x = i, y = i * 2, vx = 1, vy = -1, name = "entity " .. i, trail = []];
+}
+
+fun add(a, b) { return [x = a.x + b.x, y = a.y + b.y]; }
+
+for frame in range(300) {
+    for e in entities {
+        var next = add(e, [x = e.vx, y = e.vy]);
+        e.x, e.y = next.x, next.y;
+        if frame % 30 == 0 {
+            e.trail = [next];
+        }
+    }
+}
+print(entities[0].x, entities[4999].y);

@@ -1,0 +1,42 @@
+// A suspended fiber keeps what is on its stack, however many collection
+// steps run between its resumes and whenever in a cycle it was last seen.
+fun churn(n) {
+    var junk = nil;
+    for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+var gen = fiber(fun() {
+    var round = 0;
+    for true {
+        var fresh = ["made in round " .. round, [round]];
+        churn(40);
+        yield fresh;
+        // Still intact after the caller did its own allocating.
+        assert(fresh[1][0] == round, "fiber local lost");
+        round += 1;
+    }
+});
+
+var ok = true;
+for i in range(300) {
+    var got = gen();
+    churn(25);
+    if got[0] != "made in round " .. i or got[1][0] != i { ok = false; }
+}
+print(ok); // Expect: true
+
+// Fibers that resume other fibers: the ones waiting in between stay alive.
+fun chain(depth) {
+    return fiber(fun() {
+        var mine = ["level " .. depth];
+        if depth == 0 {
+            for true { churn(30); yield mine[0]; }
+        }
+        var inner = chain(depth - 1);
+        for true { yield mine[0] .. " > " .. inner(); }
+    });
+}
+var top = chain(3);
+var last = "";
+for i in range(100) { last = top(); churn(10); }
+print(last); // Expect: level 3 > level 2 > level 1 > level 0

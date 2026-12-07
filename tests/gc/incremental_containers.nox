@@ -1,0 +1,24 @@
+// Values stored into objects the collector may already have looked at.
+fun churn(n) {
+    var junk = nil;
+    for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// Long-lived containers that keep getting new contents.
+var list = [];
+var map = [=];
+for i in range(200) {
+    list[#list] = ["item " .. i];
+    map["key " .. (i % 50)] = [value = i, text = "value " .. i];
+    if i % 3 == 0 { list[i \ 2] = ["replaced " .. i]; }
+    churn(20);
+}
+var ok = #list == 200;
+for i in range(50) {
+    var entry = map["key " .. i];
+    if entry.text != "value " .. entry.value { ok = false; }
+}
+for item in list {
+    if type(item[0]) != "string" { ok = false; }
+}
+print(ok); // Expect: true

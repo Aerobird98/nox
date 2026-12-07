@@ -741,6 +741,7 @@ static int listInsert(NoxVM *vm, int argc) {
     noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
     Value *values = list->items.values;
     memmove(values + position + 1, values + position, sizeof(Value) * (count - position));
+    noxBarrier(vm, argument(vm, 3));
     values[position] = argument(vm, 3);
     nox_push_value(vm, 1);
     return 1;

@@ -3,6 +3,7 @@
 #include <limits.h>
 
 #include "memory.h"
+#include "vm.h"
 #include "object.h"
 
 void noxInitByteArray(ByteArray *array) {
@@ -92,6 +93,7 @@ int noxAddLocalInfo(VM *vm, Chunk *chunk, ObjString *name, int slot, int start) 
     }
 
     LocalInfo *info = &chunk->locals[chunk->localCount];
+    noxBarrierObject(vm, name);
     info->name = name;
     info->slot = slot;
     info->start = start;

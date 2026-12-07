@@ -1,0 +1,17 @@
+// Binary trees: one long-lived tree, many short-lived ones.
+fun make(depth) {
+    if depth == 0 { return [left = nil, right = nil]; }
+    return [left = make(depth - 1), right = make(depth - 1)];
+}
+
+fun count(node) {
+    if node.left == nil { return 1; }
+    return 1 + count(node.left) + count(node.right);
+}
+
+var long = make(17);
+var total = 0;
+for i in range(60) {
+    total += count(make(12));
+}
+print(count(long), total);

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  28
+#define NOX_VERSION_MINOR  29
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.28.0"
+#define NOX_VERSION_STRING "0.29.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -245,6 +245,30 @@ int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...);
    form. Always returns 0. */
 int nox_raise(NoxVM *vm);
 int nox_raise_kind(NoxVM *vm, const char *kind);
+
+/* The garbage collector. It runs by itself, a little at a time as the script
+   allocates, so the program never stops for a whole collection. A host with
+   a rhythm of its own (a game with frames) can take the wheel: stop it and
+   call nox_gc_step when there is time to spare. */
+
+/* A full collection, start to finish: frees everything unreachable now. */
+void nox_gc_collect(NoxVM *vm);
+/* A slice of collection: as much as the script allocating [kilobytes] would
+   have paid for (at least one small step). Starts a cycle if none is under
+   way. Returns true when this finished a cycle. Works while stopped. */
+bool nox_gc_step(NoxVM *vm, int kilobytes);
+/* Turn automatic collection off and on again. While stopped the heap only
+   grows unless the host calls nox_gc_step or nox_gc_collect. */
+void nox_gc_stop(NoxVM *vm);
+void nox_gc_start(NoxVM *vm);
+/* The bytes of memory the VM's objects use right now. */
+size_t nox_gc_bytes(NoxVM *vm);
+/* Tuning, both in percent; 0 keeps a setting as it is. [pause] is how large
+   the heap may grow, relative to what survived the last cycle, before the
+   next cycle starts (200: twice as large). [stepMultiplier] is how fast the
+   collector works relative to the allocation (400: four bytes looked at for
+   every byte allocated); larger means shorter cycles made of longer steps. */
+void nox_gc_tune(NoxVM *vm, int pause, int stepMultiplier);
 
 /* Globals. nox_get_global pushes the value (nil if undefined) and returns its
    type; nox_set_global pops the top value into the global. */

@@ -21,9 +21,15 @@ typedef enum eObjType {
     OBJ_ERROR
 } ObjType;
 
+// The collector's colors. An object is born with the VM's current white;
+// marking turns it black; the sweep frees what has the other white.
+#define GC_WHITE0 0
+#define GC_WHITE1 1
+#define GC_BLACK  2
+
 struct sObj {
     ObjType type;
-    bool isMarked;
+    uint8_t mark;  // GC_WHITE0, GC_WHITE1 or GC_BLACK.
     size_t size;
     struct sObj *next;
 };

@@ -79,6 +79,12 @@ struct sObjFiber {
     ObjFiber *caller;  // The fiber that resumed this one (NULL: the main one).
 };
 
+typedef enum eGCState {
+    GC_PAUSE,
+    GC_MARK,
+    GC_SWEEP
+} GCState;
+
 struct NoxVM {
     NoxConfig config;
 
@@ -108,9 +114,27 @@ struct NoxVM {
 
     Obj *objects;
 
-    // Garbage collector state.
+    // Garbage collector state (see memory.c).
     size_t bytesAllocated;
     size_t nextGC;
+    GCState gcState;
+    uint8_t gcWhite;      // The white new objects get: GC_WHITE0 or GC_WHITE1.
+    Obj **sweepCursor;    // Where the sweep goes on: the link to the next object.
+    size_t gcDebt;        // Bytes allocated since the last step of a cycle.
+    size_t gcWork;        // Work done so far in the step that is running.
+    size_t gcLive;        // Bytes that survived marking, less what the sweep freed.
+    int gcPause;          // Tuning, in percent: see GC_PAUSE_PERCENT
+    int gcStepMultiplier; // and GC_STEP_MULTIPLIER.
+    bool gcStopped;       // The host turned automatic collection off.
+    bool gcRunning;       // Inside the collector: no step starts another.
+    bool gcVerifying;     // Stress builds: checking the marks, not marking.
+#ifdef NOX_GC_TRACE
+    struct {
+        double start, total, longest;
+        int cycles, pauses;
+        size_t peak;
+    } gcTrace;
+#endif
     Obj **grayStack;
     int grayCount;
     int grayCapacity;

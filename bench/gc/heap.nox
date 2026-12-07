@@ -1,0 +1,16 @@
+// A large live heap with a steady stream of short-lived garbage on top: a
+// full collection has to walk all of it every time.
+var live = [];
+for i in range(300000) {
+    live[#live] = [id = i, name = "item " .. i, tags = [i, i + 1]];
+}
+
+var sum = 0;
+for i in range(1500000) {
+    var temp = [x = i, y = i * 2];
+    sum += temp.x + temp.y;
+    if i % 1000 == 0 {
+        live[i % #live] = [id = i, name = "new " .. i, tags = [i]];
+    }
+}
+print(sum, #live);
