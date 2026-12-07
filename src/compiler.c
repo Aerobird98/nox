@@ -43,6 +43,10 @@ struct sCompiler {
     Upvalue upvalues[UINT8_COUNT];
 
     int scopeDepth;
+
+    // The number of stack slots in use at the current point of the code,
+    // tracked to compute the function's maxSlots.
+    int slotCount;
 };
 
 typedef enum ePrecedence {
@@ -74,7 +78,7 @@ static void statement(Compiler *compiler);
 
 /* Parser */
 
-static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...) {
+static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va_list args) {
     if (parser->panic) {
         return;
     }
@@ -83,10 +87,7 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...
 
     fprintf(stderr, "line %d: ", token->line);
 
-    va_list args;
-    va_start(args, message);
     vfprintf(stderr, message, args);
-    va_end(args);
 
     switch (token->type) {
         case TOKEN_EOF: {
@@ -111,14 +112,14 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...
 static void syntaxErrorAtCurrent(Parser *parser, const char *message, ...) {
     va_list args;
     va_start(args, message);
-    syntaxErrorAt(parser, &parser->current, message, args);
+    syntaxErrorAtV(parser, &parser->current, message, args);
     va_end(args);
 }
 
 static void syntaxError(Parser *parser, const char *message, ...) {
     va_list args;
     va_start(args, message);
-    syntaxErrorAt(parser, &parser->previous, message, args);
+    syntaxErrorAtV(parser, &parser->previous, message, args);
     va_end(args);
 }
 
@@ -131,7 +132,7 @@ static void advance(Parser *parser) {
             break;
         }
 
-        syntaxErrorAtCurrent(parser, parser->current.chars);
+        syntaxErrorAtCurrent(parser, "%s", parser->current.chars);
     }
 }
 
@@ -194,28 +195,63 @@ static void emitByte(Compiler *compiler, uint8_t byte) {
     emitByteAtLine(compiler, byte, compiler->parser->previous.line);
 }
 
-static uint8_t makeConstant(Compiler *compiler, Value value) {
+// How many values each instruction pushes (positive) or pops (negative).
+// OP_CALL's effect depends on its argument count and is applied separately.
+static const int stackEffects[] = {
+    [OP_CONSTANT] = 1,       [OP_NIL] = 1,          [OP_TRUE] = 1,          [OP_FALSE] = 1,
+    [OP_POP] = -1,           [OP_GET_LOCAL] = 1,    [OP_SET_LOCAL] = 0,     [OP_GET_UPVALUE] = 1,
+    [OP_SET_UPVALUE] = 0,    [OP_CLOSE_UPVALUE] = -1, [OP_GET_GLOBAL] = 1,  [OP_DEFINE_GLOBAL] = -1,
+    [OP_SET_GLOBAL] = 0,     [OP_EQUAL] = -1,       [OP_NOT_EQUAL] = -1,    [OP_GREATER] = -1,
+    [OP_GREATER_EQUAL] = -1, [OP_LESS] = -1,        [OP_LESS_EQUAL] = -1,   [OP_ADD] = -1,
+    [OP_SUBTRACT] = -1,      [OP_MULTIPLY] = -1,    [OP_DIVIDE] = -1,       [OP_NOT] = 0,
+    [OP_NEGATE] = 0,         [OP_CONCAT] = -1,      [OP_LENGTH] = 0,        [OP_JUMP] = 0,
+    [OP_AND] = 0,            [OP_OR] = 0,           [OP_LOOP] = 0,          [OP_CALL] = 0,
+    [OP_CLOSURE] = 1,        [OP_RETURN] = -1,
+};
+
+static void adjustSlots(Compiler *compiler, int delta) {
+    compiler->slotCount += delta;
+    if (compiler->slotCount > compiler->function->maxSlots) {
+        compiler->function->maxSlots = compiler->slotCount;
+    }
+}
+
+static void emitOpAtLine(Compiler *compiler, OpCode op, int line) {
+    emitByteAtLine(compiler, (uint8_t)op, line);
+    adjustSlots(compiler, stackEffects[op]);
+}
+
+static void emitOp(Compiler *compiler, OpCode op) {
+    emitOpAtLine(compiler, op, compiler->parser->previous.line);
+}
+
+static void emitShort(Compiler *compiler, uint16_t value) {
+    emitByte(compiler, (value >> 8) & 0xff);
+    emitByte(compiler, value & 0xff);
+}
+
+static uint16_t makeConstant(Compiler *compiler, Value value) {
     int constant = noxAddConstant(&compiler->function->chunk, value);
 
-    if (constant > UINT8_MAX) {
+    if (constant > UINT16_MAX) {
         syntaxError(compiler->parser, "Too many constants in chunk");
         return 0;
     }
 
-    return (uint8_t)constant;
+    return (uint16_t)constant;
 }
 
-static uint8_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
+static uint16_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
     return makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, identifier->chars, identifier->length)));
 }
 
 static void emitConstant(Compiler *compiler, Value value) {
-    emitByte(compiler, OP_CONSTANT);
-    emitByte(compiler, makeConstant(compiler, value));
+    emitOp(compiler, OP_CONSTANT);
+    emitShort(compiler, makeConstant(compiler, value));
 }
 
 static int emitJump(Compiler *compiler, uint8_t instruction) {
-    emitByte(compiler, instruction);
+    emitOp(compiler, (OpCode)instruction);
     emitByte(compiler, 0xff);
     emitByte(compiler, 0xff);
     return compiler->function->chunk.code.count - 2;
@@ -234,7 +270,7 @@ static void patchJump(Compiler *compiler, int offset) {
 }
 
 static void emitLoop(Compiler *compiler, int loopStart) {
-    emitByte(compiler, OP_LOOP);
+    emitOp(compiler, OP_LOOP);
 
     int offset = compiler->function->chunk.code.count - loopStart + 2;
 
@@ -247,8 +283,8 @@ static void emitLoop(Compiler *compiler, int loopStart) {
 }
 
 static void emitReturn(Compiler *compiler) {
-    emitByte(compiler, OP_NIL);
-    emitByte(compiler, OP_RETURN);
+    emitOp(compiler, OP_NIL);
+    emitOp(compiler, OP_RETURN);
 }
 
 static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *identifier) {
@@ -258,6 +294,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->function = NULL;
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
+    compiler->slotCount = 1;  // Slot zero holds the function being called.
     compiler->function = noxNewFunction(vm, identifier);
     compiler->vm->compiler = compiler;
 
@@ -299,9 +336,9 @@ static void closeScope(Compiler *compiler) {
 
     while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth) {
         if (compiler->locals[compiler->localCount - 1].isUpvalue) {
-            emitByte(compiler, OP_CLOSE_UPVALUE);
+            emitOp(compiler, OP_CLOSE_UPVALUE);
         } else {
-            emitByte(compiler, OP_POP);
+            emitOp(compiler, OP_POP);
         }
         compiler->localCount--;
     }
@@ -408,6 +445,7 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
 
 static void variableLiteral(Compiler *compiler, bool canAssign) {
     uint8_t getOp, setOp;
+    bool isGlobal = false;
     int arg = resolveLocal(compiler, &compiler->parser->previous);
     if (arg != -1) {
         getOp = OP_GET_LOCAL;
@@ -417,18 +455,23 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         setOp = OP_SET_UPVALUE;
     } else {
         arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
+        isGlobal = true;
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
 
     if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
-        emitByte(compiler, setOp);
+        emitOp(compiler, (OpCode)setOp);
     } else {
-        emitByte(compiler, getOp);
+        emitOp(compiler, (OpCode)getOp);
     }
 
-    emitByte(compiler, (uint8_t)arg);
+    if (isGlobal) {
+        emitShort(compiler, (uint16_t)arg);
+    } else {
+        emitByte(compiler, (uint8_t)arg);
+    }
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
@@ -501,11 +544,11 @@ static void literal(Compiler *compiler, bool canAssign) {
             break;
         }
         case TOKEN_TRUE: {
-            emitByte(compiler, OP_TRUE);
+            emitOp(compiler, OP_TRUE);
             break;
         }
         case TOKEN_FALSE: {
-            emitByte(compiler, OP_FALSE);
+            emitOp(compiler, OP_FALSE);
             break;
         }
         case TOKEN_STRING: {
@@ -513,7 +556,7 @@ static void literal(Compiler *compiler, bool canAssign) {
             break;
         }
         case TOKEN_NIL: {
-            emitByte(compiler, OP_NIL);
+            emitOp(compiler, OP_NIL);
             break;
         }
         default: {
@@ -534,8 +577,10 @@ static void call(Compiler *compiler, bool canAssign) {
         } while (match(compiler->parser, TOKEN_COMMA));
     }
     consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
-    emitByte(compiler, OP_CALL);
+    emitOp(compiler, OP_CALL);
     emitByte(compiler, argCount);
+    // The callee and the arguments are replaced by the result.
+    adjustSlots(compiler, -argCount);
 }
 
 static void unary(Compiler *compiler, bool canAssign) {
@@ -551,15 +596,15 @@ static void unary(Compiler *compiler, bool canAssign) {
     switch (operatorType) {
         case TOKEN_NOT:
         case TOKEN_BANG: {
-            emitByteAtLine(compiler, OP_NOT, operatorLine);
+            emitOpAtLine(compiler, OP_NOT, operatorLine);
             break;
         }
         case TOKEN_MINUS: {
-            emitByteAtLine(compiler, OP_NEGATE, operatorLine);
+            emitOpAtLine(compiler, OP_NEGATE, operatorLine);
             break;
         }
         case TOKEN_HASHTAG: {
-            emitByteAtLine(compiler, OP_LENGTH, operatorLine);
+            emitOpAtLine(compiler, OP_LENGTH, operatorLine);
             break;
         }
         default: {
@@ -581,47 +626,47 @@ static void binary(Compiler *compiler, bool canAssign) {
     // Emit the operator instruction.
     switch (operatorType) {
         case TOKEN_BANG_EQUAL: {
-            emitByteAtLine(compiler, OP_NOT_EQUAL, operatorLine);
+            emitOpAtLine(compiler, OP_NOT_EQUAL, operatorLine);
             break;
         }
         case TOKEN_EQUAL_EQUAL: {
-            emitByteAtLine(compiler, OP_EQUAL, operatorLine);
+            emitOpAtLine(compiler, OP_EQUAL, operatorLine);
             break;
         }
         case TOKEN_GREATER: {
-            emitByteAtLine(compiler, OP_GREATER, operatorLine);
+            emitOpAtLine(compiler, OP_GREATER, operatorLine);
             break;
         }
         case TOKEN_GREATER_EQUAL: {
-            emitByteAtLine(compiler, OP_GREATER_EQUAL, operatorLine);
+            emitOpAtLine(compiler, OP_GREATER_EQUAL, operatorLine);
             break;
         }
         case TOKEN_LESS: {
-            emitByteAtLine(compiler, OP_LESS, operatorLine);
+            emitOpAtLine(compiler, OP_LESS, operatorLine);
             break;
         }
         case TOKEN_LESS_EQUAL: {
-            emitByteAtLine(compiler, OP_LESS_EQUAL, operatorLine);
+            emitOpAtLine(compiler, OP_LESS_EQUAL, operatorLine);
             break;
         }
         case TOKEN_DOT_DOT: {
-            emitByteAtLine(compiler, OP_CONCAT, operatorLine);
+            emitOpAtLine(compiler, OP_CONCAT, operatorLine);
             break;
         }
         case TOKEN_PLUS: {
-            emitByteAtLine(compiler, OP_ADD, operatorLine);
+            emitOpAtLine(compiler, OP_ADD, operatorLine);
             break;
         }
         case TOKEN_MINUS: {
-            emitByteAtLine(compiler, OP_SUBTRACT, operatorLine);
+            emitOpAtLine(compiler, OP_SUBTRACT, operatorLine);
             break;
         }
         case TOKEN_STAR: {
-            emitByteAtLine(compiler, OP_MULTIPLY, operatorLine);
+            emitOpAtLine(compiler, OP_MULTIPLY, operatorLine);
             break;
         }
         case TOKEN_SLASH: {
-            emitByteAtLine(compiler, OP_DIVIDE, operatorLine);
+            emitOpAtLine(compiler, OP_DIVIDE, operatorLine);
             break;
         }
         default: {
@@ -633,7 +678,7 @@ static void binary(Compiler *compiler, bool canAssign) {
 static void logicalAnd(Compiler *compiler, bool canAssign) {
     int endJump = emitJump(compiler, OP_AND);
 
-    emitByte(compiler, OP_POP);
+    emitOp(compiler, OP_POP);
     parsePrecedence(compiler, PREC_AND);
 
     patchJump(compiler, endJump);
@@ -642,7 +687,7 @@ static void logicalAnd(Compiler *compiler, bool canAssign) {
 static void logicalOr(Compiler *compiler, bool canAssign) {
     int endJump = emitJump(compiler, OP_OR);
 
-    emitByte(compiler, OP_POP);
+    emitOp(compiler, OP_POP);
     parsePrecedence(compiler, PREC_OR);
 
     patchJump(compiler, endJump);
@@ -658,7 +703,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
     {NULL, NULL, PREC_NONE},          // TOKEN_DOT
     {NULL, binary, PREC_TERM},        // TOKEN_DOT_DOT
-    {unary, NULL, PREC_TERM},         // TOKEN_HASHTAG
+    {unary, NULL, PREC_NONE},         // TOKEN_HASHTAG
     {unary, binary, PREC_TERM},       // TOKEN_MINUS
     {NULL, binary, PREC_TERM},        // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},          // TOKEN_SEMICOLON
@@ -706,7 +751,7 @@ static ParseRule *getRule(TokenType type) {
 static void exprStmt(Compiler *compiler) {
     expression(compiler);
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-    emitByte(compiler, OP_POP);
+    emitOp(compiler, OP_POP);
 }
 
 static void block(Compiler *compiler) {
@@ -728,7 +773,7 @@ static void returnStmt(Compiler *compiler) {
     } else {
         expression(compiler);
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-        emitByte(compiler, OP_RETURN);
+        emitOp(compiler, OP_RETURN);
     }
 }
 
@@ -737,14 +782,16 @@ static void ifStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
 
     int thenJump = emitJump(compiler, OP_AND);
-    emitByte(compiler, OP_POP);
+    emitOp(compiler, OP_POP);
 
     blockStmt(compiler);
 
     int elseJump = emitJump(compiler, OP_JUMP);
 
     patchJump(compiler, thenJump);
-    emitByte(compiler, OP_POP);
+    // On the else path the condition is still on the stack.
+    adjustSlots(compiler, 1);
+    emitOp(compiler, OP_POP);
 
     if (match(compiler->parser, TOKEN_ELSE)) {
         if (match(compiler->parser, TOKEN_IF)) {
@@ -762,24 +809,26 @@ static void forStmt(Compiler *compiler) {
     int loopStart = compiler->function->chunk.code.count;
 
     if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
-        emitByte(compiler, OP_TRUE);
+        emitOp(compiler, OP_TRUE);
     } else {
         expression(compiler);
         consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
     }
 
     int exitJump = emitJump(compiler, OP_AND);
-    emitByte(compiler, OP_POP);
+    emitOp(compiler, OP_POP);
 
     blockStmt(compiler);
 
     emitLoop(compiler, loopStart);
 
     patchJump(compiler, exitJump);
-    emitByte(compiler, OP_POP);
+    // On the exit path the condition is still on the stack.
+    adjustSlots(compiler, 1);
+    emitOp(compiler, OP_POP);
 }
 
-static uint8_t declareVariable(Compiler *compiler, Token *identifier) {
+static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
     if (compiler->scopeDepth == 0) {
         return makeIdentifierConstant(compiler, &compiler->parser->previous);
@@ -809,24 +858,24 @@ static void initializeVariable(Compiler *compiler) {
     compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
 }
 
-static void defineVariable(Compiler *compiler, uint8_t global) {
+static void defineVariable(Compiler *compiler, uint16_t global) {
     if (compiler->scopeDepth > 0) {
         initializeVariable(compiler);
         return;
     }
 
-    emitByte(compiler, OP_DEFINE_GLOBAL);
-    emitByte(compiler, global);
+    emitOp(compiler, OP_DEFINE_GLOBAL);
+    emitShort(compiler, global);
 }
 
 static void varStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
-    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
+    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
 
     if (match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
     } else {
-        emitByte(compiler, OP_NIL);
+        emitOp(compiler, OP_NIL);
     }
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
 
@@ -835,7 +884,7 @@ static void varStmt(Compiler *compiler) {
 
 static void funStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
-    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
+    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
     initializeVariable(compiler);
 
     Compiler functionCompiler;
@@ -853,8 +902,9 @@ static void funStmt(Compiler *compiler) {
             }
 
             consume(functionCompiler.parser, TOKEN_IDENTIFIER, "Expect identifier");
-            uint8_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
+            uint16_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
             defineVariable(&functionCompiler, paramConstant);
+            adjustSlots(&functionCompiler, 1);  // The argument is already on the stack.
         } while (match(functionCompiler.parser, TOKEN_COMMA));
     }
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
@@ -868,8 +918,8 @@ static void funStmt(Compiler *compiler) {
 
     ObjFunction *function = closeCompiler(&functionCompiler);
 
-    emitByte(compiler, OP_CLOSURE);
-    emitByte(compiler, makeConstant(compiler, OBJ_VAL(function)));
+    emitOp(compiler, OP_CLOSURE);
+    emitShort(compiler, makeConstant(compiler, OBJ_VAL(function)));
 
     for (int i = 0; i < function->upvalueCount; i++) {
         emitByte(compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);

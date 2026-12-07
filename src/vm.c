@@ -23,6 +23,13 @@ static void runtimeError(VM *vm, const char *message, ...) {
     fputs(".\n", stderr);
 
     for (int i = vm->frameCount - 1; i >= 0; i--) {
+        // Deep recursion would print thousands of identical lines: show only
+        // the innermost and outermost frames.
+        if (vm->frameCount > 20 && i == vm->frameCount - 11) {
+            fprintf(stderr, "... %d more frames ...\n", vm->frameCount - 20);
+            i = 10;
+        }
+
         CallFrame *frame = &vm->frames[i];
         ObjClosure *closure = frame->closure;
 
@@ -33,6 +40,45 @@ static void runtimeError(VM *vm, const char *message, ...) {
     }
 
     resetStack(vm);
+}
+
+// Make sure the stack can hold [needed] more values above stackTop, growing
+// it if necessary. Growing moves the stack, so every pointer into it (frame
+// slots, open upvalues, stackTop) is relocated.
+static bool ensureStack(VM *vm, int needed) {
+    int used = (int)(vm->stackTop - vm->stack);
+    if (used + needed <= vm->stackCapacity) {
+        return true;
+    }
+
+    if (used + needed > STACK_MAX) {
+        runtimeError(vm, "Stack overflow");
+        return false;
+    }
+
+    int capacity = vm->stackCapacity;
+    while (capacity < used + needed) {
+        capacity *= 2;
+    }
+    if (capacity > STACK_MAX) {
+        capacity = STACK_MAX;
+    }
+
+    Value *oldStack = vm->stack;
+    vm->stack = GROW_ARRAY(Value, vm->stack, vm->stackCapacity, capacity);
+    vm->stackCapacity = capacity;
+
+    if (vm->stack != oldStack) {
+        vm->stackTop = vm->stack + (vm->stackTop - oldStack);
+        for (int i = 0; i < vm->frameCount; i++) {
+            vm->frames[i].slots = vm->stack + (vm->frames[i].slots - oldStack);
+        }
+        for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+            upvalue->location = vm->stack + (upvalue->location - oldStack);
+        }
+    }
+
+    return true;
 }
 
 static bool callValue(VM *vm, Value callee, int argCount) {
@@ -59,6 +105,17 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 
                 if (vm->frameCount == FRAMES_MAX) {
                     runtimeError(vm, "Too many callframes");
+                    return false;
+                }
+
+                if (vm->frameCount == vm->frameCapacity) {
+                    int capacity = vm->frameCapacity * 2;
+                    vm->frames = GROW_ARRAY(CallFrame, vm->frames, vm->frameCapacity, capacity);
+                    vm->frameCapacity = capacity;
+                }
+
+                // The callee and its arguments are already on the stack.
+                if (!ensureStack(vm, closure->function->maxSlots - (argCount + 1))) {
                     return false;
                 }
 
@@ -120,6 +177,12 @@ static void closeUpvalues(VM *vm, Value *last) {
 
 void noxInitVM(VM *vm) {
     vm->compiler = NULL;
+
+    vm->stackCapacity = STACK_INITIAL;
+    vm->stack = ALLOCATE_ARRAY(Value, vm->stackCapacity);
+    vm->frameCapacity = FRAMES_INITIAL;
+    vm->frames = ALLOCATE_ARRAY(CallFrame, vm->frameCapacity);
+
     resetStack(vm);
     vm->objects = NULL;
     noxInitTable(&vm->globals);
@@ -130,9 +193,17 @@ void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
 #define PUSH(value) (*vm->stackTop++ = value)
 #define DROP()      (vm->stackTop--)
 
-    PUSH(OBJ_VAL(noxCopyString(vm, identifier, (int)strlen(identifier))));
-    PUSH(OBJ_VAL(noxNewNative(vm, native, AS_STRING(vm->stack[0]))));
-    noxTableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
+    // Keep both objects on the stack while allocating, relative to the current
+    // top so that this is safe to call even while the VM is running.
+    if (!ensureStack(vm, 2)) {
+        return;
+    }
+
+    ObjString *name = noxCopyString(vm, identifier, (int)strlen(identifier));
+    PUSH(OBJ_VAL(name));
+    ObjNative *function = noxNewNative(vm, native, name);
+    PUSH(OBJ_VAL(function));
+    noxTableSet(&vm->globals, name, OBJ_VAL(function));
     DROP();
     DROP();
 
@@ -141,6 +212,9 @@ void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
 }
 
 void noxFreeVM(VM *vm) {
+    FREE_ARRAY(Value, vm->stack, vm->stackCapacity);
+    FREE_ARRAY(CallFrame, vm->frames, vm->frameCapacity);
+
     noxFreeTable(&vm->globals);
     noxFreeTable(&vm->strings);
 
@@ -161,11 +235,15 @@ static NoxResult run(VM *vm, ObjFunction *function) {
 #define PEEKN(n)        (*(vm->stackTop - 1 - n))
 #define READ_BYTE()     (*frame->ip++)
 #define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
-#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
+#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_SHORT()])
 #define READ_STRING()   AS_STRING(READ_CONSTANT())
 
     if (function == NULL) {
         return NOX_SYNTAX_ERROR;
+    }
+
+    if (!ensureStack(vm, 1)) {
+        return NOX_RUNTIME_ERROR;
     }
 
     PUSH(OBJ_VAL(function));
