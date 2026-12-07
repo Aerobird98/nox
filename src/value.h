@@ -108,6 +108,10 @@ void noxInitValueArray(ValueArray *array);
 void noxWriteValueArray(VM *vm, ValueArray *array, Value value);
 void noxFreeValueArray(VM *vm, ValueArray *array);
 
+// Different objects that are still equal: long strings with the same
+// content (short strings are interned, see object.h).
+bool noxObjectsEqual(Obj *a, Obj *b);
+
 // Inline: it is on the hot path of ==, map lookups and match.
 static inline bool noxValuesEqual(Value a, Value b) {
 #if NOX_NAN_BOXING
@@ -116,7 +120,10 @@ static inline bool noxValuesEqual(Value a, Value b) {
     if (IS_NUMBER(a) && IS_NUMBER(b)) {
         return AS_NUMBER(a) == AS_NUMBER(b);
     }
-    return a == b;
+    if (a == b) {
+        return true;
+    }
+    return IS_OBJ(a) && IS_OBJ(b) && noxObjectsEqual(AS_OBJ(a), AS_OBJ(b));
 #else
     if (a.type != b.type) {
         return false;
@@ -127,7 +134,7 @@ static inline bool noxValuesEqual(Value a, Value b) {
         case VAL_BOOL:
             return AS_BOOL(a) == AS_BOOL(b);
         case VAL_OBJ:
-            return AS_OBJ(a) == AS_OBJ(b);  // Strings are interned.
+            return AS_OBJ(a) == AS_OBJ(b) || noxObjectsEqual(AS_OBJ(a), AS_OBJ(b));
         case VAL_NIL:
         case VAL_UNDEFINED:
             return true;

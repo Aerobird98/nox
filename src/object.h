@@ -26,11 +26,19 @@ struct sObj {
     struct sObj *next;
 };
 
+// Strings of up to NOX_SHORT_STRING bytes are interned: one object per
+// content, so comparing them is comparing pointers. Longer ones (built by
+// concatenation, read from files) are not: hashing them all just to intern
+// them made building strings slow. Their hash is computed the first time it
+// is needed, and they compare by content (see noxStringsEqual).
+#define NOX_SHORT_STRING 40
+
 struct sObjString {
     Obj obj;
     int length;
     char *chars;
     uint32_t hash;
+    bool hashed;
 };
 
 typedef struct sObjNative {
@@ -129,6 +137,22 @@ static inline bool isObjType(Value value, ObjType type) {
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
+uint32_t noxHashChars(const char *chars, int length);
+
+static inline uint32_t noxStringHash(ObjString *string) {
+    if (!string->hashed) {
+        string->hash = noxHashChars(string->chars, string->length);
+        string->hashed = true;
+    }
+    return string->hash;
+}
+
+// Equal content. Short strings are interned, so different objects differ.
+static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
+    return a == b ||
+           (a->length > NOX_SHORT_STRING && a->length == b->length && noxStringHash(a) == noxStringHash(b) &&
+            memcmp(a->chars, b->chars, (size_t)a->length) == 0);
+}
 ObjString *noxStringifyValue(VM *vm, Value value);
 
 ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier);

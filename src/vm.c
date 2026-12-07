@@ -1107,7 +1107,7 @@ dispatch:
                 }
 
                 for (int i = 0; i < vm->frameCount; i++) {
-                    if (vm->frames[i].module == name) {
+                    if (vm->frames[i].module != NULL && noxStringsEqual(vm->frames[i].module, name)) {
                         SYNC_IP(), runtimeError(vm, "Cyclic import of module '%s'", name->chars);
                         goto handleError;
                     }
