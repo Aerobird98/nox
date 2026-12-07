@@ -134,6 +134,7 @@ ObjFunction *noxNewFunction(VM *vm, ObjString *identifier) {
     noxInitChunk(&function->chunk);
     function->arity = 0;
     function->upvalueCount = 0;
+    function->maxSlots = 1;
 
     return function;
 }

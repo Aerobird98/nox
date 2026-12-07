@@ -1,0 +1,20 @@
+// An open upvalue must keep pointing at its variable when the stack grows
+// and moves in memory.
+fun recurse(n) {
+  if n == 0 {
+    return 0;
+  }
+  return recurse(n - 1);
+}
+
+fun outer() {
+  var x = "before";
+  fun get() {
+    return x;
+  }
+  recurse(5000);
+  x = "after";
+  return get();
+}
+
+print(outer()); // Expect: after
