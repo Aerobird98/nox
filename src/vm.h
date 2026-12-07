@@ -173,6 +173,10 @@ struct NoxVM {
 
     uint64_t randomState;  // For math.random.
 
+    // Given back to the allocator when it runs out of memory, so that the
+    // script can be stopped in an orderly way (see memory.c).
+    void *reserve;
+
     // The error of the host's last failed call, for nox_get_error.
     Value lastError;
 
@@ -180,6 +184,7 @@ struct NoxVM {
     // down to zero (see pollSignals in vm.c).
     volatile int interrupted;  // Set by nox_interrupt, maybe from another thread.
     bool heapExceeded;         // The heap grew past config.maxHeap.
+    bool memoryFailed;         // The allocator failed; the reserve was used.
     bool uncatchable;          // The error being raised stops the script.
     long stepLimit;            // Loop iterations and calls per host call; 0: no limit.
     long stepsLeft;
@@ -212,6 +217,12 @@ Value *noxApiSlot(VM *vm, int index);
 // Read and write `object[key]`. They return NULL, or an error message.
 const char *noxGetIndex(VM *vm, Value object, Value key, Value *result);
 const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result);
+
+/* The message noxGetIndex, noxSetIndex and noxSlice return when there is no
+   memory for the result; ERROR_KIND picks the kind of the error to raise for
+   what they return. */
+extern const char noxOutOfMemory[];
+#define ERROR_KIND(error, kind) ((error) == noxOutOfMemory ? "memory" : (kind))
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);

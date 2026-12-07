@@ -239,6 +239,9 @@ static void raiseValue(VM *vm, Value value, const char *kind) {
 
     if (!IS_ERROR(value)) {
         ObjString *message = noxStringifyValue(vm, value);
+        if (message == NULL) {
+            message = noxCopyString(vm, "Error value too large to show", 29);
+        }
         vm->errorRoots[ROOT_MESSAGE] = OBJ_VAL(message);
         makeError(vm, kind, message, value);
     }
@@ -269,6 +272,13 @@ static bool pollSignals(VM *vm) {
         stopScript(vm, "interrupt", "Interrupted");
         return false;
     }
+    if (vm->memoryFailed) {
+        // The script has been running on the reserve since the allocator
+        // failed. What it frees as it unwinds is what the error is made of.
+        vm->memoryFailed = false;
+        stopScript(vm, "memory", "Out of memory");
+        return false;
+    }
     if (vm->heapExceeded) {
         vm->heapExceeded = false;
         stopScript(vm, "memory", "Out of memory: the heap limit was reached");
@@ -293,6 +303,23 @@ static void *growStack(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
     return result;
 }
 
+// Whether a stack can grow to [bytes]; raises an error if not. Asked before
+// growing, since growStack has no way to fail (see memory.c). Like
+// growStack, this never starts a collection.
+static bool stackRoom(VM *vm, size_t bytes) {
+    if (bytes < NOX_LARGE_ALLOCATION) {
+        return true;
+    }
+
+    void *probe = vm->config.reallocate(NULL, bytes, vm->config.userData);
+    if (probe == NULL) {
+        runtimeError(vm, "memory", "%s", noxOutOfMemory);
+        return false;
+    }
+    vm->config.reallocate(probe, 0, vm->config.userData);
+    return true;
+}
+
 bool noxEnsureStack(VM *vm, int needed) {
     int used = (int)(vm->stackTop - vm->stack);
     if (used + needed <= vm->stackCapacity) {
@@ -310,6 +337,10 @@ bool noxEnsureStack(VM *vm, int needed) {
     }
     if (capacity > STACK_MAX) {
         capacity = STACK_MAX;
+    }
+
+    if (!stackRoom(vm, sizeof(Value) * (size_t)capacity)) {
+        return false;
     }
 
     // Growing moves the stack, so every pointer into it (stackTop, frame
@@ -781,6 +812,9 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 
                 if (vm->frameCount == vm->frameCapacity) {
                     int capacity = vm->frameCapacity * 2;
+                    if (!stackRoom(vm, sizeof(CallFrame) * (size_t)capacity)) {
+                        return false;
+                    }
                     vm->frames = (CallFrame *)growStack(vm, vm->frames, sizeof(CallFrame) * vm->frameCapacity, sizeof(CallFrame) * capacity);
                     vm->frameCapacity = capacity;
                 }
@@ -896,6 +930,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->uncatchable = false;
     vm->interrupted = 0;
     vm->heapExceeded = false;
+    vm->memoryFailed = false;
     vm->stepLimit = 0;
     vm->stepsLeft = 0;
     vm->poll = NOX_POLL_INTERVAL;
@@ -963,6 +998,7 @@ void noxFreeVM(VM *vm) {
     }
 
     noxRawReallocate(vm, vm->grayStack, 0);
+    noxReleaseReserve(vm);
 }
 
 // Run until the frame count drops back to [baseFrame].
@@ -1103,6 +1139,8 @@ static bool sliceBound(Value bound, int count, int fallback, int *position) {
     return true;
 }
 
+const char noxOutOfMemory[] = "Out of memory";
+
 const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result) {
     if (!IS_LIST(object) && !IS_STRING(object)) {
         return "Only lists and strings can be sliced";
@@ -1116,12 +1154,19 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
     int length = to > from ? to - from : 0;
 
     if (IS_STRING(object)) {
+        if (!noxCanAllocate(vm, (size_t)length + 1)) {
+            return noxOutOfMemory;
+        }
         *result = OBJ_VAL(noxCopyString(vm, AS_STRING(object)->chars + from, length));
         return NULL;
     }
 
     ObjList *slice = noxNewList(vm);
     noxPush(vm, OBJ_VAL(slice));  // Growing the list may collect.
+    if (!noxValueArrayRoom(vm, &slice->items, length)) {
+        noxPop(vm);
+        return noxOutOfMemory;
+    }
     for (int i = 0; i < length; i++) {
         noxWriteValueArray(vm, &slice->items, AS_LIST(object)->items.values[from + i]);
     }
@@ -1139,6 +1184,9 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
             return error;
         }
         if (position == list->items.count) {
+            if (!noxValueArrayRoom(vm, &list->items, 1)) {
+                return noxOutOfMemory;
+            }
             noxWriteValueArray(vm, &list->items, value);
         } else {
             noxBarrier(vm, value);
@@ -1154,7 +1202,11 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
         if (!noxIsValidMapKey(key)) {
             return "Map key cannot be NaN";
         }
-        noxMapSet(vm, AS_MAP(object), key, value);
+        ObjMap *map = AS_MAP(object);
+        if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
+            return noxOutOfMemory;
+        }
+        noxMapSet(vm, map, key, value);
         return NULL;
     }
 
@@ -1572,10 +1624,22 @@ dispatch:
 
                 // Replace the operands with their string forms in place, so
                 // the new strings stay reachable while the result is built.
-                vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
-                vm->stackTop[-2] = OBJ_VAL(noxStringifyValue(vm, PEEK2()));
+                ObjString *right = noxStringifyValue(vm, PEEK1());
+                if (right != NULL) {
+                    vm->stackTop[-1] = OBJ_VAL(right);
+                }
+                ObjString *left = right != NULL ? noxStringifyValue(vm, PEEK2()) : NULL;
+                if (left == NULL) {
+                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
+                vm->stackTop[-2] = OBJ_VAL(left);
                 if ((int64_t)AS_STRING(PEEK2())->length + AS_STRING(PEEK1())->length > NOX_MAX_STRING) {
                     SYNC_IP(), runtimeError(vm, "overflow", "Resulting string too large");
+                    goto handleError;
+                }
+                if (!noxCanAllocate(vm, noxConcatSize(AS_STRING(PEEK2()), AS_STRING(PEEK1())))) {
+                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 ObjString *c = noxConcatStrings(vm, AS_STRING(PEEK2()), AS_STRING(PEEK1()));
@@ -1628,7 +1692,12 @@ dispatch:
             }
             CASE(OP_LIST_APPEND) {
                 // The list stays on the stack below the value while it grows.
-                noxWriteValueArray(vm, &AS_LIST(PEEK2())->items, PEEK1());
+                ValueArray *items = &AS_LIST(PEEK2())->items;
+                if (items->count == items->capacity && !noxValueArrayRoom(vm, items, 1)) {
+                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
+                noxWriteValueArray(vm, items, PEEK1());
                 DROP();
                 DISPATCH();
             }
@@ -1638,15 +1707,20 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_MAP_INSERT) {
+                ObjMap *map = AS_MAP(PEEKN(2));
+                if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
+                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
                 if (IS_STRING(PEEK2())) {
-                    noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
+                    noxMapSet(vm, map, PEEK2(), PEEK1());
                     DROP();
                     DROP();
                     DISPATCH();
                 }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
-                    SYNC_IP(), runtimeError(vm, "index", "%s", error);
+                    SYNC_IP(), runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     goto handleError;
                 }
                 DROP();
@@ -1673,7 +1747,7 @@ dispatch:
                     if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2())) {
                         operandError(vm, error, PEEK2(), 1, NULL);
                     } else {
-                        runtimeError(vm, "index", "%s", error);
+                        runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
                     goto handleError;
                 }
@@ -1689,7 +1763,7 @@ dispatch:
                     if (!IS_LIST(PEEKN(2)) && !IS_STRING(PEEKN(2))) {
                         operandError(vm, error, PEEKN(2), 2, NULL);
                     } else {
-                        runtimeError(vm, "index", "%s", error);
+                        runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
                     goto handleError;
                 }
@@ -1706,7 +1780,12 @@ dispatch:
                         noxBarrier(vm, PEEK1());
                         entry->value = PEEK1();
                     } else {
-                        noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
+                        ObjMap *map = AS_MAP(PEEKN(2));
+                        if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
+                            SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                            goto handleError;
+                        }
+                        noxMapSet(vm, map, PEEK2(), PEEK1());
                     }
                     vm->stackTop[-3] = PEEK1();
                     DROP();
@@ -1719,7 +1798,7 @@ dispatch:
                     if (!IS_LIST(PEEKN(2)) && !IS_MAP(PEEKN(2))) {
                         operandError(vm, error, PEEKN(2), 2, NULL);
                     } else {
-                        runtimeError(vm, "index", "%s", error);
+                        runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
                     goto handleError;
                 }
@@ -2181,7 +2260,12 @@ handleError:
 /* Interpreter */
 
 NoxResult noxCall(VM *vm, int argCount) {
+    bool ready = true;
     if (vm->nativeDepth == 0) {
+        // No script runs without the reserve that lets it be stopped when
+        // memory runs out.
+        ready = noxAcquireReserve(vm);
+        vm->memoryFailed = false;
         vm->errorState = ERROR_NONE;
         vm->errorValue = NIL_VAL;
         vm->errorHasValue = false;
@@ -2199,9 +2283,14 @@ NoxResult noxCall(VM *vm, int argCount) {
     int baseFrame = vm->frameCount;
     int savedApiStart = vm->apiStart;
 
-    bool ok = callValue(vm, vm->stack[calleeSlot], argCount);
-    if (ok && vm->frameCount > baseFrame) {
-        ok = run(vm, baseFrame) == NOX_OK;
+    bool ok = false;
+    if (!ready) {
+        stopScript(vm, "memory", "Out of memory");
+    } else {
+        ok = callValue(vm, vm->stack[calleeSlot], argCount);
+        if (ok && vm->frameCount > baseFrame) {
+            ok = run(vm, baseFrame) == NOX_OK;
+        }
     }
 
     if (!ok) {
@@ -2224,6 +2313,9 @@ NoxResult noxCall(VM *vm, int argCount) {
             vm->errorState = ERROR_NONE;
             vm->errorValue = NIL_VAL;
             vm->uncatchable = false;
+            // What the script held is garbage now: take the reserve back
+            // for whatever the host does next.
+            noxAcquireReserve(vm);
         }
         return NOX_RUNTIME_ERROR;
     }
@@ -2239,8 +2331,18 @@ NoxResult noxLoad(VM *vm, const char *identifier, const char *source) {
         return NOX_RUNTIME_ERROR;
     }
 
+    if (vm->nativeDepth == 0) {
+        // Without the reserve there is nothing to compile on: the compiler
+        // gives up at once.
+        vm->memoryFailed = !noxAcquireReserve(vm);
+    }
     ObjFunction *function = noxCompile(vm, identifier, source);
     if (function == NULL) {
+        if (vm->nativeDepth == 0 && vm->memoryFailed) {
+            // Out of memory while compiling; what was compiled is garbage.
+            vm->memoryFailed = false;
+            noxAcquireReserve(vm);
+        }
         return NOX_SYNTAX_ERROR;
     }
 

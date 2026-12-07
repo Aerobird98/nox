@@ -48,6 +48,7 @@ void nox_init_config(NoxConfig *config) {
     config->userData = NULL;
     config->load = NULL;
     config->maxHeap = 0;
+    config->fatal = NULL;
 }
 
 /* Lifetime */
@@ -69,6 +70,7 @@ NoxVM *nox_new(const NoxConfig *config) {
         defaults.userData = config->userData;
         defaults.load = config->load;
         defaults.maxHeap = config->maxHeap;
+        defaults.fatal = config->fatal;
     }
 
     // The VM itself comes straight from the allocator: it cannot be counted
@@ -78,7 +80,19 @@ NoxVM *nox_new(const NoxConfig *config) {
         return NULL;
     }
 
+    // So does the block kept for running out of memory. Setting the VM up
+    // allocates; if that already eats the reserve, there is no VM to have.
+    vm->reserve = defaults.reallocate(NULL, NOX_MEMORY_RESERVE, defaults.userData);
+    if (vm->reserve == NULL) {
+        defaults.reallocate(vm, 0, defaults.userData);
+        return NULL;
+    }
+
     noxInitVM(vm, &defaults);
+    if (vm->memoryFailed) {
+        nox_free(vm);
+        return NULL;
+    }
     return vm;
 }
 
@@ -371,6 +385,11 @@ void *nox_to_userdata(NoxVM *vm, int index) {
 const char *nox_stringify(NoxVM *vm, int index, size_t *length) {
     Value *slot = noxApiSlot(vm, index);
     ObjString *string = noxStringifyValue(vm, slot != NULL ? *slot : NIL_VAL);
+    if (string == NULL) {
+        // No room for the text: an empty string, and an error for the script.
+        nox_error_kind(vm, "memory", "Out of memory");
+        string = noxCopyString(vm, "", 0);
+    }
     noxPush(vm, OBJ_VAL(string));
 
     if (length != NULL) {
@@ -481,6 +500,12 @@ bool nox_append(NoxVM *vm, int index) {
     }
 
     ObjList *list = AS_LIST(*slot);
+    if (list->items.count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
+        // No room to grow: an error for the script, if one is running.
+        nox_error_kind(vm, "memory", "Out of memory");
+        vm->stackTop--;
+        return false;
+    }
     noxWriteValueArray(vm, &list->items, vm->stackTop[-1]);
     vm->stackTop--;
     return true;

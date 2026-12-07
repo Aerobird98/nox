@@ -32,6 +32,25 @@ static Value argument(NoxVM *vm, int arg) {
     return slot != NULL ? *slot : NIL_VAL;
 }
 
+// Whether there is memory for [bytes] more; raises an error if not. Large
+// results are checked like this before they are built (see memory.c).
+static bool room(NoxVM *vm, size_t bytes) {
+    if (noxCanAllocate(vm, bytes)) {
+        return true;
+    }
+    nox_error_kind(vm, "memory", "Out of memory");
+    return false;
+}
+
+// The same for [extra] more items in a list.
+static bool listRoom(NoxVM *vm, ObjList *list, int extra) {
+    if (noxValueArrayRoom(vm, &list->items, extra)) {
+        return true;
+    }
+    nox_error_kind(vm, "memory", "Out of memory");
+    return false;
+}
+
 static ObjList *checkList(NoxVM *vm, int arg) {
     Value value = argument(vm, arg);
     if (!IS_LIST(value)) {
@@ -386,6 +405,9 @@ static int changeCase(NoxVM *vm, bool upper) {
     if (s == NULL) {
         return 0;
     }
+    if (!room(vm, (size_t)s->length + 1)) {
+        return 0;
+    }
     char *chars = ALLOCATE_ARRAY(vm, char, s->length + 1);
     for (int i = 0; i < s->length; i++) {
         char c = s->chars[i];
@@ -503,6 +525,9 @@ static int stringJoin(NoxVM *vm, int argc) {
         }
         // The list and the separator are arguments, so they stay alive
         // if this allocation collects.
+        if (!room(vm, total + 1)) {
+            return 0;
+        }
         char *joined = ALLOCATE_ARRAY(vm, char, total + 1);
         size_t end = 0;
         for (int i = 0; i < count; i++) {
@@ -535,6 +560,12 @@ static int stringJoin(NoxVM *vm, int argc) {
     }
     int parts = nox_get_top(vm) - first + 1;
 
+    if (length > INT_MAX) {
+        return nox_error_kind(vm, "overflow", "List too long to join");
+    }
+    if (!room(vm, length + 1)) {
+        return 0;
+    }
     char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
     size_t at = 0;
     for (int i = 0; i < parts; i++) {
@@ -568,6 +599,9 @@ static int stringRep(NoxVM *vm, int argc) {
     }
 
     int length = s->length * times;
+    if (!room(vm, (size_t)length + 1)) {
+        return 0;
+    }
     char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
     for (int i = 0; i < times; i++) {
         memcpy(chars + i * s->length, s->chars, s->length);
@@ -624,6 +658,9 @@ static int stringReplace(NoxVM *vm, int argc) {
         return nox_error_kind(vm, "overflow", "Resulting string too large");
     }
     int length = (int)newLength;
+    if (!room(vm, (size_t)length + 1)) {
+        return 0;
+    }
     char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
     int at = 0;
     for (int i = 0; i < s->length;) {
@@ -702,6 +739,9 @@ static int listPush(NoxVM *vm, int argc) {
     if (list == NULL) {
         return 0;
     }
+    if (!listRoom(vm, list, argc - 1)) {
+        return 0;
+    }
     for (int i = 2; i <= argc; i++) {
         noxWriteValueArray(vm, &list->items, argument(vm, i));
     }
@@ -738,6 +778,9 @@ static int listInsert(NoxVM *vm, int argc) {
         return nox_error_kind(vm, "index", "List index out of bounds");
     }
 
+    if (!listRoom(vm, list, 1)) {
+        return 0;
+    }
     noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
     Value *values = list->items.values;
     memmove(values + position + 1, values + position, sizeof(Value) * (count - position));
@@ -783,6 +826,9 @@ static int listSlice(NoxVM *vm, int argc) {
 
     nox_new_list(vm);
     ObjList *result = AS_LIST(vm->stackTop[-1]);
+    if (end > start && !listRoom(vm, result, end - start)) {
+        return 0;
+    }
     for (int i = start; i < end && i < list->items.count; i++) {
         noxWriteValueArray(vm, &result->items, list->items.values[i]);
     }
@@ -799,6 +845,12 @@ static int listConcat(NoxVM *vm, int argc) {
     nox_new_list(vm);
     ObjList *result = AS_LIST(vm->stackTop[-1]);
     int countA = a->items.count, countB = b->items.count;
+    if ((int64_t)countA + countB > INT_MAX) {
+        return nox_error_kind(vm, "overflow", "Resulting list too large");
+    }
+    if (!listRoom(vm, result, countA + countB)) {
+        return 0;
+    }
     for (int i = 0; i < countA; i++) {
         noxWriteValueArray(vm, &result->items, a->items.values[i]);
     }
@@ -864,6 +916,9 @@ static int listCopy(NoxVM *vm, int argc) {
     }
     nox_new_list(vm);
     ObjList *result = AS_LIST(vm->stackTop[-1]);
+    if (!listRoom(vm, result, list->items.count)) {
+        return 0;
+    }
     for (int i = 0; i < list->items.count; i++) {
         noxWriteValueArray(vm, &result->items, list->items.values[i]);
     }
@@ -949,6 +1004,11 @@ static int listSort(NoxVM *vm, int argc) {
     ObjList *items = AS_LIST(vm->stackTop[-1]);
     nox_new_list(vm);
     ObjList *scratch = AS_LIST(vm->stackTop[-1]);
+    // Both copies at once; a list grown item by item may end up with twice
+    // the capacity it needs.
+    if (!room(vm, (size_t)count * 4 * sizeof(Value))) {
+        return 0;
+    }
     for (int i = 0; i < count; i++) {
         noxWriteValueArray(vm, &items->items, list->items.values[i]);
         noxWriteValueArray(vm, &scratch->items, NIL_VAL);
@@ -990,6 +1050,9 @@ static int collect(NoxVM *vm, bool keys) {
     }
     nox_new_list(vm);
     ObjList *result = AS_LIST(vm->stackTop[-1]);
+    if (!listRoom(vm, result, map->live)) {
+        return 0;
+    }
     int position = 0;
     Value key, value;
     while (noxMapNext(map, &position, &key, &value)) {
@@ -1042,6 +1105,9 @@ static int mapCopy(NoxVM *vm, int argc) {
     int position = 0;
     Value key, value;
     while (noxMapNext(map, &position, &key, &value)) {
+        if (result->entryCount == result->entryCapacity && !noxMapRoom(vm, result)) {
+            return nox_error_kind(vm, "memory", "Out of memory");
+        }
         noxMapSet(vm, result, key, value);
     }
     return 1;

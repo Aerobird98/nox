@@ -28,6 +28,10 @@ bool noxIsValidMapKey(Value key);
 bool noxMapGet(ObjMap *map, Value key, Value *value);
 // Stores a value under a valid key. Storing nil removes the key.
 void noxMapSet(VM *vm, ObjMap *map, Value key, Value value);
+/* Whether one more entry can be set: false when the map would have to grow
+   and there is no memory for that. Code that can raise an error asks before
+   noxMapSet; may start a collection. */
+bool noxMapRoom(VM *vm, ObjMap *map);
 bool noxMapDelete(ObjMap *map, Value key);
 // Iteration in insertion order: starting at position *position, finds the
 // next entry, returns it and moves *position past it. Returns false at the end.

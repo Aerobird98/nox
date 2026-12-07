@@ -46,7 +46,57 @@ void noxTraceReport(VM *vm) {
 
 static void collectStep(VM *vm, size_t budget);
 
-void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
+/* Running out of memory
+
+   The allocator may return NULL at any allocation, and the code that asked
+   has no way to go on without the memory: unwinding from here would take a
+   longjmp, which Nox does not use. So the VM keeps a block in reserve. When
+   the allocator fails, even after a full collection, the reserve goes back
+   to it: that is what the script runs on until its next loop iteration or
+   call, where it is stopped with an "Out of memory" error no try block
+   catches (see pollSignals in vm.c). The reserve is taken again before the
+   host's next call runs.
+
+   That covers the many small allocations. A large one would not fit in the
+   reserve, so the code about to make one asks first (noxCanAllocate) and
+   raises an ordinary error when there is no room.
+
+   Only when the reserve is gone too is there nothing left to do: the host's
+   fatal callback is told, and the process ends. */
+
+static void *outOfMemory(VM *vm, void *pointer, size_t newSize, bool collect, bool mayFail) {
+    void *result;
+
+    // Free what garbage there is and try once more.
+    if (collect && !vm->gcRunning) {
+        noxCollectGarbage(vm);
+        result = vm->config.reallocate(pointer, newSize, vm->config.userData);
+        if (result != NULL) {
+            return result;
+        }
+    }
+    if (mayFail) {
+        return NULL;
+    }
+
+    if (vm->reserve != NULL) {
+        noxReleaseReserve(vm);
+        vm->memoryFailed = true;
+        vm->poll = 0;
+        result = vm->config.reallocate(pointer, newSize, vm->config.userData);
+        if (result != NULL) {
+            return result;
+        }
+    }
+
+    if (vm->config.fatal != NULL) {
+        vm->config.fatal(vm, "Out of memory");
+    }
+    fprintf(stderr, "Out of memory.\n");
+    abort();
+}
+
+static void *reallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize, bool mayFail) {
     vm->bytesAllocated += newSize - oldSize;
 
     if (newSize > oldSize && !vm->gcStopped && !vm->gcRunning) {
@@ -93,23 +143,73 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
 
     void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
     if (result == NULL && newSize > 0) {
-        // The allocator has nothing left: free what garbage there is and try
-        // once more before giving up.
-        noxCollectGarbage(vm);
-        result = noxRawReallocate(vm, pointer, newSize);
+        result = outOfMemory(vm, pointer, newSize, true, mayFail);
+        if (result == NULL) {
+            vm->bytesAllocated -= newSize - oldSize;
+        }
     }
     return result;
+}
+
+void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
+    return reallocate(vm, pointer, oldSize, newSize, false);
+}
+
+void *noxTryReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
+    return reallocate(vm, pointer, oldSize, newSize, true);
 }
 
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
     void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
     if (result == NULL && newSize > 0) {
-        // There is no way to continue safely without the memory.
-        fprintf(stderr, "Out of memory.\n");
-        abort();
+        result = outOfMemory(vm, pointer, newSize, false, false);
     }
 
     return result;
+}
+
+bool noxAcquireReserve(VM *vm) {
+    if (vm->reserve == NULL) {
+        vm->reserve = vm->config.reallocate(NULL, NOX_MEMORY_RESERVE, vm->config.userData);
+        if (vm->reserve == NULL) {
+            noxCollectGarbage(vm);
+            vm->reserve = vm->config.reallocate(NULL, NOX_MEMORY_RESERVE, vm->config.userData);
+        }
+    }
+    return vm->reserve != NULL;
+}
+
+void noxReleaseReserve(VM *vm) {
+    if (vm->reserve != NULL) {
+        vm->config.reallocate(vm->reserve, 0, vm->config.userData);
+        vm->reserve = NULL;
+    }
+}
+
+bool noxCanAllocate(VM *vm, size_t size) {
+    if (size < NOX_LARGE_ALLOCATION) {
+        return true;
+    }
+
+    // Not past the host's limit either.
+    size_t maxHeap = vm->config.maxHeap;
+    if (maxHeap != 0 && vm->bytesAllocated + size > maxHeap) {
+        noxCollectGarbage(vm);
+        if (vm->bytesAllocated + size > maxHeap) {
+            return false;
+        }
+    }
+
+    void *probe = vm->config.reallocate(NULL, size, vm->config.userData);
+    if (probe == NULL) {
+        noxCollectGarbage(vm);
+        probe = vm->config.reallocate(NULL, size, vm->config.userData);
+        if (probe == NULL) {
+            return false;
+        }
+    }
+    vm->config.reallocate(probe, 0, vm->config.userData);
+    return true;
 }
 
 /* Garbage collector: an incremental tri-color mark-sweep collector.

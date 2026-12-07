@@ -84,6 +84,10 @@ $(NM): $(CLI_OBJECTS) $(LIB)
 $(OBJDIR)/api_test: tests/api/api_test.c include/nox.h $(LIB)
 	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) tests/api/api_test.c $(LIB) $(LDLIBS) -o $@
 
+# Build the out-of-memory tests against the public API.
+$(OBJDIR)/oom_test: tests/api/oom_test.c include/nox.h $(LIB)
+	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) tests/api/oom_test.c $(LIB) $(LDLIBS) -o $@
+
 # Build the embedding example against the public API.
 $(OBJDIR)/embed: examples/embed.c include/nox.h $(LIB)
 	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) examples/embed.c $(LIB) $(LDLIBS) -o $@
@@ -115,12 +119,14 @@ clean:
 	@ $(RM) -r $(OBJDIR)
 	@ $(RM) $(NM)
 
-# Run the end-to-end test suite.
+# Run the end-to-end test suite. The out-of-memory tests try every point of
+# failure here, and every 10th or 400th in the slower builds below.
 .PHONY: test
-test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
+test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/oom_test
 	@ ./$(OBJDIR)/embed
 
 # Like sanitize, with the collector at its most disruptive. Twice: first a
@@ -131,25 +137,28 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 STRESS_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 .PHONY: stress
 stress: clean
-	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
+	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/oom_test 400
 	@ ./$(OBJDIR)/embed
 	@ $(MAKE) clean
-	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
+	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/oom_test 400
 	@ ./$(OBJDIR)/embed
 
 # Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
 .PHONY: sanitize
 sanitize: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/oom_test 10
 	@ ./$(OBJDIR)/embed
 
 # Time the benchmarks in bench/ (an optimized build; needs Python 3).
