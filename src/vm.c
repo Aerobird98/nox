@@ -42,6 +42,20 @@ static void runtimeError(VM *vm, const char *message, ...) {
     resetStack(vm);
 }
 
+// Grow one of the VM's own stacks. This never starts a garbage collection, so
+// pushing a value to keep it alive is always safe, even when the push has to
+// grow the stack.
+static void *growStack(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
+    void *result = realloc(pointer, newSize);
+    if (result == NULL) {
+        fprintf(stderr, "Out of memory.\n");
+        exit(70);  // EX_SOFTWARE
+    }
+
+    vm->bytesAllocated += newSize - oldSize;
+    return result;
+}
+
 // Make sure the stack can hold [needed] more values above stackTop, growing
 // it if necessary. Growing moves the stack, so every pointer into it (frame
 // slots, open upvalues, stackTop) is relocated.
@@ -64,19 +78,20 @@ static bool ensureStack(VM *vm, int needed) {
         capacity = STACK_MAX;
     }
 
-    Value *oldStack = vm->stack;
-    vm->stack = GROW_ARRAY(Value, vm->stack, vm->stackCapacity, capacity);
+    // Pointers into the old stack are rebased by their offset from its start.
+    uintptr_t oldStack = (uintptr_t)vm->stack;
+    vm->stack = (Value *)growStack(vm, vm->stack, sizeof(Value) * vm->stackCapacity, sizeof(Value) * capacity);
     vm->stackCapacity = capacity;
 
-    if (vm->stack != oldStack) {
-        vm->stackTop = vm->stack + (vm->stackTop - oldStack);
-        for (int i = 0; i < vm->frameCount; i++) {
-            vm->frames[i].slots = vm->stack + (vm->frames[i].slots - oldStack);
-        }
-        for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
-            upvalue->location = vm->stack + (upvalue->location - oldStack);
-        }
+#define REBASE(pointer) (vm->stack + (((uintptr_t)(pointer) - oldStack) / sizeof(Value)))
+    vm->stackTop = REBASE(vm->stackTop);
+    for (int i = 0; i < vm->frameCount; i++) {
+        vm->frames[i].slots = REBASE(vm->frames[i].slots);
     }
+    for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+        upvalue->location = REBASE(upvalue->location);
+    }
+#undef REBASE
 
     return true;
 }
@@ -110,7 +125,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 
                 if (vm->frameCount == vm->frameCapacity) {
                     int capacity = vm->frameCapacity * 2;
-                    vm->frames = GROW_ARRAY(CallFrame, vm->frames, vm->frameCapacity, capacity);
+                    vm->frames = (CallFrame *)growStack(vm, vm->frames, sizeof(CallFrame) * vm->frameCapacity, sizeof(CallFrame) * capacity);
                     vm->frameCapacity = capacity;
                 }
 
@@ -176,17 +191,40 @@ static void closeUpvalues(VM *vm, Value *last) {
 }
 
 void noxInitVM(VM *vm) {
+    // Every field the garbage collector looks at must be valid before the
+    // first allocation, since any allocation may start a collection.
     vm->compiler = NULL;
-
-    vm->stackCapacity = STACK_INITIAL;
-    vm->stack = ALLOCATE_ARRAY(Value, vm->stackCapacity);
-    vm->frameCapacity = FRAMES_INITIAL;
-    vm->frames = ALLOCATE_ARRAY(CallFrame, vm->frameCapacity);
-
-    resetStack(vm);
     vm->objects = NULL;
+    vm->bytesAllocated = 0;
+    vm->nextGC = GC_MIN_HEAP;
+    vm->grayStack = NULL;
+    vm->grayCount = 0;
+    vm->grayCapacity = 0;
+
+    vm->stack = NULL;
+    vm->stackCapacity = 0;
+    vm->frames = NULL;
+    vm->frameCapacity = 0;
+    resetStack(vm);
+
     noxInitTable(&vm->globals);
     noxInitTable(&vm->strings);
+
+    vm->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * STACK_INITIAL);
+    vm->stackCapacity = STACK_INITIAL;
+    vm->frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * FRAMES_INITIAL);
+    vm->frameCapacity = FRAMES_INITIAL;
+    resetStack(vm);
+}
+
+void noxPush(VM *vm, Value value) {
+    if (ensureStack(vm, 1)) {
+        *vm->stackTop++ = value;
+    }
+}
+
+Value noxPop(VM *vm) {
+    return *(--vm->stackTop);
 }
 
 void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
@@ -203,7 +241,7 @@ void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
     PUSH(OBJ_VAL(name));
     ObjNative *function = noxNewNative(vm, native, name);
     PUSH(OBJ_VAL(function));
-    noxTableSet(&vm->globals, name, OBJ_VAL(function));
+    noxTableSet(vm, &vm->globals, name, OBJ_VAL(function));
     DROP();
     DROP();
 
@@ -212,18 +250,20 @@ void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
 }
 
 void noxFreeVM(VM *vm) {
-    FREE_ARRAY(Value, vm->stack, vm->stackCapacity);
-    FREE_ARRAY(CallFrame, vm->frames, vm->frameCapacity);
+    FREE_ARRAY(vm, Value, vm->stack, vm->stackCapacity);
+    FREE_ARRAY(vm, CallFrame, vm->frames, vm->frameCapacity);
 
-    noxFreeTable(&vm->globals);
-    noxFreeTable(&vm->strings);
+    noxFreeTable(vm, &vm->globals);
+    noxFreeTable(vm, &vm->strings);
 
     Obj *objects = vm->objects;
     while (objects != NULL) {
         Obj *next = objects->next;
-        noxFreeObject(objects);
+        noxFreeObject(vm, objects);
         objects = next;
     }
+
+    free(vm->grayStack);
 }
 
 static NoxResult run(VM *vm, ObjFunction *function) {
@@ -318,13 +358,13 @@ static NoxResult run(VM *vm, ObjFunction *function) {
             }
             case OP_DEFINE_GLOBAL: {
                 ObjString *identifier = READ_STRING();
-                noxTableSet(&vm->globals, identifier, PEEK1());
+                noxTableSet(vm, &vm->globals, identifier, PEEK1());
                 DROP();
                 break;
             }
             case OP_SET_GLOBAL: {
                 ObjString *identifier = READ_STRING();
-                if (noxTableSet(&vm->globals, identifier, PEEK1())) {
+                if (noxTableSet(vm, &vm->globals, identifier, PEEK1())) {
                     noxTableDel(&vm->globals, identifier);
                     runtimeError(vm, "Undefined variable '%s'", identifier->chars);
                     return NOX_RUNTIME_ERROR;
@@ -436,11 +476,15 @@ static NoxResult run(VM *vm, ObjFunction *function) {
                 break;
             }
             case OP_CONCAT: {
-                ObjString *b = noxStringifyValue(vm, PEEK1());
-                ObjString *a = noxStringifyValue(vm, PEEK2());
+                // Replace the operands with their string forms in place, so
+                // the new strings stay reachable while the result is built.
+                vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
+                vm->stackTop[-2] = OBJ_VAL(noxStringifyValue(vm, PEEK2()));
+                ObjString *b = AS_STRING(PEEK1());
+                ObjString *a = AS_STRING(PEEK2());
 
                 int length = a->length + b->length;
-                char *chars = ALLOCATE_ARRAY(char, length + 1);
+                char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
                 memcpy(chars, a->chars, a->length);
                 memcpy(chars + a->length, b->chars, b->length);
                 chars[length] = '\0';
@@ -551,5 +595,11 @@ static NoxResult run(VM *vm, ObjFunction *function) {
 /* Interpreter */
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
+    // Reserve room up front, so that pushing the compiled function in run()
+    // cannot allocate (and collect it) before it is on the stack.
+    if (!ensureStack(vm, 2)) {
+        return NOX_RUNTIME_ERROR;
+    }
+
     return run(vm, noxCompile(vm, identifier, source));
 }

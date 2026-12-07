@@ -1,0 +1,12 @@
+// Creates many short-lived strings; the collector must free them while the
+// live ones survive.
+var keep = "start";
+var i = 0;
+for i < 20000 {
+  var tmp = "x" .. i;
+  if i == 19999 {
+    keep = keep .. " " .. tmp;
+  }
+  i = i + 1;
+}
+print(keep); // Expect: start x19999

@@ -5,8 +5,9 @@
 #include "vm.h"
 
 static Obj *allocateObject(VM *vm, size_t size, ObjType type) {
-    Obj *object = (Obj *)noxReallocate(NULL, 0, size);
+    Obj *object = (Obj *)noxReallocate(vm, NULL, 0, size);
     object->type = type;
+    object->isMarked = false;
     object->size = size;
     object->next = vm->objects;
     vm->objects = object;
@@ -26,7 +27,9 @@ static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash)
     string->chars = chars;
     string->hash = hash;
 
-    noxTableSet(&vm->strings, string, NIL_VAL);
+    noxPush(vm, OBJ_VAL(string));
+    noxTableSet(vm, &vm->strings, string, NIL_VAL);
+    noxPop(vm);
 
     return string;
 }
@@ -47,7 +50,7 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
     ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
 
     if (interned != NULL) {
-        FREE_ARRAY(char, chars, length + 1);
+        FREE_ARRAY(vm, char, chars, length + 1);
         return interned;
     }
 
@@ -62,7 +65,7 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
         return interned;
     }
 
-    char *heapChars = ALLOCATE_ARRAY(char, length + 1);
+    char *heapChars = ALLOCATE_ARRAY(vm, char, length + 1);
     memcpy(heapChars, chars, length);
     heapChars[length] = '\0';
 
@@ -148,7 +151,7 @@ ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot) {
 }
 
 ObjClosure *noxNewClosure(VM *vm, ObjFunction *function) {
-    ObjUpvalue **upvalues = ALLOCATE_ARRAY(ObjUpvalue *, function->upvalueCount);
+    ObjUpvalue **upvalues = ALLOCATE_ARRAY(vm, ObjUpvalue *, function->upvalueCount);
 
     for (int i = 0; i < function->upvalueCount; i++) {
         upvalues[i] = NULL;
@@ -162,7 +165,7 @@ ObjClosure *noxNewClosure(VM *vm, ObjFunction *function) {
     return closure;
 }
 
-void noxFreeObject(Obj *object) {
+void noxFreeObject(VM *vm, Obj *object) {
 #ifdef DEBUG_TRACE_MEMORY
     printf("Free     %ld %p %d.\n", (long int)object->size, (void *)object, object->type);
 #endif
@@ -170,28 +173,28 @@ void noxFreeObject(Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
             ObjString *string = (ObjString *)object;
-            FREE_ARRAY(char, string->chars, string->length + 1);
-            FREE(ObjString, object);
+            FREE_ARRAY(vm, char, string->chars, string->length + 1);
+            FREE(vm, ObjString, object);
             break;
         }
         case OBJ_NATIVE: {
-            FREE(ObjNative, object);
+            FREE(vm, ObjNative, object);
             break;
         }
         case OBJ_FUNCTION: {
             ObjFunction *function = (ObjFunction *)object;
-            noxFreeChunk(&function->chunk);
-            FREE(ObjFunction, object);
+            noxFreeChunk(vm, &function->chunk);
+            FREE(vm, ObjFunction, object);
             break;
         }
         case OBJ_UPVALUE: {
-            FREE(ObjUpvalue, object);
+            FREE(vm, ObjUpvalue, object);
             break;
         }
         case OBJ_CLOSURE: {
             ObjClosure *closure = (ObjClosure *)object;
-            FREE_ARRAY(ObjUpvalue *, closure->upvalues, closure->upvalueCount);
-            FREE(ObjClosure, object);
+            FREE_ARRAY(vm, ObjUpvalue *, closure->upvalues, closure->upvalueCount);
+            FREE(vm, ObjClosure, object);
             break;
         }
     }
