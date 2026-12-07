@@ -1,2 +1,4 @@
 *.o
-nox*
+nox
+nox.exe
+build/
