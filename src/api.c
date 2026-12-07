@@ -238,6 +238,24 @@ void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name) {
     vm->stackTop[-1] = OBJ_VAL(native);
 }
 
+bool nox_set_userdata_fields(NoxVM *vm, const char *tag) {
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+    bool ok = tag != NULL && IS_MAP(vm->stackTop[-1]);
+    if (ok) {
+        noxSetUserdataFields(vm, tag, AS_MAP(vm->stackTop[-1]));
+    }
+    vm->stackTop--;
+    return ok;
+}
+
+void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set) {
+    if (tag != NULL) {
+        noxSetUserdataAccess(vm, tag, get, set);
+    }
+}
+
 void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
     ObjUserdata *userdata = noxNewUserdata(vm, size, tag, finalizer);
     noxPush(vm, OBJ_VAL(userdata));
