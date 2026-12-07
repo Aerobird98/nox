@@ -1,0 +1,10 @@
+var fns = [];
+for x in [1, 2, 3] {
+  fns[#fns] = fun() { return x; };
+}
+for f in fns {
+  print(f());
+}
+// Expect: 1
+// Expect: 2
+// Expect: 3

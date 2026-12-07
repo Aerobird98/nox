@@ -1,0 +1,8 @@
+for row in [[1, 2], [3]] {
+  for cell in row {
+    print(cell);
+  }
+}
+// Expect: 1
+// Expect: 2
+// Expect: 3

@@ -1,0 +1,14 @@
+for x in [1, 2, 3, 4, 5] {
+  if x == 2 { continue; }
+  if x == 4 { break; }
+  var local = x * 10;
+  print(local);
+}
+// Expect: 10
+// Expect: 30
+for x in [1] {
+  break;
+} else {
+  print("never");
+}
+print("after"); // Expect: after

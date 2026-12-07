@@ -1,0 +1,10 @@
+fun total(items) {
+  var t = 0;
+  for x in items {
+    if x == nil { return -1; }
+    t += x;
+  }
+  return t;
+}
+print(total([1, 2, 3])); // Expect: 6
+print(total([1, nil])); // Expect: -1

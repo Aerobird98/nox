@@ -697,6 +697,53 @@ static NoxResult run(VM *vm, int baseFrame) {
                 DROP();
                 break;
             }
+            case OP_FOR_ITER: {
+                Value *iterable = &frame->slots[READ_BYTE()];
+                Value *state = iterable + 1;  // The position, a hidden local too.
+                int names = READ_BYTE();
+                uint16_t offset = READ_SHORT();
+                int position = (int)AS_NUMBER(*state);
+
+                if (IS_LIST(*iterable)) {
+                    ObjList *list = AS_LIST(*iterable);
+                    if (position >= list->items.count) {
+                        frame->ip += offset;
+                        break;
+                    }
+                    if (names == 2) {
+                        PUSH(NUMBER_VAL(position));
+                    }
+                    PUSH(list->items.values[position]);
+                    *state = NUMBER_VAL(position + 1);
+                } else if (IS_MAP(*iterable)) {
+                    Value key, value;
+                    if (!noxMapNext(AS_MAP(*iterable), &position, &key, &value)) {
+                        frame->ip += offset;
+                        break;
+                    }
+                    PUSH(key);
+                    if (names == 2) {
+                        PUSH(value);
+                    }
+                    *state = NUMBER_VAL(position);
+                } else if (IS_STRING(*iterable)) {
+                    ObjString *string = AS_STRING(*iterable);
+                    if (position >= string->length) {
+                        frame->ip += offset;
+                        break;
+                    }
+                    if (names == 2) {
+                        PUSH(NUMBER_VAL(position));
+                    }
+                    ObjString *character = noxCopyString(vm, string->chars + position, 1);
+                    PUSH(OBJ_VAL(character));
+                    *state = NUMBER_VAL(position + 1);
+                } else {
+                    runtimeError(vm, "Can only iterate over lists, maps and strings");
+                    return NOX_RUNTIME_ERROR;
+                }
+                break;
+            }
             case OP_DUP2: {
                 Value a = PEEK2();
                 Value b = PEEK1();
