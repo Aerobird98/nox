@@ -9,6 +9,10 @@
 
 #define MAP_MAX_LOAD 0.75
 
+// Maps of up to this many entries have no index: a linear search of a few
+// entries beats hashing, and small maps (records, options) are common.
+#define MAP_SMALL 8
+
 void noxInitMapEntries(ObjMap *map) {
     map->entries = NULL;
     map->entryCount = 0;
@@ -44,29 +48,25 @@ static uint32_t hashBits(uint64_t bits) {
 }
 
 static uint32_t hashValue(Value key) {
-    switch (key.type) {
-        case VAL_BOOL: {
-            return AS_BOOL(key) ? 3 : 5;
+    if (IS_OBJ(key)) {
+        if (IS_STRING(key)) {
+            return AS_STRING(key)->hash;
         }
-        case VAL_NUMBER: {
-            Number number = AS_NUMBER(key);
-            if (number == 0) {
-                number = 0;  // -0 and 0 are the same key.
-            }
-            uint64_t bits;
-            memcpy(&bits, &number, sizeof(bits));
-            return hashBits(bits);
-        }
-        case VAL_OBJ: {
-            if (IS_STRING(key)) {
-                return AS_STRING(key)->hash;
-            }
-            return hashBits((uint64_t)(uintptr_t)AS_OBJ(key));
-        }
-        default: {
-            return 0;
-        }
+        return hashBits((uint64_t)(uintptr_t)AS_OBJ(key));
     }
+    if (IS_NUMBER(key)) {
+        Number number = AS_NUMBER(key);
+        if (number == 0) {
+            number = 0;  // -0 and 0 are the same key.
+        }
+        uint64_t bits;
+        memcpy(&bits, &number, sizeof(bits));
+        return hashBits(bits);
+    }
+    if (IS_BOOL(key)) {
+        return AS_BOOL(key) ? 3 : 5;
+    }
+    return 0;
 }
 
 // The index slot for a key: the one holding it, or else the slot where it
@@ -95,6 +95,29 @@ static int32_t *findSlot(ObjMap *map, Value key) {
     }
 }
 
+// Drops deleted entries, keeping the order of the others.
+static void compact(ObjMap *map) {
+    int count = 0;
+    for (int i = 0; i < map->entryCount; i++) {
+        if (!IS_NIL(map->entries[i].key)) {
+            map->entries[count++] = map->entries[i];
+        }
+    }
+    map->entryCount = count;
+    map->live = count;
+}
+
+// The position of [key] in a map without an index, or -1.
+static int linearFind(ObjMap *map, Value key) {
+    for (int i = 0; i < map->entryCount; i++) {
+        // Deleted entries have a nil key, which never equals a valid key.
+        if (noxValuesEqual(map->entries[i].key, key)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // Drops deleted entries and rebuilds the index with a new capacity.
 static void rebuild(VM *vm, ObjMap *map, int indexCapacity) {
     // Allocate first: a collection here still sees the map as it was.
@@ -103,18 +126,12 @@ static void rebuild(VM *vm, ObjMap *map, int indexCapacity) {
         index[i] = MAP_EMPTY;
     }
 
-    int count = 0;
-    for (int i = 0; i < map->entryCount; i++) {
-        if (!IS_NIL(map->entries[i].key)) {
-            map->entries[count++] = map->entries[i];
-        }
-    }
+    compact(map);
+    int count = map->entryCount;
 
     FREE_ARRAY(vm, int32_t, map->index, map->indexCapacity);
     map->index = index;
     map->indexCapacity = indexCapacity;
-    map->entryCount = count;
-    map->live = count;
 
     for (int i = 0; i < count; i++) {
         *findSlot(map, map->entries[i].key) = i;
@@ -143,8 +160,16 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
         return;
     }
 
+    if (map->index == NULL && map->entryCount == MAP_SMALL) {
+        if (map->live < MAP_SMALL) {
+            compact(map);  // Deleted entries make room; stay small.
+        } else {
+            rebuild(vm, map, MAP_SMALL * 2);  // Outgrown: switch to an index.
+        }
+    }
+
     // Every used entry, deleted or not, holds an index slot until a rebuild.
-    if (map->entryCount + 1 > map->indexCapacity * MAP_MAX_LOAD) {
+    if (map->index != NULL && map->entryCount + 1 > map->indexCapacity * MAP_MAX_LOAD) {
         // Grow only when live entries need the room; otherwise rebuilding at
         // the same size just drops the deleted entries.
         int capacity = map->live + 1 > map->indexCapacity * MAP_MAX_LOAD / 2 ? GROW_CAPACITY(map->indexCapacity) : map->indexCapacity;
@@ -157,8 +182,9 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
         map->entryCapacity = capacity;
     }
 
-    int32_t *slot = findSlot(map, key);
-    *slot = map->entryCount;
+    if (map->index != NULL) {
+        *findSlot(map, key) = map->entryCount;
+    }
     map->entries[map->entryCount].key = key;
     map->entries[map->entryCount].value = value;
     map->entryCount++;
@@ -168,6 +194,17 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
 bool noxMapDelete(ObjMap *map, Value key) {
     if (map->live == 0 || !noxIsValidMapKey(key)) {
         return false;
+    }
+
+    if (map->index == NULL) {
+        int position = linearFind(map, key);
+        if (position < 0) {
+            return false;
+        }
+        map->entries[position].key = NIL_VAL;
+        map->entries[position].value = NIL_VAL;
+        map->live--;
+        return true;
     }
 
     int32_t *slot = findSlot(map, key);
@@ -200,6 +237,10 @@ bool noxMapNext(ObjMap *map, int *position, Value *key, Value *value) {
 int noxMapFindPosition(ObjMap *map, Value key) {
     if (map->live == 0 || !noxIsValidMapKey(key)) {
         return -1;
+    }
+
+    if (map->index == NULL) {
+        return linearFind(map, key);
     }
 
     int32_t *slot = findSlot(map, key);

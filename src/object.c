@@ -211,28 +211,19 @@ static int formatNumber(char *out, size_t size, double number) {
 }
 
 static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
-    switch (value.type) {
-        case VAL_NUMBER: {
-            char number[32];
-            int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
-            bufferAppend(buffer, number, length);
-            return;
-        }
-        case VAL_UNDEFINED: {
-            bufferAppendString(buffer, "nil");
-            return;
-        }
-        case VAL_BOOL: {
-            bufferAppendString(buffer, AS_BOOL(value) ? "true" : "false");
-            return;
-        }
-        case VAL_NIL: {
-            bufferAppendString(buffer, "nil");
-            return;
-        }
-        case VAL_OBJ: {
-            break;
-        }
+    if (IS_NUMBER(value)) {
+        char number[32];
+        int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
+        bufferAppend(buffer, number, length);
+        return;
+    }
+    if (IS_BOOL(value)) {
+        bufferAppendString(buffer, AS_BOOL(value) ? "true" : "false");
+        return;
+    }
+    if (!IS_OBJ(value)) {
+        bufferAppendString(buffer, "nil");
+        return;
     }
 
     switch (OBJ_TYPE(value)) {
