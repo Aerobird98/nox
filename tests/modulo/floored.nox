@@ -1,0 +1,6 @@
+// The result takes the sign of the divisor, like Lua and Python.
+print(-7 % 3); // Expect: 2
+print(7 % -3); // Expect: -2
+print(-7 % -3); // Expect: -1
+print(-6 % 3); // Expect: 0
+print(-6 % -3); // Expect: 0

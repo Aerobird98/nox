@@ -49,14 +49,16 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 ```
 primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
 call           -> primary ( "(" arguments? ")" )* ;
-unary          -> ( "not" | "!" | "-"  | "#" ) unary | call ;
-factor         -> unary ( ( "/" | "*" ) unary )* ;
+power          -> call ( "**" unary )? ;
+unary          -> ( "not" | "!" | "-"  | "#" ) unary | power ;
+factor         -> unary ( ( "/" | "*" | "%" ) unary )* ;
 term           -> factor ( ( "-" | "+" | ".." ) factor )* ;
 comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
-assignment     -> IDENTIFIER "=" assignment | Logical_or ;
+assignment     -> IDENTIFIER ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" ) assignment
+                | Logical_or ;
 
 expression     -> assignment ;
 ```
@@ -192,7 +194,11 @@ add + me;
 subtract - me;
 multiply * me;
 divide / me;
+modulo % me;
+power ** me;
 ```
+
+The modulo `%` operator is floored, so the result takes the sign of the divisor, as in Lua and Python: `-7 % 3` is `2`. The power `**` operator is right-associative and binds tighter than a negation on its left, so `2 ** 3 ** 2` is `512` and `-2 ** 2` is `-4`.
 
 The minus `-` operator can be used to negate a number as well:
 
@@ -278,16 +284,17 @@ All of these operators have the same precedence and associativity that you’d e
 
 | PREC. | OPERATOR                                           | DESCRIPTION                 | ASSOCIATES |
 | ----- | -------------------------------------------------- | --------------------------- | ---------- |
-| 10    | `identifier` `nil` `true` `false` `"string"` `123` | Identifier, Literal         | Left       |
-| 9     | `( )`                                              | Call                        | Left       |
+| 11    | `identifier` `nil` `true` `false` `"string"` `123` | Identifier, Literal         | Left       |
+| 10    | `( )`                                              | Call                        | Left       |
+| 9     | `**`                                               | Power                       | Right      |
 | 8     | `!` `not` `-` `#`                                  | Logical not, Negate, Length | Right      |
-| 7     | `*` `/`                                            | Multiply, Divide            | Left       |
+| 7     | `*` `/` `%`                                        | Multiply, Divide, Modulo    | Left       |
 | 6     | `+` `-` `..`                                       | Add, Subtract, Concatenate  | Left       |
 | 5     | `<` `>` `<=` `>=`                                  | Comparison                  | Left       |
 | 4     | `==` `!=`                                          | Equality, Inequality        | Left       |
 | 3     | `&&` `and`                                         | Logical and                 | Left       |
 | 2     | `\|\|` `or`                                        | Logical or                  | Left       |
-| 1     | `=`                                                | Assignment                  | Right      |
+| 1     | `=` `+=` `-=` `*=` `/=` `%=` `**=` `..=`           | Assignment                  | Right      |
 | 0     |                                                    |                             |            |
 
 It shows which *expression*s have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of *expression*s are ordered.
@@ -418,6 +425,13 @@ We declare variables using `var` *statement*s. Variables are named slots for sto
 
 ```
 var someVar = "value";
+```
+
+Compound assignment combines an arithmetic or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `**=` and `..=`:
+
+```
+count += 1;
+name ..= "!";
 ```
 
 If the initializer is omited, the variable’s _value_ defaults to `nil`.
