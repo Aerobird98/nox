@@ -41,6 +41,9 @@ typedef struct NoxVM VM;
 #define GC_PAUSE_PERCENT    200
 #define GC_STEP_MULTIPLIER  400
 #define GC_STEP_BYTES       8192
+#define GC_STEP_MAX_BYTES   (8 * GC_STEP_BYTES)
+// A list longer than this many items is marked in pieces of this size.
+#define GC_SCAN_CHUNK       2048
 #define GC_SWEEP_KEEP_WORK  16
 #define GC_SWEEP_FREE_WORK  64
 

@@ -1,0 +1,14 @@
+// A long list is marked a piece at a time; reversing it between two pieces
+// moves items the collector has not seen to where it has already been.
+import list;
+
+var items = for i in range(3000) { [i] };
+var junk;
+for round in range(10) {
+  for i in range(500) { junk = [i]; }
+  list.reverse(items);
+}
+
+var sum = 0;
+for item in items { sum += item[0]; }
+print(#items, sum); // Expect: 3000 4498500

@@ -841,6 +841,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->gcStopped = false;
     vm->gcRunning = false;
     vm->gcVerifying = false;
+    vm->gcChunked = true;
 #ifdef NOX_GC_TRACE
     memset(&vm->gcTrace, 0, sizeof(vm->gcTrace));
 #endif

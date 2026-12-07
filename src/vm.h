@@ -127,6 +127,7 @@ struct NoxVM {
     int gcStepMultiplier; // and GC_STEP_MULTIPLIER.
     bool gcStopped;       // The host turned automatic collection off.
     bool gcRunning;       // Inside the collector: no step starts another.
+    bool gcChunked;       // Long lists are marked in pieces (not in the atomic step).
     bool gcVerifying;     // Stress builds: checking the marks, not marking.
 #ifdef NOX_GC_TRACE
     struct {

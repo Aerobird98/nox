@@ -111,6 +111,10 @@ typedef struct sObjUserdata {
 typedef struct sObjList {
     Obj obj;
     ValueArray items;
+    // The collector marks a long list a piece at a time: how many of the
+    // items it has done, while the list waits on the gray stack for the rest
+    // (0 otherwise). See noxListReordered.
+    int scanned;
 } ObjList;
 
 // A hash table from any value but nil and NaN to any value but nil. Entries

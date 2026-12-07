@@ -27,8 +27,8 @@ extern "C" {
 
 #define NOX_VERSION_MAJOR  0
 #define NOX_VERSION_MINOR  29
-#define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.29.0"
+#define NOX_VERSION_PATCH  1
+#define NOX_VERSION_STRING "0.29.1"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
