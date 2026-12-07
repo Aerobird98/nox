@@ -1,0 +1,16 @@
+// A class is a variable like any other: local ones work, and can name
+// themselves.
+fun make() {
+  class Node {
+    var next;
+    var value = 0;
+    fun push(self, value) { var node = Node(); node.value = value; node.next = self; return node; }
+  }
+  return Node()->push(1)->push(2);
+}
+var node = make();
+print(node.value, node.next.value, node.next.next.value, node.next.next.next); // Expect: 2 1 0 nil
+{
+  class Inner { var a = 1; }
+  print(Inner().a); // Expect: 1
+}

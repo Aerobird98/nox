@@ -1,0 +1,8 @@
+// class and is are keywords, and like the others fine as names of fields.
+var map = [class = 1, is = 2];
+print(map.class + map.is); // Expect: 3
+class Words {
+  var for = 1;
+  fun in(self) { return self.for; }
+}
+print(Words()->in()); // Expect: 1

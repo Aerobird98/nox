@@ -1,0 +1,3 @@
+class Enemy { var hp = 10; }
+var enemy = Enemy();
+enemy.hpp = 5; // Expect runtime error: Enemy has no field 'hpp'.

@@ -1,0 +1,4 @@
+class Enemy {
+  var hp = 10;
+  fun hp(self) {} // Expect runtime error: Enemy already has 'hp'.
+}

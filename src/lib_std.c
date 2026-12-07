@@ -110,6 +110,13 @@ static void pushValue(NoxVM *vm, Value value) {
 /* Base */
 
 static int typeNative(NoxVM *vm, int argc) {
+    // To a script a class and an object are kinds of their own; to the
+    // host both are maps (NOX_TYPE_MAP).
+    Value value = argument(vm, 1);
+    if (IS_MAP(value) && AS_MAP(value)->kind != MAP_PLAIN) {
+        nox_push_string(vm, AS_MAP(value)->kind == MAP_CLASS ? "class" : "object");
+        return 1;
+    }
     nox_push_string(vm, nox_type_name(nox_type(vm, 1) == NOX_TYPE_NONE ? NOX_TYPE_NIL : nox_type(vm, 1)));
     return 1;
 }
@@ -1089,6 +1096,9 @@ static int mapRemove(NoxVM *vm, int argc) {
     Value value;
     if (!noxMapGet(map, key, &value)) {
         value = NIL_VAL;
+    }
+    if (map->kind != MAP_PLAIN) {
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'remove' (the fields of an object and the functions of a class stay)");
     }
     pushValue(vm, value);
     noxMapDelete(map, key);

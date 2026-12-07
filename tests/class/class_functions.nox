@@ -1,0 +1,15 @@
+// A function of a class that takes no object is called on the class.
+class Vector {
+  var x, y;
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun zero() { return Vector(0, 0); }
+  fun add(a, b) { return Vector(a.x + b.x, a.y + b.y); }
+}
+
+print(Vector.zero()); // Expect: Vector [x = 0, y = 0]
+print(Vector.add(Vector(1, 2), Vector(3, 4))); // Expect: Vector [x = 4, y = 6]
+print(Vector(1, 2)->add(Vector(1, 1))); // Expect: Vector [x = 2, y = 3]
+
+// An object reaches them too, and a function read from a class is a value.
+var add = Vector.add;
+print(add(Vector(1, 1), Vector(1, 1)).x); // Expect: 2

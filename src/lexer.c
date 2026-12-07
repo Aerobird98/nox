@@ -86,6 +86,9 @@ static TokenType identifierType(Lexer *lexer) {
             return checkKeyword(lexer, 1, 4, "reak", TOKEN_BREAK);
         }
         case 'c': {
+            if (lexer->current - lexer->source > 1 && lexer->source[1] == 'l') {
+                return checkKeyword(lexer, 2, 3, "ass", TOKEN_CLASS);
+            }
             return checkKeyword(lexer, 1, 7, "ontinue", TOKEN_CONTINUE);
         }
         case 'm': {
@@ -124,6 +127,9 @@ static TokenType identifierType(Lexer *lexer) {
                     }
                     case 'n': {
                         return TOKEN_IN;
+                    }
+                    case 's': {
+                        return TOKEN_IS;
                     }
                 }
             }

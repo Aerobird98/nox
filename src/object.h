@@ -123,6 +123,15 @@ typedef struct sObjList {
 // A hash table from any value but nil and NaN to any value but nil. Entries
 // are kept in insertion order in a dense array; the hash index maps a key to
 // its position there.
+// What a map is to a script. A class and an object made from one are maps
+// with a parent, with rules of their own on top: an object has exactly the
+// fields its class declares, and a class cannot be changed once declared.
+typedef enum {
+    MAP_PLAIN,
+    MAP_CLASS,   // An ObjClass; its entries are its functions.
+    MAP_OBJECT,  // Its parent is its class; its entries are its fields.
+} MapKind;
+
 struct sObjMap {
     Obj obj;
     MapEntry *entries;  // Deleted entries keep a nil key until compacted.
@@ -130,6 +139,7 @@ struct sObjMap {
     int entryCapacity;
     int live;           // Entries, which is what `#` reports.
     int scanned;        // Entries the collector has marked so far (as in ObjList).
+    int kind;           // A MapKind.
     // Where a read goes on when this map does not have the key; may be
     // NULL. Never part of a cycle (see noxMapSetParent).
     struct sObjMap *parent;
@@ -137,6 +147,23 @@ struct sObjMap {
     int indexCapacity;  // Always zero or a power of two.
     MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.
 };
+
+// What a `class` declaration makes: a map of the class's functions, whose
+// parent is the class it inherits from, with what it takes to make objects.
+// An object starts as a copy of [fields] (every field of the class and of
+// its ancestors, in order, with nil or its constant initial value); then the
+// [initializers] run on it, oldest ancestor's first, to give the fields
+// whose initial value has to be computed theirs.
+typedef struct sObjClass {
+    ObjMap map;
+    ObjString *name;
+    ObjMap *fields;
+    ValueArray initializers;  // Closures taking the new object.
+    ObjClosure *init;         // Its own `init` or an inherited one, or NULL.
+} ObjClass;
+
+// How many fields an object can have, inherited ones included.
+#define NOX_MAX_FIELDS 255
 
 // The numbers start, start + step, ... up to but not including end. What
 // range() makes; immutable, so a for-in loop can step through it without
@@ -193,6 +220,9 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_USERDATA(value) ((ObjUserdata *)AS_OBJ(value))
 #define AS_LIST(value)     ((ObjList *)AS_OBJ(value))
 #define AS_MAP(value)      ((ObjMap *)AS_OBJ(value))
+#define IS_CLASS(value)    (IS_MAP(value) && AS_MAP(value)->kind == MAP_CLASS)
+#define IS_OBJECT(value)   (IS_MAP(value) && AS_MAP(value)->kind == MAP_OBJECT)
+#define AS_CLASS(value)    ((ObjClass *)AS_OBJ(value))
 #define AS_FIBER(value)    ((ObjFiber *)AS_OBJ(value))
 #define AS_RANGE(value)    ((ObjRange *)AS_OBJ(value))
 #define AS_ERROR(value)    ((ObjError *)AS_OBJ(value))
@@ -234,6 +264,15 @@ ObjList *noxNewList(VM *vm);
 ObjRange *noxNewRange(VM *vm, double start, double end, double step);
 int noxRangeCount(ObjRange *range);
 ObjMap *noxNewMap(VM *vm);
+// A new class without functions or fields. [name] must be reachable.
+ObjClass *noxNewClass(VM *vm, ObjString *name);
+// A new object of the class with its fields at their constant initial
+// values; the initializers have yet to run. [klass] must be reachable.
+ObjMap *noxNewObject(VM *vm, ObjClass *klass);
+// The class of an object, or the class itself.
+static inline ObjClass *noxClassOf(ObjMap *map) {
+    return (ObjClass *)(map->kind == MAP_OBJECT ? map->parent : map);
+}
 // A new error without a trace. Its parts must be reachable during the call.
 ObjError *noxNewError(VM *vm, ObjString *kind, ObjString *message, Value value);
 // Room for [count] trace frames. The error must be reachable.

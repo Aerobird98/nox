@@ -7,7 +7,7 @@ This is the tour of the whole language. The formal rules are in the [grammar](gr
 - [Comments](#comments), [Keywords](#keywords), [Identifiers](#identifiers)
 - [Values](#values)
 - [Expressions](#expressions): [arithmetic](#arithmetic), [comparison](#comparison-and-equality), [logical](#logical), [bitwise](#bitwise), [strings](#string), [indexing and slices](#indexing), [precedence](#precedence-and-associativity)
-- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops and list building](#loops), [functions](#functions), [method calls](#method-calls), [errors](#errors), [modules](#modules)
+- [Statements](#statements): [variables](#variables), [constants](#constants), [several values at once](#several-values-at-once), [if](#if), [match](#match), [conditional expressions](#conditional-expressions), [loops and list building](#loops), [functions](#functions), [method calls](#method-calls), [classes](#classes), [errors](#errors), [modules](#modules)
 - [Scope](#scope) and closures
 - [Fibers](#fibers)
 
@@ -42,7 +42,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords. They can’t name a variable or a function, but they are fine as the name of a field: `event.in`, `[match = 1, else = 2]`.
 
 ```
-and break continue def else false for fun if import in match nil not or return true try var yield
+and break class continue def else false for fun if import in is match nil not or return true try var yield
 ```
 
 ## Identifiers
@@ -311,6 +311,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 7     | `^`                                                                  | Bitwise xor                              | Left       |
 | 6     | `\|`                                                                 | Bitwise or                               | Left       |
 | 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Chained    |
+| 5     | `is`                                                                 | Object of a class                        | Left       |
 | 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
 | 3     | `&&` `and`                                                           | Logical and                              | Left       |
 | 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
@@ -640,35 +641,106 @@ fun() { print("called right away"); }();
 
 ### Method calls
 
-Nox has no classes. An object is a map, and its functions are fields like any other. Such a function needs the object it works on, so it takes it as its first parameter, by convention named `self`:
+A function kept in a map needs the map it works on, so it takes it as its first parameter, by convention named `self`:
 
 ```
-fun Counter(start) {
-  return [
-    count = start,
-    add = fun(self, n) { self.count += n; return self; },
-    get = fun(self) { return self.count; }
-  ];
-}
-
-var counter = Counter(1);
+var counter = [
+  count = 0,
+  add = fun(self, n) { self.count += n; return self; }
+];
 counter.add(counter, 2);
 ```
 
-Writing the object twice gets old quickly, so an arrow `->` does it for you. `object->name(arguments)` looks up the field `name` in the object and calls it with the object itself as the first argument. The object is evaluated only once, and the calls chain:
+Writing the object twice gets old quickly, so an arrow `->` does it for you. `object->name(arguments)` looks up `name` in the object and calls it with the object itself as the first argument. The object is evaluated only once, and the calls chain:
 
 ```
-counter->add(2);               // The same as counter.add(counter, 2).
-counter->add(1)->add(1)->get(); // 5
+counter->add(2);          // The same as counter.add(counter, 2).
+counter->add(1)->add(1);
 ```
 
-An arrow is always a call, so parentheses must follow the name, and like a field the name can be a keyword. It works on maps and on the userdata values of a host program. On anything else it is an error, and so is calling a name the object does not have:
+An arrow is always a call, so parentheses must follow the name, and like a field the name can be a keyword. It works on maps, on the objects of a class and on the userdata values of a host program. On anything else it is an error, and so is calling a name the object does not have:
 
 ```
 counter->reset(); // Error: Can only call functions and fibers (method 'reset' is nil).
 ```
 
-A dot and an arrow never do the same thing by accident: `counter.get()` passes no arguments at all, and fails right there because `get` expects one.
+A dot and an arrow never do the same thing by accident: `counter.add(2)` passes one argument where `add` expects two, and fails right there.
+
+### Classes
+
+A map with functions in it is an object already, but every such object carries its own functions and nothing says what it should look like. A **class** says it once: which fields its objects have and which functions work on them.
+
+```
+class Enemy {
+  var hp = 10;
+  var x, y;
+  var items = [];
+
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun hit(self, n) { self.hp -= n; return self; }
+  fun alive(self) { return self.hp > 0; }
+}
+
+var enemy = Enemy(3, 4);
+enemy->hit(4);
+print(enemy.hp, enemy->alive()); // 6 true
+print(enemy);                    // Enemy [hp = 6, x = 3, y = 4, items = []]
+```
+
+A `class` *statement* declares a variable, like `fun` does. Its body holds only fields (`var`) and functions (`fun`).
+
+**Fields.** Every object of a class has exactly the fields the class declares, from the moment it is made; one declared without an initial value starts as `nil`. An initial value is computed anew for every object, so `var items = [];` gives each object a list of its own, and it can use `self`, the object being made. Reading or assigning a field the class does not declare is an error, where a map would quietly give `nil` or grow:
+
+```
+enemy.hpp = 5;  // Error: Enemy has no field 'hpp'.
+```
+
+Assigning `nil` to a field keeps the field. `#object` is the number of fields and a `for` loop goes through them in the order they were declared.
+
+**Functions.** A function of a class is an ordinary function. One that works on an object takes it as its first parameter and is called with an arrow, `enemy->hit(4)`. One that does not is called on the class with a dot:
+
+```
+class Vector {
+  var x, y;
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun zero() { return Vector(0, 0); }
+}
+var origin = Vector.zero();
+```
+
+Calling a name the object's class does not have is an error that says so: `Enemy has no method 'fly'`. Once declared, a class cannot be changed: assigning to `Enemy.hit` is an error.
+
+**Making objects.** Calling the class makes an object: first every field gets its initial value, then `init`, if the class has one, is called with the new object and the arguments of the call. The call gives the object, whatever `init` does; `init` cannot return a value. A class without an `init` is called without arguments.
+
+**Inheritance.** `class Boss is Enemy` makes a class that starts with everything `Enemy` has: its fields, its functions and its `init`. It can add fields and functions, and replace a function by declaring one with the same name; the one it replaced is still there on the parent class, called with a dot and the object spelled out:
+
+```
+class Boss is Enemy {
+  var rage = 0;
+
+  fun hit(self, n) {
+    self.rage += 1;
+    return Enemy.hit(self, n \ 2);
+  }
+}
+
+var boss = Boss(0, 0);
+boss->hit(10);
+print(boss.hp, boss.rage); // 5 1
+```
+
+A class inherits from one class, and it cannot declare a field its parent already has.
+
+**is.** `value is Class` tells whether a value is an object of the class, or of a class that inherits from it:
+
+```
+boss is Boss;   // true
+boss is Enemy;  // true
+enemy is Boss;  // false
+5 is Enemy;     // false
+```
+
+`type` gives `"class"` for a class and `"object"` for an object. Plain maps are not affected by any of this: they keep taking any key, give `nil` for a missing one, and work with `->` as before.
 
 ### Errors
 

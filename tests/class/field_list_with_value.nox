@@ -1,0 +1,3 @@
+class Enemy {
+  var a, b = 1; // Expect syntax error: A field with an initial value needs a 'var' of its own near '='.
+}

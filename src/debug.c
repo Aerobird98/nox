@@ -282,6 +282,27 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_LOOP: {
             return jumpInstruction(vm, "OP_LOOP", -1, chunk, offset);
         }
+        case OP_CLASS: {
+            return constantInstruction(vm, "OP_CLASS", chunk, offset);
+        }
+        case OP_CLASS_METHOD: {
+            return constantInstruction(vm, "OP_CLASS_METHOD", chunk, offset);
+        }
+        case OP_CLASS_FIELD: {
+            return constantInstruction(vm, "OP_CLASS_FIELD", chunk, offset);
+        }
+        case OP_INHERIT: {
+            return simpleInstruction(vm, "OP_INHERIT", offset);
+        }
+        case OP_CLASS_INITIALIZER: {
+            return simpleInstruction(vm, "OP_CLASS_INITIALIZER", offset);
+        }
+        case OP_FIELDS_END: {
+            return simpleInstruction(vm, "OP_FIELDS_END", offset);
+        }
+        case OP_IS: {
+            return simpleInstruction(vm, "OP_IS", offset);
+        }
         case OP_METHOD: {
             return constantInstruction(vm, "OP_METHOD", chunk, offset);
         }

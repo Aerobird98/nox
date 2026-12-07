@@ -1,0 +1,3 @@
+class Enemy {
+  print("no"); // Expect syntax error: Expect 'var' or 'fun' in a class near 'print'.
+}

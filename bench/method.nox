@@ -1,19 +1,16 @@
 // Method calls on long-lived objects: a counter and a toggle called in a
-// hot loop through `object->name(...)`.
-fun Counter() {
-  return [
-    count = 0,
-    add = fun(self, n) { self.count += n; return self; },
-    get = fun(self) { return self.count; }
-  ];
+// hot loop through `object->name(...)`, as classes.
+class Counter {
+  var count = 0;
+  fun add(self, n) { self.count += n; return self; }
+  fun get(self) { return self.count; }
 }
 
-fun Toggle(state) {
-  return [
-    state = state,
-    flip = fun(self) { self.state = !self.state; return self; },
-    value = fun(self) { return self.state; }
-  ];
+class Toggle {
+  var state;
+  fun init(self, state) { self.state = state; }
+  fun flip(self) { self.state = !self.state; return self; }
+  fun value(self) { return self.state; }
 }
 
 var counter = Counter();

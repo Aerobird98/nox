@@ -1,0 +1,4 @@
+class Empty {}
+var empty = Empty();
+print(empty, #empty, type(empty)); // Expect: Empty [] 0 object
+print(Empty() == Empty(), empty == empty); // Expect: false true

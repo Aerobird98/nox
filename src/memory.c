@@ -427,6 +427,15 @@ static void blackenObject(VM *vm, Obj *object) {
             int start;
             int end = nextPiece(vm, object, &map->scanned, map->entryCount, GC_SCAN_CHUNK / 2, &start);
             noxMarkObject(vm, (Obj *)map->parent);
+            if (map->kind == MAP_CLASS) {
+                ObjClass *klass = (ObjClass *)map;
+                noxMarkObject(vm, (Obj *)klass->name);
+                noxMarkObject(vm, (Obj *)klass->fields);
+                noxMarkObject(vm, (Obj *)klass->init);
+                for (int i = 0; i < klass->initializers.count; i++) {
+                    noxMarkValue(vm, klass->initializers.values[i]);
+                }
+            }
             for (int i = start; i < end; i++) {
                 noxMarkValue(vm, map->entries[i].key);
                 noxMarkValue(vm, map->entries[i].value);

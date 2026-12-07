@@ -507,7 +507,7 @@ bool nox_set_parent(NoxVM *vm, int index) {
         return false;
     }
     Value parent = vm->stackTop[-1];
-    bool ok = slot != NULL && IS_MAP(*slot) && (IS_NIL(parent) || IS_MAP(parent)) &&
+    bool ok = slot != NULL && IS_MAP(*slot) && AS_MAP(*slot)->kind == MAP_PLAIN && (IS_NIL(parent) || IS_MAP(parent)) &&
               noxMapSetParent(vm, AS_MAP(*slot), IS_NIL(parent) ? NULL : AS_MAP(parent));
     vm->stackTop--;
     return ok;
