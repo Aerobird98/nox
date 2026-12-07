@@ -35,8 +35,40 @@ static int readNative(NoxVM *vm, int argc) {
     return 1;
 }
 
+// range(end), range(start, end) or range(start, end, step): the numbers from
+// start (0 by default) up to but not including end, step (1 by default) apart.
+static int rangeNative(NoxVM *vm, int argc) {
+    double start = 0;
+    double end;
+    double step = 1;
+
+    if (argc < 1 || argc > 3) {
+        return nox_error(vm, "Expect 1 to 3 arguments to 'range' but got %d", argc);
+    }
+
+    if (argc == 1) {
+        end = nox_check_number(vm, 1);
+    } else {
+        start = nox_check_number(vm, 1);
+        end = nox_check_number(vm, 2);
+        if (argc == 3) {
+            step = nox_check_number(vm, 3);
+        }
+    }
+
+    if (!nox_new_range(vm, start, end, step)) {
+        // A step that is not a number was already reported by the check.
+        if (nox_is_number(vm, 3)) {
+            return nox_error(vm, "Bad argument #3 to 'range' (step must not be zero)");
+        }
+        return 0;
+    }
+    return 1;
+}
+
 void nox_open_base(NoxVM *vm) {
     nox_register(vm, "print", printNative);
     nox_register(vm, "read", readNative);
     nox_register(vm, "error", errorNative);
+    nox_register(vm, "range", rangeNative);
 }

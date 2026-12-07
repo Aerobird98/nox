@@ -16,7 +16,8 @@ typedef enum eObjType {
     OBJ_USERDATA,
     OBJ_LIST,
     OBJ_MAP,
-    OBJ_FIBER
+    OBJ_FIBER,
+    OBJ_RANGE
 } ObjType;
 
 struct sObj {
@@ -119,6 +120,16 @@ struct sObjMap {
     MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.
 };
 
+// The numbers start, start + step, ... up to but not including end. What
+// range() makes; immutable, so a for-in loop can step through it without
+// building a list.
+typedef struct sObjRange {
+    Obj obj;
+    double start;
+    double end;
+    double step;  // Never zero.
+} ObjRange;
+
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
 
 static inline bool isObjType(Value value, ObjType type) {
@@ -134,6 +145,7 @@ static inline bool isObjType(Value value, ObjType type) {
 #define IS_USERDATA(value) (IS_OBJ_TYPE(value, OBJ_USERDATA))
 #define IS_LIST(value)     (IS_OBJ_TYPE(value, OBJ_LIST))
 #define IS_MAP(value)      (IS_OBJ_TYPE(value, OBJ_MAP))
+#define IS_RANGE(value)    (IS_OBJ_TYPE(value, OBJ_RANGE))
 #define IS_FIBER(value)    (IS_OBJ_TYPE(value, OBJ_FIBER))
 
 #define AS_STRING(value)   ((ObjString *)AS_OBJ(value))
@@ -144,6 +156,7 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_LIST(value)     ((ObjList *)AS_OBJ(value))
 #define AS_MAP(value)      ((ObjMap *)AS_OBJ(value))
 #define AS_FIBER(value)    ((ObjFiber *)AS_OBJ(value))
+#define AS_RANGE(value)    ((ObjRange *)AS_OBJ(value))
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
@@ -175,6 +188,8 @@ ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot);
 ObjClosure *noxNewClosure(VM *vm, ObjFunction *function);
 Obj *noxAllocateObject(VM *vm, size_t size, ObjType type);
 ObjList *noxNewList(VM *vm);
+ObjRange *noxNewRange(VM *vm, double start, double end, double step);
+int noxRangeCount(ObjRange *range);
 ObjMap *noxNewMap(VM *vm);
 
 void noxFreeObject(VM *vm, Obj *object);

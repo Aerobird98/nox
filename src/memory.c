@@ -110,7 +110,8 @@ static void blackenObject(VM *vm, Obj *object) {
             noxMarkObject(vm, (Obj *)((ObjUpvalue *)object)->fiber);
             break;
         }
-        case OBJ_USERDATA: {
+        case OBJ_USERDATA:
+        case OBJ_RANGE: {
             break;
         }
         case OBJ_FIBER: {

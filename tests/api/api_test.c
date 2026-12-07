@@ -547,6 +547,34 @@ static void testStandardLibrary(void) {
     nox_free(vm);
 }
 
+static void testRanges(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+
+    CHECK(nox_new_range(vm, 0, 10, 2));
+    CHECK(nox_type(vm, -1) == NOX_TYPE_RANGE);
+    CHECK(strcmp(nox_type_name(nox_type(vm, -1)), "range") == 0);
+    CHECK(nox_len(vm, -1) == 5);
+    CHECK(strcmp(nox_stringify(vm, -1, NULL), "range(0, 10, 2)") == 0);
+    nox_pop(vm, 1);  // The string form.
+
+    // Scripts walk a range made in C.
+    nox_set_global(vm, "r");
+    CHECK(nox_eval(vm, "t", "var sum = 0; for i in r { sum += i; }") == NOX_OK);
+    CHECK(nox_get_global(vm, "sum") == NOX_TYPE_NUMBER);
+    CHECK(nox_to_number(vm, -1) == 20);
+    nox_pop(vm, 1);
+
+    // A zero or NaN step makes no range and pushes nothing.
+    int top = nox_get_top(vm);
+    double zero = 0;
+    CHECK(!nox_new_range(vm, 0, 10, 0));
+    CHECK(!nox_new_range(vm, 0, 10, zero / zero));
+    CHECK(nox_get_top(vm) == top);
+
+    nox_free(vm);
+}
+
 static void testFibers(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -652,6 +680,7 @@ int main(void) {
     testTryCatch();
     testImport();
     testStandardLibrary();
+    testRanges();
     testFibers();
     testStringViews();
     testSeparateVMs();

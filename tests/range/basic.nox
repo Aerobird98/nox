@@ -1,0 +1,52 @@
+for i in range(3) { print(i); }
+// Expect: 0
+// Expect: 1
+// Expect: 2
+
+for i in range(2, 5) { print(i); }
+// Expect: 2
+// Expect: 3
+// Expect: 4
+
+for i in range(10, 0, -3) { print(i); }
+// Expect: 10
+// Expect: 7
+// Expect: 4
+// Expect: 1
+
+// A second loop variable makes the first one the position.
+for i, v in range(0, 1, 0.25) { print(i, v); }
+// Expect: 0 0
+// Expect: 1 0.25
+// Expect: 2 0.5
+// Expect: 3 0.75
+
+// The end is never included, and a range in the wrong direction is empty.
+for i in range(0, 6, 2) { print(i); }
+// Expect: 0
+// Expect: 2
+// Expect: 4
+for i in range(5, 0) { print("never"); } else { print("empty"); } // Expect: empty
+for i in range(0) { print("never"); } else { print("empty"); }    // Expect: empty
+for i in range(0, 5, -1) { print("never"); } else { print("empty"); } // Expect: empty
+
+// break and continue.
+var sum = 0;
+for i in range(1000000) {
+    if i % 2 == 0 { continue; }
+    if i > 10 { break; }
+    sum += i;
+}
+print(sum); // Expect: 25
+
+// A range is a value: it can be kept and walked again.
+var r = range(1, 4);
+var total = 0;
+for a in r { for b in r { total += a * b; } }
+print(total); // Expect: 36
+
+// Closures capture each number on its own.
+var fs = [];
+import list;
+for i in range(3) { list.push(fs, fun () { return i; }); }
+print(fs[0](), fs[1](), fs[2]()); // Expect: 0 1 2

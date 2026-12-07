@@ -1,0 +1,14 @@
+var r = range(0, 10, 2);
+print(r);          // Expect: range(0, 10, 2)
+print(range(5));   // Expect: range(0, 5)
+print(range(1.5, 3), range(0, -3, -1)); // Expect: range(1.5, 3) range(0, -3, -1)
+print([range(2)]); // Expect: [range(0, 2)]
+print(str(range(1, 2)) .. "!"); // Expect: range(1, 2)!
+print(type(r));    // Expect: range
+
+// The length is the number of steps.
+print(#r, #range(5), #range(5, 0), #range(0, 1, 0.3), #range(10, 0, -3)); // Expect: 5 5 0 4 4
+
+// Ranges are compared by identity, like lists.
+print(r == r, r == range(0, 10, 2)); // Expect: true false
+print(r and true); // Expect: true

@@ -209,6 +209,14 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   [(key) = value];                  // A key taken from a variable.
   ```
 
+- **Ranges** – The built-in `range` function makes a sequence of evenly spaced numbers without storing them, mostly to count with a `for` … `in` loop. The end is not included:
+
+  ```
+  range(5);         // 0, 1, 2, 3, 4.
+  range(2, 5);      // 2, 3, 4.
+  range(10, 0, -2); // 10, 8, 6, 4, 2: the third argument is the step.
+  ```
+
 - **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
 All values in Nox are first-class values. This means that all values can be stored in variables, passed as arguments to other functions, and returned as results. Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
@@ -336,7 +344,7 @@ map.version = 2;
 map.name = nil;    // Remove the key.
 ```
 
-The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents.
+The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents.
 
 #### **Precedence and associativity**
 
@@ -420,7 +428,7 @@ for {
 }
 ```
 
-`for` … `in` walks over the elements of a list, the keys of a map (in the order they were added) or the characters of a string, or resumes a fiber until it finishes (see [Fibers](#fibers)). With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
+`for` … `in` walks over the elements of a list, the keys of a map (in the order they were added), the characters of a string or the numbers of a range, or resumes a fiber until it finishes (see [Fibers](#fibers)). With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
 
 ```
 for item in list {
@@ -431,6 +439,9 @@ for index, item in list {
 }
 for key, value in map {
     statement;
+}
+for i in range(10) {
+    statement; // i goes from 0 to 9
 }
 ```
 
@@ -719,7 +730,7 @@ An error inside a fiber finishes it and is raised in whoever resumed it, where `
 
 ## Standard library
 
-The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
+The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `range(start, end, step)` (the numbers from `start` up to but not including `end`; `range(end)` starts at 0 and the step is 1 unless given), `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
 
 The rest lives in built-in modules, loaded like any other with `import`:
 
@@ -801,7 +812,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.
 - **Modules** – `nox_register_module` makes a value (usually a map of native functions) importable by name. `NoxConfig.load` decides what `import name;` loads: push the module’s source as a string and return `true`. Without a loader nothing can be imported, so an embedded VM never touches the file system unless you let it.
-- **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. They return `false` on a bad container or key instead of raising an error.
+- **Lists and maps** – `nox_new_list`, `nox_new_map`, `nox_append`, `nox_get_index`/`nox_set_index`, `nox_get_field`/`nox_set_field`, `nox_len`, and `nox_next` for iterating either in order. `nox_new_range` makes what `range` does. They return `false` on a bad container or key instead of raising an error.
 - **Fibers** – `nox_new_fiber` makes a fiber from a script function, `nox_call` resumes it (at most one argument; the result is what it yielded or returned), and `nox_fiber_done` tells whether it has finished. A game can keep a fiber per entity and resume each one every frame.
 
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.

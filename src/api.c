@@ -237,6 +237,8 @@ NoxType nox_type(NoxVM *vm, int index) {
             return NOX_TYPE_MAP;
         case OBJ_FIBER:
             return NOX_TYPE_FIBER;
+        case OBJ_RANGE:
+            return NOX_TYPE_RANGE;
         default:
             return NOX_TYPE_FUNCTION;
     }
@@ -262,6 +264,8 @@ const char *nox_type_name(NoxType type) {
             return "map";
         case NOX_TYPE_FIBER:
             return "fiber";
+        case NOX_TYPE_RANGE:
+            return "range";
         default:
             return "no value";
     }
@@ -354,6 +358,15 @@ void nox_new_list(NoxVM *vm) {
     noxPush(vm, OBJ_VAL(list));
 }
 
+bool nox_new_range(NoxVM *vm, double start, double end, double step) {
+    if (step == 0 || step != step) {
+        return false;
+    }
+    ObjRange *range = noxNewRange(vm, start, end, step);
+    noxPush(vm, OBJ_VAL(range));
+    return true;
+}
+
 void nox_new_map(NoxVM *vm) {
     ObjMap *map = noxNewMap(vm);
     noxPush(vm, OBJ_VAL(map));
@@ -372,6 +385,9 @@ int nox_len(NoxVM *vm, int index) {
     }
     if (IS_MAP(*slot)) {
         return AS_MAP(*slot)->live;
+    }
+    if (IS_RANGE(*slot)) {
+        return noxRangeCount(AS_RANGE(*slot));
     }
     return -1;
 }

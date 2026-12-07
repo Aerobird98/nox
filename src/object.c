@@ -1,5 +1,6 @@
 #include "object.h"
 
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
@@ -431,6 +432,19 @@ static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
             bufferAppendString(buffer, "fiber");
             return;
         }
+        case OBJ_RANGE: {
+            ObjRange *range = AS_RANGE(value);
+            bufferAppendString(buffer, "range(");
+            stringifyInto(buffer, NUMBER_VAL(range->start), false);
+            bufferAppendString(buffer, ", ");
+            stringifyInto(buffer, NUMBER_VAL(range->end), false);
+            if (range->step != 1) {
+                bufferAppendString(buffer, ", ");
+                stringifyInto(buffer, NUMBER_VAL(range->step), false);
+            }
+            bufferAppendString(buffer, ")");
+            return;
+        }
     }
 }
 
@@ -467,6 +481,23 @@ ObjList *noxNewList(VM *vm) {
     ObjList *list = ALLOCATE_OBJ(vm, ObjList, OBJ_LIST);
     noxInitValueArray(&list->items);
     return list;
+}
+
+ObjRange *noxNewRange(VM *vm, double start, double end, double step) {
+    ObjRange *range = ALLOCATE_OBJ(vm, ObjRange, OBJ_RANGE);
+    range->start = start;
+    range->end = end;
+    range->step = step;
+    return range;
+}
+
+// How many numbers the range holds, capped at INT_MAX.
+int noxRangeCount(ObjRange *range) {
+    double count = ceil((range->end - range->start) / range->step);
+    if (!(count > 0)) {
+        return 0;  // Empty, or a NaN bound.
+    }
+    return count >= INT_MAX ? INT_MAX : (int)count;
 }
 
 ObjMap *noxNewMap(VM *vm) {
@@ -576,6 +607,10 @@ void noxFreeObject(VM *vm, Obj *object) {
         case OBJ_FIBER: {
             noxFreeExecState(vm, &((ObjFiber *)object)->state);
             FREE(vm, ObjFiber, object);
+            break;
+        }
+        case OBJ_RANGE: {
+            FREE(vm, ObjRange, object);
             break;
         }
     }

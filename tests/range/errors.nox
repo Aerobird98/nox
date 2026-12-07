@@ -1,0 +1,7 @@
+try { range(0, 1, 0); } else e { print(e); } // Expect: Bad argument #3 to 'range' (step must not be zero)
+try { range(); } else e { print(e); }        // Expect: Expect 1 to 3 arguments to 'range' but got 0
+try { range(1, 2, 3, 4); } else e { print(e); } // Expect: Expect 1 to 3 arguments to 'range' but got 4
+try { range("a"); } else e { print(e); }     // Expect: Bad argument #1 to 'range' (number expected, got string)
+try { range(1, nil); } else e { print(e); }  // Expect: Bad argument #2 to 'range' (number expected, got nil)
+try { range(1, 2, "x"); } else e { print(e); } // Expect: Bad argument #3 to 'range' (number expected, got string)
+try { range(3)[0]; } else e { print(e); }    // Expect: Only lists, maps and strings can be indexed

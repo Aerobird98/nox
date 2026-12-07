@@ -1003,8 +1003,10 @@ dispatch:
                     length = AS_LIST(a)->items.count;
                 } else if (IS_MAP(a)) {
                     length = AS_MAP(a)->live;
+                } else if (IS_RANGE(a)) {
+                    length = noxRangeCount(AS_RANGE(a));
                 } else {
-                    SYNC_IP(), runtimeError(vm, "Operand must be a string, list or map");
+                    SYNC_IP(), runtimeError(vm, "Operand must be a string, list, map or range");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(length);
@@ -1097,7 +1099,22 @@ dispatch:
                 uint16_t offset = READ_SHORT();
                 int position = (int)AS_NUMBER(*state);
 
-                if (IS_LIST(*iterable)) {
+                if (IS_RANGE(*iterable)) {
+                    // The position counts steps; multiplying, not adding up,
+                    // keeps fractional steps from drifting.
+                    ObjRange *range = AS_RANGE(*iterable);
+                    double position = AS_NUMBER(*state);
+                    double number = range->start + position * range->step;
+                    if (range->step > 0 ? !(number < range->end) : !(number > range->end)) {
+                        ip += offset;
+                        DISPATCH();
+                    }
+                    if (names == 2) {
+                        PUSH(NUMBER_VAL(position));
+                    }
+                    PUSH(NUMBER_VAL(number));
+                    *state = NUMBER_VAL(position + 1);
+                } else if (IS_LIST(*iterable)) {
                     ObjList *list = AS_LIST(*iterable);
                     if (position >= list->items.count) {
                         ip += offset;
@@ -1154,7 +1171,7 @@ dispatch:
                     }
                     *state = NUMBER_VAL(position + 1);
                 } else {
-                    SYNC_IP(), runtimeError(vm, "Can only iterate over lists, maps, strings and fibers");
+                    SYNC_IP(), runtimeError(vm, "Can only iterate over lists, maps, strings, fibers and ranges");
                     goto handleError;
                 }
                 DISPATCH();

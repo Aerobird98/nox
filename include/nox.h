@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  17
+#define NOX_VERSION_MINOR  18
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.17.0"
+#define NOX_VERSION_STRING "0.18.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -54,7 +54,8 @@ typedef enum NoxType {
     NOX_TYPE_USERDATA,
     NOX_TYPE_LIST,
     NOX_TYPE_MAP,
-    NOX_TYPE_FIBER
+    NOX_TYPE_FIBER,
+    NOX_TYPE_RANGE
 } NoxType;
 
 /* What an error callback is being told about. */
@@ -200,6 +201,11 @@ bool nox_append(NoxVM *vm, int index);
    with nil) and push the next key and value. Returns false, pushing nothing,
    at the end. Do not add or remove map keys while iterating. */
 bool nox_next(NoxVM *vm, int index);
+
+/* Pushes the range of numbers start, start + step, ... up to but not
+   including [end], which is what the script function range() makes, and
+   returns true. A zero or NaN step pushes nothing and returns false. */
+bool nox_new_range(NoxVM *vm, double start, double end, double step);
 
 /* Fibers. nox_new_fiber pushes a fiber that runs the script function at
    [index] (one taking at most 1 argument) and returns true; otherwise it
