@@ -846,17 +846,9 @@ static void testHostProtection(void) {
     nox_set_step_limit(vm, 0);
     CHECK(nox_eval(vm, "t", "var m = 0; for i in range(300000) { m += i; }") == NOX_OK);
 
-    // The host can ask for a collection and see the heap shrink.
-    CHECK(nox_eval(vm, "t", "var big = []; for i in range(2000) { big[#big] = [i]; }") == NOX_OK);
-    size_t before = nox_memory(vm);
-    CHECK(nox_eval(vm, "t", "big = nil;") == NOX_OK);
-    nox_collect(vm);
-    CHECK(nox_memory(vm) < before);
-
     nox_free(vm);
 
-    // A heap limit stops a script that keeps too much memory alive, and
-    // the memory is given back once it is stopped.
+    // A heap limit stops a script that keeps too much memory alive.
     NoxConfig config;
     nox_init_config(&config);
     config.write = captureWrite;
@@ -872,10 +864,9 @@ static void testHostProtection(void) {
     nox_get_field(vm, -1, "kind");
     CHECK(strcmp(nox_to_string(vm, -1, NULL), "memory") == 0);
     nox_pop(vm, 2);
-    nox_collect(vm);
-    CHECK(nox_memory(vm) < config.maxHeap);
 
-    // Garbage alone never trips the limit.
+    // Once it is stopped its memory is garbage, and garbage alone never
+    // trips the limit.
     CHECK(nox_eval(vm, "t", "for i in range(20000) { var junk = [i, i, i]; }") == NOX_OK);
     output[0] = '\0';
     CHECK(nox_eval(vm, "t", "print(\"fine\");") == NOX_OK);

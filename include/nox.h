@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  28
+#define NOX_VERSION_MINOR  30
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.28.0"
+#define NOX_VERSION_STRING "0.30.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -180,11 +180,6 @@ NoxType nox_get_error(NoxVM *vm);
  */
 void nox_interrupt(NoxVM *vm);
 void nox_set_step_limit(NoxVM *vm, long steps);
-
-/* The bytes the VM has allocated, and a full garbage collection now (for
-   example between two frames of a game). */
-size_t nox_memory(NoxVM *vm);
-void nox_collect(NoxVM *vm);
 
 /* Stack. */
 int nox_get_top(NoxVM *vm);             /* Number of values in the window. */

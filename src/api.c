@@ -132,14 +132,6 @@ void nox_set_step_limit(NoxVM *vm, long steps) {
     vm->stepsLeft = vm->stepLimit;
 }
 
-size_t nox_memory(NoxVM *vm) {
-    return vm->bytesAllocated;
-}
-
-void nox_collect(NoxVM *vm) {
-    noxCollectGarbage(vm);
-}
-
 /* Stack */
 
 // The slot for an API index, or NULL if there is no value there.
