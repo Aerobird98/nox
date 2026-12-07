@@ -569,6 +569,7 @@ int noxRangeCount(ObjRange *range) {
 ObjMap *noxNewMap(VM *vm) {
     ObjMap *map = ALLOCATE_OBJ(vm, ObjMap, OBJ_MAP);
     noxInitMapEntries(map);
+    map->parent = NULL;
     return map;
 }
 

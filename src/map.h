@@ -26,6 +26,13 @@ void noxFreeMapEntries(VM *vm, ObjMap *map);
 bool noxIsValidMapKey(Value key);
 
 bool noxMapGet(ObjMap *map, Value key, Value *value);
+// How long a chain of parents can be.
+#define NOX_MAX_PARENTS 64
+// Like noxMapGet, but goes on to the map's parents when it lacks the key.
+bool noxMapLookup(ObjMap *map, Value key, Value *value);
+// Makes [parent] (or none, for NULL) where reads of [map] go on. False, and
+// nothing changes, if that would close a cycle or make the chain too long.
+bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent);
 // Stores a value under a valid key. Storing nil removes the key.
 void noxMapSet(VM *vm, ObjMap *map, Value key, Value value);
 /* Whether one more entry can be set: false when the map would have to grow

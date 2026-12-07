@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  36
+#define NOX_VERSION_MINOR  37
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.36.0"
+#define NOX_VERSION_STRING "0.37.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -224,6 +224,18 @@ void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name);
 /* Push a new userdata of [size] bytes and return its memory. [tag] names the
    type (compared with strcmp by nox_check_userdata) and must outlive it. */
 void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer);
+/* Pops a map (or nil) and makes it the parent of the map at [index]: a
+   read of a key that map does not have goes on to its parent, and to the
+   parent of that. Assignments always go to the map itself, and its length
+   and iteration only see its own keys. This is how many objects share
+   their functions: `enemy->hit(1)` finds `hit` in the parent and passes
+   `enemy`. The map given to nox_set_userdata_fields can have a parent too,
+   so a userdata type can inherit from another. False, and nothing changes,
+   if either value is of the wrong type, if the parent would be its own
+   ancestor, or if the chain would be longer than 64. */
+bool nox_set_parent(NoxVM *vm, int index);
+/* Pushes the parent of the map at [index], or nil. */
+NoxType nox_get_parent(NoxVM *vm, int index);
 /* Pop a map and make it the fields of every userdata tagged [tag], those
    that exist already too: `sprite.name` and `sprite[key]` read from the map
    and give nil for a key it does not have. Usually it holds the functions

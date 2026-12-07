@@ -1207,7 +1207,7 @@ static bool userdataGet(VM *vm) {
     }
 
     Value result = NIL_VAL;
-    if (type->fields != NULL && noxMapGet(type->fields, key, &result)) {
+    if (type->fields != NULL && noxMapLookup(type->fields, key, &result)) {
         vm->stackTop -= 1;
         vm->stackTop[-1] = result;
         return true;
@@ -1276,7 +1276,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     }
 
     if (IS_MAP(object)) {
-        if (!noxMapGet(AS_MAP(object), key, result)) {
+        if (!noxMapLookup(AS_MAP(object), key, result)) {
             *result = NIL_VAL;
         }
         return NULL;
@@ -1306,7 +1306,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
         if (type == NULL || type->fields == NULL) {
             return "This userdata has no fields";
         }
-        if (!noxMapGet(type->fields, key, result)) {
+        if (!noxMapLookup(type->fields, key, result)) {
             *result = NIL_VAL;
         }
         return NULL;
@@ -1973,7 +1973,7 @@ dispatch:
                     MapEntry *entry = smallMapFind(AS_MAP(PEEK2()), PEEK1());
                     if (entry != NULL) {
                         result = entry->value;
-                    } else if (!noxMapGet(AS_MAP(PEEK2()), PEEK1(), &result)) {
+                    } else if (!noxMapLookup(AS_MAP(PEEK2()), PEEK1(), &result)) {
                         result = NIL_VAL;
                     }
                     DROP();
@@ -2378,7 +2378,7 @@ dispatch:
                     if (entry != NULL) {
                         function = entry->value;
                     } else {
-                        noxMapGet(AS_MAP(receiver), name, &function);
+                        noxMapLookup(AS_MAP(receiver), name, &function);
                     }
                 } else if (IS_USERDATA(receiver)) {
                     // May call the type's get function.
