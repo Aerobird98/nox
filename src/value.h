@@ -6,6 +6,63 @@
 typedef struct sObj Obj;
 typedef struct sObjString ObjString;
 
+// NaN boxing packs every value into the 64 bits of a double: numbers are
+// stored as themselves, and everything else hides in the unused payload of
+// a quiet NaN. Values are half the size of a tagged union, which makes the
+// stack, lists and maps smaller and faster. Pointers must fit in 48 bits
+// (true on today's 64-bit platforms, and trivially on 32-bit ones). Build
+// with NOX_NAN_BOXING=0 for the portable tagged union.
+#ifndef NOX_NAN_BOXING
+    #define NOX_NAN_BOXING 1
+#endif
+
+typedef double Number;
+
+#if NOX_NAN_BOXING
+
+typedef uint64_t Value;
+
+#define NOX_SIGN_BIT ((uint64_t)0x8000000000000000)
+#define NOX_QNAN     ((uint64_t)0x7ffc000000000000)
+
+#define NOX_TAG_NIL       1
+#define NOX_TAG_FALSE     2
+#define NOX_TAG_TRUE      3
+#define NOX_TAG_UNDEFINED 4  // Internal: a global slot not defined yet. Never escapes.
+
+#define NIL_VAL       ((Value)(NOX_QNAN | NOX_TAG_NIL))
+#define FALSE_VAL     ((Value)(NOX_QNAN | NOX_TAG_FALSE))
+#define TRUE_VAL      ((Value)(NOX_QNAN | NOX_TAG_TRUE))
+#define UNDEFINED_VAL ((Value)(NOX_QNAN | NOX_TAG_UNDEFINED))
+
+#define IS_NUMBER(value)    (((value) & NOX_QNAN) != NOX_QNAN)
+#define IS_NIL(value)       ((value) == NIL_VAL)
+#define IS_BOOL(value)      (((value) | 1) == TRUE_VAL)
+#define IS_OBJ(value)       (((value) & (NOX_QNAN | NOX_SIGN_BIT)) == (NOX_QNAN | NOX_SIGN_BIT))
+#define IS_UNDEFINED(value) ((value) == UNDEFINED_VAL)
+
+#define AS_NUMBER(value) noxValueToNumber(value)
+#define AS_BOOL(value)   ((value) == TRUE_VAL)
+#define AS_OBJ(value)    ((Obj *)(uintptr_t)((value) & ~(NOX_SIGN_BIT | NOX_QNAN)))
+
+#define NUMBER_VAL(number) noxNumberToValue(number)
+#define BOOL_VAL(boolean)  ((boolean) ? TRUE_VAL : FALSE_VAL)
+#define OBJ_VAL(object)    ((Value)(NOX_SIGN_BIT | NOX_QNAN | (uint64_t)(uintptr_t)(object)))
+
+static inline double noxValueToNumber(Value value) {
+    double number;
+    memcpy(&number, &value, sizeof(number));
+    return number;
+}
+
+static inline Value noxNumberToValue(double number) {
+    Value value;
+    memcpy(&value, &number, sizeof(value));
+    return value;
+}
+
+#else
+
 typedef enum eValueType {
     VAL_NUMBER,
     VAL_BOOL,
@@ -13,8 +70,6 @@ typedef enum eValueType {
     VAL_OBJ,
     VAL_UNDEFINED  // Internal: a global slot not defined yet. Never escapes.
 } ValueType;
-
-typedef double Number;
 
 typedef struct sValue {
     ValueType type;
@@ -25,10 +80,11 @@ typedef struct sValue {
     } As;
 } Value;
 
-#define IS_NUMBER(value) ((value).type == VAL_NUMBER)
-#define IS_BOOL(value)   ((value).type == VAL_BOOL)
-#define IS_NIL(value)    ((value).type == VAL_NIL)
-#define IS_OBJ(value)    ((value).type == VAL_OBJ)
+#define IS_NUMBER(value)    ((value).type == VAL_NUMBER)
+#define IS_BOOL(value)      ((value).type == VAL_BOOL)
+#define IS_NIL(value)       ((value).type == VAL_NIL)
+#define IS_OBJ(value)       ((value).type == VAL_OBJ)
+#define IS_UNDEFINED(value) ((value).type == VAL_UNDEFINED)
 
 #define AS_NUMBER(value) ((value).As.number)
 #define AS_BOOL(value)   ((value).As.boolean)
@@ -39,6 +95,8 @@ typedef struct sValue {
 #define NIL_VAL           ((Value){VAL_NIL, {.number = 0}})
 #define OBJ_VAL(object)   ((Value){VAL_OBJ, {.obj = (Obj *)object}})
 #define UNDEFINED_VAL     ((Value){VAL_UNDEFINED, {.number = 0}})
+
+#endif
 
 typedef struct sValueArray {
     int count;
@@ -52,6 +110,14 @@ void noxFreeValueArray(VM *vm, ValueArray *array);
 
 // Inline: it is on the hot path of ==, map lookups and match.
 static inline bool noxValuesEqual(Value a, Value b) {
+#if NOX_NAN_BOXING
+    // Numbers compare as numbers (NaN differs from itself, -0 equals 0);
+    // everything else is equal when the bits are (strings are interned).
+    if (IS_NUMBER(a) && IS_NUMBER(b)) {
+        return AS_NUMBER(a) == AS_NUMBER(b);
+    }
+    return a == b;
+#else
     if (a.type != b.type) {
         return false;
     }
@@ -67,6 +133,7 @@ static inline bool noxValuesEqual(Value a, Value b) {
             return true;
     }
     return false;
+#endif
 }
 
 static inline bool noxValueFalsey(Value value) {
