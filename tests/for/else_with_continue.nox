@@ -1,0 +1,12 @@
+var i = 0;
+var log = "";
+for i < 4 {
+  i = i + 1;
+  if i == 2 {
+    continue;
+  }
+  log = log .. i;
+} else {
+  log = "else";
+}
+print(log); // Expect: 134

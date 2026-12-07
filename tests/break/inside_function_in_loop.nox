@@ -1,0 +1,6 @@
+for {
+  fun f() {
+    break; // Expect syntax error: Cannot use 'break' outside of a loop near 'break'.
+  }
+  break;
+}

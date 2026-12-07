@@ -1,0 +1,12 @@
+var i = 0;
+for i < 3 {
+  print(i);
+  i = i + 1;
+} else {
+  print("else");
+}
+print("done");
+// Expect: 0
+// Expect: 1
+// Expect: 2
+// Expect: done

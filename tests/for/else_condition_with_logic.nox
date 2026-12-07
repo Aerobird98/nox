@@ -1,0 +1,9 @@
+// The condition is repeated after the body; its own jumps must still work.
+var i = 0;
+var go = true;
+for go and i < 3 or false {
+  i = i + 1;
+} else {
+  print("else");
+}
+print(i); // Expect: 3

@@ -1,0 +1,12 @@
+var a = false;
+var b = 0;
+for a {
+  print("a");
+} else for b < 2 {
+  print("b" .. b);
+  b = b + 1;
+} else {
+  print("neither");
+}
+// Expect: b0
+// Expect: b1

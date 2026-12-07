@@ -31,8 +31,19 @@ typedef struct sUpvalue {
     bool isLocal;
 } Upvalue;
 
+// The innermost loop being compiled, for break and continue.
+typedef struct sLoop {
+    struct sLoop *enclosing;
+    int scopeDepth;  // Locals deeper than this are popped by break/continue.
+    int breakJumps[UINT8_COUNT];
+    int breakCount;
+    int continueJumps[UINT8_COUNT];
+    int continueCount;
+} Loop;
+
 struct sCompiler {
     struct sCompiler *enclosing;
+    Loop *loop;
 
     VM *vm;
     Parser *parser;
@@ -155,7 +166,10 @@ static void synchronize(Parser *parser) {
             case TOKEN_VAR:
             case TOKEN_IF:
             case TOKEN_FOR:
-            case TOKEN_RETURN: {
+            case TOKEN_RETURN:
+            case TOKEN_BREAK:
+            case TOKEN_CONTINUE:
+            case TOKEN_MATCH: {
                 return;
             }
             default: {
@@ -331,6 +345,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->slotCount = 1;  // Slot zero holds the function being called.
+    compiler->loop = NULL;
 
     // Link the compiler in first, so the GC can find the function as soon as
     // it exists, and keep the name alive while the function is allocated.
@@ -779,6 +794,9 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_RETURN
     {literal, NULL, PREC_NONE},       // TOKEN_TRUE
     {NULL, NULL, PREC_NONE},          // TOKEN_VAR
+    {NULL, NULL, PREC_NONE},          // TOKEN_BREAK
+    {NULL, NULL, PREC_NONE},          // TOKEN_CONTINUE
+    {NULL, NULL, PREC_NONE},          // TOKEN_MATCH
     {NULL, NULL, PREC_NONE},          // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},          // TOKEN_EOF
 };
@@ -846,27 +864,276 @@ static void ifStmt(Compiler *compiler) {
     patchJump(compiler, elseJump);
 }
 
+// Emit the pops for the locals that a jump out to [depth] leaves behind. The
+// compiler keeps tracking them, since the code after the jump is still in
+// their scope.
+static void discardLocals(Compiler *compiler, int depth) {
+    int slotCount = compiler->slotCount;
+
+    for (int i = compiler->localCount - 1; i >= 0 && compiler->locals[i].depth > depth; i--) {
+        emitOp(compiler, compiler->locals[i].isUpvalue ? OP_CLOSE_UPVALUE : OP_POP);
+    }
+
+    compiler->slotCount = slotCount;
+}
+
+static void breakStmt(Compiler *compiler) {
+    if (compiler->loop == NULL) {
+        syntaxError(compiler->parser, "Cannot use 'break' outside of a loop");
+        return;
+    }
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after 'break'");
+
+    Loop *loop = compiler->loop;
+    discardLocals(compiler, loop->scopeDepth);
+
+    if (loop->breakCount == UINT8_COUNT) {
+        syntaxError(compiler->parser, "Too many breaks in loop");
+        return;
+    }
+    loop->breakJumps[loop->breakCount++] = emitJump(compiler, OP_JUMP);
+}
+
+static void continueStmt(Compiler *compiler) {
+    if (compiler->loop == NULL) {
+        syntaxError(compiler->parser, "Cannot use 'continue' outside of a loop");
+        return;
+    }
+    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after 'continue'");
+
+    Loop *loop = compiler->loop;
+    discardLocals(compiler, loop->scopeDepth);
+
+    // Where the loop goes next is only known at the end of its body.
+    if (loop->continueCount == UINT8_COUNT) {
+        syntaxError(compiler->parser, "Too many continues in loop");
+        return;
+    }
+    loop->continueJumps[loop->continueCount++] = emitJump(compiler, OP_JUMP);
+}
+
+// Append a copy of the code in [start, end) of the current chunk. Used to
+// repeat a loop condition; jumps inside it are relative, so they still work.
+static void copyCode(Compiler *compiler, int start, int end) {
+    Chunk *chunk = &compiler->function->chunk;
+    for (int i = start; i < end; i++) {
+        // Read through the chunk each time: writing may reallocate it.
+        noxWriteChunk(compiler->vm, chunk, chunk->code.values[i], chunk->lines.values[i]);
+    }
+}
+
+// for condition { body } else { ... }
+//
+// The else branch runs when the body never ran: the condition was false the
+// first time. Only then is the condition tested in two places, so plain loops
+// keep their simple shape:
+//
+//   loop: <condition>                    <condition>
+//         OP_AND exit                    OP_AND else
+//         OP_POP                         OP_POP
+//         <body>                   body: <body>
+//         OP_LOOP loop                   <condition again>
+//   exit: OP_POP                         OP_AND exit
+//                                        OP_POP
+//                                        OP_LOOP body
+//                                  exit: OP_POP
+//                                        OP_JUMP end
+//                                  else: OP_POP
+//                                        <else branch>
+//                                   end:
 static void forStmt(Compiler *compiler) {
+    Parser *parser = compiler->parser;
     int loopStart = compiler->function->chunk.code.count;
 
-    if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
+    Loop loop;
+    loop.enclosing = compiler->loop;
+    loop.scopeDepth = compiler->scopeDepth;
+    loop.breakCount = 0;
+    loop.continueCount = 0;
+    compiler->loop = &loop;
+
+    if (match(parser, TOKEN_LEFT_BRACE)) {
         emitOp(compiler, OP_TRUE);
     } else {
         expression(compiler);
-        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
     }
+    int conditionEnd = compiler->function->chunk.code.count;
 
-    int exitJump = emitJump(compiler, OP_AND);
+    int firstExitJump = emitJump(compiler, OP_AND);
     emitOp(compiler, OP_POP);
 
+    int bodyStart = compiler->function->chunk.code.count;
     blockStmt(compiler);
 
-    emitLoop(compiler, loopStart);
+    // The token after the body tells whether there is an else branch.
+    bool hasElse = check(parser, TOKEN_ELSE);
+
+    for (int i = 0; i < loop.continueCount; i++) {
+        patchJump(compiler, loop.continueJumps[i]);
+    }
+
+    int exitJump = firstExitJump;
+    if (hasElse) {
+        copyCode(compiler, loopStart, conditionEnd);
+        adjustSlots(compiler, 1);  // The condition's value.
+        exitJump = emitJump(compiler, OP_AND);
+        emitOp(compiler, OP_POP);
+        emitLoop(compiler, bodyStart);
+    } else {
+        emitLoop(compiler, loopStart);
+    }
 
     patchJump(compiler, exitJump);
     // On the exit path the condition is still on the stack.
     adjustSlots(compiler, 1);
     emitOp(compiler, OP_POP);
+
+    if (hasElse) {
+        advance(parser);  // The 'else'.
+        int endJump = emitJump(compiler, OP_JUMP);
+
+        patchJump(compiler, firstExitJump);
+        adjustSlots(compiler, 1);
+        emitOp(compiler, OP_POP);
+
+        compiler->loop = loop.enclosing;  // break/continue in else belong outside.
+        if (match(parser, TOKEN_FOR)) {
+            forStmt(compiler);
+        } else {
+            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+            blockStmt(compiler);
+        }
+
+        patchJump(compiler, endJump);
+    }
+
+    // A break skips the pop above (the condition is not on the stack inside
+    // the body) and the else branch (the body ran).
+    for (int i = 0; i < loop.breakCount; i++) {
+        patchJump(compiler, loop.breakJumps[i]);
+    }
+
+    compiler->loop = loop.enclosing;
+}
+
+static void addLocal(Compiler *compiler, Token identifier);
+
+// match subject { value, value { ... } value { ... } } else { ... }
+//
+// Runs the first case with a value equal to the subject; there is no
+// fallthrough. Without a subject, the first case whose value is truthy runs.
+// Each value is tested like this, leaving the test result on the stack both
+// where the case body starts and where the next case starts:
+//
+//         <test value 1>
+//         OP_OR   body      (all but the last value of a case)
+//         OP_POP
+//         <test value 2>
+//         OP_AND  next      (the last value)
+//   body: OP_POP
+//         <block>
+//         OP_JUMP end
+//   next: OP_POP
+//         ...
+static void matchStmt(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+
+    // The subject lives in a hidden local; its empty name cannot clash.
+    bool hasSubject = !check(parser, TOKEN_LEFT_BRACE);
+    openScope(compiler);
+    int subject = 0;
+    if (hasSubject) {
+        expression(compiler);
+        Token hidden = parser->previous;
+        hidden.chars = "";
+        hidden.length = 0;
+        addLocal(compiler, hidden);
+        compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+        subject = compiler->localCount - 1;
+    }
+
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
+
+    int endJumps[UINT8_COUNT];
+    int endCount = 0;
+    int caseCount = 0;
+
+    while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
+        caseCount++;
+
+        int bodyJumps[UINT8_COUNT];
+        int bodyCount = 0;
+        int nextJump = -1;
+
+        for (;;) {
+            if (hasSubject) {
+                emitOp(compiler, OP_GET_LOCAL);
+                emitByte(compiler, (uint8_t)subject);
+            }
+            expression(compiler);
+            if (hasSubject) {
+                emitOp(compiler, OP_EQUAL);
+            }
+
+            if (!match(parser, TOKEN_COMMA)) {
+                nextJump = emitJump(compiler, OP_AND);
+                break;
+            }
+
+            if (bodyCount == UINT8_COUNT) {
+                syntaxError(parser, "Too many values in case");
+                nextJump = emitJump(compiler, OP_AND);
+                break;
+            }
+            bodyJumps[bodyCount++] = emitJump(compiler, OP_OR);
+            emitOp(compiler, OP_POP);
+        }
+
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after case value");
+
+        for (int i = 0; i < bodyCount; i++) {
+            patchJump(compiler, bodyJumps[i]);
+        }
+        emitOp(compiler, OP_POP);
+
+        blockStmt(compiler);
+
+        if (endCount == UINT8_COUNT) {
+            syntaxError(parser, "Too many cases in match");
+        } else {
+            endJumps[endCount++] = emitJump(compiler, OP_JUMP);
+        }
+
+        patchJump(compiler, nextJump);
+        // On this path the test result is still on the stack.
+        adjustSlots(compiler, 1);
+        emitOp(compiler, OP_POP);
+
+        if (parser->panic) {
+            break;
+        }
+    }
+
+    if (caseCount == 0) {
+        syntaxErrorAtCurrent(parser, "Expect at least one case in match");
+    }
+    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after match cases");
+
+    if (match(parser, TOKEN_ELSE)) {
+        if (match(parser, TOKEN_MATCH)) {
+            matchStmt(compiler);
+        } else {
+            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+            blockStmt(compiler);
+        }
+    }
+
+    for (int i = 0; i < endCount; i++) {
+        patchJump(compiler, endJumps[i]);
+    }
+
+    closeScope(compiler);  // Pops the subject.
 }
 
 static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
@@ -982,6 +1249,12 @@ static void statement(Compiler *compiler) {
         ifStmt(compiler);
     } else if (match(compiler->parser, TOKEN_RETURN)) {
         returnStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_BREAK)) {
+        breakStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_CONTINUE)) {
+        continueStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_MATCH)) {
+        matchStmt(compiler);
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         blockStmt(compiler);
     } else {
