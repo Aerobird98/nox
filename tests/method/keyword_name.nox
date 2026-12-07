@@ -4,4 +4,4 @@ var set = [
   in = fun(self, value) { return value == 1; },
   for = fun(self) { return "for"; }
 ];
-print(set:in(1), set:in(2), set:for()); // Expect: true false for
+print(set->in(1), set->in(2), set->for()); // Expect: true false for

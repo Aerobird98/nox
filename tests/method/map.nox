@@ -1,4 +1,4 @@
-// A colon call passes the value before the colon as the first argument.
+// An arrow call passes the value before the arrow as the first argument.
 fun Counter(start) {
   return [
     count = start,
@@ -8,22 +8,22 @@ fun Counter(start) {
 }
 
 var counter = Counter(1);
-counter:add(2);
-print(counter:get()); // Expect: 3
+counter->add(2);
+print(counter->get()); // Expect: 3
 print(counter.get(counter)); // Expect: 3
 
 // Calls chain from left to right.
-print(counter:add(1):add(1):get()); // Expect: 5
+print(counter->add(1)->add(1)->get()); // Expect: 5
 
 // The receiver is evaluated once.
 var made = 0;
 fun make() { made += 1; return counter; }
-print(make():get(), made); // Expect: 5 1
+print(make()->get(), made); // Expect: 5 1
 
 // Arguments are evaluated after the function is looked up.
 var object = [show = fun(self, a, b) { print(a, b); }];
-object:show(1, 2); // Expect: 1 2
+object->show(1, 2); // Expect: 1 2
 
 // A function added later is found too.
 counter.double = fun(self) { self.count *= 2; return self; };
-print(counter:double():get()); // Expect: 10
+print(counter->double()->get()); // Expect: 10

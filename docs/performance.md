@@ -25,7 +25,7 @@ The programs in `bench/` exercise one part of the interpreter each, and every on
 | map       | 0.027      | 0.324      |
 | objects   | 0.038      | 0.103      |
 
-Two more programs call functions kept in objects, written `object:name(...)` in Nox and Lua and as classes in Lua (metatables), Python and Wren. Nox has no classes: in `instances` every vector is a map that carries its own three functions next to its two numbers. On the same Linux machine, with Nox 0.36.0:
+Two more programs call functions kept in objects, written `object->name(...)` in Nox and as classes in Lua (metatables), Python and Wren. Nox has no classes: in `instances` every vector is a map that carries its own three functions next to its two numbers. On the same Linux machine, with Nox 0.36.0:
 
 | benchmark | what it stresses                         | Nox 0.36.0 | Lua 5.4.6 | Python 3.13 |
 | --------- | ---------------------------------------- | ---------- | --------- | ----------- |

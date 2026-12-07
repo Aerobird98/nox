@@ -1,5 +1,5 @@
 // Method calls on long-lived objects: a counter and a toggle called in a
-// hot loop through `object:name(...)`.
+// hot loop through `object->name(...)`.
 fun Counter() {
   return [
     count = 0,
@@ -21,8 +21,8 @@ var toggle = Toggle(true);
 var on = 0;
 var i = 0;
 for i < 1000000 {
-  counter:add(i):add(1);
-  if toggle:flip():value() { on += 1; }
+  counter->add(i)->add(1);
+  if toggle->flip()->value() { on += 1; }
   i += 1;
 }
-print(counter:get(), on);
+print(counter->get(), on);

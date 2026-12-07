@@ -1,2 +1,2 @@
 var object = [=];
-object:(1); // Expect syntax error: Expect method name after ':' near '('.
+object->(1); // Expect syntax error: Expect method name after '->' near '('.

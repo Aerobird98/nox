@@ -100,7 +100,7 @@
   - Multi-indices get and set multi-values like `array[0, 1, 2] = array[2, 1, 0 ];` reverses the array.
 - [x] Consider support for a field access operator like `.` for collections.
 - [x] Consider support for a method access operator like `:` for collections.
-  - **Status:** Done: `object:name(args)` calls the field `name` with the object as the first argument, on maps and userdata.
+  - **Status:** Done as an arrow, since `:` separates the bounds of a slice: `object->name(args)` calls the field `name` with the object as the first argument, on maps and userdata.
 - [x] Consider support for range-like number literals like `0..10`, `0..10`, `-10..0`, `0..-10`, `-1..-10`, `0...10`, `0...10`, `-10...0`, `0...-10` or `-1...-10`.
   - **Status:** Done as the `range(start, end, step)` function instead of a literal.
   - Usable with subscript `[ ]` operators, collections, multi-value returns, multi-variable declarations and assignment or with special `for` loops (we need to get rid of the concetanation operator which uses the dots `..` token).

@@ -395,12 +395,12 @@ static void testUserdata(void) {
     CHECK(nox_eval(vm, "script", "q.move(q, 1);") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Can only call functions and fibers (field 'move' is nil)") != NULL);
 
-    // A colon call passes the userdata itself as the first argument.
+    // A arrow call passes the userdata itself as the first argument.
     output[0] = '\0';
-    CHECK(nox_eval(vm, "script", "print(q:x(), p:x());") == NOX_OK);
+    CHECK(nox_eval(vm, "script", "print(q->x(), p->x());") == NOX_OK);
     CHECK(strcmp(output, "7 3\n") == 0);
     errors[0] = '\0';
-    CHECK(nox_eval(vm, "script", "q:move(1);") == NOX_RUNTIME_ERROR);
+    CHECK(nox_eval(vm, "script", "q->move(1);") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Can only call functions and fibers (method 'move' is nil)") != NULL);
 
     // Only a map will do, and another tag has no fields.
@@ -433,9 +433,9 @@ static void testUserdata(void) {
     CHECK(nox_eval(vm, "script", "print(q.x, q.y, q[\"x\"], q.nothing, q.length(q)); q.x = 1; q.y += 2; print(q.x, q.y, q.x = 5, q.length(q));") == NOX_OK);
     CHECK(strcmp(output, "7 8 7 nil 113\n1 10 5 125\n") == 0);
 
-    // A colon call finds the shared function and one the getter gives.
+    // A arrow call finds the shared function and one the getter gives.
     output[0] = '\0';
-    CHECK(nox_eval(vm, "script", "print(q:length()); try { q:x(); } else e { print(e.message); } try { q:z(); } else e { print(e.message); }") == NOX_OK);
+    CHECK(nox_eval(vm, "script", "print(q->length()); try { q->x(); } else e { print(e.message); } try { q->z(); } else e { print(e.message); }") == NOX_OK);
     CHECK(strcmp(output, "125\nCan only call functions and fibers (got a number)\nA point has no field 'z'\n") == 0);
 
     // Each point has its own, and they survive the collector moving on.

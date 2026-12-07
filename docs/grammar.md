@@ -50,7 +50,7 @@ list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( NAME | Logical_or ) "=" Logical_or ;
 function       -> "fun" "(" parameters? ")" blockStmt ;
-call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." NAME | ":" NAME "(" arguments? ")" )* ;
+call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." NAME | "->" NAME "(" arguments? ")" )* ;
 power          -> call ( "**" unary )? ;
 unary          -> ( "not" | "!" | "-"  | "#" | "~" ) unary | power ;
 factor         -> unary ( ( "/" | "*" | "%" | "\\" ) unary )* ;

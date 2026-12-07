@@ -1,3 +1,0 @@
-var list = [1, 2, 3];
-var two = [get = fun(self) { return 2; }];
-print(list[:two:get()]); // Expect syntax error: Expect ']' after slice near ':'.

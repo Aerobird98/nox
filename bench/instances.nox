@@ -12,8 +12,8 @@ var sum = 0;
 var unit = Vector(1, 1);
 var i = 0;
 for i < 300000 {
-  var v = Vector(i, 1):plus(unit):scale(2);
-  sum += v:dot(unit);
+  var v = Vector(i, 1)->plus(unit)->scale(2);
+  sum += v->dot(unit);
   i += 1;
 }
 print(sum);

@@ -2361,7 +2361,7 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_METHOD) {
-                // receiver:name(...): the receiver becomes the function in
+                // receiver->name(...): the receiver becomes the function in
                 // its field `name`, then the receiver, the first argument.
                 Value name = READ_CONSTANT();
                 Value receiver = PEEK1();
