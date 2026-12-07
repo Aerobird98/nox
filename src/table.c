@@ -34,8 +34,8 @@ static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
     }
 }
 
-static void tableAdjustCapacity(Table *table, int capacity) {
-    Field *fields = ALLOCATE_ARRAY(Field, capacity);
+static void tableAdjustCapacity(VM *vm, Table *table, int capacity) {
+    Field *fields = ALLOCATE_ARRAY(vm, Field, capacity);
     for (int i = 0; i < capacity; i++) {
         fields[i].key = NULL;
         fields[i].value = NIL_VAL;
@@ -53,7 +53,7 @@ static void tableAdjustCapacity(Table *table, int capacity) {
         table->count++;
     }
 
-    FREE_ARRAY(Field, table->fields, table->capacity);
+    FREE_ARRAY(vm, Field, table->fields, table->capacity);
     table->fields = fields;
     table->capacity = capacity;
 }
@@ -71,10 +71,24 @@ bool noxTableGet(Table *table, ObjString *key, Value *value) {
     return true;
 }
 
-bool noxTableSet(Table *table, ObjString *key, Value value) {
+bool noxTableSet(VM *vm, Table *table, ObjString *key, Value value) {
+    // count includes tombstones. When it hits the load limit, only grow if
+    // the live entries need the room; otherwise rehashing at the same size
+    // is enough to clear the tombstones. Without this, a table that sees many
+    // deletes (like the interned strings after each collection) grows forever.
     if (table->count + 1 > table->capacity * TABLE_MAX_LOAD) {
-        int capacity = GROW_CAPACITY(table->capacity);
-        tableAdjustCapacity(table, capacity);
+        int live = 0;
+        for (int i = 0; i < table->capacity; i++) {
+            if (table->fields[i].key != NULL) {
+                live++;
+            }
+        }
+
+        int capacity = table->capacity;
+        if (live + 1 > capacity * TABLE_MAX_LOAD / 2) {
+            capacity = GROW_CAPACITY(capacity);
+        }
+        tableAdjustCapacity(vm, table, capacity);
     }
 
     Field *field = tableFindField(table->fields, table->capacity, key);
@@ -126,7 +140,7 @@ ObjString *noxTableFindString(Table *table, const char *key, int length, uint32_
     }
 }
 
-void noxFreeTable(Table *table) {
-    FREE_ARRAY(Field, table->fields, table->capacity);
+void noxFreeTable(VM *vm, Table *table) {
+    FREE_ARRAY(vm, Field, table->fields, table->capacity);
     noxInitTable(table);
 }

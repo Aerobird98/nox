@@ -29,11 +29,23 @@ struct NoxVM {
     Table strings;
 
     Obj *objects;
+
+    // Garbage collector state.
+    size_t bytesAllocated;
+    size_t nextGC;
+    Obj **grayStack;
+    int grayCount;
+    int grayCapacity;
+
     ObjUpvalue *upvalues;  // The list of open-upvalues (on stack).
 };
 
 void noxInitVM(VM *vm);
 void noxFreeVM(VM *vm);
+/* Push and pop a value, e.g. to keep a new object alive across an allocation. */
+void noxPush(VM *vm, Value value);
+Value noxPop(VM *vm);
+
 void noxDefineNative(VM *vm, const char *identifier, NativeFn native);
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);

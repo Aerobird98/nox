@@ -8,20 +8,20 @@ void noxInitByteArray(ByteArray *array) {
     array->count = 0;
 }
 
-void noxWriteByteArray(ByteArray *array, uint8_t value) {
+void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value) {
     if (array->capacity < array->count + 1) {
         int oldCapacity = array->capacity;
         array->capacity = GROW_CAPACITY(oldCapacity);
 
-        array->values = GROW_ARRAY(uint8_t, array->values, oldCapacity, array->capacity);
+        array->values = GROW_ARRAY(vm, uint8_t, array->values, oldCapacity, array->capacity);
     }
 
     array->values[array->count] = value;
     array->count++;
 }
 
-void noxFreeByteArray(ByteArray *array) {
-    FREE_ARRAY(uint8_t, array->values, array->capacity);
+void noxFreeByteArray(VM *vm, ByteArray *array) {
+    FREE_ARRAY(vm, uint8_t, array->values, array->capacity);
     noxInitByteArray(array);
 }
 
@@ -31,20 +31,20 @@ void noxInitIntArray(IntArray *array) {
     array->count = 0;
 }
 
-void noxWriteIntArray(IntArray *array, int value) {
+void noxWriteIntArray(VM *vm, IntArray *array, int value) {
     if (array->capacity < array->count + 1) {
         int oldCapacity = array->capacity;
         array->capacity = GROW_CAPACITY(oldCapacity);
 
-        array->values = GROW_ARRAY(int, array->values, oldCapacity, array->capacity);
+        array->values = GROW_ARRAY(vm, int, array->values, oldCapacity, array->capacity);
     }
 
     array->values[array->count] = value;
     array->count++;
 }
 
-void noxFreeIntArray(IntArray *array) {
-    FREE_ARRAY(int, array->values, array->capacity);
+void noxFreeIntArray(VM *vm, IntArray *array) {
+    FREE_ARRAY(vm, int, array->values, array->capacity);
     noxInitIntArray(array);
 }
 
@@ -56,18 +56,18 @@ void noxInitChunk(Chunk *chunk) {
     noxInitValueArray(&chunk->constants);
 }
 
-void noxWriteChunk(Chunk *chunk, uint8_t byte, int line) {
-    noxWriteByteArray(&chunk->code, byte);
-    noxWriteIntArray(&chunk->lines, line);
+void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line) {
+    noxWriteByteArray(vm, &chunk->code, byte);
+    noxWriteIntArray(vm, &chunk->lines, line);
 }
 
-int noxAddConstant(Chunk *chunk, Value value) {
-    noxWriteValueArray(&chunk->constants, value);
+int noxAddConstant(VM *vm, Chunk *chunk, Value value) {
+    noxWriteValueArray(vm, &chunk->constants, value);
     return chunk->constants.count - 1;
 }
 
-void noxFreeChunk(Chunk *chunk) {
-    noxFreeByteArray(&chunk->code);
-    noxFreeIntArray(&chunk->lines);
-    noxFreeValueArray(&chunk->constants);
+void noxFreeChunk(VM *vm, Chunk *chunk) {
+    noxFreeByteArray(vm, &chunk->code);
+    noxFreeIntArray(vm, &chunk->lines);
+    noxFreeValueArray(vm, &chunk->constants);
 }

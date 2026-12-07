@@ -188,7 +188,7 @@ static bool match(Parser *parser, TokenType type) {
 /* Compiler */
 
 static void emitByteAtLine(Compiler *compiler, uint8_t byte, int line) {
-    noxWriteChunk(&compiler->function->chunk, byte, line);
+    noxWriteChunk(compiler->vm, &compiler->function->chunk, byte, line);
 }
 
 static void emitByte(Compiler *compiler, uint8_t byte) {
@@ -198,15 +198,40 @@ static void emitByte(Compiler *compiler, uint8_t byte) {
 // How many values each instruction pushes (positive) or pops (negative).
 // OP_CALL's effect depends on its argument count and is applied separately.
 static const int stackEffects[] = {
-    [OP_CONSTANT] = 1,       [OP_NIL] = 1,          [OP_TRUE] = 1,          [OP_FALSE] = 1,
-    [OP_POP] = -1,           [OP_GET_LOCAL] = 1,    [OP_SET_LOCAL] = 0,     [OP_GET_UPVALUE] = 1,
-    [OP_SET_UPVALUE] = 0,    [OP_CLOSE_UPVALUE] = -1, [OP_GET_GLOBAL] = 1,  [OP_DEFINE_GLOBAL] = -1,
-    [OP_SET_GLOBAL] = 0,     [OP_EQUAL] = -1,       [OP_NOT_EQUAL] = -1,    [OP_GREATER] = -1,
-    [OP_GREATER_EQUAL] = -1, [OP_LESS] = -1,        [OP_LESS_EQUAL] = -1,   [OP_ADD] = -1,
-    [OP_SUBTRACT] = -1,      [OP_MULTIPLY] = -1,    [OP_DIVIDE] = -1,       [OP_NOT] = 0,
-    [OP_NEGATE] = 0,         [OP_CONCAT] = -1,      [OP_LENGTH] = 0,        [OP_JUMP] = 0,
-    [OP_AND] = 0,            [OP_OR] = 0,           [OP_LOOP] = 0,          [OP_CALL] = 0,
-    [OP_CLOSURE] = 1,        [OP_RETURN] = -1,
+    [OP_CONSTANT] = 1,
+    [OP_NIL] = 1,
+    [OP_TRUE] = 1,
+    [OP_FALSE] = 1,
+    [OP_POP] = -1,
+    [OP_GET_LOCAL] = 1,
+    [OP_SET_LOCAL] = 0,
+    [OP_GET_UPVALUE] = 1,
+    [OP_SET_UPVALUE] = 0,
+    [OP_CLOSE_UPVALUE] = -1,
+    [OP_GET_GLOBAL] = 1,
+    [OP_DEFINE_GLOBAL] = -1,
+    [OP_SET_GLOBAL] = 0,
+    [OP_EQUAL] = -1,
+    [OP_NOT_EQUAL] = -1,
+    [OP_GREATER] = -1,
+    [OP_GREATER_EQUAL] = -1,
+    [OP_LESS] = -1,
+    [OP_LESS_EQUAL] = -1,
+    [OP_ADD] = -1,
+    [OP_SUBTRACT] = -1,
+    [OP_MULTIPLY] = -1,
+    [OP_DIVIDE] = -1,
+    [OP_NOT] = 0,
+    [OP_NEGATE] = 0,
+    [OP_CONCAT] = -1,
+    [OP_LENGTH] = 0,
+    [OP_JUMP] = 0,
+    [OP_AND] = 0,
+    [OP_OR] = 0,
+    [OP_LOOP] = 0,
+    [OP_CALL] = 0,
+    [OP_CLOSURE] = 1,
+    [OP_RETURN] = -1,
 };
 
 static void adjustSlots(Compiler *compiler, int delta) {
@@ -231,7 +256,9 @@ static void emitShort(Compiler *compiler, uint16_t value) {
 }
 
 static uint16_t makeConstant(Compiler *compiler, Value value) {
-    int constant = noxAddConstant(&compiler->function->chunk, value);
+    noxPush(compiler->vm, value);  // Growing the constant array may collect.
+    int constant = noxAddConstant(compiler->vm, &compiler->function->chunk, value);
+    noxPop(compiler->vm);
 
     if (constant > UINT16_MAX) {
         syntaxError(compiler->parser, "Too many constants in chunk");
@@ -246,8 +273,11 @@ static uint16_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
 }
 
 static void emitConstant(Compiler *compiler, Value value) {
+    // Add the constant before emitting: until it is in the chunk, nothing
+    // keeps a freshly created object alive, and emitting may collect.
+    uint16_t constant = makeConstant(compiler, value);
     emitOp(compiler, OP_CONSTANT);
-    emitShort(compiler, makeConstant(compiler, value));
+    emitShort(compiler, constant);
 }
 
 static int emitJump(Compiler *compiler, uint8_t instruction) {
@@ -295,8 +325,13 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->localCount = 0;
     compiler->scopeDepth = 0;
     compiler->slotCount = 1;  // Slot zero holds the function being called.
-    compiler->function = noxNewFunction(vm, identifier);
+
+    // Link the compiler in first, so the GC can find the function as soon as
+    // it exists, and keep the name alive while the function is allocated.
     compiler->vm->compiler = compiler;
+    noxPush(vm, OBJ_VAL(identifier));
+    compiler->function = noxNewFunction(vm, identifier);
+    noxPop(vm);
 
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
@@ -497,31 +532,31 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
         if (c == '\\') {
             switch (compiler->parser->previous.chars[++i]) {
                 case '"':
-                    noxWriteByteArray(&buffer, '"');
+                    noxWriteByteArray(compiler->vm, &buffer, '"');
                     break;
                 case '\\':
-                    noxWriteByteArray(&buffer, '\\');
+                    noxWriteByteArray(compiler->vm, &buffer, '\\');
                     break;
                 case 'n':
-                    noxWriteByteArray(&buffer, '\n');
+                    noxWriteByteArray(compiler->vm, &buffer, '\n');
                     break;
                 case 't':
-                    noxWriteByteArray(&buffer, '\t');
+                    noxWriteByteArray(compiler->vm, &buffer, '\t');
                     break;
                 case '0':
-                    noxWriteByteArray(&buffer, '\0');
+                    noxWriteByteArray(compiler->vm, &buffer, '\0');
                     break;
                 default:
                     syntaxError(compiler->parser, "Unexpected escape character");
                     break;
             }
         } else {
-            noxWriteByteArray(&buffer, c);
+            noxWriteByteArray(compiler->vm, &buffer, c);
         }
     }
 
     ObjString *string = noxCopyString(compiler->vm, (char *)buffer.values, buffer.count);
-    noxFreeByteArray(&buffer);
+    noxFreeByteArray(compiler->vm, &buffer);
 
     emitConstant(compiler, OBJ_VAL(string));
 }
@@ -918,8 +953,9 @@ static void funStmt(Compiler *compiler) {
 
     ObjFunction *function = closeCompiler(&functionCompiler);
 
+    uint16_t constant = makeConstant(compiler, OBJ_VAL(function));
     emitOp(compiler, OP_CLOSURE);
-    emitShort(compiler, makeConstant(compiler, OBJ_VAL(function)));
+    emitShort(compiler, constant);
 
     for (int i = 0; i < function->upvalueCount; i++) {
         emitByte(compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);
@@ -971,4 +1007,10 @@ ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
     ObjFunction *function = closeCompiler(vm->compiler);
 
     return compiler.parser->hadError ? NULL : function;
+}
+
+void noxMarkCompilerRoots(VM *vm) {
+    for (Compiler *compiler = vm->compiler; compiler != NULL; compiler = compiler->enclosing) {
+        noxMarkObject(vm, (Obj *)compiler->function);
+    }
 }
