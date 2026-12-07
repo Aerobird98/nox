@@ -438,6 +438,8 @@ static int matchCompoundAssign(Parser *parser) {
     return op;
 }
 
+static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign);
+
 static void parsePrecedence(Compiler *compiler, Precedence precedence) {
     advance(compiler->parser);
     ParseFn prefixRule = getRule(compiler->parser->previous.type)->prefix;
@@ -448,7 +450,11 @@ static void parsePrecedence(Compiler *compiler, Precedence precedence) {
 
     bool canAssign = precedence <= PREC_ASSIGNMENT;
     prefixRule(compiler, canAssign);
+    parseInfix(compiler, precedence, canAssign);
+}
 
+// Continues an expression whose prefix part has already been compiled.
+static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign) {
     while (precedence <= getRule(compiler->parser->current.type)->precedence) {
         advance(compiler->parser);
         ParseFn infixRule = getRule(compiler->parser->previous.type)->infix;
@@ -811,6 +817,8 @@ static void logicalOr(Compiler *compiler, bool canAssign) {
     patchJump(compiler, endJump);
 }
 
+static void funLiteral(Compiler *compiler, bool canAssign);
+
 static ParseRule rules[] = {
     {group, call, PREC_CALL},         // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_PAREN
@@ -858,7 +866,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_ELSE
     {literal, NULL, PREC_NONE},       // TOKEN_FALSE
     {NULL, NULL, PREC_NONE},          // TOKEN_FOR
-    {NULL, NULL, PREC_NONE},          // TOKEN_FUN
+    {funLiteral, NULL, PREC_NONE},    // TOKEN_FUN
     {NULL, NULL, PREC_NONE},          // TOKEN_IF
     {literal, NULL, PREC_NONE},       // TOKEN_NIL
     {NULL, logicalOr, PREC_OR},       // TOKEN_OR
@@ -1261,13 +1269,10 @@ static void varStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
-static void funStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
-    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
-    initializeVariable(compiler);
-
+// Compiles a parameter list and body, leaving the new closure on the stack.
+static void function(Compiler *compiler, ObjString *identifier) {
     Compiler functionCompiler;
-    initCompiler(compiler->vm, compiler->parser, &functionCompiler, noxCopyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length));
+    initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
 
     openScope(&functionCompiler);
 
@@ -1295,16 +1300,39 @@ static void funStmt(Compiler *compiler) {
 
     closeScope(&functionCompiler);
 
-    ObjFunction *function = closeCompiler(&functionCompiler);
+    ObjFunction *fn = closeCompiler(&functionCompiler);
 
-    uint16_t constant = makeConstant(compiler, OBJ_VAL(function));
+    uint16_t constant = makeConstant(compiler, OBJ_VAL(fn));
     emitOp(compiler, OP_CLOSURE);
     emitShort(compiler, constant);
 
-    for (int i = 0; i < function->upvalueCount; i++) {
+    for (int i = 0; i < fn->upvalueCount; i++) {
         emitByte(compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);
         emitByte(compiler, functionCompiler.upvalues[i].index);
     }
+}
+
+// An anonymous function expression: `fun (params) { body }`.
+static void funLiteral(Compiler *compiler, bool canAssign) {
+    function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
+}
+
+static void funStmt(Compiler *compiler) {
+    // `fun (` starts an anonymous function used as an expression statement,
+    // for example one that is called right away: `fun () { ... }();`.
+    if (!check(compiler->parser, TOKEN_IDENTIFIER)) {
+        funLiteral(compiler, true);
+        parseInfix(compiler, PREC_ASSIGNMENT, true);
+        consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
+        emitOp(compiler, OP_POP);
+        return;
+    }
+
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
+    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
+    initializeVariable(compiler);
+
+    function(compiler, noxCopyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length));
 
     defineVariable(compiler, global);
 }

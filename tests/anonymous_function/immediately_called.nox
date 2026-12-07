@@ -1,0 +1,4 @@
+// A statement may start with an anonymous function.
+fun() { print("now"); }(); // Expect: now
+var r = fun(x) { return x ** 2; }(5);
+print(r); // Expect: 25

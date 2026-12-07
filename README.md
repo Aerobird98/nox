@@ -47,7 +47,8 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 *Expression*s produce *value*s and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
-primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | "(" expression ")" ;
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | "(" expression ")" ;
+function       -> "fun" "(" parameters? ")" blockStmt ;
 call           -> primary ( "(" arguments? ")" )* ;
 power          -> call ( "**" unary )? ;
 unary          -> ( "not" | "!" | "-"  | "#" ) unary | power ;
@@ -86,7 +87,7 @@ Declarations are *statement*s whose side effects bind new identifiers:
 
 ```
 varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
-funStmt        -> "fun" "(" parameters? ")" blockStmt ;
+funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
 ```
 
 A script is simply a series of *statement*s:
@@ -175,7 +176,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   "123";      // This is a string, not a number.
   ```
 
-- **Functions** – They don’t have their own *literal*s, instead we create them trough `fun` *statement*s which we discuss later on.
+- **Functions** – We create them either with `fun` *statement*s or with anonymous `fun` *expression*s, both of which we discuss later on.
 
 - **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
@@ -488,6 +489,19 @@ If you leave them off, it doesn’t call the function, it just refers to it:
 
 ```
 someFun;   // This is just a reference.
+```
+
+Leave off the name and `fun` becomes an _expression_ that produces an **anonymous function**. It can be stored, passed to another function or returned, and like any function it can capture the variables around it:
+
+```
+var add = fun(a, b) { return a + b; };
+
+fun counter() {
+  var n = 0;
+  return fun() { n += 1; return n; };
+}
+
+fun() { print("called right away"); }();
 ```
 
 ### Scope

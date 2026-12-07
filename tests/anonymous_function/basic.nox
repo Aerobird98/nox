@@ -1,0 +1,4 @@
+var add = fun(a, b) { return a + b; };
+print(add(1, 2)); // Expect: 3
+var unit = fun() {};
+print(unit()); // Expect: nil
