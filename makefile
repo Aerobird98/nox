@@ -38,6 +38,10 @@ else
 	CFLAGS += -O3
 endif
 
+# Extra compiler flags, for example the portable configuration:
+# make NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0"
+CFLAGS += $(NOX_FLAGS)
+
 # Directories.
 LIBDIR := $(DESTDIR)/lib
 BINDIR := $(DESTDIR)/bin

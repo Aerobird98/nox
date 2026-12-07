@@ -1,0 +1,21 @@
+// Small maps are searched linearly; past 8 entries they get an index. Order,
+// lookups and deletes must work the same on both sides of the switch.
+var m = [=];
+for i in [0, 1, 2, 3, 4, 5, 6, 7] { m[i] = i * 10; }
+m[3] = nil;
+m[5] = nil;
+m["a"] = "A";             // Reuses room freed by the deletes: still small.
+m["b"] = "B";
+print(#m, m[4], m[3], m["a"]); // Expect: 8 40 nil A
+m["c"] = "C";             // Nine live entries: switches to an index.
+m[3] = 33;
+print(#m, m[3], m["c"], m[7]); // Expect: 10 33 C 70
+var keys = "";
+for k, v in m { keys ..= str(k); }
+print(keys); // Expect: 012467abc3
+m["a"] = nil;
+print(m["a"], m["b"], #m); // Expect: nil B 9
+var big = [=];
+for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] { big["k" .. i] = i; }
+for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] { big["k" .. i] = nil; }
+print(#big, big.k16, big.k20, big.k1); // Expect: 5 16 20 nil
