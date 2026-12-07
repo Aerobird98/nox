@@ -944,6 +944,13 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_CONCAT) {
+                ObjString *small = noxConcatShort(vm, PEEK2(), PEEK1());
+                if (small != NULL) {
+                    DROP();
+                    vm->stackTop[-1] = OBJ_VAL(small);
+                    DISPATCH();
+                }
+
                 // Replace the operands with their string forms in place, so
                 // the new strings stay reachable while the result is built.
                 vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
@@ -998,6 +1005,15 @@ dispatch:
             }
             CASE(OP_GET_INDEX) {
                 Value result;
+                if (IS_MAP(PEEK2())) {
+                    // The usual case (x.name) skips the general path.
+                    if (!noxMapGet(AS_MAP(PEEK2()), PEEK1(), &result)) {
+                        result = NIL_VAL;
+                    }
+                    DROP();
+                    vm->stackTop[-1] = result;
+                    DISPATCH();
+                }
                 const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
                     SYNC_IP(), runtimeError(vm, "%s", error);
@@ -1008,6 +1024,14 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_SET_INDEX) {
+                if (IS_MAP(PEEKN(2)) && IS_STRING(PEEK2())) {
+                    // x.name = value: a string is always a valid key.
+                    noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
+                    vm->stackTop[-3] = PEEK1();
+                    DROP();
+                    DROP();
+                    DISPATCH();
+                }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
                     SYNC_IP(), runtimeError(vm, "%s", error);

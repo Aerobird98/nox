@@ -148,6 +148,7 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
 uint32_t noxHashChars(const char *chars, int length);
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
+ObjString *noxConcatShort(VM *vm, Value a, Value b);
 const char *noxCString(VM *vm, ObjString *string);
 
 static inline uint32_t noxStringHash(ObjString *string) {
