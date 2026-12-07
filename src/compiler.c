@@ -81,9 +81,13 @@ typedef enum ePrecedence {
     PREC_AND,         // and
     PREC_EQUALITY,    // == !=
     PREC_COMPARISON,  // < > <= >=
+    PREC_BIT_OR,      // |
+    PREC_BIT_XOR,     // ^
+    PREC_BIT_AND,     // &
+    PREC_SHIFT,       // << >>
     PREC_TERM,        // + - ..
     PREC_FACTOR,      // * / %
-    PREC_UNARY,       // not ! - #
+    PREC_UNARY,       // not ! - # ~
     PREC_POWER,       // **
     PREC_CALL,        // ()
     PREC_PRIMARY
@@ -279,6 +283,12 @@ static const int stackEffects[] = {
     [OP_DIVIDE] = -1,
     [OP_MODULO] = -1,
     [OP_POWER] = -1,
+    [OP_BIT_AND] = -1,
+    [OP_BIT_OR] = -1,
+    [OP_BIT_XOR] = -1,
+    [OP_SHIFT_LEFT] = -1,
+    [OP_SHIFT_RIGHT] = -1,
+    [OP_BIT_NOT] = 0,
     [OP_NEW_LIST] = 1,
     [OP_LIST_APPEND] = -1,
     [OP_NEW_MAP] = 1,
@@ -563,6 +573,21 @@ static int matchCompoundAssign(Parser *parser) {
             break;
         case TOKEN_DOT_DOT_EQUAL:
             op = OP_CONCAT;
+            break;
+        case TOKEN_AMP_EQUAL:
+            op = OP_BIT_AND;
+            break;
+        case TOKEN_PIPE_EQUAL:
+            op = OP_BIT_OR;
+            break;
+        case TOKEN_CARET_EQUAL:
+            op = OP_BIT_XOR;
+            break;
+        case TOKEN_LESS_LESS_EQUAL:
+            op = OP_SHIFT_LEFT;
+            break;
+        case TOKEN_GREATER_GREATER_EQUAL:
+            op = OP_SHIFT_RIGHT;
             break;
         default:
             return -1;
@@ -899,6 +924,10 @@ static void unary(Compiler *compiler, bool canAssign) {
             emitOpAtLine(compiler, OP_LENGTH, operatorLine);
             break;
         }
+        case TOKEN_TILDE: {
+            emitOpAtLine(compiler, OP_BIT_NOT, operatorLine);
+            break;
+        }
         default: {
             return;  // Unreachable.
         }
@@ -973,6 +1002,26 @@ static void binary(Compiler *compiler, bool canAssign) {
         }
         case TOKEN_STAR_STAR: {
             emitOpAtLine(compiler, OP_POWER, operatorLine);
+            break;
+        }
+        case TOKEN_AMP: {
+            emitOpAtLine(compiler, OP_BIT_AND, operatorLine);
+            break;
+        }
+        case TOKEN_PIPE: {
+            emitOpAtLine(compiler, OP_BIT_OR, operatorLine);
+            break;
+        }
+        case TOKEN_CARET: {
+            emitOpAtLine(compiler, OP_BIT_XOR, operatorLine);
+            break;
+        }
+        case TOKEN_LESS_LESS: {
+            emitOpAtLine(compiler, OP_SHIFT_LEFT, operatorLine);
+            break;
+        }
+        case TOKEN_GREATER_GREATER: {
+            emitOpAtLine(compiler, OP_SHIFT_RIGHT, operatorLine);
             break;
         }
         default: {
@@ -1157,7 +1206,7 @@ static ParseRule rules[] = {
     {NULL, binary, PREC_TERM},           // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},             // TOKEN_SEMICOLON
     {NULL, NULL, PREC_NONE},             // TOKEN_COLON
-    {NULL, NULL, PREC_NONE},             // TOKEN_TILDE
+    {unary, NULL, PREC_NONE},            // TOKEN_TILDE
     {NULL, binary, PREC_FACTOR},         // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},         // TOKEN_STAR
     {unary, NULL, PREC_NONE},            // TOKEN_BANG
@@ -1169,9 +1218,9 @@ static ParseRule rules[] = {
     {NULL, binary, PREC_COMPARISON},     // TOKEN_GREATER_EQUAL
     {NULL, binary, PREC_COMPARISON},     // TOKEN_LESS
     {NULL, binary, PREC_COMPARISON},     // TOKEN_LESS_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_AMP
+    {NULL, binary, PREC_BIT_AND},        // TOKEN_AMP
     {NULL, logicalAnd, PREC_AND},        // TOKEN_AMP_AMP
-    {NULL, NULL, PREC_NONE},             // TOKEN_PIPE
+    {NULL, binary, PREC_BIT_OR},         // TOKEN_PIPE
     {NULL, logicalOr, PREC_OR},          // TOKEN_PIPE_PIPE
     {NULL, binary, PREC_FACTOR},         // TOKEN_PERCENT
     {NULL, binary, PREC_POWER},          // TOKEN_STAR_STAR
@@ -1182,6 +1231,14 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_PERCENT_EQUAL
     {NULL, NULL, PREC_NONE},             // TOKEN_STAR_STAR_EQUAL
     {NULL, NULL, PREC_NONE},             // TOKEN_DOT_DOT_EQUAL
+    {NULL, binary, PREC_BIT_XOR},        // TOKEN_CARET
+    {NULL, binary, PREC_SHIFT},          // TOKEN_LESS_LESS
+    {NULL, binary, PREC_SHIFT},          // TOKEN_GREATER_GREATER
+    {NULL, NULL, PREC_NONE},             // TOKEN_AMP_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_PIPE_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_CARET_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_LESS_LESS_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_GREATER_GREATER_EQUAL
     {literal, NULL, PREC_NONE},          // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},          // TOKEN_STRING
     {literal, NULL, PREC_NONE},          // TOKEN_NUMBER

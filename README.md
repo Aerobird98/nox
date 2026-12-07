@@ -59,14 +59,18 @@ mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
 function       -> "fun" "(" parameters? ")" blockStmt ;
 call           -> primary ( "(" arguments? ")" | "[" expression "]" | "." IDENTIFIER )* ;
 power          -> call ( "**" unary )? ;
-unary          -> ( "not" | "!" | "-"  | "#" ) unary | power ;
+unary          -> ( "not" | "!" | "-"  | "#" | "~" ) unary | power ;
 factor         -> unary ( ( "/" | "*" | "%" ) unary )* ;
 term           -> factor ( ( "-" | "+" | ".." ) factor )* ;
-comparison     -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+shift          -> term ( ( "<<" | ">>" ) term )* ;
+Bitwise_and    -> shift ( "&" shift )* ;
+Bitwise_xor    -> Bitwise_and ( "^" Bitwise_and )* ;
+Bitwise_or     -> Bitwise_xor ( "|" Bitwise_xor )* ;
+comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" ) Bitwise_or )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
-assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" ) assignment
+assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) assignment
                 | "yield" Logical_or? | Logical_or ;
 
 expression     -> assignment ;
@@ -304,6 +308,21 @@ false || false; // false
 false || true;  // true
 ```
 
+#### **Bitwise**
+
+The bitwise operators treat their operands as 32-bit unsigned integers, so the result is never negative: a number is truncated toward zero and wrapped into the range first, which makes `-1` the same as `0xffffffff`:
+
+```
+0b1100 & 0b1010; // 8, and: bits set in both
+0b1100 | 0b1010; // 14, or: bits set in either
+0b1100 ^ 0b1010; // 6, xor: bits set in only one
+~0;              // 4294967295, not: every bit flipped
+1 << 4;          // 16, shift left
+0xff00 >> 8;     // 255, shift right
+```
+
+The shifts fill with zeros, and shifting by 32 or more leaves `0`. Unlike in C, these operators bind tighter than the comparisons, so `flags & mask == 0` tests what it reads as. It’s an error to use them on anything but numbers.
+
 #### **String**
 
 The dots `..` operator is used to concatenate two *value*s of any type as a string:
@@ -350,20 +369,24 @@ The hashtag `#` operator gives the number of elements of a list and the number o
 
 All of these operators have the same precedence and associativity that you’d expect coming from C and other languages. If you want to see how they interact with each other grammatically, here’s the whole table from tightest to loosest:
 
-| PREC. | OPERATOR                                           | DESCRIPTION                 | ASSOCIATES |
-| ----- | -------------------------------------------------- | --------------------------- | ---------- |
-| 11    | `identifier` `nil` `true` `false` `"string"` `123` | Identifier, Literal         | Left       |
-| 10    | `( )` `[ ]` `.`                                    | Call, Index, Field          | Left       |
-| 9     | `**`                                               | Power                       | Right      |
-| 8     | `!` `not` `-` `#`                                  | Logical not, Negate, Length | Right      |
-| 7     | `*` `/` `%`                                        | Multiply, Divide, Modulo    | Left       |
-| 6     | `+` `-` `..`                                       | Add, Subtract, Concatenate  | Left       |
-| 5     | `<` `>` `<=` `>=`                                  | Comparison                  | Left       |
-| 4     | `==` `!=`                                          | Equality, Inequality        | Left       |
-| 3     | `&&` `and`                                         | Logical and                 | Left       |
-| 2     | `\|\|` `or`                                        | Logical or                  | Left       |
-| 1     | `=` `+=` `-=` `*=` `/=` `%=` `**=` `..=`           | Assignment                  | Right      |
-| 0     |                                                    |                             |            |
+| PREC. | OPERATOR                                                             | DESCRIPTION                              | ASSOCIATES |
+| ----- | -------------------------------------------------------------------- | ---------------------------------------- | ---------- |
+| 15    | `identifier` `nil` `true` `false` `"string"` `123`                   | Identifier, Literal                      | Left       |
+| 14    | `( )` `[ ]` `.`                                                      | Call, Index, Field                       | Left       |
+| 13    | `**`                                                                 | Power                                    | Right      |
+| 12    | `!` `not` `-` `#` `~`                                                | Logical not, Negate, Length, Bitwise not | Right      |
+| 11    | `*` `/` `%`                                                          | Multiply, Divide, Modulo                 | Left       |
+| 10    | `+` `-` `..`                                                         | Add, Subtract, Concatenate               | Left       |
+| 9     | `<<` `>>`                                                            | Shift left, Shift right                  | Left       |
+| 8     | `&`                                                                  | Bitwise and                              | Left       |
+| 7     | `^`                                                                  | Bitwise xor                              | Left       |
+| 6     | `\|`                                                                 | Bitwise or                               | Left       |
+| 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Left       |
+| 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
+| 3     | `&&` `and`                                                           | Logical and                              | Left       |
+| 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
+| 1     | `=` `+=` `-=` `*=` `/=` `%=` `**=` `..=` `&=` `\|=` `^=` `<<=` `>>=` | Assignment                               | Right      |
+| 0     |                                                                      |                                          |            |
 
 It shows which *expression*s have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of *expression*s are ordered.
 
@@ -540,7 +563,7 @@ We declare variables using `var` *statement*s. Variables are named slots for sto
 var someVar = "value";
 ```
 
-Compound assignment combines an arithmetic or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `**=` and `..=`:
+Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
 
 ```
 count += 1;

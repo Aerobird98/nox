@@ -132,6 +132,24 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_POWER: {
             return simpleInstruction(vm, "OP_POWER", offset);
         }
+        case OP_BIT_AND: {
+            return simpleInstruction(vm, "OP_BIT_AND", offset);
+        }
+        case OP_BIT_OR: {
+            return simpleInstruction(vm, "OP_BIT_OR", offset);
+        }
+        case OP_BIT_XOR: {
+            return simpleInstruction(vm, "OP_BIT_XOR", offset);
+        }
+        case OP_SHIFT_LEFT: {
+            return simpleInstruction(vm, "OP_SHIFT_LEFT", offset);
+        }
+        case OP_SHIFT_RIGHT: {
+            return simpleInstruction(vm, "OP_SHIFT_RIGHT", offset);
+        }
+        case OP_BIT_NOT: {
+            return simpleInstruction(vm, "OP_BIT_NOT", offset);
+        }
         case OP_NEW_LIST: {
             return simpleInstruction(vm, "OP_NEW_LIST", offset);
         }

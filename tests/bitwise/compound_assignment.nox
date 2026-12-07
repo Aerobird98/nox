@@ -1,0 +1,28 @@
+var x = 0xf0;
+x &= 0x3c; print(x);  // Expect: 48
+x |= 1;    print(x);  // Expect: 49
+x ^= 0xff; print(x);  // Expect: 206
+x <<= 4;   print(x);  // Expect: 3296
+x >>= 6;   print(x);  // Expect: 51
+
+var list = [1];
+list[0] <<= 3;
+print(list); // Expect: [8]
+
+var map = [flags = 5];
+map.flags ^= 1;
+map["flags"] |= 8;
+print(map.flags); // Expect: 12
+
+fun f() {
+    var local = 1;
+    local <<= 10;
+    var g = fun () { local |= 1; return local; };
+    return g();
+}
+print(f()); // Expect: 1025
+
+// The whole right side is the operand.
+var y = 1;
+y <<= 1 + 2;
+print(y); // Expect: 8

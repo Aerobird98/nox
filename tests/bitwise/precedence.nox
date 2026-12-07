@@ -1,0 +1,25 @@
+// Tighter than comparison and equality, unlike in C.
+print(5 & 3 == 1);  // Expect: true
+print(1 | 2 == 3);  // Expect: true
+print(1 < 2 & 3);   // Expect: true
+print(6 ^ 6 != 1);  // Expect: true
+
+// Looser than arithmetic.
+print(1 << 2 + 1);  // Expect: 8
+print(1 + 2 << 3);  // Expect: 24
+print(7 & 2 * 3);   // Expect: 6
+
+// & over ^ over |, shifts above them all.
+print(6 & 3 | 8 ^ 1);  // Expect: 11
+print(1 | 2 ^ 3 & 4);  // Expect: 3
+print(1 | 1 << 4);     // Expect: 17
+print(0xf0 & 1 << 4);  // Expect: 16
+
+// ~ is a unary operator like -.
+print(~1 + 1, -~1, ~-1);   // Expect: 4294967295 -4294967294 0
+print(2 ** 3 & 7, ~2 ** 2); // Expect: 0 4294967291
+print(#"abc" | 4);          // Expect: 7
+
+// The logical operators are unchanged.
+print(true and 1 & 1, 1 && 2, nil || 3, false or 2 | 1); // Expect: 1 2 3 3
+print((1 | 2) .. "x"); // Expect: 3x
