@@ -1,0 +1,10 @@
+// Big lists that appear in one go (copies, slices) while a cycle runs.
+var big = for i in range(1000000) { i };
+var total = 0;
+for round in range(200) {
+    var copy = big[0:1000000];
+    var junk;
+    for i in range(2000) { junk = [i]; }
+    total += #copy;
+}
+print(total);
