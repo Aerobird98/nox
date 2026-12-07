@@ -31,10 +31,18 @@ typedef struct NoxVM VM;
 #define NOX_MAX_PRINT_DEPTH 64
 #define TABLE_MAX_LOAD      0.75
 
-// The collector runs when the heap reaches nextGC bytes, which is then set to
-// GC_HEAP_GROW_FACTOR times the live heap (but at least GC_MIN_HEAP).
+// A collection cycle starts when the heap reaches nextGC bytes, which is then
+// set to GC_PAUSE_PERCENT of the heap the cycle leaves behind (but at least
+// GC_MIN_HEAP). While a cycle runs, every GC_STEP_BYTES allocated pay for a
+// step of it; GC_STEP_MULTIPLIER is how fast the collector goes relative to
+// the allocation, in percent. Work is counted in bytes of heap looked at; an
+// object swept counts as a fixed number of them.
 #define GC_MIN_HEAP         (1024 * 1024)
-#define GC_HEAP_GROW_FACTOR 2
+#define GC_PAUSE_PERCENT    200
+#define GC_STEP_MULTIPLIER  400
+#define GC_STEP_BYTES       8192
+#define GC_SWEEP_KEEP_WORK  16
+#define GC_SWEEP_FREE_WORK  64
 
 #ifdef DEBUG
     #define DEBUG_PRINT_CODE

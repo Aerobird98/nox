@@ -107,6 +107,7 @@ static void makeError(VM *vm, const char *kind, ObjString *message, Value value)
                 out = &error->frames[error->frameCount++];
             }
             ObjFunction *function = frames[i].closure->function;
+            noxBarrierObject(vm, function);
             out->function = function;
             out->line = function->chunk.lines.values[frames[i].ip - function->chunk.code.values - 1];
         }
@@ -670,6 +671,12 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     int savedOuterHandlers = vm->outerHandlers;
     vm->outerHandlers += callerState->handlerCount;
 
+    // A fiber's saved state is part of the fiber object: the collector may
+    // have looked at it before this stack was put there.
+    if (vm->fiber != NULL) {
+        noxRegray(vm, (Obj *)vm->fiber);
+        noxBarrierObject(vm, vm->fiber);
+    }
     fiber->caller = vm->fiber;
     fiber->status = FIBER_RUNNING;
     vm->fiber = fiber;
@@ -710,6 +717,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
 
     vm->nativeDepth--;
     saveState(vm, &fiber->state);
+    noxRegray(vm, (Obj *)fiber);
     vm->fiber = fiber->caller;
     fiber->caller = NULL;
     vm->outerHandlers = savedOuterHandlers;
@@ -806,6 +814,7 @@ static void closeUpvalues(VM *vm, Value *last) {
     while (vm->upvalues != NULL && vm->upvalues->location >= last) {
         ObjUpvalue *upvalue = vm->upvalues;
         upvalue->closed = *upvalue->location;
+        noxBarrier(vm, upvalue->closed);
         upvalue->location = &upvalue->closed;
         upvalue->fiber = NULL;
         vm->upvalues = upvalue->next;
@@ -821,6 +830,20 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->objects = NULL;
     vm->bytesAllocated = 0;
     vm->nextGC = GC_MIN_HEAP;
+    vm->gcState = GC_PAUSE;
+    vm->gcWhite = GC_WHITE0;
+    vm->sweepCursor = NULL;
+    vm->gcDebt = 0;
+    vm->gcWork = 0;
+    vm->gcLive = 0;
+    vm->gcPause = GC_PAUSE_PERCENT;
+    vm->gcStepMultiplier = GC_STEP_MULTIPLIER;
+    vm->gcStopped = false;
+    vm->gcRunning = false;
+    vm->gcVerifying = false;
+#ifdef NOX_GC_TRACE
+    memset(&vm->gcTrace, 0, sizeof(vm->gcTrace));
+#endif
     vm->grayStack = NULL;
     vm->grayCount = 0;
     vm->grayCapacity = 0;
@@ -877,6 +900,10 @@ Value noxPop(VM *vm) {
 }
 
 void noxFreeVM(VM *vm) {
+    vm->gcStopped = true;
+#ifdef NOX_GC_TRACE
+    noxTraceReport(vm);
+#endif
     while (vm->handles != NULL) {
         NoxHandle *next = vm->handles->next;
         noxRawReallocate(vm, vm->handles, 0);
@@ -1081,6 +1108,7 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
         if (position == list->items.count) {
             noxWriteValueArray(vm, &list->items, value);
         } else {
+            noxBarrier(vm, value);
             list->items.values[position] = value;
         }
         return NULL;
@@ -1268,6 +1296,7 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_SET_UPVALUE) {
+                noxBarrier(vm, PEEK1());
                 *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
                 DISPATCH();
             }
@@ -1641,6 +1670,7 @@ dispatch:
                     // x.name = value: a string is always a valid key.
                     MapEntry *entry = IS_NIL(PEEK1()) ? NULL : smallMapFind(AS_MAP(PEEKN(2)), PEEK2());
                     if (entry != NULL) {
+                        noxBarrier(vm, PEEK1());
                         entry->value = PEEK1();
                     } else {
                         noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
@@ -1920,6 +1950,7 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_SET_UPVALUE_POP) {
+                noxBarrier(vm, PEEK1());
                 *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
                 DROP();
                 DISPATCH();
@@ -2011,8 +2042,10 @@ dispatch:
 
                     if (isLocal) {
                         closure->upvalues[i] = captureUpvalue(vm, slots + index);
+                        noxBarrierObject(vm, closure->upvalues[i]);
                     } else {
                         closure->upvalues[i] = frame->closure->upvalues[index];
+                        noxBarrierObject(vm, closure->upvalues[i]);
                     }
                 }
                 DISPATCH();

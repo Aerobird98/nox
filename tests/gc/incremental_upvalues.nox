@@ -1,0 +1,32 @@
+// Values stored into objects the collector may already have looked at.
+fun churn(n) {
+    var junk = nil;
+    for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// A closed upvalue that is assigned through its closure.
+fun holder() {
+    var held = nil;
+    return [set = fun(v) { held = v; }, get = fun() { return held; }];
+}
+var h = holder();
+var ok = true;
+for i in range(200) {
+    h.set(["held " .. i]);
+    churn(20);
+    if h.get()[0] != "held " .. i { ok = false; }
+}
+print(ok); // Expect: true
+
+// Variables captured when their scope ends, a little at a time.
+var closures = [];
+for i in range(200) {
+    var captured = ["captured " .. i];
+    closures[#closures] = fun() { return captured[0]; };
+    churn(15);
+}
+ok = true;
+for i, f in closures {
+    if f() != "captured " .. i { ok = false; }
+}
+print(ok); // Expect: true

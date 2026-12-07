@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "memory.h"
+#include "vm.h"
 #include "object.h"
 
 #define MAP_MAX_LOAD 0.75
@@ -178,6 +179,10 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
         noxMapDelete(map, key);
         return;
     }
+
+    // The map may be one the collector has already looked at.
+    noxBarrier(vm, key);
+    noxBarrier(vm, value);
 
     int position = noxMapFindPosition(map, key);
     if (position >= 0) {

@@ -9,15 +9,64 @@
     #include "debug.h"
 #endif
 
+// NOX_GC_TRACE: time every uninterrupted piece of collector work and print a
+// summary when the VM is freed (see docs/building.md).
+#ifdef NOX_GC_TRACE
+    #include <time.h>
+
+static double traceNow(void) {
+    return (double)clock() * 1000.0 / CLOCKS_PER_SEC;
+}
+
+static void traceBegin(VM *vm) {
+    // The heap is at its largest right before the collector frees something.
+    if (vm->bytesAllocated > vm->gcTrace.peak) {
+        vm->gcTrace.peak = vm->bytesAllocated;
+    }
+    vm->gcTrace.start = traceNow();
+}
+
+static void traceEnd(VM *vm) {
+    double elapsed = traceNow() - vm->gcTrace.start;
+    vm->gcTrace.total += elapsed;
+    vm->gcTrace.pauses++;
+    if (elapsed > vm->gcTrace.longest) {
+        vm->gcTrace.longest = elapsed;
+    }
+}
+
+void noxTraceReport(VM *vm) {
+    fprintf(stderr, "gc: %d cycles, %d pauses, longest %.3f ms, total %.1f ms, peak heap %.1f MB\n", vm->gcTrace.cycles,
+            vm->gcTrace.pauses, vm->gcTrace.longest, vm->gcTrace.total, (double)vm->gcTrace.peak / (1024.0 * 1024.0));
+}
+#else
+    #define traceBegin(vm) ((void)0)
+    #define traceEnd(vm)   ((void)0)
+#endif
+
+static void collectStep(VM *vm, size_t budget);
+
 void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
     vm->bytesAllocated += newSize - oldSize;
 
-    if (newSize > oldSize) {
-#ifdef NOX_STRESS_GC
+    if (newSize > oldSize && !vm->gcStopped && !vm->gcRunning) {
+#if defined(NOX_STRESS_GC) && NOX_STRESS_GC > 1
+        // A sliver of the collection on every allocation, cycle after cycle:
+        // the mutator gets in between at every possible point.
+        collectStep(vm, NOX_STRESS_GC - 1);
+#elif defined(NOX_STRESS_GC)
         noxCollectGarbage(vm);
 #else
-        if (vm->bytesAllocated > vm->nextGC) {
-            noxCollectGarbage(vm);
+        if (vm->gcState != GC_PAUSE) {
+            // A cycle is under way: it advances with the allocation.
+            vm->gcDebt += newSize - oldSize;
+            if (vm->gcDebt >= GC_STEP_BYTES) {
+                collectStep(vm, vm->gcDebt / 100 * vm->gcStepMultiplier);
+                vm->gcDebt = 0;
+            }
+        } else if (vm->bytesAllocated > vm->nextGC) {
+            vm->gcDebt = 0;
+            collectStep(vm, GC_STEP_BYTES / 100 * vm->gcStepMultiplier);
         }
 #endif
     }
@@ -36,14 +85,40 @@ void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
     return result;
 }
 
-/* Garbage collector: a simple tri-color mark-sweep collector. */
+/* Garbage collector: an incremental tri-color mark-sweep collector.
+
+   A cycle is cut into small steps that run from the allocator, so the program
+   never stops for a whole collection:
+
+   GC_PAUSE  Nothing to do until the heap has grown enough.
+   GC_MARK   The roots are marked, then the gray stack is worked off a little
+             at a time. Meanwhile the program keeps changing objects, so every
+             reference stored into a heap object is marked on the way in
+             (noxBarrier): a black object never points to a white one. The
+             stacks are not guarded like that; they are marked again, in one
+             go, when the gray stack runs dry. That atomic step ends the phase.
+   GC_SWEEP  The object list is walked a little at a time and what stayed
+             white is freed.
+
+   There are two whites. Objects are born with the current one. When marking
+   ends the other becomes current, so "dead" is the old white: an object made
+   during the sweep is never mistaken for garbage, wherever the sweep is. */
+
+#define OTHER_WHITE(vm) ((uint8_t)(1 - (vm)->gcWhite))
 
 void noxMarkObject(VM *vm, Obj *object) {
-    if (object == NULL || object->isMarked) {
+    if (object == NULL || object->mark == GC_BLACK) {
         return;
     }
 
-    object->isMarked = true;
+#ifdef NOX_STRESS_GC
+    if (vm->gcVerifying) {
+        fprintf(stderr, "GC invariant broken: a marked object refers to an unmarked one (type %d).\n", (int)object->type);
+        abort();
+    }
+#endif
+
+    object->mark = GC_BLACK;
 
     // The gray stack is allocated with the system allocator directly, so
     // growing it never triggers a nested collection.
@@ -61,10 +136,29 @@ void noxMarkValue(VM *vm, Value value) {
     }
 }
 
+void noxRegray(VM *vm, Obj *object) {
+    if (vm->gcState != GC_MARK || object->mark != GC_BLACK) {
+        return;
+    }
+
+    if (vm->grayCapacity < vm->grayCount + 1) {
+        vm->grayCapacity = GROW_CAPACITY(vm->grayCapacity);
+        vm->grayStack = (Obj **)noxRawReallocate(vm, vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
+    }
+    vm->grayStack[vm->grayCount++] = object;
+}
+
+void noxResurrect(VM *vm, Obj *object) {
+    if (vm->gcState == GC_SWEEP && object->mark == OTHER_WHITE(vm)) {
+        object->mark = vm->gcWhite;
+    }
+}
+
 static void markArray(VM *vm, ValueArray *array) {
     for (int i = 0; i < array->count; i++) {
         noxMarkValue(vm, array->values[i]);
     }
+    vm->gcWork += (size_t)array->count * sizeof(Value);
 }
 
 static void markTable(VM *vm, Table *table) {
@@ -73,6 +167,7 @@ static void markTable(VM *vm, Table *table) {
         noxMarkObject(vm, (Obj *)field->key);
         noxMarkValue(vm, field->value);
     }
+    vm->gcWork += (size_t)table->capacity * sizeof(Field);
 }
 
 static void markExecState(VM *vm, ExecState *state) {
@@ -86,9 +181,11 @@ static void markExecState(VM *vm, ExecState *state) {
     for (ObjUpvalue *upvalue = state->upvalues; upvalue != NULL; upvalue = upvalue->next) {
         noxMarkObject(vm, (Obj *)upvalue);
     }
+    vm->gcWork += (size_t)(state->stackTop - state->stack) * sizeof(Value) + (size_t)state->frameCount * sizeof(CallFrame);
 }
 
 static void blackenObject(VM *vm, Obj *object) {
+    vm->gcWork += object->size;
     switch (object->type) {
         case OBJ_STRING: {
             // A view keeps the buffer's owner alive.
@@ -148,6 +245,9 @@ static void blackenObject(VM *vm, Obj *object) {
                 noxMarkValue(vm, map->entries[i].key);
                 noxMarkValue(vm, map->entries[i].value);
             }
+            if (map->entryCount > MAP_INLINE_ENTRIES) {
+                vm->gcWork += (size_t)map->entryCount * sizeof(MapEntry);
+            }
             break;
         }
         case OBJ_CLOSURE: {
@@ -156,6 +256,7 @@ static void blackenObject(VM *vm, Obj *object) {
             for (int i = 0; i < closure->upvalueCount; i++) {
                 noxMarkObject(vm, (Obj *)closure->upvalues[i]);
             }
+            vm->gcWork += (size_t)closure->upvalueCount * sizeof(ObjUpvalue *);
             break;
         }
     }
@@ -195,57 +296,125 @@ static void markRoots(VM *vm) {
     markArray(vm, &vm->globalNames);
     markTable(vm, &vm->modules);
     noxMarkCompilerRoots(vm);
+    vm->gcWork += (size_t)(vm->stackTop - vm->stack) * sizeof(Value) + (size_t)vm->frameCount * sizeof(CallFrame);
 }
 
-static void traceReferences(VM *vm) {
-    while (vm->grayCount > 0) {
-        Obj *object = vm->grayStack[--vm->grayCount];
-        blackenObject(vm, object);
-    }
-}
-
-// Interned strings are weak references: drop the ones nothing else uses.
-static void removeWhiteStrings(Table *table) {
-    for (int i = 0; i < table->capacity; i++) {
-        Field *field = &table->fields[i];
-        if (field->key != NULL && !field->key->obj.isMarked) {
-            noxTableDel(table, field->key);
+#ifdef NOX_STRESS_GC
+// Checks what the write barrier promises: nothing black refers to anything
+// that is not.
+static void verifyMarks(VM *vm) {
+    vm->gcVerifying = true;
+    for (Obj *object = vm->objects; object != NULL; object = object->next) {
+        if (object->mark == GC_BLACK) {
+            blackenObject(vm, object);
         }
     }
+    vm->gcVerifying = false;
 }
+#endif
 
-static void sweep(VM *vm) {
-    Obj *previous = NULL;
-    Obj *object = vm->objects;
-
-    while (object != NULL) {
-        if (object->isMarked) {
-            object->isMarked = false;
-            previous = object;
-            object = object->next;
-        } else {
-            Obj *unreached = object;
-            object = object->next;
-
-            if (previous != NULL) {
-                previous->next = object;
-            } else {
-                vm->objects = object;
-            }
-
-            noxFreeObject(vm, unreached);
-        }
-    }
-}
-
-void noxCollectGarbage(VM *vm) {
+// The end of marking, in one piece: whatever the program put on a stack or
+// in a global since the cycle began is found now, and the sweep is set up.
+static void finishMarking(VM *vm) {
     markRoots(vm);
-    traceReferences(vm);
-    removeWhiteStrings(&vm->strings);
-    sweep(vm);
-
-    vm->nextGC = vm->bytesAllocated * GC_HEAP_GROW_FACTOR;
-    if (vm->nextGC < GC_MIN_HEAP) {
-        vm->nextGC = GC_MIN_HEAP;
+    while (vm->grayCount > 0) {
+        blackenObject(vm, vm->grayStack[--vm->grayCount]);
     }
+
+#ifdef NOX_STRESS_GC
+    verifyMarks(vm);
+#endif
+
+    // From here on the unmarked objects are the old white: dead. Interned
+    // strings among them leave the string table as they are freed, and one
+    // that is asked for again before that is revived (noxResurrect).
+    vm->gcWhite = OTHER_WHITE(vm);
+    vm->sweepCursor = &vm->objects;
+    vm->gcLive = vm->bytesAllocated;
+    vm->gcState = GC_SWEEP;
+}
+
+// Sweeps until the budget is spent. Returns whether the list is done.
+static bool sweepSome(VM *vm, size_t budget) {
+    uint8_t dead = OTHER_WHITE(vm);
+    Obj **cursor = vm->sweepCursor;
+
+    while (*cursor != NULL && vm->gcWork < budget) {
+        Obj *object = *cursor;
+        if (object->mark == dead) {
+            *cursor = object->next;
+            size_t before = vm->bytesAllocated;
+            noxFreeObject(vm, object);
+            vm->gcLive -= before - vm->bytesAllocated;
+            vm->gcWork += GC_SWEEP_FREE_WORK;
+        } else {
+            object->mark = vm->gcWhite;
+            cursor = &object->next;
+            vm->gcWork += GC_SWEEP_KEEP_WORK;
+        }
+    }
+
+    vm->sweepCursor = cursor;
+    return *cursor == NULL;
+}
+
+// Advances the collection by about [budget] units of work, starting a cycle
+// if none is under way. One unit is about one byte of heap looked at.
+static void collectStep(VM *vm, size_t budget) {
+    if (vm->gcRunning) {
+        return;
+    }
+    vm->gcRunning = true;
+    traceBegin(vm);
+    vm->gcWork = 0;
+
+    if (vm->gcState == GC_PAUSE) {
+#ifdef NOX_GC_TRACE
+        vm->gcTrace.cycles++;
+#endif
+        markRoots(vm);
+        vm->gcState = GC_MARK;
+    }
+
+    if (vm->gcState == GC_MARK) {
+        while (vm->grayCount > 0 && vm->gcWork < budget) {
+            blackenObject(vm, vm->grayStack[--vm->grayCount]);
+        }
+        if (vm->grayCount == 0) {
+            finishMarking(vm);
+        }
+    } else if (sweepSome(vm, budget)) {
+        // What was alive when marking ended decides when the next cycle
+        // starts, not what has been allocated since.
+        vm->nextGC = vm->gcLive / 100 * vm->gcPause;
+        if (vm->nextGC < GC_MIN_HEAP) {
+            vm->nextGC = GC_MIN_HEAP;
+        }
+        vm->gcState = GC_PAUSE;
+    }
+
+    traceEnd(vm);
+    vm->gcRunning = false;
+}
+
+bool noxCollectStep(VM *vm, size_t budget) {
+    bool wasCollecting = vm->gcState != GC_PAUSE;
+    collectStep(vm, budget);
+    return wasCollecting && vm->gcState == GC_PAUSE;
+}
+
+// A full collection: everything unreachable right now is freed before this
+// returns. A cycle that is under way is finished first, since what it frees
+// was decided when it started.
+void noxCollectGarbage(VM *vm) {
+    if (vm->gcRunning) {
+        return;
+    }
+
+    while (vm->gcState != GC_PAUSE) {
+        collectStep(vm, (size_t)-1);
+    }
+    do {
+        collectStep(vm, (size_t)-1);
+    } while (vm->gcState != GC_PAUSE);
 }

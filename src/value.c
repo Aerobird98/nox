@@ -1,6 +1,7 @@
 #include "value.h"
 
 #include "memory.h"
+#include "vm.h"
 
 void noxInitValueArray(ValueArray *array) {
     array->values = NULL;
@@ -16,6 +17,8 @@ void noxWriteValueArray(VM *vm, ValueArray *array, Value value) {
         array->values = GROW_ARRAY(vm, Value, array->values, oldCapacity, array->capacity);
     }
 
+    // The array may belong to an object the collector has already looked at.
+    noxBarrier(vm, value);
     array->values[array->count] = value;
     array->count++;
 }

@@ -81,6 +81,11 @@ Example:
 - `make test` must pass. `make sanitize` (ASan and UBSan) and `make stress`
   (a collection on every allocation) must pass for changes to the VM, the
   compiler or the garbage collector.
+- The collector is incremental, so code that stores a reference into an
+  object that already exists (not one it has just allocated) calls
+  `noxBarrier` or `noxBarrierObject` from `src/memory.h` for the value it
+  stores. `noxWriteValueArray` and `noxMapSet` do it themselves. `make stress`
+  finds a store that forgot, provided a test in `tests/gc` exercises it.
 
 ## Documentation
 
