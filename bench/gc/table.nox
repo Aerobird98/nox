@@ -1,0 +1,19 @@
+// A large live heap held by one map, with a steady stream of short-lived
+// garbage on top and keys coming and going.
+var live = [=];
+for i in range(300000) {
+    live[i] = [id = i, name = "item " .. i, tags = [i, i + 1]];
+}
+
+var sum = 0;
+var next = 300000;
+for i in range(1500000) {
+    var temp = [x = i, y = i * 2];
+    sum += temp.x + temp.y;
+    if i % 1000 == 0 {
+        live[next - 300000] = nil;
+        live[next] = [id = i, name = "new " .. i, tags = [i]];
+        next += 1;
+    }
+}
+print(sum, #live);

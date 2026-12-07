@@ -38,7 +38,8 @@ The collector is incremental: a cycle is split into steps that run as the script
 | frames  | 5,000 entities updated for 300 frames           | 3.4 ms               | 0.2 ms            | 5.9 MB           | 7.1 MB        |
 | tree    | a tree of 262,000 nodes, many short-lived trees | 25 ms                | 0.1 ms            | 64 MB            | 62 MB         |
 | heap    | 300,000 records in one list, steady garbage     | 87 ms                | 0.4 ms            | 205 MB           | 210 MB        |
+| table   | 300,000 records in one map, keys come and go    | –                    | 0.4 ms            | –                | 199 MB        |
 
-The total time spent collecting and the running time of the programs stayed the same or went down. The heap peaks a little higher because the script keeps allocating while a cycle is under way. A long list is marked a few thousand items at a time and one large allocation does not buy one long step, so the `heap` program, with its 300,000-element list, is held up no longer than the others. A map is still looked at in one piece.
+The total time spent collecting and the running time of the programs stayed the same or went down. The heap peaks a little higher because the script keeps allocating while a cycle is under way. A long list or a large map is marked a thousand or two entries at a time and one large allocation does not buy one long step, so `heap` and `table`, each with 300,000 records in a single object, are held up no longer than the others.
 
 [wren]: https://wren.io

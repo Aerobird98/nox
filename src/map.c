@@ -19,6 +19,7 @@ void noxInitMapEntries(ObjMap *map) {
     map->entryCount = 0;
     map->entryCapacity = MAP_INLINE_ENTRIES;
     map->live = 0;
+    map->scanned = 0;
     map->index = NULL;
     map->indexCapacity = 0;
 }
@@ -123,6 +124,7 @@ static void compact(ObjMap *map) {
     }
     map->entryCount = count;
     map->live = count;
+    map->scanned = 0;  // Entries moved: the collector starts this map over.
 }
 
 // The position of [key] in a map without an index, or -1.
