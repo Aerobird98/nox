@@ -355,7 +355,7 @@ bool noxMapReplace(VM *vm, ObjMap *map, Value key, Value value) {
 
 void noxMapAdd(VM *vm, ObjMap *map, Value key, Value value) {
     // noxMapSet takes nil for "remove": add something, then make it nil.
-    noxMapSet(vm, map, key, IS_NIL(value) ? TRUE_VAL : value);
+    noxMapSet(vm, map, key, IS_NIL(value) ? BOOL_VAL(true) : value);
     if (IS_NIL(value)) {
         map->entries[noxMapFindPosition(map, key)].value = NIL_VAL;
     }
