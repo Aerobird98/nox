@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Runs the benchmarks in bench/ and prints the best wall-clock time of each.
 
-Usage: python3 tools/bench.py [--runs N] [--python] [--save FILE] [--compare FILE] [names...]
+Usage: python3 tools/bench.py [--runs N] [--lua] [--python] [--save FILE] [--compare FILE] [names...]
 
 Each bench/NAME.nox is run N times (default 5) with the nox binary; the best
-time is reported. --python also times bench/NAME.py, if there is one, as a
-familiar reference point. --save writes the results as JSON, and --compare
+time is reported. --lua and --python also time bench/NAME.lua and
+bench/NAME.py (idiomatic versions of the same program) as reference points;
+--lua runs `lua` (or --lua-bin). --save writes the results as JSON, and --compare
 shows the speedup over results saved earlier (for example on master).
 """
 
@@ -39,6 +40,8 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--nox", default=os.path.join(ROOT, "nox.exe" if os.name == "nt" else "nox"))
     parser.add_argument("--python", action="store_true")
+    parser.add_argument("--lua", action="store_true")
+    parser.add_argument("--lua-bin", default="lua")
     parser.add_argument("--save")
     parser.add_argument("--compare")
     parser.add_argument("names", nargs="*")
@@ -54,8 +57,13 @@ def main():
     header = "%-10s %9s" % ("benchmark", "nox")
     if args.compare:
         header += " %9s %8s" % ("before", "speedup")
+    references = []
+    if args.lua:
+        references.append(("lua", ".lua", [args.lua_bin]))
     if args.python:
-        header += " %9s" % "python"
+        references.append(("python", ".py", [sys.executable]))
+    for title, _, _ in references:
+        header += " %9s" % title
     print(header)
 
     for name in names:
@@ -68,13 +76,15 @@ def main():
                 line += " %8.3fs %7.2fx" % (baseline[name], baseline[name] / elapsed)
             else:
                 line += " %9s %8s" % ("-", "-")
-        if args.python:
-            reference = os.path.join(BENCH, name + ".py")
-            if os.path.exists(reference):
-                python_elapsed, python_output = best_time([sys.executable, reference], args.runs)
-                line += " %8.3fs" % python_elapsed
-                if python_output.split() != output.split():
-                    line += "  (output differs!)"
+        for title, extension, command in references:
+            reference = os.path.join(BENCH, name + extension)
+            if not os.path.exists(reference):
+                line += " %9s" % "-"
+                continue
+            reference_elapsed, reference_output = best_time(command + [reference], args.runs)
+            line += " %8.3fs" % reference_elapsed
+            if reference_output.split() != output.split():
+                line += " (%s output differs!)" % title
         print(line)
 
     if args.save:
