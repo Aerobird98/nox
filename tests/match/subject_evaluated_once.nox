@@ -1,0 +1,12 @@
+var calls = 0;
+fun next() {
+  calls = calls + 1;
+  return calls;
+}
+match next() {
+  5 { print("five"); }
+  6 { print("six"); }
+} else {
+  print("other"); // Expect: other
+}
+print(calls); // Expect: 1

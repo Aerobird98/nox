@@ -1,0 +1,10 @@
+var i = 0;
+var odd = "";
+for i < 7 {
+  i = i + 1;
+  if i == 2 or i == 4 or i == 6 {
+    continue;
+  }
+  odd = odd .. i;
+}
+print(odd); // Expect: 1357

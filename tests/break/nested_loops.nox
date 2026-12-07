@@ -1,0 +1,14 @@
+var i = 0;
+var log = "";
+for i < 3 {
+  var j = 0;
+  for {
+    if j == 2 {
+      break;
+    }
+    log = log .. i .. j .. ";";
+    j = j + 1;
+  }
+  i = i + 1;
+}
+print(log); // Expect: 00;01;10;11;20;21;
