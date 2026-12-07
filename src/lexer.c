@@ -306,22 +306,28 @@ Token noxLexToken(Lexer *lexer) {
             return makeToken(lexer, TOKEN_COMMA);
         }
         case '-': {
-            /*
-            return isDigit(peek(lexer)) ? number(lexer) : makeToken(lexer, TOKEN_MINUS);
-            */
-            return makeToken(lexer, TOKEN_MINUS);
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_MINUS_EQUAL : TOKEN_MINUS);
         }
         case '+': {
-            return makeToken(lexer, TOKEN_PLUS);
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_PLUS_EQUAL : TOKEN_PLUS);
         }
         case '/': {
-            return makeToken(lexer, TOKEN_SLASH);
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_SLASH_EQUAL : TOKEN_SLASH);
+        }
+        case '%': {
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_PERCENT_EQUAL : TOKEN_PERCENT);
         }
         case '*': {
-            return makeToken(lexer, TOKEN_STAR);
+            if (match(lexer, '*')) {
+                return makeToken(lexer, match(lexer, '=') ? TOKEN_STAR_STAR_EQUAL : TOKEN_STAR_STAR);
+            }
+            return makeToken(lexer, match(lexer, '=') ? TOKEN_STAR_EQUAL : TOKEN_STAR);
         }
         case '.': {
-            return makeToken(lexer, match(lexer, '.') ? TOKEN_DOT_DOT : TOKEN_DOT);
+            if (match(lexer, '.')) {
+                return makeToken(lexer, match(lexer, '=') ? TOKEN_DOT_DOT_EQUAL : TOKEN_DOT_DOT);
+            }
+            return makeToken(lexer, TOKEN_DOT);
         }
         case '#': {
             return makeToken(lexer, TOKEN_HASHTAG);

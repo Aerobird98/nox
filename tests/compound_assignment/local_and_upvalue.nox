@@ -1,0 +1,11 @@
+{
+  var n = 1;
+  n += 1;
+  print(n); // Expect: 2
+  fun bump() {
+    n *= 10;
+  }
+  bump();
+  bump();
+  print(n); // Expect: 200
+}
