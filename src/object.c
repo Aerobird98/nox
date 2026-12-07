@@ -106,6 +106,47 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     return allocateString(vm, heapChars, length, hash);
 }
 
+static int formatNumber(char *out, size_t size, double number);
+
+// Copies the text of a string or a number into [out] if it fits in [room]
+// bytes; returns its length, or -1 if it is something else or too long.
+static int shortText(Value value, char *out, int room) {
+    if (IS_STRING(value)) {
+        ObjString *string = AS_STRING(value);
+        if (string->length > room) {
+            return -1;
+        }
+        memcpy(out, string->chars, (size_t)string->length);
+        return string->length;
+    }
+    if (IS_NUMBER(value)) {
+        char number[32];
+        int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
+        if (length > room) {
+            return -1;
+        }
+        memcpy(out, number, (size_t)length);
+        return length;
+    }
+    return -1;
+}
+
+// The common small concatenation ("k" .. i, a .. b): strings and numbers
+// that together make a short string. It is built on the C stack and interned
+// from there, with no intermediate strings. NULL if this is not such a case.
+ObjString *noxConcatShort(VM *vm, Value a, Value b) {
+    char chars[NOX_SHORT_STRING];
+    int left = shortText(a, chars, NOX_SHORT_STRING);
+    if (left < 0) {
+        return NULL;
+    }
+    int right = shortText(b, chars + left, NOX_SHORT_STRING - left);
+    if (right < 0) {
+        return NULL;
+    }
+    return noxCopyString(vm, chars, left + right);
+}
+
 bool noxObjectsEqual(Obj *a, Obj *b) {
     return a->type == OBJ_STRING && b->type == OBJ_STRING && noxStringsEqual((ObjString *)a, (ObjString *)b);
 }

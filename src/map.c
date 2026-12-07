@@ -258,7 +258,8 @@ bool noxMapNext(ObjMap *map, int *position, Value *key, Value *value) {
 }
 
 int noxMapFindPosition(ObjMap *map, Value key) {
-    if (map->live == 0 || !noxIsValidMapKey(key)) {
+    // Objects are always valid keys; only nil and NaN are not.
+    if (map->live == 0 || (!IS_OBJ(key) && !noxIsValidMapKey(key))) {
         return -1;
     }
 

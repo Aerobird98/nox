@@ -1,0 +1,29 @@
+// Short concatenations are built without intermediate strings.
+print("k" .. 1);              // Expect: k1
+print(1 .. 2);                // Expect: 12
+print(1.5 .. "x");            // Expect: 1.5x
+print("" .. "");              // Expect:
+print(-0.25 .. "" .. 10 ** 100); // Expect: -0.251e+100
+
+// Exactly at and just over the short string limit.
+var a = "0123456789012345678901234567890123456789";
+var b = "012345678901234567890123456789012345678";
+print(#(b .. 9));             // Expect: 40
+print(b .. 9 == a);           // Expect: true
+print(#(a .. 1));             // Expect: 41
+print(a .. 1 == a .. "1");    // Expect: true
+print(#(a .. a));             // Expect: 80
+
+// The result is an ordinary string: usable as a map key.
+var m = [=];
+var i = 0;
+for i < 3 {
+    m["k" .. i] = i;
+    i += 1;
+}
+print(m.k0, m.k1, m["k" .. 2]); // Expect: 0 1 2
+
+// Other operands take the general path.
+print("a" .. nil);            // Expect: anil
+print(true .. "b");           // Expect: trueb
+print("l" .. [1, 2]);         // Expect: l[1, 2]
