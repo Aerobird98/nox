@@ -244,6 +244,13 @@ static const int stackEffects[] = {
     [OP_DIVIDE] = -1,
     [OP_MODULO] = -1,
     [OP_POWER] = -1,
+    [OP_NEW_LIST] = 1,
+    [OP_LIST_APPEND] = -1,
+    [OP_NEW_MAP] = 1,
+    [OP_MAP_INSERT] = -2,
+    [OP_GET_INDEX] = -1,
+    [OP_SET_INDEX] = -2,
+    [OP_DUP2] = 2,
     [OP_NOT] = 0,
     [OP_NEGATE] = 0,
     [OP_CONCAT] = -1,
@@ -817,67 +824,181 @@ static void logicalOr(Compiler *compiler, bool canAssign) {
     patchJump(compiler, endJump);
 }
 
+/* Compiler -> Collections */
+
+// Pushes an identifier's name as a string constant (a map key or field name).
+static void identifierKey(Compiler *compiler) {
+    uint16_t constant = makeIdentifierConstant(compiler, &compiler->parser->previous);
+    emitOp(compiler, OP_CONSTANT);
+    emitShort(compiler, constant);
+}
+
+// A map entry `key = value`. A bare identifier key is a string, as in
+// `[name = "x"]`; any other key is an expression, as in `[(k) = v, 1 = 2]`.
+static void mapEntry(Compiler *compiler) {
+    if (match(compiler->parser, TOKEN_IDENTIFIER)) {
+        identifierKey(compiler);
+    } else {
+        parsePrecedence(compiler, PREC_OR);
+    }
+    consume(compiler->parser, TOKEN_EQUAL, "Expect '=' after map key");
+    parsePrecedence(compiler, PREC_OR);
+    emitOp(compiler, OP_MAP_INSERT);
+}
+
+// `[]`, `[a, b]` (lists) and `[=]`, `[k = v]` (maps). The first entry decides
+// which; entries are parsed without assignment, so `[a = 1]` is a map.
+static void collection(Compiler *compiler, bool canAssign) {
+    Parser *parser = compiler->parser;
+
+    if (match(parser, TOKEN_EQUAL)) {
+        consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after '=' of an empty map");
+        emitOp(compiler, OP_NEW_MAP);
+        return;
+    }
+
+    // Patched to OP_NEW_MAP once the first entry turns out to be a map entry.
+    int kindOffset = compiler->function->chunk.code.count;
+    emitOp(compiler, OP_NEW_LIST);
+
+    if (match(parser, TOKEN_RIGHT_BRACKET)) {
+        return;
+    }
+
+    bool isMap = false;
+    if (match(parser, TOKEN_IDENTIFIER)) {
+        if (check(parser, TOKEN_EQUAL)) {
+            identifierKey(compiler);
+            isMap = true;
+        } else {
+            // The identifier starts an ordinary expression.
+            literal(compiler, false);
+            parseInfix(compiler, PREC_OR, false);
+        }
+    } else {
+        parsePrecedence(compiler, PREC_OR);
+        isMap = check(parser, TOKEN_EQUAL);
+    }
+
+    if (isMap) {
+        compiler->function->chunk.code.values[kindOffset] = OP_NEW_MAP;
+        consume(parser, TOKEN_EQUAL, "Expect '=' after map key");
+        parsePrecedence(compiler, PREC_OR);
+        emitOp(compiler, OP_MAP_INSERT);
+    } else {
+        emitOp(compiler, OP_LIST_APPEND);
+    }
+
+    while (match(parser, TOKEN_COMMA)) {
+        if (check(parser, TOKEN_RIGHT_BRACKET)) {
+            break;  // A trailing comma.
+        }
+
+        if (isMap) {
+            mapEntry(compiler);
+        } else {
+            parsePrecedence(compiler, PREC_OR);
+            emitOp(compiler, OP_LIST_APPEND);
+        }
+    }
+
+    consume(parser, TOKEN_RIGHT_BRACKET, isMap ? "Expect ']' after map entries" : "Expect ']' after list items");
+}
+
+// With the container and key on the stack, compiles a read, an assignment or
+// a compound assignment of `container[key]`.
+static void indexAccess(Compiler *compiler, bool canAssign) {
+    int compoundOp;
+    if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+        expression(compiler);
+        emitOp(compiler, OP_SET_INDEX);
+    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
+        int operatorLine = compiler->parser->previous.line;
+        emitOp(compiler, OP_DUP2);
+        emitOp(compiler, OP_GET_INDEX);
+        expression(compiler);
+        emitOpAtLine(compiler, (OpCode)compoundOp, operatorLine);
+        emitOp(compiler, OP_SET_INDEX);
+    } else {
+        emitOp(compiler, OP_GET_INDEX);
+    }
+}
+
+// `container[key]`
+static void subscript(Compiler *compiler, bool canAssign) {
+    expression(compiler);
+    consume(compiler->parser, TOKEN_RIGHT_BRACKET, "Expect ']' after index");
+    indexAccess(compiler, canAssign);
+}
+
+// `map.name` is `map["name"]`.
+static void dot(Compiler *compiler, bool canAssign) {
+    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect field name after '.'");
+    identifierKey(compiler);
+    indexAccess(compiler, canAssign);
+}
+
 static void funLiteral(Compiler *compiler, bool canAssign);
 
 static ParseRule rules[] = {
-    {group, call, PREC_CALL},         // TOKEN_LEFT_PAREN
-    {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_PAREN
-    {NULL, NULL, PREC_NONE},          // TOKEN_LEFT_BRACE
-    {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACE
-    {NULL, NULL, PREC_NONE},          // TOKEN_LEFT_BRACKET
-    {NULL, NULL, PREC_NONE},          // TOKEN_RIGHT_BRACKET
-    {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
-    {NULL, NULL, PREC_NONE},          // TOKEN_DOT
-    {NULL, binary, PREC_TERM},        // TOKEN_DOT_DOT
-    {unary, NULL, PREC_NONE},         // TOKEN_HASHTAG
-    {unary, binary, PREC_TERM},       // TOKEN_MINUS
-    {NULL, binary, PREC_TERM},        // TOKEN_PLUS
-    {NULL, NULL, PREC_NONE},          // TOKEN_SEMICOLON
-    {NULL, NULL, PREC_NONE},          // TOKEN_COLON
-    {NULL, NULL, PREC_NONE},          // TOKEN_TILDE
-    {NULL, binary, PREC_FACTOR},      // TOKEN_SLASH
-    {NULL, binary, PREC_FACTOR},      // TOKEN_STAR
-    {unary, NULL, PREC_NONE},         // TOKEN_BANG
-    {unary, NULL, PREC_NONE},         // TOKEN_NOT
-    {NULL, binary, PREC_EQUALITY},    // TOKEN_BANG_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_EQUAL
-    {NULL, binary, PREC_EQUALITY},    // TOKEN_EQUAL_EQUAL
-    {NULL, binary, PREC_COMPARISON},  // TOKEN_GREATER
-    {NULL, binary, PREC_COMPARISON},  // TOKEN_GREATER_EQUAL
-    {NULL, binary, PREC_COMPARISON},  // TOKEN_LESS
-    {NULL, binary, PREC_COMPARISON},  // TOKEN_LESS_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_AMP
-    {NULL, logicalAnd, PREC_AND},     // TOKEN_AMP_AMP
-    {NULL, NULL, PREC_NONE},          // TOKEN_PIPE
-    {NULL, logicalOr, PREC_OR},       // TOKEN_PIPE_PIPE
-    {NULL, binary, PREC_FACTOR},      // TOKEN_PERCENT
-    {NULL, binary, PREC_POWER},       // TOKEN_STAR_STAR
-    {NULL, NULL, PREC_NONE},          // TOKEN_PLUS_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_MINUS_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_STAR_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_SLASH_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_PERCENT_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_STAR_STAR_EQUAL
-    {NULL, NULL, PREC_NONE},          // TOKEN_DOT_DOT_EQUAL
-    {literal, NULL, PREC_NONE},       // TOKEN_IDENTIFIER
-    {literal, NULL, PREC_NONE},       // TOKEN_STRING
-    {literal, NULL, PREC_NONE},       // TOKEN_NUMBER
-    {NULL, logicalAnd, PREC_AND},     // TOKEN_AND
-    {NULL, NULL, PREC_NONE},          // TOKEN_ELSE
-    {literal, NULL, PREC_NONE},       // TOKEN_FALSE
-    {NULL, NULL, PREC_NONE},          // TOKEN_FOR
-    {funLiteral, NULL, PREC_NONE},    // TOKEN_FUN
-    {NULL, NULL, PREC_NONE},          // TOKEN_IF
-    {literal, NULL, PREC_NONE},       // TOKEN_NIL
-    {NULL, logicalOr, PREC_OR},       // TOKEN_OR
-    {NULL, NULL, PREC_NONE},          // TOKEN_RETURN
-    {literal, NULL, PREC_NONE},       // TOKEN_TRUE
-    {NULL, NULL, PREC_NONE},          // TOKEN_VAR
-    {NULL, NULL, PREC_NONE},          // TOKEN_BREAK
-    {NULL, NULL, PREC_NONE},          // TOKEN_CONTINUE
-    {NULL, NULL, PREC_NONE},          // TOKEN_MATCH
-    {NULL, NULL, PREC_NONE},          // TOKEN_ERROR
-    {NULL, NULL, PREC_NONE},          // TOKEN_EOF
+    {group, call, PREC_CALL},            // TOKEN_LEFT_PAREN
+    {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_PAREN
+    {NULL, NULL, PREC_NONE},             // TOKEN_LEFT_BRACE
+    {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_BRACE
+    {collection, subscript, PREC_CALL},  // TOKEN_LEFT_BRACKET
+    {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_BRACKET
+    {NULL, NULL, PREC_NONE},             // TOKEN_COMMA
+    {NULL, dot, PREC_CALL},              // TOKEN_DOT
+    {NULL, binary, PREC_TERM},           // TOKEN_DOT_DOT
+    {unary, NULL, PREC_NONE},            // TOKEN_HASHTAG
+    {unary, binary, PREC_TERM},          // TOKEN_MINUS
+    {NULL, binary, PREC_TERM},           // TOKEN_PLUS
+    {NULL, NULL, PREC_NONE},             // TOKEN_SEMICOLON
+    {NULL, NULL, PREC_NONE},             // TOKEN_COLON
+    {NULL, NULL, PREC_NONE},             // TOKEN_TILDE
+    {NULL, binary, PREC_FACTOR},         // TOKEN_SLASH
+    {NULL, binary, PREC_FACTOR},         // TOKEN_STAR
+    {unary, NULL, PREC_NONE},            // TOKEN_BANG
+    {unary, NULL, PREC_NONE},            // TOKEN_NOT
+    {NULL, binary, PREC_EQUALITY},       // TOKEN_BANG_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_EQUAL
+    {NULL, binary, PREC_EQUALITY},       // TOKEN_EQUAL_EQUAL
+    {NULL, binary, PREC_COMPARISON},     // TOKEN_GREATER
+    {NULL, binary, PREC_COMPARISON},     // TOKEN_GREATER_EQUAL
+    {NULL, binary, PREC_COMPARISON},     // TOKEN_LESS
+    {NULL, binary, PREC_COMPARISON},     // TOKEN_LESS_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_AMP
+    {NULL, logicalAnd, PREC_AND},        // TOKEN_AMP_AMP
+    {NULL, NULL, PREC_NONE},             // TOKEN_PIPE
+    {NULL, logicalOr, PREC_OR},          // TOKEN_PIPE_PIPE
+    {NULL, binary, PREC_FACTOR},         // TOKEN_PERCENT
+    {NULL, binary, PREC_POWER},          // TOKEN_STAR_STAR
+    {NULL, NULL, PREC_NONE},             // TOKEN_PLUS_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_MINUS_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_STAR_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_SLASH_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_PERCENT_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_STAR_STAR_EQUAL
+    {NULL, NULL, PREC_NONE},             // TOKEN_DOT_DOT_EQUAL
+    {literal, NULL, PREC_NONE},          // TOKEN_IDENTIFIER
+    {literal, NULL, PREC_NONE},          // TOKEN_STRING
+    {literal, NULL, PREC_NONE},          // TOKEN_NUMBER
+    {NULL, logicalAnd, PREC_AND},        // TOKEN_AND
+    {NULL, NULL, PREC_NONE},             // TOKEN_ELSE
+    {literal, NULL, PREC_NONE},          // TOKEN_FALSE
+    {NULL, NULL, PREC_NONE},             // TOKEN_FOR
+    {funLiteral, NULL, PREC_NONE},       // TOKEN_FUN
+    {NULL, NULL, PREC_NONE},             // TOKEN_IF
+    {literal, NULL, PREC_NONE},          // TOKEN_NIL
+    {NULL, logicalOr, PREC_OR},          // TOKEN_OR
+    {NULL, NULL, PREC_NONE},             // TOKEN_RETURN
+    {literal, NULL, PREC_NONE},          // TOKEN_TRUE
+    {NULL, NULL, PREC_NONE},             // TOKEN_VAR
+    {NULL, NULL, PREC_NONE},             // TOKEN_BREAK
+    {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
+    {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
+    {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
+    {NULL, NULL, PREC_NONE},             // TOKEN_EOF
 };
 
 static ParseRule *getRule(TokenType type) {

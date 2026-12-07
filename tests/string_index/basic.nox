@@ -1,0 +1,4 @@
+var s = "hello";
+print(s[0]); // Expect: h
+print(s[-1]); // Expect: o
+print(s[1] .. s[4]); // Expect: eo

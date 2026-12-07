@@ -1,0 +1,10 @@
+fun make() {
+  var items = [];
+  return fun(x) {
+    items[#items] = x;
+    return items;
+  };
+}
+var push = make();
+push(1);
+print(push(2)); // Expect: [1, 2]

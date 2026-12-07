@@ -1,0 +1,207 @@
+/* A hash table keyed by any value but nil and NaN, used by maps. */
+
+#include "map.h"
+
+#include <math.h>
+
+#include "memory.h"
+#include "object.h"
+
+#define MAP_MAX_LOAD 0.75
+
+void noxInitMapEntries(ObjMap *map) {
+    map->entries = NULL;
+    map->entryCount = 0;
+    map->entryCapacity = 0;
+    map->live = 0;
+    map->index = NULL;
+    map->indexCapacity = 0;
+}
+
+void noxFreeMapEntries(VM *vm, ObjMap *map) {
+    FREE_ARRAY(vm, MapEntry, map->entries, map->entryCapacity);
+    FREE_ARRAY(vm, int32_t, map->index, map->indexCapacity);
+    noxInitMapEntries(map);
+}
+
+bool noxIsValidMapKey(Value key) {
+    if (IS_NIL(key)) {
+        return false;
+    }
+    if (IS_NUMBER(key) && isnan(AS_NUMBER(key))) {
+        return false;
+    }
+    return true;
+}
+
+static uint32_t hashBits(uint64_t bits) {
+    bits ^= bits >> 33;
+    bits *= 0xff51afd7ed558ccdULL;
+    bits ^= bits >> 33;
+    bits *= 0xc4ceb9fe1a85ec53ULL;
+    bits ^= bits >> 33;
+    return (uint32_t)bits;
+}
+
+static uint32_t hashValue(Value key) {
+    switch (key.type) {
+        case VAL_BOOL: {
+            return AS_BOOL(key) ? 3 : 5;
+        }
+        case VAL_NUMBER: {
+            Number number = AS_NUMBER(key);
+            if (number == 0) {
+                number = 0;  // -0 and 0 are the same key.
+            }
+            uint64_t bits;
+            memcpy(&bits, &number, sizeof(bits));
+            return hashBits(bits);
+        }
+        case VAL_OBJ: {
+            if (IS_STRING(key)) {
+                return AS_STRING(key)->hash;
+            }
+            return hashBits((uint64_t)(uintptr_t)AS_OBJ(key));
+        }
+        default: {
+            return 0;
+        }
+    }
+}
+
+// The index slot for a key: the one holding it, or else the slot where it
+// would go (the first deleted slot passed, or the empty slot that ended the
+// search).
+static int32_t *findSlot(ObjMap *map, Value key) {
+    uint32_t mask = (uint32_t)(map->indexCapacity - 1);
+    uint32_t i = hashValue(key) & mask;
+    int32_t *deleted = NULL;
+
+    for (;;) {
+        int32_t *slot = &map->index[i];
+
+        if (*slot == MAP_EMPTY) {
+            return deleted != NULL ? deleted : slot;
+        }
+        if (*slot == MAP_DELETED) {
+            if (deleted == NULL) {
+                deleted = slot;
+            }
+        } else if (noxValuesEqual(map->entries[*slot].key, key)) {
+            return slot;
+        }
+
+        i = (i + 1) & mask;
+    }
+}
+
+// Drops deleted entries and rebuilds the index with a new capacity.
+static void rebuild(VM *vm, ObjMap *map, int indexCapacity) {
+    // Allocate first: a collection here still sees the map as it was.
+    int32_t *index = ALLOCATE_ARRAY(vm, int32_t, indexCapacity);
+    for (int i = 0; i < indexCapacity; i++) {
+        index[i] = MAP_EMPTY;
+    }
+
+    int count = 0;
+    for (int i = 0; i < map->entryCount; i++) {
+        if (!IS_NIL(map->entries[i].key)) {
+            map->entries[count++] = map->entries[i];
+        }
+    }
+
+    FREE_ARRAY(vm, int32_t, map->index, map->indexCapacity);
+    map->index = index;
+    map->indexCapacity = indexCapacity;
+    map->entryCount = count;
+    map->live = count;
+
+    for (int i = 0; i < count; i++) {
+        *findSlot(map, map->entries[i].key) = i;
+    }
+}
+
+bool noxMapGet(ObjMap *map, Value key, Value *value) {
+    int position = noxMapFindPosition(map, key);
+    if (position < 0) {
+        return false;
+    }
+
+    *value = map->entries[position].value;
+    return true;
+}
+
+void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
+    if (IS_NIL(value)) {
+        noxMapDelete(map, key);
+        return;
+    }
+
+    int position = noxMapFindPosition(map, key);
+    if (position >= 0) {
+        map->entries[position].value = value;
+        return;
+    }
+
+    // Every used entry, deleted or not, holds an index slot until a rebuild.
+    if (map->entryCount + 1 > map->indexCapacity * MAP_MAX_LOAD) {
+        // Grow only when live entries need the room; otherwise rebuilding at
+        // the same size just drops the deleted entries.
+        int capacity = map->live + 1 > map->indexCapacity * MAP_MAX_LOAD / 2 ? GROW_CAPACITY(map->indexCapacity) : map->indexCapacity;
+        rebuild(vm, map, capacity);
+    }
+
+    if (map->entryCount == map->entryCapacity) {
+        int capacity = GROW_CAPACITY(map->entryCapacity);
+        map->entries = GROW_ARRAY(vm, MapEntry, map->entries, map->entryCapacity, capacity);
+        map->entryCapacity = capacity;
+    }
+
+    int32_t *slot = findSlot(map, key);
+    *slot = map->entryCount;
+    map->entries[map->entryCount].key = key;
+    map->entries[map->entryCount].value = value;
+    map->entryCount++;
+    map->live++;
+}
+
+bool noxMapDelete(ObjMap *map, Value key) {
+    if (map->live == 0 || !noxIsValidMapKey(key)) {
+        return false;
+    }
+
+    int32_t *slot = findSlot(map, key);
+    if (*slot < 0) {
+        return false;
+    }
+
+    map->entries[*slot].key = NIL_VAL;
+    map->entries[*slot].value = NIL_VAL;
+    *slot = MAP_DELETED;
+    map->live--;
+    return true;
+}
+
+bool noxMapNext(ObjMap *map, int *position, Value *key, Value *value) {
+    for (int i = *position; i < map->entryCount; i++) {
+        MapEntry *entry = &map->entries[i];
+        if (!IS_NIL(entry->key)) {
+            *key = entry->key;
+            *value = entry->value;
+            *position = i + 1;
+            return true;
+        }
+    }
+
+    *position = map->entryCount;
+    return false;
+}
+
+int noxMapFindPosition(ObjMap *map, Value key) {
+    if (map->live == 0 || !noxIsValidMapKey(key)) {
+        return -1;
+    }
+
+    int32_t *slot = findSlot(map, key);
+    return *slot >= 0 ? *slot : -1;
+}

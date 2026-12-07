@@ -1,0 +1,1 @@
+print("abc"[3]); // Expect runtime error: String index out of bounds.

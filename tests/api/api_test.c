@@ -329,6 +329,104 @@ static void testUserdata(void) {
     CHECK(finalized == 20001);
 }
 
+// sum(list): adds up the numbers of a list, iterating with nox_next.
+static int sumList(NoxVM *vm, int argc) {
+    if (!nox_is_list(vm, 1)) {
+        return nox_error(vm, "Expected a list");
+    }
+    double total = 0;
+    nox_push_nil(vm);
+    while (nox_next(vm, 1)) {
+        total += nox_to_number(vm, -1);
+        nox_pop(vm, 1);  // Keep the key for the next step.
+    }
+    nox_push_number(vm, total);
+    return 1;
+}
+
+static void testCollections(void) {
+    NoxVM *vm = newTestVM();
+
+    // Build [10, 20, 30] from C and hand it to a script.
+    nox_new_list(vm);
+    for (int i = 1; i <= 3; i++) {
+        nox_push_number(vm, i * 10);
+        CHECK(nox_append(vm, -2));
+    }
+    CHECK(nox_is_list(vm, -1));
+    CHECK(nox_len(vm, -1) == 3);
+    CHECK(strcmp(nox_type_name(nox_type(vm, -1)), "list") == 0);
+
+    // Read and write by index; -1 counts from the end.
+    nox_push_number(vm, -1);
+    CHECK(nox_get_index(vm, 1));
+    CHECK(nox_to_number(vm, -1) == 30);
+    nox_pop(vm, 1);
+    nox_push_number(vm, 0);
+    nox_push_number(vm, 15);
+    CHECK(nox_set_index(vm, 1));
+    // Out of bounds fails without raising, and pushes nil.
+    nox_push_number(vm, 9);
+    CHECK(!nox_get_index(vm, 1));
+    CHECK(nox_is_nil(vm, -1));
+    nox_pop(vm, 1);
+    CHECK(nox_get_top(vm) == 1);
+
+    nox_set_global(vm, "items");
+    nox_register(vm, "sum", sumList);
+    CHECK(nox_eval(vm, "t", "print(items, sum(items));") == NOX_OK);
+    CHECK(strcmp(output, "[15, 20, 30] 65\n") == 0);
+
+    // Maps: fields from C, read back from a script and iterated in order.
+    nox_new_map(vm);
+    nox_push_string(vm, "nox");
+    CHECK(nox_set_field(vm, 1, "name"));
+    nox_push_number(vm, 1);
+    CHECK(nox_set_field(vm, 1, "version"));
+    nox_push_string(vm, "gone");
+    nox_push_nil(vm);
+    CHECK(nox_set_index(vm, 1));  // Storing nil stores nothing.
+    nox_push_nil(vm);
+    nox_push_number(vm, 1);
+    CHECK(!nox_set_index(vm, 1));  // A nil key is refused.
+    CHECK(nox_len(vm, 1) == 2);
+    CHECK(nox_get_field(vm, 1, "name") == NOX_TYPE_STRING);
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "nox") == 0);
+    CHECK(nox_get_field(vm, 1, "missing") == NOX_TYPE_NIL);
+    nox_pop(vm, 2);
+
+    int seen = 0;
+    nox_push_nil(vm);
+    while (nox_next(vm, 1)) {
+        const char *key = nox_to_string(vm, -2, NULL);
+        CHECK(key != NULL && strcmp(key, seen == 0 ? "name" : "version") == 0);
+        seen++;
+        nox_pop(vm, 1);
+    }
+    CHECK(seen == 2);
+    CHECK(nox_get_top(vm) == 1);
+
+    // A map made by a script, read from C.
+    nox_pop(vm, 1);
+    CHECK(nox_eval(vm, "t", "var config = [width = 640, title = \"demo\"];") == NOX_OK);
+    CHECK(nox_get_global(vm, "config") == NOX_TYPE_MAP);
+    CHECK(nox_get_field(vm, -1, "width") == NOX_TYPE_NUMBER);
+    CHECK(nox_to_number(vm, -1) == 640);
+    nox_pop(vm, 2);
+
+    // Strings can be read by index; numbers cannot be indexed.
+    nox_push_string(vm, "abc");
+    nox_push_number(vm, 1);
+    CHECK(nox_get_index(vm, -2));
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "b") == 0);
+    CHECK(nox_len(vm, -2) == 3);
+    nox_push_number(vm, 5);
+    CHECK(nox_len(vm, -1) == -1);
+    CHECK(nox_get_field(vm, -1, "x") == NOX_TYPE_NIL);
+
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -353,6 +451,7 @@ int main(void) {
     testStackAndGlobals();
     testHandles();
     testUserdata();
+    testCollections();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);
