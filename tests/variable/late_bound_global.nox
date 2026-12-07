@@ -1,0 +1,10 @@
+// A function may use a global defined after it, as long as it runs later.
+fun show() {
+  print(later);
+}
+var later = "defined";
+show(); // Expect: defined
+fun early() {
+  return missing;
+}
+early(); // Expect runtime error: Undefined variable 'missing'.

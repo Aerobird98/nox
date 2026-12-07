@@ -1,5 +1,8 @@
 #include "object.h"
 
+#include <math.h>
+#include <string.h>
+
 #include "memory.h"
 #include "table.h"
 #include "vm.h"
@@ -34,15 +37,29 @@ static ObjString *allocateString(VM *vm, char *chars, int length, uint32_t hash)
     return string;
 }
 
+// Hashes eight bytes per step: every string made at run time is hashed for
+// interning, so long strings built piece by piece hash a lot. The value only
+// has to be consistent within one process (it is never stored), so the
+// byte order of the machine doesn't matter.
 static uint32_t hashString(const char *key, int length) {
-    uint32_t hash = 2166136261u;
-
-    for (int i = 0; i < length; i++) {
-        hash ^= key[i];
-        hash *= 16777619;
+    uint64_t hash = 0x9e3779b97f4a7c15ULL ^ (uint64_t)length;
+    int i = 0;
+    for (; i + 8 <= length; i += 8) {
+        uint64_t word;
+        memcpy(&word, key + i, 8);
+        hash = (hash ^ word) * 0xff51afd7ed558ccdULL;
+        hash ^= hash >> 32;
     }
 
-    return hash;
+    uint64_t tail = 0;
+    for (int shift = 0; i < length; i++, shift += 8) {
+        tail |= (uint64_t)(uint8_t)key[i] << shift;
+    }
+    hash = (hash ^ tail) * 0xc4ceb9fe1a85ec53ULL;
+    hash ^= hash >> 29;
+    hash *= 0xff51afd7ed558ccdULL;
+    hash ^= hash >> 32;
+    return (uint32_t)hash;
 }
 
 ObjString *noxTakeString(VM *vm, char *chars, int length) {
@@ -165,12 +182,44 @@ static void stringifyMap(Buffer *buffer, ObjMap *map) {
     buffer->depth--;
 }
 
+// Formats like "%.14g", with a fast path for integers (the common case: map
+// keys, indexes, counters), which printf handles slowly.
+static int formatNumber(char *out, size_t size, double number) {
+    // The range check comes first: it also rules out NaN and infinities,
+    // whose conversion to an integer is undefined.
+    if (number > -1e14 && number < 1e14 && number == (double)(int64_t)number && !(number == 0 && signbit(number))) {
+        int64_t integer = (int64_t)number;
+        uint64_t magnitude = integer < 0 ? (uint64_t)-integer : (uint64_t)integer;
+        char digits[24];
+        int count = 0;
+        do {
+            digits[count++] = (char)('0' + magnitude % 10);
+            magnitude /= 10;
+        } while (magnitude != 0);
+
+        int length = 0;
+        if (integer < 0) {
+            out[length++] = '-';
+        }
+        while (count > 0) {
+            out[length++] = digits[--count];
+        }
+        out[length] = '\0';
+        return length;
+    }
+    return snprintf(out, size, "%.14g", number);
+}
+
 static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
     switch (value.type) {
         case VAL_NUMBER: {
             char number[32];
-            int length = snprintf(number, sizeof(number), "%.14g", AS_NUMBER(value));
+            int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
             bufferAppend(buffer, number, length);
+            return;
+        }
+        case VAL_UNDEFINED: {
+            bufferAppendString(buffer, "nil");
             return;
         }
         case VAL_BOOL: {
