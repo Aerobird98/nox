@@ -13,6 +13,7 @@
 
 // How deeply C and the VM may call each other (native -> nox_call -> ...).
 #define NOX_MAX_NATIVE_DEPTH 200
+#define NOX_MAX_TRY          256
 
 struct NoxHandle {
     Value value;
@@ -31,6 +32,13 @@ typedef struct sCallFrame {
     uint8_t *ip;
     Value *slots;
 } CallFrame;
+
+// A try block being executed: where to resume, and what to unwind to.
+typedef struct {
+    int frameCount;  // Frames when the try began; its own frame is the last.
+    int stackSlot;   // Stack height when the try began.
+    uint8_t *ip;     // The start of the catch block.
+} TryHandler;
 
 struct NoxVM {
     NoxConfig config;
@@ -67,6 +75,14 @@ struct NoxVM {
 
     ErrorState errorState;
     char errorMessage[512];
+    // The value a catch block receives; nil when there is none.
+    Value errorValue;
+    // Set when a pending error was raised with a value (nox_raise).
+    bool errorHasValue;
+
+    // Active try blocks, innermost last.
+    TryHandler handlers[NOX_MAX_TRY];
+    int handlerCount;
 
     NoxHandle *handles;
 };

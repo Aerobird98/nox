@@ -13,6 +13,7 @@
 static void resetStack(VM *vm) {
     vm->stackTop = vm->stack;
     vm->frameCount = 0;
+    vm->handlerCount = 0;
     // Keep track of open upvalues (the ones that still on the stack)
     vm->upvalues = NULL;
 }
@@ -32,6 +33,16 @@ static void runtimeError(VM *vm, const char *message, ...) {
     } else if (length > (int)sizeof(buffer) - 2) {
         length = (int)sizeof(buffer) - 2;
     }
+    // Inside a try block the error is caught, not reported: keep its message
+    // (without the final period) for the catch block.
+    if (vm->handlerCount > 0) {
+        buffer[length] = '\0';
+        vm->errorValue = NIL_VAL;
+        vm->errorValue = OBJ_VAL(noxCopyString(vm, buffer, length));
+        vm->errorState = ERROR_RAISED;
+        return;
+    }
+
     buffer[length] = '.';
     buffer[length + 1] = '\0';
 
@@ -56,6 +67,25 @@ static void runtimeError(VM *vm, const char *message, ...) {
     }
 
     vm->errorState = ERROR_RAISED;
+}
+
+// Raise an error whose value is [value] (from error() or nox_raise). Caught,
+// the catch block receives the value itself; uncaught, it is reported as a
+// runtime error with the value's string form as the message.
+static void raiseValue(VM *vm, Value value) {
+    vm->errorValue = value;  // Also keeps it alive while it is stringified.
+    if (vm->handlerCount > 0) {
+        vm->errorState = ERROR_RAISED;
+        return;
+    }
+
+    ObjString *message = noxStringifyValue(vm, value);
+    int length = message->length;
+    if (length > 0 && message->chars[length - 1] == '.') {
+        length--;  // runtimeError adds the period.
+    }
+    runtimeError(vm, "%.*s", length, message->chars);
+    vm->errorValue = NIL_VAL;
 }
 
 // Grow one of the VM's own stacks. This never starts a garbage collection, so
@@ -132,7 +162,12 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     vm->apiStart = savedApiStart;
 
     if (vm->errorState == ERROR_PENDING) {
-        runtimeError(vm, "%s", vm->errorMessage);
+        if (vm->errorHasValue) {
+            vm->errorHasValue = false;
+            raiseValue(vm, vm->errorValue);
+        } else {
+            runtimeError(vm, "%s", vm->errorMessage);
+        }
         return false;
     }
     if (vm->errorState == ERROR_RAISED) {
@@ -248,6 +283,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->nativeDepth = 0;
     vm->errorState = ERROR_NONE;
     vm->errorMessage[0] = '\0';
+    vm->errorValue = NIL_VAL;
+    vm->errorHasValue = false;
+    vm->handlerCount = 0;
 
     vm->stack = NULL;
     vm->stackCapacity = 0;
@@ -405,6 +443,7 @@ static NoxResult run(VM *vm, int baseFrame) {
 
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
 
+dispatch:
     for (;;) {
 #ifdef DEBUG_PRINT_STACK
         noxPrintStack(vm);
@@ -461,7 +500,7 @@ static NoxResult run(VM *vm, int baseFrame) {
                 Value value;
                 if (!noxTableGet(&vm->globals, identifier, &value)) {
                     runtimeError(vm, "Undefined variable '%s'", identifier->chars);
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 PUSH(value);
                 break;
@@ -477,7 +516,7 @@ static NoxResult run(VM *vm, int baseFrame) {
                 if (noxTableSet(vm, &vm->globals, identifier, PEEK1())) {
                     noxTableDel(&vm->globals, identifier);
                     runtimeError(vm, "Undefined variable '%s'", identifier->chars);
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 break;
             }
@@ -496,7 +535,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_GREATER: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -506,7 +545,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_GREATER_EQUAL: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -516,7 +555,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_LESS: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -526,7 +565,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_LESS_EQUAL: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -536,7 +575,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_ADD: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -546,7 +585,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_SUBTRACT: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -556,7 +595,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_MULTIPLY: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -566,7 +605,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_DIVIDE: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -576,7 +615,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_MODULO: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -593,7 +632,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_POWER: {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     runtimeError(vm, "Operands must be numbers");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
@@ -607,7 +646,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_NEGATE: {
                 if (!IS_NUMBER(PEEK1())) {
                     runtimeError(vm, "Operand must be a number");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK1()));
                 break;
@@ -643,7 +682,7 @@ static NoxResult run(VM *vm, int baseFrame) {
                     length = AS_MAP(a)->live;
                 } else {
                     runtimeError(vm, "Operand must be a string, list or map");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(length);
                 break;
@@ -668,7 +707,7 @@ static NoxResult run(VM *vm, int baseFrame) {
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
                     runtimeError(vm, "%s", error);
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 DROP();
                 DROP();
@@ -679,7 +718,7 @@ static NoxResult run(VM *vm, int baseFrame) {
                 const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
                     runtimeError(vm, "%s", error);
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 DROP();
                 vm->stackTop[-1] = result;
@@ -689,7 +728,7 @@ static NoxResult run(VM *vm, int baseFrame) {
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
                     runtimeError(vm, "%s", error);
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
                 // Like any assignment, this leaves the assigned value.
                 vm->stackTop[-3] = PEEK1();
@@ -740,8 +779,24 @@ static NoxResult run(VM *vm, int baseFrame) {
                     *state = NUMBER_VAL(position + 1);
                 } else {
                     runtimeError(vm, "Can only iterate over lists, maps and strings");
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
+                break;
+            }
+            case OP_TRY: {
+                uint16_t offset = READ_SHORT();
+                if (vm->handlerCount == NOX_MAX_TRY) {
+                    runtimeError(vm, "Too many nested try blocks");
+                    goto handleError;
+                }
+                TryHandler *handler = &vm->handlers[vm->handlerCount++];
+                handler->frameCount = vm->frameCount;
+                handler->stackSlot = (int)(vm->stackTop - vm->stack);
+                handler->ip = frame->ip + offset;
+                break;
+            }
+            case OP_END_TRY: {
+                vm->handlerCount--;
                 break;
             }
             case OP_DUP2: {
@@ -778,7 +833,7 @@ static NoxResult run(VM *vm, int baseFrame) {
             case OP_CALL: {
                 uint8_t argCount = READ_BYTE();
                 if (!callValue(vm, PEEKN(argCount), argCount)) {
-                    return NOX_RUNTIME_ERROR;
+                    goto handleError;
                 }
 
                 frame = &vm->frames[vm->frameCount - 1];
@@ -809,6 +864,10 @@ static NoxResult run(VM *vm, int baseFrame) {
                 closeUpvalues(vm, frame->slots);
 
                 vm->frameCount--;
+                // Returning from inside try blocks leaves them.
+                while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > vm->frameCount) {
+                    vm->handlerCount--;
+                }
                 vm->stackTop = frame->slots;
                 PUSH(result);
 
@@ -821,6 +880,27 @@ static NoxResult run(VM *vm, int baseFrame) {
             }
         }
     }
+
+handleError:
+    // Resume at the innermost try block, if it was entered by this run: one
+    // further out belongs to an outer run, reached once the natives between
+    // them return.
+    if (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
+        TryHandler *handler = &vm->handlers[--vm->handlerCount];
+        closeUpvalues(vm, vm->stack + handler->stackSlot);
+        vm->frameCount = handler->frameCount;
+        frame = &vm->frames[vm->frameCount - 1];
+        vm->stackTop = vm->stack + handler->stackSlot;
+        frame->ip = handler->ip;
+
+        Value error = vm->errorValue;
+        vm->errorValue = NIL_VAL;
+        vm->errorState = ERROR_NONE;
+        PUSH(error);
+        goto dispatch;
+    }
+
+    return NOX_RUNTIME_ERROR;
 
 #undef READ_STRING
 #undef READ_CONSTANT
@@ -841,6 +921,8 @@ static NoxResult run(VM *vm, int baseFrame) {
 NoxResult noxCall(VM *vm, int argCount) {
     if (vm->nativeDepth == 0) {
         vm->errorState = ERROR_NONE;
+        vm->errorValue = NIL_VAL;
+        vm->errorHasValue = false;
     }
 
     int calleeSlot = (int)(vm->stackTop - vm->stack) - argCount - 1;
@@ -857,11 +939,19 @@ NoxResult noxCall(VM *vm, int argCount) {
         closeUpvalues(vm, vm->stack + calleeSlot);
         vm->frameCount = baseFrame;
         vm->stackTop = vm->stack + calleeSlot;
+        while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
+            vm->handlerCount--;
+        }
         vm->apiStart = savedApiStart;
 
         // Inside a native function the error keeps unwinding once the native
         // returns; at the top level it ends here.
-        vm->errorState = vm->nativeDepth > 0 ? ERROR_RAISED : ERROR_NONE;
+        if (vm->nativeDepth > 0) {
+            vm->errorState = ERROR_RAISED;
+        } else {
+            vm->errorState = ERROR_NONE;
+            vm->errorValue = NIL_VAL;
+        }
         return NOX_RUNTIME_ERROR;
     }
 

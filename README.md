@@ -83,6 +83,7 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
+tryStmt        -> "try" blockStmt "catch" IDENTIFIER? blockStmt ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;
 ```
@@ -98,7 +99,7 @@ A script is simply a series of *statement*s:
 
 ```
 statement      -> exprStmt | blockStmt | returnStmt | breakStmt | continueStmt
-               | ifStmt | forStmt | matchStmt | varStmt | funStmt ;
+               | ifStmt | forStmt | matchStmt | tryStmt | varStmt | funStmt ;
 
 script         -> statement* EOF ;
 ```
@@ -138,7 +139,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break continue else false for fun if in match nil not or return true var
+and break catch continue else false for fun if in match nil not or return true try var
 ```
 
 ### Identifiers
@@ -484,6 +485,22 @@ match {
 }
 ```
 
+Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `catch`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `catch` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"Operands must be numbers"`. The name is optional. An error that no `try` catches stops the script and is reported with a stack trace:
+
+```
+try {
+    error([code = 404, reason = "not found"]);
+} catch e {
+    print(e.code);   // 404
+}
+
+try {
+    var sum = 1 + nil;
+} catch e {
+    print(e);        // Operands must be numbers
+}
+```
+
 We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamicaly typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times. This means that variables do not have types, only values do. There are no type definitions in the language. All values carry their own type:
 
 ```
@@ -652,7 +669,7 @@ Nox lives on [Github](). To play around with it, sync it down then:
 The source is split into a small library and a command line interpreter:
 
 - `include/nox.h` – the public C API, the only header an embedding application needs.
-- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`). Internal names are prefixed with `nox`, public ones with `nox_`.
+- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`, `error`). Internal names are prefixed with `nox`, public ones with `nox_`.
 - `cli/` – the `nox` executable, built only on top of `nox.h`.
 - `examples/embed.c` – an embedding example (`make example`).
 - `tests/api/api_test.c` – tests for the C API, run by `make test`.
@@ -692,7 +709,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 
 - **Configuration** – `NoxConfig` sets the allocator, where `print` writes and where errors go. Each VM is independent; there is no global state.
 - **A value stack, like Lua’s** – positive indices count from the bottom of the current window (inside a native, 1 is the first argument), negative ones from the top. `nox_push_*`, `nox_to_*`, `nox_is_*`, `nox_type`, `nox_get_top`/`nox_set_top`.
-- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)` or a failed `nox_check_*`; it is raised when the native returns. Safe to use from C++.
+- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `catch` can catch it. Safe to use from C++.
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.

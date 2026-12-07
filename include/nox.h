@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  12
+#define NOX_VERSION_MINOR  13
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.12.0"
+#define NOX_VERSION_STRING "0.13.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -196,6 +196,9 @@ void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
 /* Report an error from a native function. Always returns 0, so a native can
    end with: return nox_error(vm, "..."); */
 int nox_error(NoxVM *vm, const char *format, ...);
+/* Like nox_error, but the error is the value on top of the stack (popped):
+   a script's catch block receives that value itself. Always returns 0. */
+int nox_raise(NoxVM *vm);
 
 /* Globals. nox_get_global pushes the value (nil if undefined) and returns its
    type; nox_set_global pops the top value into the global. */

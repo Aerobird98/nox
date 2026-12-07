@@ -1,0 +1,5 @@
+try {
+  error("a");
+} catch e {
+  error("from catch"); // Expect runtime error: from catch.
+}

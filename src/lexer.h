@@ -61,6 +61,8 @@ typedef enum eTokenType {
     TOKEN_CONTINUE,
     TOKEN_MATCH,
     TOKEN_IN,
+    TOKEN_TRY,
+    TOKEN_CATCH,
     TOKEN_ERROR,
     TOKEN_EOF
 } TokenType;
