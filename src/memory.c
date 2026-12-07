@@ -127,6 +127,7 @@ static void markRoots(VM *vm) {
 
     for (int i = 0; i < vm->frameCount; i++) {
         noxMarkObject(vm, (Obj *)vm->frames[i].closure);
+        noxMarkObject(vm, (Obj *)vm->frames[i].module);
     }
 
     for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
@@ -139,6 +140,7 @@ static void markRoots(VM *vm) {
 
     noxMarkValue(vm, vm->errorValue);
     markTable(vm, &vm->globals);
+    markTable(vm, &vm->modules);
     noxMarkCompilerRoots(vm);
 }
 

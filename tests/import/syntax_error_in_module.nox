@@ -1,0 +1,1 @@
+import broken; // Expect runtime error: Cannot compile module 'broken'.

@@ -1,0 +1,2 @@
+import uses_mathx; // Expect: loading mathx
+print(uses_mathx.eight); // Expect: 8

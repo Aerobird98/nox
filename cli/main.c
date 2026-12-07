@@ -2,14 +2,15 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "nox.h"
 
-static char *readFile(const char *path) {
+// Reads a whole file, or returns NULL if it cannot be opened.
+static char *tryReadFile(const char *path) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
-        fprintf(stderr, "Could not open file '%s'.\n", path);
-        exit(74);  // EX_IOERR
+        return NULL;
     }
 
     fseek(file, 0L, SEEK_END);
@@ -32,6 +33,48 @@ static char *readFile(const char *path) {
 
     fclose(file);
     return buffer;
+}
+
+static char *readFile(const char *path) {
+    char *source = tryReadFile(path);
+    if (source == NULL) {
+        fprintf(stderr, "Could not open file '%s'.\n", path);
+        exit(74);  // EX_IOERR
+    }
+    return source;
+}
+
+// Modules are looked up next to the main script (or in the current directory
+// for the REPL): `import name;` loads `name.nox` from there.
+static char moduleDirectory[4096] = "";
+
+static void setModuleDirectory(const char *scriptPath) {
+    const char *slash = strrchr(scriptPath, '/');
+    const char *backslash = strrchr(scriptPath, '\\');
+    if (backslash != NULL && (slash == NULL || backslash > slash)) {
+        slash = backslash;
+    }
+
+    size_t length = slash != NULL ? (size_t)(slash - scriptPath + 1) : 0;
+    if (length >= sizeof(moduleDirectory)) {
+        length = 0;
+    }
+    memcpy(moduleDirectory, scriptPath, length);
+    moduleDirectory[length] = '\0';
+}
+
+static bool loadModule(NoxVM *vm, const char *name) {
+    char path[4096 + 256];
+    snprintf(path, sizeof(path), "%s%s.nox", moduleDirectory, name);
+
+    char *source = tryReadFile(path);
+    if (source == NULL) {
+        return false;
+    }
+
+    nox_push_string(vm, source);
+    free(source);
+    return true;
 }
 
 static NoxResult runFile(NoxVM *vm, const char *path) {
@@ -65,7 +108,11 @@ int main(int argc, const char *argv[]) {
         return 64;  // EX_USAGE
     }
 
-    NoxVM *vm = nox_new(NULL);
+    NoxConfig config;
+    nox_init_config(&config);
+    config.load = loadModule;
+
+    NoxVM *vm = nox_new(&config);
     if (vm == NULL) {
         fprintf(stderr, "Not enough memory to create the VM.\n");
         return 70;  // EX_SOFTWARE
@@ -79,6 +126,7 @@ int main(int argc, const char *argv[]) {
         printf("%s %s Copyright (c) 2020-2023 Aerobird98\n", argv[0], NOX_VERSION_STRING);
         result = repl(vm);
     } else {
+        setModuleDirectory(argv[1]);
         result = runFile(vm, argv[1]);
     }
 

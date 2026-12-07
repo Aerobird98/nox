@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  13
+#define NOX_VERSION_MINOR  14
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.13.0"
+#define NOX_VERSION_STRING "0.14.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -86,11 +86,17 @@ typedef void (*NoxWriteFn)(NoxVM *vm, const char *text);
 /* Error reporting. [chunk] is the chunk or function name, may be NULL. */
 typedef void (*NoxErrorFn)(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message);
 
+/* Finds the source of a module for `import name;`. Push the source as a
+   string and return true, or return false if there is no such module. A
+   module runs once; later imports reuse the value it returned. */
+typedef bool (*NoxLoadFn)(NoxVM *vm, const char *name);
+
 typedef struct NoxConfig {
     NoxReallocFn reallocate; /* Default: realloc/free. */
     NoxWriteFn write;        /* Default: writes to stdout. */
     NoxErrorFn error;        /* Default: writes to stderr. */
     void *userData;          /* Passed to reallocate; see nox_get_userdata. */
+    NoxLoadFn load;          /* Default: NULL, so nothing can be imported. */
 } NoxConfig;
 
 /* Fill [config] with the defaults. */

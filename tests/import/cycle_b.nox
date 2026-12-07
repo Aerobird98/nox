@@ -1,0 +1,3 @@
+// Module that imports cycle_a.
+import cycle_a;
+return 2;
