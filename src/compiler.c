@@ -1362,6 +1362,167 @@ static void yield(Compiler *compiler, bool canAssign) {
     emitOp(compiler, OP_YIELD);
 }
 
+/* Compiler -> Conditional expressions */
+
+// The one expression between the braces of a branch.
+static void branchValue(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    if (check(parser, TOKEN_RIGHT_BRACE)) {
+        syntaxErrorAtCurrent(parser, "Expect expression: a branch of a conditional expression needs a value");
+        return;
+    }
+    expression(compiler);
+    if (check(parser, TOKEN_SEMICOLON)) {
+        syntaxErrorAtCurrent(parser, "A branch of a conditional expression is a single expression without ';'");
+        return;
+    }
+    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
+}
+
+// `if condition { value } else { value }` where an expression is expected.
+static void ifExpr(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    Parser *parser = compiler->parser;
+    if (!enterNesting(parser, 1)) {
+        return;
+    }
+
+    expression(compiler);
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+
+    int thenJump = emitJump(compiler, OP_JUMP_IF_FALSE);
+    branchValue(compiler);
+    int elseJump = emitJump(compiler, OP_JUMP);
+
+    patchJump(compiler, thenJump);
+    // Only one of the two branches leaves its value.
+    adjustSlots(compiler, -1);
+
+    consume(parser, TOKEN_ELSE, "Expect 'else': an if expression needs a value on both paths");
+    if (match(parser, TOKEN_IF)) {
+        ifExpr(compiler, false);
+    } else {
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+        branchValue(compiler);
+    }
+
+    patchJump(compiler, elseJump);
+    leaveNesting(parser, 1);
+}
+
+// `match subject { a, b { value } ... } else { value }` where an expression
+// is expected. The subject stays on the stack while the cases are tested, and
+// the chosen value is stored in its slot.
+static void matchExpr(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    Parser *parser = compiler->parser;
+    if (!enterNesting(parser, 1)) {
+        return;
+    }
+
+    bool hasSubject = !check(parser, TOKEN_LEFT_BRACE);
+    int subject = compiler->slotCount;
+    if (hasSubject) {
+        if (subject >= UINT8_COUNT) {
+            syntaxError(parser, "Too many variables are in scope");
+            subject = 0;
+        }
+        expression(compiler);
+    }
+
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
+
+    int endJumps[UINT8_COUNT];
+    int endCount = 0;
+    int caseCount = 0;
+
+    while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
+        caseCount++;
+
+        int bodyJumps[UINT8_COUNT];
+        int bodyCount = 0;
+        int nextJump = -1;
+
+        for (;;) {
+            if (hasSubject) {
+                emitOp(compiler, OP_GET_LOCAL);
+                emitByte(compiler, (uint8_t)subject);
+            }
+            expression(compiler);
+            if (hasSubject) {
+                emitOp(compiler, OP_EQUAL);
+            }
+
+            if (!match(parser, TOKEN_COMMA)) {
+                nextJump = emitJump(compiler, OP_AND);
+                break;
+            }
+
+            if (bodyCount == UINT8_COUNT) {
+                syntaxError(parser, "Too many values in case");
+                nextJump = emitJump(compiler, OP_AND);
+                break;
+            }
+            bodyJumps[bodyCount++] = emitJump(compiler, OP_OR);
+            emitOp(compiler, OP_POP);
+        }
+
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after case value");
+
+        for (int i = 0; i < bodyCount; i++) {
+            patchJump(compiler, bodyJumps[i]);
+        }
+        emitOp(compiler, OP_POP);
+
+        branchValue(compiler);
+        if (hasSubject) {
+            emitOp(compiler, OP_SET_LOCAL);
+            emitByte(compiler, (uint8_t)subject);
+            emitOp(compiler, OP_POP);
+        }
+
+        if (endCount == UINT8_COUNT) {
+            syntaxError(parser, "Too many cases in match");
+        } else {
+            endJumps[endCount++] = emitJump(compiler, OP_JUMP);
+        }
+
+        patchJump(compiler, nextJump);
+        // On this path the test result is on the stack, not a branch value.
+        if (hasSubject) {
+            adjustSlots(compiler, 1);
+        }
+        emitOp(compiler, OP_POP);
+
+        if (parser->panic) {
+            break;
+        }
+    }
+
+    if (caseCount == 0) {
+        syntaxErrorAtCurrent(parser, "Expect at least one case in match");
+    }
+    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after match cases");
+
+    consume(parser, TOKEN_ELSE, "Expect 'else': a match expression needs a value when no case matches");
+    if (match(parser, TOKEN_MATCH)) {
+        matchExpr(compiler, false);
+    } else {
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+        branchValue(compiler);
+    }
+    if (hasSubject) {
+        emitOp(compiler, OP_SET_LOCAL);
+        emitByte(compiler, (uint8_t)subject);
+        emitOp(compiler, OP_POP);
+    }
+
+    for (int i = 0; i < endCount; i++) {
+        patchJump(compiler, endJumps[i]);
+    }
+    leaveNesting(parser, 1);
+}
+
 static ParseRule rules[] = {
     {group, call, PREC_CALL},            // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_PAREN
@@ -1419,7 +1580,7 @@ static ParseRule rules[] = {
     {literal, NULL, PREC_NONE},          // TOKEN_FALSE
     {NULL, NULL, PREC_NONE},             // TOKEN_FOR
     {funLiteral, NULL, PREC_NONE},       // TOKEN_FUN
-    {NULL, NULL, PREC_NONE},             // TOKEN_IF
+    {ifExpr, NULL, PREC_NONE},           // TOKEN_IF
     {literal, NULL, PREC_NONE},          // TOKEN_NIL
     {NULL, logicalOr, PREC_OR},          // TOKEN_OR
     {NULL, NULL, PREC_NONE},             // TOKEN_RETURN
@@ -1428,7 +1589,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_DEF
     {NULL, NULL, PREC_NONE},             // TOKEN_BREAK
     {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
-    {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
+    {matchExpr, NULL, PREC_NONE},        // TOKEN_MATCH
     {NULL, NULL, PREC_NONE},             // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
     {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
