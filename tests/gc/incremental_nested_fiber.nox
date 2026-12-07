@@ -1,0 +1,33 @@
+// The same for a fiber that is not parked by a yield but waits, deep in
+// recursion, for another fiber it has resumed.
+import gc;
+
+fun inner() {
+  gc.collect();
+  return 0;
+}
+
+fun dive(n, tag) {
+  var mine = [tag, n];
+  if n == 0 {
+    if tag == 1 {
+      yield mine;
+    } else {
+      gc.step(100);  // The collector comes back to the fiber while it runs.
+      fiber(inner)();
+    }
+    return 0;
+  }
+  var below = dive(n - 1, tag);
+  assert(mine[0] == tag and mine[1] == n);
+  return below + mine[1];
+}
+
+gc.stop();
+var ballast = for i in range(50000) { [i] };  // Marked after the fiber.
+var outer = fiber(fun() { return dive(10000, 1) + dive(10000, 2); });
+outer();
+gc.collect();
+gc.step(100);  // Start a cycle: it stops with part of the stack marked.
+print(outer(), #ballast); // Expect: 100010000 50000
+gc.start();

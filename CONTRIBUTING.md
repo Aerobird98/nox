@@ -84,10 +84,13 @@ Example:
 - The collector is incremental, so code that stores a reference into an
   object that already exists (not one it has just allocated) calls
   `noxBarrier` or `noxBarrierObject` from `src/memory.h` for the value it
-  stores. `noxWriteValueArray` and `noxMapSet` do it themselves. Code that
-  moves items toward the front of a list (removing, reversing, sorting in
-  place) calls `noxListReordered`. `make stress` finds a store that forgot,
-  provided a test in `tests/gc` exercises it.
+  stores. `noxWriteValueArray` and `noxMapSet` do it themselves. `make stress`
+  finds a store that forgot, provided a test in `tests/gc` exercises it.
+- Lists, maps and parked fibers are marked a piece at a time. Code that
+  moves references toward the front inside one (removing from a list,
+  reversing it, closing the gaps of a map) or swaps them wholesale (a fiber
+  that has run) sets its `scanned` field back to 0, which
+  `noxListReordered` does for a list.
 - An allocation cannot fail where it is made (see "Running out of memory"
   in `src/memory.c`), so code that may need a lot of memory at once asks
   first, at a point where it can still raise an error: `noxCanAllocate`

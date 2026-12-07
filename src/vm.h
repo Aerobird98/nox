@@ -77,6 +77,7 @@ struct sObjFiber {
     ExecState state;      // Stale while the fiber is the running one.
     FiberStatus status;
     ObjFiber *caller;  // The fiber that resumed this one (NULL: the main one).
+    int scanned;       // Frames and stack slots the collector has marked so far.
 };
 
 typedef enum eGCState {
@@ -127,7 +128,8 @@ struct NoxVM {
     int gcStepMultiplier; // and GC_STEP_MULTIPLIER.
     bool gcStopped;       // The host turned automatic collection off.
     bool gcRunning;       // Inside the collector: no step starts another.
-    bool gcChunked;       // Long lists are marked in pieces (not in the atomic step).
+    int gcFinishTries;    // Times the end of marking was put off this cycle.
+    bool gcChunked;       // Long objects are marked in pieces (see nextPiece).
     bool gcVerifying;     // Stress builds: checking the marks, not marking.
 #ifdef NOX_GC_TRACE
     struct {

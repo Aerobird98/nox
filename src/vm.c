@@ -466,6 +466,7 @@ ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure) {
     fiber->closure = closure;
     fiber->status = FIBER_NEW;
     fiber->caller = NULL;
+    fiber->scanned = 0;
 
     // Raw allocations: they never collect, so the half-made fiber is safe.
     ExecState *state = &fiber->state;
@@ -730,6 +731,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     // A fiber's saved state is part of the fiber object: the collector may
     // have looked at it before this stack was put there.
     if (vm->fiber != NULL) {
+        vm->fiber->scanned = 0;
         noxRegray(vm, (Obj *)vm->fiber);
         noxBarrierObject(vm, vm->fiber);
     }
@@ -773,6 +775,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
 
     vm->nativeDepth--;
     saveState(vm, &fiber->state);
+    fiber->scanned = 0;
     noxRegray(vm, (Obj *)fiber);
     vm->fiber = fiber->caller;
     fiber->caller = NULL;
@@ -901,6 +904,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->gcRunning = false;
     vm->gcVerifying = false;
     vm->gcChunked = true;
+    vm->gcFinishTries = 0;
 #ifdef NOX_GC_TRACE
     memset(&vm->gcTrace, 0, sizeof(vm->gcTrace));
 #endif
