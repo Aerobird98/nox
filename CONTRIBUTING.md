@@ -84,5 +84,7 @@ Example:
 
 ## Documentation
 
-A change to the language or the C API updates `README.md` in the same pull
-request.
+A change to the language or the C API updates the matching file in `docs/`
+in the same pull request: `language.md` and `grammar.md` for syntax and
+semantics, `stdlib.md` for built-in functions and modules, `embedding.md` for
+the C API. `README.md` stays a short overview that links to them.
