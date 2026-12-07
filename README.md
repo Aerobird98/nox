@@ -60,10 +60,10 @@ list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
 function       -> "fun" "(" parameters? ")" blockStmt ;
-call           -> primary ( "(" arguments? ")" | "[" expression "]" | "." IDENTIFIER )* ;
+call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." IDENTIFIER )* ;
 power          -> call ( "**" unary )? ;
 unary          -> ( "not" | "!" | "-"  | "#" | "~" ) unary | power ;
-factor         -> unary ( ( "/" | "*" | "%" ) unary )* ;
+factor         -> unary ( ( "/" | "*" | "%" | "\\" ) unary )* ;
 term           -> factor ( ( "-" | "+" | ".." ) factor )* ;
 shift          -> term ( ( "<<" | ">>" ) term )* ;
 Bitwise_and    -> shift ( "&" shift )* ;
@@ -73,7 +73,7 @@ comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" ) Bitwise_or )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
-assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) assignment
+assignment     -> ( call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "\\=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) assignment
                 | "yield" Logical_or? | Logical_or ;
 
 expression     -> assignment ;
@@ -247,10 +247,11 @@ subtract - me;
 multiply * me;
 divide / me;
 modulo % me;
+whole \ division;
 power ** me;
 ```
 
-The modulo `%` operator is floored, so the result takes the sign of the divisor, as in Lua and Python: `-7 % 3` is `2`. The power `**` operator is right-associative and binds tighter than a negation on its left, so `2 ** 3 ** 2` is `512` and `-2 ** 2` is `-4`.
+The modulo `%` operator is floored, so the result takes the sign of the divisor, as in Lua and Python: `-7 % 3` is `2`. The backslash `\` operator is **integer division**: it divides and rounds down to a whole number, so `7 \ 2` is `3`, `-7 \ 2` is `-4`, and `a` always equals `(a \ b) * b + a % b`. The power `**` operator is right-associative and binds tighter than a negation on its left, so `2 ** 3 ** 2` is `512` and `-2 ** 2` is `-4`.
 
 The minus `-` operator can be used to negate a number as well:
 
@@ -270,6 +271,15 @@ greaterThan >= orEqual;
 ```
 
 All of these operators work on numbers, and it’s an error to pass any other types to them.
+
+Comparisons can be **chained**, as in mathematics: `a < b <= c` means `a < b and b <= c`, except that `b` is evaluated only once. The chain stops at the first comparison that fails, without evaluating what comes after it:
+
+```
+if 0 <= index < #list { }
+low < middle < high;
+```
+
+Only these four operators chain. `==` and `!=` compare the results on their two sides as before, so `a < b == true` still reads as `(a < b) == true`.
 
 We can test two *value*s of any kind for equality or inequality:
 
@@ -380,6 +390,17 @@ map.version = 2;
 map.name = nil;    // Remove the key.
 ```
 
+A **slice** copies a part of a list or a string: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
+
+```
+var list = [10, 20, 30, 40];
+list[1:3];        // [20, 30]
+list[:2];         // [10, 20]
+list[-2:];        // [30, 40]
+list[:];          // A copy of the whole list.
+"hello world"[:5]; // "hello"
+```
+
 The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents.
 
 #### **Precedence and associativity**
@@ -389,20 +410,20 @@ All of these operators have the same precedence and associativity that you’d e
 | PREC. | OPERATOR                                                             | DESCRIPTION                              | ASSOCIATES |
 | ----- | -------------------------------------------------------------------- | ---------------------------------------- | ---------- |
 | 15    | `identifier` `nil` `true` `false` `"string"` `123`                   | Identifier, Literal                      | Left       |
-| 14    | `( )` `[ ]` `.`                                                      | Call, Index, Field                       | Left       |
+| 14    | `( )` `[ ]` `[ : ]` `.`                                              | Call, Index, Slice, Field                | Left       |
 | 13    | `**`                                                                 | Power                                    | Right      |
 | 12    | `!` `not` `-` `#` `~`                                                | Logical not, Negate, Length, Bitwise not | Right      |
-| 11    | `*` `/` `%`                                                          | Multiply, Divide, Modulo                 | Left       |
+| 11    | `*` `/` `%` `\`                                                     | Multiply, Divide, Modulo, Integer divide | Left       |
 | 10    | `+` `-` `..`                                                         | Add, Subtract, Concatenate               | Left       |
 | 9     | `<<` `>>`                                                            | Shift left, Shift right                  | Left       |
 | 8     | `&`                                                                  | Bitwise and                              | Left       |
 | 7     | `^`                                                                  | Bitwise xor                              | Left       |
 | 6     | `\|`                                                                 | Bitwise or                               | Left       |
-| 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Left       |
+| 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Chained    |
 | 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
 | 3     | `&&` `and`                                                           | Logical and                              | Left       |
 | 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
-| 1     | `=` `+=` `-=` `*=` `/=` `%=` `**=` `..=` `&=` `\|=` `^=` `<<=` `>>=` | Assignment                               | Right      |
+| 1     | `=` `+=` `-=` `*=` `/=` `%=` `\=` `**=` `..=` `&=` `\|=` `^=` `<<=` `>>=` | Assignment                         | Right      |
 | 0     |                                                                      |                                          |            |
 
 It shows which *expression*s have higher precedence — which ones bind more tightly than others — and their associativity — how a series of the same kind of *expression*s are ordered.
@@ -598,7 +619,7 @@ We declare variables using `var` *statement*s. Variables are named slots for sto
 var someVar = "value";
 ```
 
-Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
+Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
 
 ```
 count += 1;

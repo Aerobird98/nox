@@ -1,0 +1,2 @@
+var l = [1];
+l[0:1] = 2; // Expect syntax error: Cannot assign to a slice near '='.

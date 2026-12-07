@@ -293,6 +293,7 @@ static const int stackEffects[] = {
     [OP_MULTIPLY] = -1,
     [OP_DIVIDE] = -1,
     [OP_MODULO] = -1,
+    [OP_INT_DIVIDE] = -1,
     [OP_POWER] = -1,
     [OP_BIT_AND] = -1,
     [OP_BIT_OR] = -1,
@@ -305,6 +306,7 @@ static const int stackEffects[] = {
     [OP_NEW_MAP] = 1,
     [OP_MAP_INSERT] = -2,
     [OP_GET_INDEX] = -1,
+    [OP_SLICE] = -2,
     [OP_SET_INDEX] = -2,
     [OP_DUP2] = 2,
     [OP_UNPACK] = 0,  // Pops a list, pushes its values: accounted for by the caller.
@@ -596,6 +598,9 @@ static int matchCompoundAssign(Parser *parser) {
         case TOKEN_PERCENT_EQUAL:
             op = OP_MODULO;
             break;
+        case TOKEN_BACKSLASH_EQUAL:
+            op = OP_INT_DIVIDE;
+            break;
         case TOKEN_STAR_STAR_EQUAL:
             op = OP_POWER;
             break;
@@ -630,6 +635,7 @@ static bool isCompoundAssign(Parser *parser) {
         case TOKEN_MINUS_EQUAL:
         case TOKEN_STAR_EQUAL:
         case TOKEN_SLASH_EQUAL:
+        case TOKEN_BACKSLASH_EQUAL:
         case TOKEN_PERCENT_EQUAL:
         case TOKEN_STAR_STAR_EQUAL:
         case TOKEN_DOT_DOT_EQUAL:
@@ -1102,6 +1108,86 @@ static void unary(Compiler *compiler, bool canAssign) {
     }
 }
 
+static bool isComparison(TokenType type) {
+    return type == TOKEN_LESS || type == TOKEN_LESS_EQUAL || type == TOKEN_GREATER || type == TOKEN_GREATER_EQUAL;
+}
+
+static OpCode comparisonOp(TokenType type) {
+    switch (type) {
+        case TOKEN_LESS:       return OP_LESS;
+        case TOKEN_LESS_EQUAL: return OP_LESS_EQUAL;
+        case TOKEN_GREATER:    return OP_GREATER;
+        default:               return OP_GREATER_EQUAL;
+    }
+}
+
+static void emitSetSlot(Compiler *compiler, int slot) {
+    emitOp(compiler, OP_SET_LOCAL);
+    emitByte(compiler, (uint8_t)slot);
+    emitOp(compiler, OP_POP);
+}
+
+// `a < b <= c` is `a < b and b <= c` with every operand evaluated at most
+// once. Called with the first two operands on the stack and another
+// comparison operator ahead. The verdict so far is kept in the slot of the
+// first operand, with the operand the next link compares against above it.
+static void comparisonChain(Compiler *compiler, TokenType operatorType, int operatorLine) {
+    Parser *parser = compiler->parser;
+    int slot = compiler->slotCount - 2;
+    if (slot + 1 >= UINT8_COUNT) {
+        syntaxError(parser, "Too many variables are in scope");
+        slot = 0;
+    }
+
+    int falseJumps[UINT8_COUNT];
+    int falseCount = 0;
+
+    // [a, b] -> [a < b, b]
+    emitOp(compiler, OP_DUP2);
+    emitOpAtLine(compiler, comparisonOp(operatorType), operatorLine);
+    emitSetSlot(compiler, slot);
+
+    for (;;) {
+        // Stop at the first link that fails, without evaluating the rest.
+        emitOp(compiler, OP_GET_LOCAL);
+        emitByte(compiler, (uint8_t)slot);
+        if (falseCount == UINT8_COUNT) {
+            syntaxError(parser, "Too many comparisons in a chain");
+            return;
+        }
+        falseJumps[falseCount++] = emitJump(compiler, OP_JUMP_IF_FALSE);
+
+        advance(parser);
+        operatorType = parser->previous.type;
+        operatorLine = parser->previous.line;
+        parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
+
+        if (!isComparison(parser->current.type)) {
+            break;
+        }
+
+        // [true, b, c] -> [b < c, c]
+        emitOp(compiler, OP_DUP2);
+        emitOpAtLine(compiler, comparisonOp(operatorType), operatorLine);
+        emitSetSlot(compiler, slot);
+        emitSetSlot(compiler, slot + 1);
+    }
+
+    // [true, b, c] -> [b < c]
+    emitOpAtLine(compiler, comparisonOp(operatorType), operatorLine);
+    emitSetSlot(compiler, slot);
+    int endJump = emitJump(compiler, OP_JUMP);
+
+    // [false, b] -> [false]
+    for (int i = 0; i < falseCount; i++) {
+        patchJump(compiler, falseJumps[i]);
+    }
+    adjustSlots(compiler, 1);
+    emitOp(compiler, OP_POP);
+
+    patchJump(compiler, endJump);
+}
+
 static void binary(Compiler *compiler, bool canAssign) {
     // Remember the operator.
     TokenType operatorType = compiler->parser->previous.type;
@@ -1116,6 +1202,11 @@ static void binary(Compiler *compiler, bool canAssign) {
         parsePrecedence(compiler, PREC_UNARY);
     } else {
         parsePrecedence(compiler, (Precedence)(rule->precedence + 1));
+    }
+
+    if (rule->precedence == PREC_COMPARISON && isComparison(compiler->parser->current.type)) {
+        comparisonChain(compiler, operatorType, operatorLine);
+        return;
     }
 
     // Emit the operator instruction.
@@ -1166,6 +1257,10 @@ static void binary(Compiler *compiler, bool canAssign) {
         }
         case TOKEN_PERCENT: {
             emitOpAtLine(compiler, OP_MODULO, operatorLine);
+            break;
+        }
+        case TOKEN_BACKSLASH: {
+            emitOpAtLine(compiler, OP_INT_DIVIDE, operatorLine);
             break;
         }
         case TOKEN_STAR_STAR: {
@@ -1320,10 +1415,32 @@ static void indexAccess(Compiler *compiler, bool canAssign) {
     }
 }
 
-// `container[key]`
+// `container[key]`, or the slice `container[start:end]` where either bound
+// can be left out.
 static void subscript(Compiler *compiler, bool canAssign) {
-    expression(compiler);
-    consume(compiler->parser, TOKEN_RIGHT_BRACKET, "Expect ']' after index");
+    Parser *parser = compiler->parser;
+    bool isSlice = check(parser, TOKEN_COLON);
+    if (isSlice) {
+        emitOp(compiler, OP_NIL);
+    } else {
+        expression(compiler);
+    }
+
+    if (match(parser, TOKEN_COLON)) {
+        if (check(parser, TOKEN_RIGHT_BRACKET)) {
+            emitOp(compiler, OP_NIL);
+        } else {
+            expression(compiler);
+        }
+        consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after slice");
+        emitOp(compiler, OP_SLICE);
+        if (canAssign && (isStoreTarget(compiler) || check(parser, TOKEN_EQUAL) || isCompoundAssign(parser))) {
+            syntaxErrorAtCurrent(parser, "Cannot assign to a slice");
+        }
+        return;
+    }
+
+    consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after index");
     indexAccess(compiler, canAssign);
 }
 
@@ -1571,6 +1688,8 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_CARET_EQUAL
     {NULL, NULL, PREC_NONE},             // TOKEN_LESS_LESS_EQUAL
     {NULL, NULL, PREC_NONE},             // TOKEN_GREATER_GREATER_EQUAL
+    {NULL, binary, PREC_FACTOR},         // TOKEN_BACKSLASH
+    {NULL, NULL, PREC_NONE},             // TOKEN_BACKSLASH_EQUAL
     {literal, NULL, PREC_NONE},          // TOKEN_IDENTIFIER
     {literal, NULL, PREC_NONE},          // TOKEN_STRING
     {interpolation, NULL, PREC_NONE},    // TOKEN_INTERPOLATION

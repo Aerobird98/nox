@@ -1,0 +1,23 @@
+print(7 \ 2); // Expect: 3
+print(-7 \ 2); // Expect: -4
+print(7 \ -2); // Expect: -4
+print(-7 \ -2); // Expect: 3
+print(7.5 \ 2); // Expect: 3
+print(6 \ 3); // Expect: 2
+print(1 \ 0); // Expect: inf
+
+// Same precedence as * / and %, left to right.
+print(2 * 7 \ 2 + 1); // Expect: 8
+print(20 \ 3 \ 2); // Expect: 3
+
+// a == (a \ b) * b + a % b
+var a, b = -17, 5;
+print((a \ b) * b + a % b); // Expect: -17
+
+var n = 17;
+n \= 5;
+print(n); // Expect: 3
+
+var list = [9];
+list[0] \= 2;
+print(list); // Expect: [4]
