@@ -803,6 +803,23 @@ If you run it with a single _argument_, it expects that to be a path to a script
 
 Otherwise it will signal an error.
 
+## Performance
+
+The programs in `bench/` exercise one part of the interpreter each, and every one has an idiomatic Lua and Python version next to it. Timed with `python3 tools/bench.py --runs 10 --lua --python` (the best of ten runs of the whole process, in seconds) on Linux x86-64 with GCC 13 at `-O3`:
+
+| benchmark | what it stresses           | Nox 0.16.9 | Lua 5.4.6 | Python 3.13 |
+| --------- | -------------------------- | ---------- | --------- | ----------- |
+| closure   | closure calls and upvalues | 0.029      | 0.032     | 0.127       |
+| fib       | recursive function calls   | 0.053      | 0.056     | 0.114       |
+| fiber     | fiber switches             | 0.036      | 0.129     | 0.096       |
+| list      | list append, read, write   | 0.045      | 0.166     | 0.168       |
+| loop      | arithmetic in nested loops | 0.080      | 0.092     | 0.323       |
+| map       | maps with many string keys | 0.045      | 0.061     | 0.107       |
+| objects   | maps used as records       | 0.039      | 0.046     | 0.105       |
+| string    | split, join and appending  | 0.049      | 0.064     | 0.043       |
+
+These are small programs and the numbers move with the machine and the compiler, so read them as an order of magnitude: Nox runs in the same class as the reference Lua interpreter. Run `make bench` to measure on your own machine.
+
 ## Contributing
 
 **Every help is appreciated**. I’m not a language designer nor a full-time developer (heck, not even a programer!) so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones, regarding the language’s scemantics are also **welcome**.
