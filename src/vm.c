@@ -132,9 +132,11 @@ void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
 
     // Keep both objects on the stack while allocating, relative to the current
     // top so that this is safe to call even while the VM is running.
-    PUSH(OBJ_VAL(noxCopyString(vm, identifier, (int)strlen(identifier))));
-    PUSH(OBJ_VAL(noxNewNative(vm, native, AS_STRING(vm->stackTop[-1]))));
-    noxTableSet(&vm->globals, AS_STRING(vm->stackTop[-2]), vm->stackTop[-1]);
+    ObjString *name = noxCopyString(vm, identifier, (int)strlen(identifier));
+    PUSH(OBJ_VAL(name));
+    ObjNative *function = noxNewNative(vm, native, name);
+    PUSH(OBJ_VAL(function));
+    noxTableSet(&vm->globals, name, OBJ_VAL(function));
     DROP();
     DROP();
 
@@ -163,7 +165,7 @@ static NoxResult run(VM *vm, ObjFunction *function) {
 #define PEEKN(n)        (*(vm->stackTop - 1 - n))
 #define READ_BYTE()     (*frame->ip++)
 #define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
-#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_BYTE()])
+#define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_SHORT()])
 #define READ_STRING()   AS_STRING(READ_CONSTANT())
 
     if (function == NULL) {
