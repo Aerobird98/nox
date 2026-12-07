@@ -1,2 +1,0 @@
-var n = 5;
-n->floor(); // Expect runtime error: Only maps and userdata have methods (global 'n' is a number).

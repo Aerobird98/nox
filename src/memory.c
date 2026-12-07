@@ -592,6 +592,9 @@ static void markRoots(VM *vm, bool start) {
     markArray(vm, &vm->globalValues);
     markArray(vm, &vm->globalNames);
     markTable(vm, &vm->modules);
+    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
+        noxMarkObject(vm, (Obj *)vm->typeMethods[i]);
+    }
     noxMarkCompilerRoots(vm);
 }
 

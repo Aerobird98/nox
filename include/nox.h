@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  38
+#define NOX_VERSION_MINOR  39
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.38.0"
+#define NOX_VERSION_STRING "0.39.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -134,7 +134,9 @@ void nox_open_base(NoxVM *vm);
    string, list and map (scripts load them with `import math;` etc.). */
 void nox_open_libs(NoxVM *vm);
 /* Pop a value and make it importable as module [name]: `import name;`
-   then gives it without asking the loader. */
+   then gives it without asking the loader. The modules named string, list,
+   map and math also hold the methods of those types (math: of numbers):
+   `"abc"->upper()` calls the `upper` of the module registered as string. */
 void nox_register_module(NoxVM *vm, const char *name);
 
 /*

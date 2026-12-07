@@ -729,6 +729,14 @@ void nox_register_module(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
     noxTableSet(vm, &vm->modules, identifier, vm->stackTop[-2]);
+
+    // Four modules also hold the methods of the built-in types.
+    static const char *const typeModules[NOX_TYPE_METHODS] = {"string", "list", "map", "math"};
+    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
+        if (strcmp(name, typeModules[i]) == 0) {
+            vm->typeMethods[i] = IS_MAP(vm->stackTop[-2]) ? AS_MAP(vm->stackTop[-2]) : NULL;
+        }
+    }
     vm->stackTop -= 2;
 }
 

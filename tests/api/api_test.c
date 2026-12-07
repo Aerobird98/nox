@@ -663,6 +663,31 @@ static void testClasses(void) {
     nox_free(vm);
 }
 
+static int shout(NoxVM *vm, int argc) {
+    (void)argc;
+    const char *text = nox_to_string(vm, 1, NULL);
+    nox_push_string(vm, text != NULL && text[0] == 'h' ? "HEY" : "?");
+    return 1;
+}
+
+static void testTypeMethods(void) {
+    // Without the libraries the built-in types have no methods.
+    NoxVM *vm = newTestVM();
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "\"hey\"->upper();") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "This value has no methods (got a string)") != NULL);
+
+    // A module registered as string gives strings their methods.
+    nox_new_map(vm);
+    nox_push_cfunction(vm, shout, "shout");
+    nox_set_field(vm, -2, "shout");
+    nox_register_module(vm, "string");
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var junk = for i in range(20000) { [i] }; junk = nil; print(\"hey\"->shout());") == NOX_OK);
+    CHECK(strcmp(output, "HEY\n") == 0);
+    nox_free(vm);
+}
+
 static void testCollections(void) {
     NoxVM *vm = newTestVM();
 
@@ -1272,6 +1297,7 @@ int main(void) {
     testUserdata();
     testParents();
     testClasses();
+    testTypeMethods();
     testCollections();
     testTryCatch();
     testImport();
