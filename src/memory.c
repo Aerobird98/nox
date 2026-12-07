@@ -353,6 +353,7 @@ static void blackenObject(VM *vm, Obj *object) {
         case OBJ_FUNCTION: {
             ObjFunction *function = (ObjFunction *)object;
             noxMarkObject(vm, (Obj *)function->identifier);
+            noxMarkObject(vm, (Obj *)function->module);
             markArray(vm, &function->chunk.constants);
             markArray(vm, &function->chunk.upvalueNames);
             for (int i = 0; i < function->chunk.localCount; i++) {

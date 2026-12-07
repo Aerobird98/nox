@@ -23,7 +23,7 @@ static void defaultWrite(NoxVM *vm, const char *text) {
 static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
     switch (type) {
         case NOX_ERROR_SYNTAX: {
-            fprintf(stderr, "line %d: %s\n", line, message);
+            fprintf(stderr, "line %d in '%s': %s\n", line, chunk, message);
             break;
         }
         case NOX_ERROR_RUNTIME: {
@@ -33,8 +33,11 @@ static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int li
         case NOX_ERROR_TRACE: {
             if (line < 0) {
                 fprintf(stderr, "%s\n", message);
-            } else {
+            } else if (strcmp(chunk, message) == 0) {
+                // Top-level code: the script or module is its own name.
                 fprintf(stderr, "line %d in '%s'\n", line, chunk);
+            } else {
+                fprintf(stderr, "line %d in '%s' of '%s'\n", line, chunk, message);
             }
             break;
         }
