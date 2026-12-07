@@ -7,5 +7,5 @@ try {
 try {
   error([code = 42]);
 } else e {
-  print(e.code); // Expect: 42
+  print(e.value.code); // Expect: 42
 }

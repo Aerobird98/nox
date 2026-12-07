@@ -1,0 +1,34 @@
+import math;
+import list;
+
+fun kind(f) {
+  try { f(); } else e { return e.kind; }
+  return "none";
+}
+
+fun one(a) {}
+fun forever() { return forever() + 1; }
+
+print(kind(fun() { return 1 + "a"; }));        // Expect: type
+print(kind(fun() { return nil(); }));          // Expect: type
+print(kind(fun() { return nil.field; }));      // Expect: type
+print(kind(fun() { for x in 5 {} }));          // Expect: type
+print(kind(fun() { return [1][5]; }));         // Expect: index
+print(kind(fun() { return [1]["a"]; }));       // Expect: index
+print(kind(fun() { var m = [=]; m[nil] = 1; })); // Expect: index
+print(kind(fun() { return missing; }));        // Expect: name
+print(kind(fun() { one(1, 2); }));             // Expect: arity
+print(kind(fun() { range(); }));               // Expect: arity
+print(kind(fun() { math.sqrt("x"); }));        // Expect: argument
+print(kind(fun() { range(0, 1, 0); }));        // Expect: argument
+print(kind(fun() { list.remove([], 3); }));    // Expect: index
+print(kind(fun() { list.sort([1, "a"]); }));   // Expect: type
+print(kind(fun() { assert(false); }));         // Expect: assert
+print(kind(fun() { assert(false, "why"); }));  // Expect: assert
+print(kind(fun() { forever(); }));             // Expect: overflow
+print(kind(fun() { yield 1; }));               // Expect: fiber
+print(kind(fun() { var f = fiber(fun() {}); f(); f(); })); // Expect: fiber
+print(kind(fun() { error("mine"); }));         // Expect: error
+print(kind(fun() {}));                         // Expect: none
+print(kind(fun() { return [1, 2][0:"a"]; }));  // Expect: index
+print(kind(fun() { return 5[0:1]; }));         // Expect: type

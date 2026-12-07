@@ -17,7 +17,8 @@ typedef enum eObjType {
     OBJ_LIST,
     OBJ_MAP,
     OBJ_FIBER,
-    OBJ_RANGE
+    OBJ_RANGE,
+    OBJ_ERROR
 } ObjType;
 
 struct sObj {
@@ -130,6 +131,25 @@ typedef struct sObjRange {
     double step;  // Never zero.
 } ObjRange;
 
+// One line of an error's stack trace: a function and the line it was at, or
+// with a NULL function a note that [line] frames were left out.
+typedef struct sErrorFrame {
+    ObjFunction *function;
+    int line;
+} ErrorFrame;
+
+// What a try's else block receives. Scripts read its fields with `.`: kind,
+// message, value, line and trace. It cannot be changed.
+typedef struct sObjError {
+    Obj obj;
+    ObjString *kind;     // "type", "index", ...: what scripts branch on.
+    ObjString *message;  // What an uncaught error reports.
+    Value value;         // What was given to error(), or nil.
+    ErrorFrame *frames;  // Where it was raised, innermost first.
+    int frameCount;
+    int frameCapacity;
+} ObjError;
+
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)
 
 static inline bool isObjType(Value value, ObjType type) {
@@ -147,6 +167,7 @@ static inline bool isObjType(Value value, ObjType type) {
 #define IS_MAP(value)      (IS_OBJ_TYPE(value, OBJ_MAP))
 #define IS_RANGE(value)    (IS_OBJ_TYPE(value, OBJ_RANGE))
 #define IS_FIBER(value)    (IS_OBJ_TYPE(value, OBJ_FIBER))
+#define IS_ERROR(value)    (IS_OBJ_TYPE(value, OBJ_ERROR))
 
 #define AS_STRING(value)   ((ObjString *)AS_OBJ(value))
 #define AS_NATIVE(value)   (((ObjNative *)AS_OBJ(value)))
@@ -157,6 +178,7 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_MAP(value)      ((ObjMap *)AS_OBJ(value))
 #define AS_FIBER(value)    ((ObjFiber *)AS_OBJ(value))
 #define AS_RANGE(value)    ((ObjRange *)AS_OBJ(value))
+#define AS_ERROR(value)    ((ObjError *)AS_OBJ(value))
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
@@ -191,6 +213,10 @@ ObjList *noxNewList(VM *vm);
 ObjRange *noxNewRange(VM *vm, double start, double end, double step);
 int noxRangeCount(ObjRange *range);
 ObjMap *noxNewMap(VM *vm);
+// A new error without a trace. Its parts must be reachable during the call.
+ObjError *noxNewError(VM *vm, ObjString *kind, ObjString *message, Value value);
+// Room for [count] trace frames. The error must be reachable.
+void noxErrorReserveFrames(VM *vm, ObjError *error, int count);
 
 void noxFreeObject(VM *vm, Obj *object);
 

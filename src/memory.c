@@ -118,6 +118,16 @@ static void blackenObject(VM *vm, Obj *object) {
         case OBJ_RANGE: {
             break;
         }
+        case OBJ_ERROR: {
+            ObjError *error = (ObjError *)object;
+            noxMarkObject(vm, (Obj *)error->kind);
+            noxMarkObject(vm, (Obj *)error->message);
+            noxMarkValue(vm, error->value);
+            for (int i = 0; i < error->frameCount; i++) {
+                noxMarkObject(vm, (Obj *)error->frames[i].function);
+            }
+            break;
+        }
         case OBJ_FIBER: {
             ObjFiber *fiber = (ObjFiber *)object;
             noxMarkObject(vm, (Obj *)fiber->closure);
@@ -177,6 +187,9 @@ static void markRoots(VM *vm) {
     }
 
     noxMarkValue(vm, vm->errorValue);
+    for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
+        noxMarkValue(vm, vm->errorRoots[i]);
+    }
     markTable(vm, &vm->globals);
     markArray(vm, &vm->globalValues);
     markArray(vm, &vm->globalNames);

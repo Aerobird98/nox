@@ -243,6 +243,8 @@ NoxType nox_type(NoxVM *vm, int index) {
             return NOX_TYPE_FIBER;
         case OBJ_RANGE:
             return NOX_TYPE_RANGE;
+        case OBJ_ERROR:
+            return NOX_TYPE_ERROR;
         default:
             return NOX_TYPE_FUNCTION;
     }
@@ -270,6 +272,8 @@ const char *nox_type_name(NoxType type) {
             return "fiber";
         case NOX_TYPE_RANGE:
             return "range";
+        case NOX_TYPE_ERROR:
+            return "error";
         default:
             return "no value";
     }
@@ -309,6 +313,10 @@ bool nox_is_map(NoxVM *vm, int index) {
 
 bool nox_is_fiber(NoxVM *vm, int index) {
     return nox_type(vm, index) == NOX_TYPE_FIBER;
+}
+
+bool nox_is_error(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_ERROR;
 }
 
 /* Reading */
@@ -508,31 +516,46 @@ bool nox_next(NoxVM *vm, int index) {
 
 /* Errors and argument checks */
 
-int nox_error(NoxVM *vm, const char *format, ...) {
+static void pendError(VM *vm, const char *kind, const char *format, va_list args) {
     // Keep the first error: later ones are usually consequences of it.
-    if (vm->errorState == ERROR_NONE) {
-        va_list args;
-        va_start(args, format);
-        vsnprintf(vm->errorMessage, sizeof(vm->errorMessage), format, args);
-        va_end(args);
-
-        // runtimeError adds the final period.
-        size_t length = strlen(vm->errorMessage);
-        if (length > 0 && vm->errorMessage[length - 1] == '.') {
-            vm->errorMessage[length - 1] = '\0';
-        }
-
-        vm->errorState = ERROR_PENDING;
+    if (vm->errorState != ERROR_NONE) {
+        return;
     }
 
+    vsnprintf(vm->errorMessage, sizeof(vm->errorMessage), format, args);
+    snprintf(vm->errorKind, sizeof(vm->errorKind), "%s", kind);
+
+    // The final period is added when the error is reported.
+    size_t length = strlen(vm->errorMessage);
+    if (length > 0 && vm->errorMessage[length - 1] == '.') {
+        vm->errorMessage[length - 1] = '\0';
+    }
+
+    vm->errorState = ERROR_PENDING;
+}
+
+int nox_error(NoxVM *vm, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    pendError(vm, "error", format, args);
+    va_end(args);
     return 0;
 }
 
-int nox_raise(NoxVM *vm) {
+int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    pendError(vm, kind, format, args);
+    va_end(args);
+    return 0;
+}
+
+int nox_raise_kind(NoxVM *vm, const char *kind) {
     Value value = nox_get_top(vm) > 0 ? vm->stackTop[-1] : NIL_VAL;
     if (vm->errorState == ERROR_NONE) {
         vm->errorValue = value;
         vm->errorHasValue = true;
+        snprintf(vm->errorKind, sizeof(vm->errorKind), "%s", kind);
         vm->errorState = ERROR_PENDING;
     }
     if (nox_get_top(vm) > 0) {
@@ -541,9 +564,13 @@ int nox_raise(NoxVM *vm) {
     return 0;
 }
 
+int nox_raise(NoxVM *vm) {
+    return nox_raise_kind(vm, "error");
+}
+
 static void argumentError(VM *vm, int arg, const char *expected) {
     const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
-    nox_error(vm, "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, nox_type_name(nox_type(vm, arg)));
+    nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, nox_type_name(nox_type(vm, arg)));
 }
 
 double nox_check_number(NoxVM *vm, int arg) {

@@ -435,21 +435,82 @@ static int raiseMap(NoxVM *vm, int argc) {
     return nox_raise(vm);
 }
 
+// failKind(): an error with a kind of the host's own.
+static int failKind(NoxVM *vm, int argc) {
+    return nox_error_kind(vm, "io", "Cannot open '%s'", "save.dat");
+}
+
+// raiseKind(value): raises the value as an error of kind "host".
+static int raiseKind(NoxVM *vm, int argc) {
+    nox_push_value(vm, 1);
+    return nox_raise_kind(vm, "host");
+}
+
+// inspect(e): the kind of an error value read from C, or "not an error".
+static int inspect(NoxVM *vm, int argc) {
+    if (!nox_is_error(vm, 1) || nox_type(vm, 1) != NOX_TYPE_ERROR) {
+        nox_push_string(vm, "not an error");
+        return 1;
+    }
+    nox_get_field(vm, 1, "kind");
+    return 1;
+}
+
+// reraise(e): raises a caught error again from C.
+static int reraise(NoxVM *vm, int argc) {
+    nox_push_value(vm, 1);
+    return nox_raise(vm);
+}
+
 static void testTryCatch(void) {
     NoxVM *vm = newTestVM();
     nox_register(vm, "raiseMap", raiseMap);
     nox_register(vm, "fail", fail);
     nox_register(vm, "apply", apply);
 
-    // Values raised from C reach the try's else block as they are.
-    CHECK(nox_eval(vm, "t", "try { raiseMap(); } else e { print(e.code); }") == NOX_OK);
+    nox_register(vm, "failKind", failKind);
+    nox_register(vm, "raiseKind", raiseKind);
+    nox_register(vm, "inspect", inspect);
+    nox_register(vm, "reraise", reraise);
+
+    // A value raised from C is the value of the error the try block catches.
+    CHECK(nox_eval(vm, "t", "try { raiseMap(); } else e { print(e.value.code); }") == NOX_OK);
     CHECK(strcmp(output, "7\n") == 0);
     CHECK(errors[0] == '\0');
 
-    // nox_error messages are caught as strings.
+    // nox_error messages are caught as errors of kind "error".
     output[0] = '\0';
     CHECK(nox_eval(vm, "t", "try { fail(); } else e { print(e); }") == NOX_OK);
     CHECK(strcmp(output, "Failed with 42\n") == 0);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { fail(); } else e { print(e.kind, e.message, e.line); }") == NOX_OK);
+    CHECK(strcmp(output, "error Failed with 42 1\n") == 0);
+
+    // nox_error_kind and nox_raise_kind set the kind scripts branch on.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { failKind(); } else e { print(e.kind, e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "io Cannot open 'save.dat'\n") == 0);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { raiseKind(7); } else e { print(e.kind, e.value + 1); }") == NOX_OK);
+    CHECK(strcmp(output, "host 8\n") == 0);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { range(nil); } else e { print(e.kind); }") == NOX_OK);
+    CHECK(strcmp(output, "argument\n") == 0);
+
+    // C reads an error like a map, and tells it apart by its type.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { failKind(); } else e { print(inspect(e), inspect(1)); }") == NOX_OK);
+    CHECK(strcmp(output, "io not an error\n") == 0);
+
+    // An error raised again from C keeps its kind and its trace.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "fun deep() { failKind(); }\ntry { try { deep(); } else e { reraise(e); } } else e { print(e.kind, e.trace[0].name); }") == NOX_OK);
+    CHECK(strcmp(output, "io deep\n") == 0);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { deep(); } else e { reraise(e); }") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Cannot open 'save.dat'.") != NULL);
+    CHECK(strstr(errors, "deep") != NULL);
+    errors[0] = '\0';
 
     // An error in a script function called back from C (through apply)
     // unwinds through the native to the script's try block, unreported.
@@ -460,7 +521,7 @@ static void testTryCatch(void) {
 
     // A try block inside the callback catches there, and apply returns.
     output[0] = '\0';
-    CHECK(nox_eval(vm, "t", "print(apply(fun(x) { try { error(x); } else e { return e + 1; } }, 1));") == NOX_OK);
+    CHECK(nox_eval(vm, "t", "print(apply(fun(x) { try { error(x); } else e { return e.value + 1; } }, 1));") == NOX_OK);
     CHECK(strcmp(output, "2\n") == 0);
 
     // Uncaught, a raised value is reported with its string form.

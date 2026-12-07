@@ -4,7 +4,7 @@ for x in [1, 2, 3] {
     if x == 2 { continue; }
     error(x);
   } else e {
-    caught += e;
+    caught += e.value;
   }
 }
 print(caught); // Expect: 4

@@ -1,6 +1,6 @@
 # Standard library
 
-The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `range(start, end, step)` (the numbers from `start` up to but not including `end`; `range(end)` starts at 0 and the step is 1 unless given), `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
+The functions everyone needs are always there: `print(...)`, `read()`, `error(value, kind)`, `range(start, end, step)` (the numbers from `start` up to but not including `end`; `range(end)` starts at 0 and the step is 1 unless given), `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
 
 The rest lives in built-in modules, loaded like any other with `import`:
 

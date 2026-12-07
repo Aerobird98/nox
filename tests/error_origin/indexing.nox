@@ -2,14 +2,14 @@ fun report(f) { try { f(); } else e { print(e); } }
 
 var g = nil;
 
-report(fun () { var m = [a = [=]]; return m.a.b.c; }); // Expect: Only lists, maps and strings can be indexed (field 'b' is nil)
-report(fun () { var n = 5; return n[0]; });            // Expect: Only lists, maps and strings can be indexed (local 'n' is a number)
-report(fun () { return g.x; });                        // Expect: Only lists, maps and strings can be indexed (global 'g' is nil)
-report(fun () { g.x(); });                             // Expect: Only lists, maps and strings can be indexed (global 'g' is nil)
+report(fun () { var m = [a = [=]]; return m.a.b.c; }); // Expect: Only lists, maps, strings and errors can be indexed (field 'b' is nil)
+report(fun () { var n = 5; return n[0]; });            // Expect: Only lists, maps, strings and errors can be indexed (local 'n' is a number)
+report(fun () { return g.x; });                        // Expect: Only lists, maps, strings and errors can be indexed (global 'g' is nil)
+report(fun () { g.x(); });                             // Expect: Only lists, maps, strings and errors can be indexed (global 'g' is nil)
 report(fun () { var m = nil; m.x = 1; });              // Expect: Only lists and maps support index assignment (local 'm' is nil)
 report(fun () { var m = nil; m[0] = 1; });             // Expect: Only lists and maps support index assignment (local 'm' is nil)
 report(fun () { var s = "abc"; s[0] = "x"; });         // Expect: Only lists and maps support index assignment (local 's' is a string)
-report(fun () { return nil[0]; });                     // Expect: Only lists, maps and strings can be indexed (got nil)
+report(fun () { return nil[0]; });                     // Expect: Only lists, maps, strings and errors can be indexed (got nil)
 report(fun () { for i in g { } });                     // Expect: Can only iterate over lists, maps, strings, fibers and ranges (got nil)
 
 // Errors about the index itself are unchanged.
