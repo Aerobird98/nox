@@ -275,6 +275,200 @@ void noxFreeExecState(VM *vm, ExecState *state) {
     state->stackCapacity = state->frameCapacity = state->handlerCapacity = 0;
 }
 
+// How an error message refers to a value: "nil", "a string", "a list".
+static const char *describeType(Value value) {
+    if (IS_NUMBER(value)) {
+        return "a number";
+    }
+    if (IS_BOOL(value)) {
+        return "a bool";
+    }
+    if (!IS_OBJ(value)) {
+        return "nil";
+    }
+    switch (OBJ_TYPE(value)) {
+        case OBJ_STRING:
+            return "a string";
+        case OBJ_USERDATA:
+            return "a userdata";
+        case OBJ_LIST:
+            return "a list";
+        case OBJ_MAP:
+            return "a map";
+        case OBJ_FIBER:
+            return "a fiber";
+        case OBJ_RANGE:
+            return "a range";
+        default:
+            return "a function";
+    }
+}
+
+// Whether two values are the very same one: the same object, not just equal.
+static bool valuesIdentical(Value a, Value b) {
+    if (IS_OBJ(a) && IS_OBJ(b)) {
+        return AS_OBJ(a) == AS_OBJ(b);
+    }
+    return !IS_OBJ(a) && !IS_OBJ(b) && noxValuesEqual(a, b);
+}
+
+static bool isSimplePush(uint8_t op) {
+    return op == OP_CONSTANT || op == OP_NIL || op == OP_TRUE || op == OP_FALSE || op == OP_GET_LOCAL ||
+           op == OP_GET_UPVALUE || op == OP_GET_GLOBAL;
+}
+
+// Finds the variable or field that the offending value of a failed
+// instruction was read from, to name it in the error message. [value] is
+// that operand and [depth] how far it is below the top of the stack. Writes
+// something like "local 'count'" to [out] and returns true, or returns false
+// when the value came from anything more complicated than a variable or a
+// field. Only runs when an error is being reported.
+//
+// It looks at the instructions before the failed one: the operands above the
+// value must each be a single push, and the instruction before those is what
+// produced the value. Nothing may jump into the middle of that sequence, and
+// a variable must still hold the value, so a name is never a guess.
+static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t size) {
+    if (vm->frameCount == 0) {
+        return false;
+    }
+
+    CallFrame *frame = &vm->frames[vm->frameCount - 1];
+    Chunk *chunk = &frame->closure->function->chunk;
+    uint8_t *code = chunk->code.values;
+    int errorOffset = (int)(frame->ip - code);
+
+    // The starts of the instructions before the point of the error (the last
+    // of them is the failed one), and the last place a jump lands before it.
+    enum { WINDOW = 20 };
+    int starts[WINDOW];
+    int count = 0;
+    int lastTarget = -1;
+
+    for (int offset = 0; offset < chunk->code.count;) {
+        int next = noxNextInstruction(chunk, offset);
+        if (offset < errorOffset) {
+            starts[count++ % WINDOW] = offset;
+        }
+
+        int target = -1;
+        switch (code[offset]) {
+            case OP_JUMP:
+            case OP_JUMP_IF_FALSE:
+            case OP_AND:
+            case OP_OR:
+            case OP_TRY:
+                target = next + ((code[offset + 1] << 8) | code[offset + 2]);
+                break;
+            case OP_LOOP:
+                target = next - ((code[offset + 1] << 8) | code[offset + 2]);
+                break;
+            case OP_FOR_ITER:
+                target = next + ((code[offset + 3] << 8) | code[offset + 4]);
+                break;
+            default:
+                break;
+        }
+        if (target < errorOffset && target > lastTarget) {
+            lastTarget = target;
+        }
+
+        offset = next;
+    }
+
+    // starts[count - 1] is the failed instruction; the producer is depth + 1
+    // instructions before it, and one more may be the constant of a field.
+    if (count < depth + 2 || depth + 3 > WINDOW) {
+        return false;
+    }
+#define START(back) (starts[(count - 1 - (back)) % WINDOW])
+    for (int i = 1; i <= depth; i++) {
+        if (!isSimplePush(code[START(i)])) {
+            return false;
+        }
+    }
+
+    int producer = START(depth + 1);
+    if (lastTarget > producer) {
+        return false;
+    }
+
+    switch (code[producer]) {
+        case OP_GET_LOCAL: {
+            int slot = code[producer + 1];
+            ObjString *name = noxLocalName(chunk, slot, producer);
+            if (name == NULL || !valuesIdentical(frame->slots[slot], value)) {
+                return false;
+            }
+            snprintf(out, size, "local '%s'", name->chars);
+            return true;
+        }
+        case OP_GET_UPVALUE: {
+            int index = code[producer + 1];
+            ObjString *name = noxUpvalueName(chunk, index);
+            if (name == NULL || !valuesIdentical(*frame->closure->upvalues[index]->location, value)) {
+                return false;
+            }
+            snprintf(out, size, "upvalue '%s'", name->chars);
+            return true;
+        }
+        case OP_GET_GLOBAL: {
+            int slot = (code[producer + 1] << 8) | code[producer + 2];
+            if (!valuesIdentical(vm->globalValues.values[slot], value)) {
+                return false;
+            }
+            snprintf(out, size, "global '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+            return true;
+        }
+        case OP_GET_INDEX: {
+            // x.name and x["name"]: the key is a string constant.
+            if (count < depth + 3) {
+                return false;
+            }
+            int key = START(depth + 2);
+            if (code[key] != OP_CONSTANT || lastTarget > key) {
+                return false;
+            }
+            Value constant = chunk->constants.values[(code[key + 1] << 8) | code[key + 2]];
+            if (!IS_STRING(constant)) {
+                return false;
+            }
+            snprintf(out, size, "field '%s'", AS_STRING(constant)->chars);
+            return true;
+        }
+        default:
+            return false;
+    }
+#undef START
+}
+
+// Reports that the operand [value], [depth] values below the top of the
+// stack, has the wrong type: "<message> (local 'x' is nil)". [role] names
+// the operand when where it came from is not known: "<message> (left operand
+// is nil)", or with a NULL role "<message> (got nil)".
+static void operandError(VM *vm, const char *message, Value value, int depth, const char *role) {
+    char origin[160];
+    if (describeOrigin(vm, value, depth, origin, sizeof(origin))) {
+        runtimeError(vm, "%s (%s is %s)", message, origin, describeType(value));
+    } else if (role != NULL) {
+        runtimeError(vm, "%s (%s is %s)", message, role, describeType(value));
+    } else {
+        runtimeError(vm, "%s (got %s)", message, describeType(value));
+    }
+}
+
+// The error of a binary operator that takes numbers. Its right operand is on
+// top of the stack and the left one below it.
+static void numberOperandsError(VM *vm) {
+    Value left = vm->stackTop[-2];
+    Value right = vm->stackTop[-1];
+    if (!IS_NUMBER(left)) {
+        operandError(vm, "Operands must be numbers", left, 1, "left operand");
+    } else {
+        operandError(vm, "Operands must be numbers", right, 0, "right operand");
+    }
+}
+
 static NoxResult run(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
@@ -416,7 +610,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
         }
     }
 
-    runtimeError(vm, "Cannot resolve call");
+    runtimeError(vm, "Can only call functions and fibers (got %s)", describeType(callee));
     return false;
 }
 
@@ -895,7 +1089,7 @@ dispatch:
             }
             CASE(OP_GREATER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -905,7 +1099,7 @@ dispatch:
             }
             CASE(OP_GREATER_EQUAL) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -915,7 +1109,7 @@ dispatch:
             }
             CASE(OP_LESS) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -925,7 +1119,7 @@ dispatch:
             }
             CASE(OP_LESS_EQUAL) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -935,7 +1129,7 @@ dispatch:
             }
             CASE(OP_ADD) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -945,7 +1139,7 @@ dispatch:
             }
             CASE(OP_SUBTRACT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -955,7 +1149,7 @@ dispatch:
             }
             CASE(OP_MULTIPLY) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -965,7 +1159,7 @@ dispatch:
             }
             CASE(OP_DIVIDE) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -975,7 +1169,7 @@ dispatch:
             }
             CASE(OP_MODULO) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -992,7 +1186,7 @@ dispatch:
             }
             CASE(OP_POWER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1002,7 +1196,7 @@ dispatch:
             }
             CASE(OP_BIT_AND) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1012,7 +1206,7 @@ dispatch:
             }
             CASE(OP_BIT_OR) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1022,7 +1216,7 @@ dispatch:
             }
             CASE(OP_BIT_XOR) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1032,7 +1226,7 @@ dispatch:
             }
             CASE(OP_SHIFT_LEFT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1042,7 +1236,7 @@ dispatch:
             }
             CASE(OP_SHIFT_RIGHT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1052,7 +1246,7 @@ dispatch:
             }
             CASE(OP_BIT_NOT) {
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operand must be a number");
+                    SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL((Number)(uint32_t)~toUint32(AS_NUMBER(PEEK1())));
@@ -1064,7 +1258,7 @@ dispatch:
             }
             CASE(OP_NEGATE) {
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operand must be a number");
+                    SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK1()));
@@ -1100,7 +1294,7 @@ dispatch:
                 } else if (IS_RANGE(a)) {
                     length = noxRangeCount(AS_RANGE(a));
                 } else {
-                    SYNC_IP(), runtimeError(vm, "Operand must be a string, list, map or range");
+                    SYNC_IP(), operandError(vm, "Operand must be a string, list, map or range", a, 0, NULL);
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(length);
@@ -1154,7 +1348,12 @@ dispatch:
                 }
                 const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
-                    SYNC_IP(), runtimeError(vm, "%s", error);
+                    SYNC_IP();
+                    if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2())) {
+                        operandError(vm, error, PEEK2(), 1, NULL);
+                    } else {
+                        runtimeError(vm, "%s", error);
+                    }
                     goto handleError;
                 }
                 DROP();
@@ -1177,7 +1376,12 @@ dispatch:
                 }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
-                    SYNC_IP(), runtimeError(vm, "%s", error);
+                    SYNC_IP();
+                    if (!IS_LIST(PEEKN(2)) && !IS_MAP(PEEKN(2))) {
+                        operandError(vm, error, PEEKN(2), 2, NULL);
+                    } else {
+                        runtimeError(vm, "%s", error);
+                    }
                     goto handleError;
                 }
                 // Like any assignment, this leaves the assigned value.
@@ -1265,7 +1469,7 @@ dispatch:
                     }
                     *state = NUMBER_VAL(position + 1);
                 } else {
-                    SYNC_IP(), runtimeError(vm, "Can only iterate over lists, maps, strings, fibers and ranges");
+                    SYNC_IP(), runtimeError(vm, "Can only iterate over lists, maps, strings, fibers and ranges (got %s)", describeType(*iterable));
                     goto handleError;
                 }
                 DISPATCH();
@@ -1374,7 +1578,7 @@ dispatch:
             CASE(OP_ADD_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) + AS_NUMBER(constant));
@@ -1383,7 +1587,7 @@ dispatch:
             CASE(OP_SUBTRACT_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) - AS_NUMBER(constant));
@@ -1392,7 +1596,7 @@ dispatch:
             CASE(OP_MULTIPLY_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) * AS_NUMBER(constant));
@@ -1401,7 +1605,7 @@ dispatch:
             CASE(OP_LESS_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) < AS_NUMBER(constant));
@@ -1410,7 +1614,7 @@ dispatch:
             CASE(OP_LESS_EQUAL_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) <= AS_NUMBER(constant));
@@ -1419,7 +1623,7 @@ dispatch:
             CASE(OP_GREATER_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) > AS_NUMBER(constant));
@@ -1428,7 +1632,7 @@ dispatch:
             CASE(OP_GREATER_EQUAL_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) >= AS_NUMBER(constant));
@@ -1503,6 +1707,12 @@ dispatch:
                         frame->module = NULL;
                         DISPATCH();
                     }
+                }
+
+                if (!IS_OBJ(callee) || (OBJ_TYPE(callee) != OBJ_CLOSURE && OBJ_TYPE(callee) != OBJ_NATIVE &&
+                                        OBJ_TYPE(callee) != OBJ_FIBER)) {
+                    operandError(vm, "Can only call functions and fibers", callee, argCount, NULL);
+                    goto handleError;
                 }
 
                 if (!callValue(vm, callee, argCount)) {

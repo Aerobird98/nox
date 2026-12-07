@@ -86,10 +86,27 @@ typedef struct sIntArray {
     int *values;
 } IntArray;
 
+// Debug information: the name of a local variable, the stack slot it lives
+// in and the range of instructions [start, end) over which it does. Slots are
+// reused, so the offset of an instruction picks the variable.
+typedef struct sLocalInfo {
+    ObjString *name;
+    int slot;
+    int start;
+    int end;
+} LocalInfo;
+
 typedef struct sChunk {
     ByteArray code;
     IntArray lines;
     ValueArray constants;
+
+    // Debug information. It sits beside the code and is only read when
+    // reporting an error or printing the bytecode.
+    LocalInfo *locals;
+    int localCount;
+    int localCapacity;
+    ValueArray upvalueNames;  // The name of each upvalue, by its index.
 } Chunk;
 
 void noxInitByteArray(ByteArray *array);
@@ -104,5 +121,15 @@ void noxInitChunk(Chunk *chunk);
 void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line);
 int noxAddConstant(VM *vm, Chunk *chunk, Value value);
 void noxFreeChunk(VM *vm, Chunk *chunk);
+
+// Records a local variable that lives in [slot] from instruction [start] on
+// and returns its index in chunk->locals, where its end is filled in later.
+int noxAddLocalInfo(VM *vm, Chunk *chunk, ObjString *name, int slot, int start);
+// The name of the local variable in [slot] at instruction [offset], or NULL.
+ObjString *noxLocalName(Chunk *chunk, int slot, int offset);
+// The name of upvalue [index], or NULL.
+ObjString *noxUpvalueName(Chunk *chunk, int index);
+// The offset of the instruction after the one at [offset].
+int noxNextInstruction(Chunk *chunk, int offset);
 
 #endif

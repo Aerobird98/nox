@@ -11,6 +11,29 @@ static int byteInstruction(VM *vm, const char *identifier, Chunk *chunk, int off
     return offset + 2;
 }
 
+// An instruction on a local variable's slot, shown with the variable's name.
+static int localInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
+    uint8_t slot = chunk->code.values[offset + 1];
+    ObjString *name = noxLocalName(chunk, slot, offset);
+    if (name != NULL) {
+        printf("%-16s %4d '%s'\n", identifier, slot, name->chars);
+    } else {
+        printf("%-16s %4d\n", identifier, slot);
+    }
+    return offset + 2;
+}
+
+static int upvalueInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
+    uint8_t index = chunk->code.values[offset + 1];
+    ObjString *name = noxUpvalueName(chunk, index);
+    if (name != NULL) {
+        printf("%-16s %4d '%s'\n", identifier, index, name->chars);
+    } else {
+        printf("%-16s %4d\n", identifier, index);
+    }
+    return offset + 2;
+}
+
 static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
     uint16_t constant = (uint16_t)((chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2]);
     printf("%-16s %5d '%s'\n", identifier, constant, noxCString(vm, noxStringifyValue(vm, chunk->constants.values[constant])));
@@ -73,16 +96,16 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
             return simpleInstruction(vm, "OP_POP", offset);
         }
         case OP_GET_LOCAL: {
-            return byteInstruction(vm, "OP_GET_LOCAL", chunk, offset);
+            return localInstruction(vm, "OP_GET_LOCAL", chunk, offset);
         }
         case OP_SET_LOCAL: {
-            return byteInstruction(vm, "OP_SET_LOCAL", chunk, offset);
+            return localInstruction(vm, "OP_SET_LOCAL", chunk, offset);
         }
         case OP_GET_UPVALUE: {
-            return byteInstruction(vm, "OP_GET_UPVALUE", chunk, offset);
+            return upvalueInstruction(vm, "OP_GET_UPVALUE", chunk, offset);
         }
         case OP_SET_UPVALUE: {
-            return byteInstruction(vm, "OP_SET_UPVALUE", chunk, offset);
+            return upvalueInstruction(vm, "OP_SET_UPVALUE", chunk, offset);
         }
         case OP_CLOSE_UPVALUE: {
             return simpleInstruction(vm, "OP_CLOSE_UPVALUE", offset);
@@ -227,10 +250,10 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
             return constantInstruction(vm, "OP_GREATER_EQUAL_CONST", chunk, offset);
         }
         case OP_SET_LOCAL_POP: {
-            return byteInstruction(vm, "OP_SET_LOCAL_POP", chunk, offset);
+            return localInstruction(vm, "OP_SET_LOCAL_POP", chunk, offset);
         }
         case OP_SET_UPVALUE_POP: {
-            return byteInstruction(vm, "OP_SET_UPVALUE_POP", chunk, offset);
+            return upvalueInstruction(vm, "OP_SET_UPVALUE_POP", chunk, offset);
         }
         case OP_SET_GLOBAL_POP: {
             return globalInstruction(vm, "OP_SET_GLOBAL_POP", chunk, offset);

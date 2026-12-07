@@ -32,6 +32,7 @@ typedef struct sLocal {
     Token identifier;
     int depth;
     bool isUpvalue;
+    int info;  // Its entry in the chunk's debug information, or -1.
 } Local;
 
 typedef struct sUpvalue {
@@ -503,6 +504,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = 0;
     local->isUpvalue = false;
+    local->info = -1;
     local->identifier.chars = "";
     local->identifier.length = 0;
 }
@@ -510,6 +512,13 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
 static ObjFunction *closeCompiler(Compiler *compiler) {
     emitReturn(compiler);
     ObjFunction *function = compiler->function;
+
+    // The variables still in scope live to the end of the function.
+    for (int i = 0; i < compiler->localCount; i++) {
+        if (compiler->locals[i].info >= 0) {
+            function->chunk.locals[compiler->locals[i].info].end = function->chunk.code.count;
+        }
+    }
 
 #ifdef DEBUG_PRINT_CODE
     if (!compiler->parser->hadError) {
@@ -537,6 +546,10 @@ static void closeScope(Compiler *compiler) {
     compiler->scopeDepth--;
 
     while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth) {
+        if (compiler->locals[compiler->localCount - 1].info >= 0) {
+            Chunk *chunk = &compiler->function->chunk;
+            chunk->locals[compiler->locals[compiler->localCount - 1].info].end = chunk->code.count;
+        }
         if (compiler->locals[compiler->localCount - 1].isUpvalue) {
             emitOp(compiler, OP_CLOSE_UPVALUE);
         } else {
@@ -648,10 +661,27 @@ static void addLocal(Compiler *compiler, Token identifier) {
     Local *local = &compiler->locals[compiler->localCount++];
     local->depth = -1;
     local->isUpvalue = false;
+    local->info = -1;
     local->identifier = identifier;
 }
 
-static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal) {
+// Brings the newest local variable into scope: from here on its name
+// resolves, and the debug information says which slot it has.
+static void markInitialized(Compiler *compiler) {
+    Local *local = &compiler->locals[compiler->localCount - 1];
+    local->depth = compiler->scopeDepth;
+
+    if (local->identifier.length > 0 && !compiler->parser->hadError) {
+        VM *vm = compiler->vm;
+        Chunk *chunk = &compiler->function->chunk;
+        ObjString *name = noxCopyString(vm, local->identifier.chars, local->identifier.length);
+        noxPush(vm, OBJ_VAL(name));  // Growing the table may collect.
+        local->info = noxAddLocalInfo(vm, chunk, name, compiler->localCount - 1, chunk->code.count);
+        noxPop(vm);
+    }
+}
+
+static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal, Token *identifier) {
     int upvalueCount = compiler->function->upvalueCount;
 
     for (int i = 0; i < upvalueCount; i++) {
@@ -668,6 +698,13 @@ static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal) {
 
     compiler->upvalues[upvalueCount].isLocal = isLocal;
     compiler->upvalues[upvalueCount].index = index;
+
+    // Its name, for error messages and the disassembler.
+    VM *vm = compiler->vm;
+    ObjString *name = noxCopyString(vm, identifier->chars, identifier->length);
+    noxPush(vm, OBJ_VAL(name));  // Growing the array may collect.
+    noxWriteValueArray(vm, &compiler->function->chunk.upvalueNames, OBJ_VAL(name));
+    noxPop(vm);
 
     return compiler->function->upvalueCount++;
 }
@@ -694,12 +731,12 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     int local = resolveLocal(compiler->enclosing, identifier);
     if (local != -1) {
         compiler->enclosing->locals[local].isUpvalue = true;
-        return addUpvalue(compiler, (uint8_t)local, true);
+        return addUpvalue(compiler, (uint8_t)local, true, identifier);
     }
 
     int upvalue = resolveUpvalue(compiler->enclosing, identifier);
     if (upvalue != -1) {
-        return addUpvalue(compiler, (uint8_t)upvalue, false);
+        return addUpvalue(compiler, (uint8_t)upvalue, false, identifier);
     }
 
     return -1;
@@ -1622,7 +1659,7 @@ static void forInStmt(Compiler *compiler, Token first) {
             }
         }
         addLocal(compiler, names[i]);
-        compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+        markInitialized(compiler);
     }
     blockStmt(compiler);
     closeScope(compiler);
@@ -1816,7 +1853,7 @@ static void initializeVariable(Compiler *compiler) {
         return;
     }
 
-    compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+    markInitialized(compiler);
 }
 
 static void defineVariable(Compiler *compiler, uint16_t global) {
@@ -1975,7 +2012,7 @@ static void tryStmt(Compiler *compiler) {
     adjustSlots(compiler, 1);  // The VM pushes the error.
     if (match(parser, TOKEN_IDENTIFIER)) {
         addLocal(compiler, parser->previous);
-        compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+        markInitialized(compiler);
     } else {
         addHiddenLocal(compiler);
     }

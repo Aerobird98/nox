@@ -1,7 +1,7 @@
 try {
   var x = 1 + nil;
 } else e {
-  print(e); // Expect: Operands must be numbers
+  print(e); // Expect: Operands must be numbers (right operand is nil)
 }
 try {
   [1][5];

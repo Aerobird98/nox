@@ -1,0 +1,2 @@
+var settings = [volume = nil];
+print(settings.volume + 1); // Expect runtime error: Operands must be numbers (field 'volume' is nil).

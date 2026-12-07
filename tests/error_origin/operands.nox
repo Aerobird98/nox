@@ -1,0 +1,48 @@
+// A runtime error names the variable or field the offending value came from.
+fun report(f) { try { f(); } else e { print(e); } }
+
+var g = nil;
+var text = "s";
+
+report(fun () { var x = nil; return x + 1; });          // Expect: Operands must be numbers (local 'x' is nil)
+report(fun () { var x = "a"; var y = 2; return y * x; }); // Expect: Operands must be numbers (local 'x' is a string)
+report(fun () { return g + text; });                    // Expect: Operands must be numbers (global 'g' is nil)
+report(fun () { var a = 1; return a - text; });         // Expect: Operands must be numbers (global 'text' is a string)
+report(fun () { var a = 1; var b = nil; return a < b; }); // Expect: Operands must be numbers (local 'b' is nil)
+report(fun () { var a = nil; return a < 3; });          // Expect: Operands must be numbers (local 'a' is nil)
+report(fun () { var a = nil; a += 1; });                // Expect: Operands must be numbers (local 'a' is nil)
+report(fun () { var s = "str"; return s & 1; });        // Expect: Operands must be numbers (local 's' is a string)
+report(fun () { var m = [n = true]; return m.n ** 2; }); // Expect: Operands must be numbers (field 'n' is a bool)
+fun half(p) { return p / 2; }
+report(fun () { half("8"); });                        // Expect: Operands must be numbers (local 'p' is a string)
+
+// Unary operators.
+report(fun () { var l = [1]; return ~l; });             // Expect: Operand must be a number (local 'l' is a list)
+report(fun () { return -text; });                       // Expect: Operand must be a number (global 'text' is a string)
+report(fun () { return #g; });                          // Expect: Operand must be a string, list, map or range (global 'g' is nil)
+
+// A variable captured from an enclosing function.
+report(fun () {
+    var captured = nil;
+    var inner = fun () { return captured + 1; };
+    return inner();
+}); // Expect: Operands must be numbers (upvalue 'captured' is nil)
+
+// Slots are reused: the name is the one in scope at the error.
+report(fun () {
+    { var first = 1; }
+    { var second = nil; return second + 1; }
+}); // Expect: Operands must be numbers (local 'second' is nil)
+
+// Loop variables.
+report(fun () { for i, item in [nil] { return item + i; } }); // Expect: Operands must be numbers (local 'item' is nil)
+
+// Anything that is not a plain variable or field is named by its side.
+report(fun () { return 1 + nil; });          // Expect: Operands must be numbers (right operand is nil)
+report(fun () { return (1 + 2) * [1]; });    // Expect: Operands must be numbers (right operand is a list)
+report(fun () { return [=] - 1; });          // Expect: Operands must be numbers (left operand is a map)
+report(fun () { return -nil; });             // Expect: Operand must be a number (got nil)
+
+// The value of `and` and `or` may come from either side, so neither is named.
+report(fun () { var a = false; var b = nil; return 1 + (a and b); }); // Expect: Operands must be numbers (right operand is a bool)
+report(fun () { var a = nil; var b = "x"; return (a or b) + 1; });    // Expect: Operands must be numbers (left operand is a string)
