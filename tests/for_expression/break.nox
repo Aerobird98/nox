@@ -1,0 +1,35 @@
+var list = [3, 1, 4, -1, 5, 9];
+
+// A branch that is `break` ends the list there.
+print(for x in list { if x < 0 { break } else { x } }); // Expect: [3, 1, 4]
+print(for x in list { if x == 4 { break } else if x > 1 { x } }); // Expect: [3]
+print(for x in list { if x > 100 { break } else { x } }); // Expect: [3, 1, 4, -1, 5, 9]
+
+// Without a condition the loop runs until a break.
+var k = 0;
+print(for { if k >= 3 { break } else { k += 1 } }); // Expect: [1, 2, 3]
+
+// Only the innermost for expression ends.
+print(for x in [1, 2] { for y in [1, 2, 3] { if y == 3 { break } else { x * y } } }); // Expect: [[1, 2], [2, 4]]
+
+// A fiber that never finishes can be cut short.
+var numbers = fiber(fun() { var n = 0; for true { yield n; n += 1; } });
+print(for v in numbers { if v > 4 { break } else { v * v } }); // Expect: [0, 1, 4, 9, 16]
+
+// Loop variables captured before the break keep their values, and the
+// stack is in order afterwards.
+fun firstWords(words) {
+    var made = for i, w in words { if w == "stop" { break } else { fun() { return "%(i):%(w)"; } } };
+    var after = "kept";
+    return [for f in made { f() }, after];
+}
+print(firstWords(["a", "b", "stop", "c"])); // Expect: [["0:a", "1:b"], "kept"]
+print(1, for x in [1, 2, 3] { if x == 2 { break } else { x } }, 2); // Expect: 1 [1] 2
+
+// Inside a loop statement, break in the expression leaves only the expression.
+var rounds = 0;
+for i in range(3) {
+    var part = for x in list { if x == 1 { break } else { x } };
+    rounds += #part;
+}
+print(rounds); // Expect: 3

@@ -560,7 +560,24 @@ var evens = for n in numbers { if n % 2 == 0 { n } };  // [2, 4]
 var picked = for i in [0, 2, 4] { numbers[i] };        // [1, 3, 5]
 ```
 
-Only the `for` … `in` form is an *expression*; a loop with a condition stays a *statement*, and so does any `for` at the start of a statement.
+A loop with a condition works the same way: it collects for as long as the condition holds.
+
+```
+var n = 40;
+var halves = for n > 1 { n = n \ 2 };                 // [20, 10, 5, 2, 1]
+```
+
+A branch of the body may be just `break`, which ends the loop with the list as it is. That is also how a `for` without a condition comes to an end:
+
+```
+var leading = for n in numbers { if n > 3 { break } else { n } };  // [1, 2, 3]
+
+var n = 6;
+var steps = for { if n == 1 { break } else { n = if n % 2 == 0 { n \ 2 } else { 3 * n + 1 } } };
+// [3, 10, 5, 16, 8, 4, 2, 1]
+```
+
+There is no `continue` and no `else` clause here: leaving out the `else` of the `if` already skips an element, and a loop that never ran simply gives an empty list. A `for` at the start of a statement is always a *statement*.
 
 ### Functions
 
