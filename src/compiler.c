@@ -53,6 +53,8 @@ typedef struct sLoop {
 struct sCompiler {
     struct sCompiler *enclosing;
     Loop *loop;
+    int lastSet;     // Offset of the last assignment instruction, or -1.
+    int jumpTarget;  // The latest offset some jump lands on, or -1.
     int tryDepth;  // How many try blocks enclose the code being compiled.
 
     VM *vm;
@@ -300,6 +302,17 @@ static const int stackEffects[] = {
     [OP_CALL] = 0,
     [OP_CLOSURE] = 1,
     [OP_RETURN] = -1,
+    [OP_ADD_CONST] = 0,
+    [OP_SUBTRACT_CONST] = 0,
+    [OP_MULTIPLY_CONST] = 0,
+    [OP_LESS_CONST] = 0,
+    [OP_LESS_EQUAL_CONST] = 0,
+    [OP_GREATER_CONST] = 0,
+    [OP_GREATER_EQUAL_CONST] = 0,
+    [OP_SET_LOCAL_POP] = -1,
+    [OP_SET_UPVALUE_POP] = -1,
+    [OP_SET_GLOBAL_POP] = -1,
+    [OP_JUMP_IF_FALSE] = -1,
 };
 
 static void adjustSlots(Compiler *compiler, int delta) {
@@ -376,6 +389,67 @@ static void patchJump(Compiler *compiler, int offset) {
 
     compiler->function->chunk.code.values[offset] = (jump >> 8) & 0xff;
     compiler->function->chunk.code.values[offset + 1] = jump & 0xff;
+
+    // The next instruction is a jump target: it cannot be fused into the
+    // one before it.
+    compiler->jumpTarget = compiler->function->chunk.code.count;
+}
+
+// Emits a binary operator whose right operand was compiled from [rightStart]
+// on. If that operand is a single number constant, the constant instruction
+// becomes the operator itself, with the constant as its operand.
+static void emitBinaryOp(Compiler *compiler, OpCode op, int line, int rightStart) {
+    Chunk *chunk = &compiler->function->chunk;
+    OpCode fused;
+    switch (op) {
+        case OP_ADD:           fused = OP_ADD_CONST; break;
+        case OP_SUBTRACT:      fused = OP_SUBTRACT_CONST; break;
+        case OP_MULTIPLY:      fused = OP_MULTIPLY_CONST; break;
+        case OP_LESS:          fused = OP_LESS_CONST; break;
+        case OP_LESS_EQUAL:    fused = OP_LESS_EQUAL_CONST; break;
+        case OP_GREATER:       fused = OP_GREATER_CONST; break;
+        case OP_GREATER_EQUAL: fused = OP_GREATER_EQUAL_CONST; break;
+        default:
+            emitOpAtLine(compiler, op, line);
+            return;
+    }
+
+    // An instruction that starts the operand and is all of it.
+    if (rightStart >= 0 && chunk->code.count == rightStart + 3 && chunk->code.values[rightStart] == OP_CONSTANT) {
+        int constant = (chunk->code.values[rightStart + 1] << 8) | chunk->code.values[rightStart + 2];
+        if (IS_NUMBER(chunk->constants.values[constant])) {
+            chunk->code.values[rightStart] = (uint8_t)fused;
+            // Errors are reported at the operator, as without the fusion.
+            for (int i = 0; i < 3; i++) {
+                chunk->lines.values[rightStart + i] = line;
+            }
+            adjustSlots(compiler, -1);  // The constant is no longer pushed.
+            return;
+        }
+    }
+
+    emitOpAtLine(compiler, op, line);
+}
+
+// Emits the OP_POP that discards an expression statement's value. An
+// assignment right before it (`x = e;`) pops the value itself instead.
+static void emitDiscard(Compiler *compiler) {
+    Chunk *chunk = &compiler->function->chunk;
+    int offset = compiler->lastSet;
+
+    if (offset >= 0 && compiler->jumpTarget != chunk->code.count) {
+        OpCode op = (OpCode)chunk->code.values[offset];
+        int size = op == OP_SET_GLOBAL ? 3 : 2;
+        if (offset + size == chunk->code.count) {
+            OpCode fused = op == OP_SET_LOCAL ? OP_SET_LOCAL_POP : op == OP_SET_UPVALUE ? OP_SET_UPVALUE_POP : OP_SET_GLOBAL_POP;
+            chunk->code.values[offset] = (uint8_t)fused;
+            adjustSlots(compiler, -1);
+            compiler->lastSet = -1;
+            return;
+        }
+    }
+
+    emitOp(compiler, OP_POP);
 }
 
 static void emitLoop(Compiler *compiler, int loopStart) {
@@ -405,6 +479,8 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->scopeDepth = 0;
     compiler->slotCount = 1;  // Slot zero holds the function being called.
     compiler->loop = NULL;
+    compiler->lastSet = -1;
+    compiler->jumpTarget = -1;
     compiler->tryDepth = 0;
 
     // Link the compiler in first, so the GC can find the function as soon as
@@ -624,6 +700,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
     int compoundOp;
     if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
+        compiler->lastSet = compiler->function->chunk.code.count;
         emitOp(compiler, (OpCode)setOp);
     } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
         // `x op= e` compiles to `x = x op (e)`; the target is read only once.
@@ -634,8 +711,10 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         } else {
             emitByte(compiler, (uint8_t)arg);
         }
+        int rightStart = compiler->function->chunk.code.count;
         expression(compiler);
-        emitOpAtLine(compiler, (OpCode)compoundOp, operatorLine);
+        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
+        compiler->lastSet = compiler->function->chunk.code.count;
         emitOp(compiler, (OpCode)setOp);
     } else {
         emitOp(compiler, (OpCode)getOp);
@@ -796,6 +875,7 @@ static void binary(Compiler *compiler, bool canAssign) {
     // Compile the right operand. Power is right-associative and binds tighter
     // than unary minus on its left, but accepts one on its right: -2 ** -1.
     ParseRule *rule = getRule(operatorType);
+    int rightStart = compiler->function->chunk.code.count;
     if (operatorType == TOKEN_STAR_STAR) {
         parsePrecedence(compiler, PREC_UNARY);
     } else {
@@ -813,19 +893,19 @@ static void binary(Compiler *compiler, bool canAssign) {
             break;
         }
         case TOKEN_GREATER: {
-            emitOpAtLine(compiler, OP_GREATER, operatorLine);
+            emitBinaryOp(compiler, OP_GREATER, operatorLine, rightStart);
             break;
         }
         case TOKEN_GREATER_EQUAL: {
-            emitOpAtLine(compiler, OP_GREATER_EQUAL, operatorLine);
+            emitBinaryOp(compiler, OP_GREATER_EQUAL, operatorLine, rightStart);
             break;
         }
         case TOKEN_LESS: {
-            emitOpAtLine(compiler, OP_LESS, operatorLine);
+            emitBinaryOp(compiler, OP_LESS, operatorLine, rightStart);
             break;
         }
         case TOKEN_LESS_EQUAL: {
-            emitOpAtLine(compiler, OP_LESS_EQUAL, operatorLine);
+            emitBinaryOp(compiler, OP_LESS_EQUAL, operatorLine, rightStart);
             break;
         }
         case TOKEN_DOT_DOT: {
@@ -833,15 +913,15 @@ static void binary(Compiler *compiler, bool canAssign) {
             break;
         }
         case TOKEN_PLUS: {
-            emitOpAtLine(compiler, OP_ADD, operatorLine);
+            emitBinaryOp(compiler, OP_ADD, operatorLine, rightStart);
             break;
         }
         case TOKEN_MINUS: {
-            emitOpAtLine(compiler, OP_SUBTRACT, operatorLine);
+            emitBinaryOp(compiler, OP_SUBTRACT, operatorLine, rightStart);
             break;
         }
         case TOKEN_STAR: {
-            emitOpAtLine(compiler, OP_MULTIPLY, operatorLine);
+            emitBinaryOp(compiler, OP_MULTIPLY, operatorLine, rightStart);
             break;
         }
         case TOKEN_SLASH: {
@@ -972,8 +1052,9 @@ static void indexAccess(Compiler *compiler, bool canAssign) {
         int operatorLine = compiler->parser->previous.line;
         emitOp(compiler, OP_DUP2);
         emitOp(compiler, OP_GET_INDEX);
+        int rightStart = compiler->function->chunk.code.count;
         expression(compiler);
-        emitOpAtLine(compiler, (OpCode)compoundOp, operatorLine);
+        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
         emitOp(compiler, OP_SET_INDEX);
     } else {
         emitOp(compiler, OP_GET_INDEX);
@@ -1096,7 +1177,7 @@ static ParseRule *getRule(TokenType type) {
 static void exprStmt(Compiler *compiler) {
     expression(compiler);
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-    emitOp(compiler, OP_POP);
+    emitDiscard(compiler);
 }
 
 static void block(Compiler *compiler) {
@@ -1126,17 +1207,13 @@ static void ifStmt(Compiler *compiler) {
     expression(compiler);
     consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
 
-    int thenJump = emitJump(compiler, OP_AND);
-    emitOp(compiler, OP_POP);
+    int thenJump = emitJump(compiler, OP_JUMP_IF_FALSE);
 
     blockStmt(compiler);
 
     int elseJump = emitJump(compiler, OP_JUMP);
 
     patchJump(compiler, thenJump);
-    // On the else path the condition is still on the stack.
-    adjustSlots(compiler, 1);
-    emitOp(compiler, OP_POP);
 
     if (match(compiler->parser, TOKEN_ELSE)) {
         if (match(compiler->parser, TOKEN_IF)) {
@@ -1221,17 +1298,13 @@ static void copyCode(Compiler *compiler, int start, int end) {
 // keep their simple shape:
 //
 //   loop: <condition>                    <condition>
-//         OP_AND exit                    OP_AND else
-//         OP_POP                         OP_POP
+//         OP_JUMP_IF_FALSE exit          OP_JUMP_IF_FALSE else
 //         <body>                   body: <body>
 //         OP_LOOP loop                   <condition again>
-//   exit: OP_POP                         OP_AND exit
-//                                        OP_POP
+//   exit:                                OP_JUMP_IF_FALSE exit
 //                                        OP_LOOP body
-//                                  exit: OP_POP
-//                                        OP_JUMP end
-//                                  else: OP_POP
-//                                        <else branch>
+//                                  exit: OP_JUMP end
+//                                  else: <else branch>
 //                                   end:
 static void addLocal(Compiler *compiler, Token identifier);
 static void forInStmt(Compiler *compiler, Token first);
@@ -1272,8 +1345,7 @@ static void forStmt(Compiler *compiler) {
     }
     int conditionEnd = compiler->function->chunk.code.count;
 
-    int firstExitJump = emitJump(compiler, OP_AND);
-    emitOp(compiler, OP_POP);
+    int firstExitJump = emitJump(compiler, OP_JUMP_IF_FALSE);
 
     int bodyStart = compiler->function->chunk.code.count;
     blockStmt(compiler);
@@ -1289,25 +1361,19 @@ static void forStmt(Compiler *compiler) {
     if (hasElse) {
         copyCode(compiler, loopStart, conditionEnd);
         adjustSlots(compiler, 1);  // The condition's value.
-        exitJump = emitJump(compiler, OP_AND);
-        emitOp(compiler, OP_POP);
+        exitJump = emitJump(compiler, OP_JUMP_IF_FALSE);
         emitLoop(compiler, bodyStart);
     } else {
         emitLoop(compiler, loopStart);
     }
 
     patchJump(compiler, exitJump);
-    // On the exit path the condition is still on the stack.
-    adjustSlots(compiler, 1);
-    emitOp(compiler, OP_POP);
 
     if (hasElse) {
         advance(parser);  // The 'else'.
         int endJump = emitJump(compiler, OP_JUMP);
 
         patchJump(compiler, firstExitJump);
-        adjustSlots(compiler, 1);
-        emitOp(compiler, OP_POP);
 
         compiler->loop = loop.enclosing;  // break/continue in else belong outside.
         if (match(parser, TOKEN_FOR)) {

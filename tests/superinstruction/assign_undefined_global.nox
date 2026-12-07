@@ -1,0 +1,1 @@
+missing = 1; // Expect runtime error: Undefined variable 'missing'.

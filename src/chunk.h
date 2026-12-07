@@ -53,6 +53,19 @@ typedef enum eOpCode {
     OP_CALL,
     OP_CLOSURE,
     OP_RETURN,
+
+    // Superinstructions: common pairs the compiler fuses into one.
+    OP_ADD_CONST,            // OP_CONSTANT + OP_ADD (a number constant)
+    OP_SUBTRACT_CONST,
+    OP_MULTIPLY_CONST,
+    OP_LESS_CONST,
+    OP_LESS_EQUAL_CONST,
+    OP_GREATER_CONST,
+    OP_GREATER_EQUAL_CONST,
+    OP_SET_LOCAL_POP,        // OP_SET_LOCAL + OP_POP
+    OP_SET_UPVALUE_POP,
+    OP_SET_GLOBAL_POP,
+    OP_JUMP_IF_FALSE,        // Pops the condition; jumps if it was falsey.
 } OpCode;
 
 typedef struct sByteArray {
