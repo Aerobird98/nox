@@ -1,5 +1,8 @@
-// Integers print without a fraction; large and fractional ones like %.14g.
+// Whole numbers print in full up to 2^53; larger and fractional ones like %.14g.
 print(0, -0, 1, -1, 123456789, -987654321); // Expect: 0 -0 1 -1 123456789 -987654321
-print(99999999999999, 100000000000000, -100000000000000); // Expect: 99999999999999 1e+14 -1e+14
-print(1.5, -2.25, 0.1, 10 ** 20, 1 / 0, -1 / 0); // Expect: 1.5 -2.25 0.1 1e+20 inf -inf
+print(99999999999999, 100000000000000, -100000000000000); // Expect: 99999999999999 100000000000000 -100000000000000
+print(2 ** 53, -(2 ** 53), 2 ** 53 + 2, 2 ** 63); // Expect: 9007199254740992 -9007199254740992 9.007199254741e+15 9.2233720368548e+18
+print(1.5, -2.25, 0.1, 10 ** 20); // Expect: 1.5 -2.25 0.1 1e+20
+// NaN and the infinities print the same on every platform.
+print(1 / 0, -1 / 0, 0 / 0, -(0 / 0), 1 % 0); // Expect: inf -inf nan nan nan
 print("k" .. 7, str(-42)); // Expect: k7 -42

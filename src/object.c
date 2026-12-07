@@ -87,6 +87,9 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
 }
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length) {
+    if (chars == NULL) {
+        chars = "";  // An empty buffer; the library calls below need a pointer.
+    }
     uint32_t hash = 0;
     if (length <= NOX_SHORT_STRING) {
         hash = noxHashChars(chars, length);
@@ -97,7 +100,7 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     }
 
     char *heapChars = ALLOCATE_ARRAY(vm, char, length + 1);
-    memcpy(heapChars, chars, length);
+    memcpy(heapChars, chars, (size_t)length);
     heapChars[length] = '\0';
 
     return allocateString(vm, heapChars, length, hash);
@@ -270,12 +273,19 @@ static void stringifyMap(Buffer *buffer, ObjMap *map) {
     buffer->depth--;
 }
 
-// Formats like "%.14g", with a fast path for integers (the common case: map
-// keys, indexes, counters), which printf handles slowly.
+// Formats a number: whole numbers a double holds exactly (up to 2^53) in
+// full, the rest like "%.14g". NaN and the infinities are spelled out here,
+// since C libraries print them differently ("-nan", "nan(ind)", "1.#INF").
 static int formatNumber(char *out, size_t size, double number) {
-    // The range check comes first: it also rules out NaN and infinities,
-    // whose conversion to an integer is undefined.
-    if (number > -1e14 && number < 1e14 && number == (double)(int64_t)number && !(number == 0 && signbit(number))) {
+    if (number != number) {
+        return snprintf(out, size, "nan");
+    }
+    if (number - number != 0) {
+        return snprintf(out, size, number > 0 ? "inf" : "-inf");
+    }
+
+    if (number >= -9007199254740992.0 && number <= 9007199254740992.0 && number == (double)(int64_t)number &&
+        !(number == 0 && signbit(number))) {
         int64_t integer = (int64_t)number;
         uint64_t magnitude = integer < 0 ? (uint64_t)-integer : (uint64_t)integer;
         char digits[24];

@@ -11,6 +11,12 @@
 // How many slots a native function may push without calling nox_check_stack.
 #define NOX_MIN_STACK 20
 
+// Spare slots every running frame has beyond its own maxSlots. The VM keeps
+// a temporary alive by pushing it (a new string while it is interned, say),
+// and run() holds pointers into the stack: with this room such a push never
+// grows, and so never moves, the stack under a running frame.
+#define NOX_FRAME_SLACK 4
+
 // How deeply C and the VM may call each other (native -> nox_call -> ...).
 #define NOX_MAX_NATIVE_DEPTH 200
 #define NOX_MAX_TRY          256

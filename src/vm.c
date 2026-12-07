@@ -396,7 +396,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 }
 
                 // The callee and its arguments are already on the stack.
-                if (!noxEnsureStack(vm, closure->function->maxSlots - (argCount + 1))) {
+                if (!noxEnsureStack(vm, closure->function->maxSlots - (argCount + 1) + NOX_FRAME_SLACK)) {
                     return false;
                 }
 
@@ -1113,6 +1113,7 @@ dispatch:
                 int base = (int)(vm->stackTop - vm->stack);
                 int savedApiStart = vm->apiStart;
                 vm->apiStart = base;
+                SYNC_IP();  // The loader may run code and report errors.
                 bool found = vm->config.load(vm, name->chars);
                 vm->apiStart = savedApiStart;
 
@@ -1221,7 +1222,7 @@ dispatch:
                     ObjClosure *closure = AS_CLOSURE(callee);
                     ObjFunction *function = closure->function;
                     if (argCount == function->arity && vm->frameCount < vm->frameCapacity &&
-                        (vm->stackTop - vm->stack) + function->maxSlots <= vm->stackCapacity) {
+                        (vm->stackTop - vm->stack) + function->maxSlots + NOX_FRAME_SLACK <= vm->stackCapacity) {
                         frame = &vm->frames[vm->frameCount++];
                         frame->closure = closure;
                         frame->ip = ip = function->chunk.code.values;
