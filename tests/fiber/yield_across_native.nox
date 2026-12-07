@@ -1,0 +1,8 @@
+import list;
+var f = fiber(fun() {
+  list.sort([2, 1], fun(a, b) {
+    yield a; // Expect runtime error: Cannot yield across a native call.
+    return a < b;
+  });
+});
+f();

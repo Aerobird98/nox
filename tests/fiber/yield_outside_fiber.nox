@@ -1,0 +1,4 @@
+fun f() {
+  yield 1; // Expect runtime error: Cannot yield outside of a fiber.
+}
+f();

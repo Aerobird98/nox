@@ -1,0 +1,31 @@
+fun range(n) {
+  return fiber(fun() {
+    var i = 0;
+    for i < n {
+      yield i;
+      i += 1;
+    }
+    return "not a loop value";
+  });
+}
+for x in range(3) {
+  print(x);
+}
+// Expect: 0
+// Expect: 1
+// Expect: 2
+for i, x in range(2) {
+  print(i, x * 10);
+}
+// Expect: 0 0
+// Expect: 1 10
+for x in range(0) {
+  print("never");
+} else {
+  print("empty"); // Expect: empty
+}
+var r = range(5);
+for x in r {
+  if x == 1 { break; }
+}
+print(r()); // Expect: 2

@@ -1,0 +1,27 @@
+// Closures keep the fiber's locals alive after it is suspended or finished.
+fun counter() {
+  return fiber(fun() {
+    var n = 0;
+    for true {
+      n += 1;
+      yield fun() { return n; };
+    }
+  });
+}
+var c = counter();
+var get = c();
+print(get()); // Expect: 1
+c();
+c();
+print(get()); // Expect: 3
+
+var shared = 0;
+var f = fiber(fun() {
+  shared += 1;
+  yield;
+  shared += 10;
+});
+f();
+print(shared); // Expect: 1
+f();
+print(shared); // Expect: 11

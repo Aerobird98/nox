@@ -1,0 +1,1 @@
+fiber(fun(a, b) {}); // Expect runtime error: Bad argument #1 to 'fiber' (function of at most 1 parameter expected).
