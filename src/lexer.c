@@ -110,6 +110,9 @@ static TokenType identifierType(Lexer *lexer) {
             break;
         }
         case 'i': {
+            if (lexer->current - lexer->source == 6) {
+                return checkKeyword(lexer, 1, 5, "mport", TOKEN_IMPORT);
+            }
             if (lexer->current - lexer->source == 2) {
                 switch (lexer->source[1]) {
                     case 'f': {

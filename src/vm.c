@@ -216,6 +216,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 frame->ip = closure->function->chunk.code.values;
 
                 frame->slots = vm->stackTop - argCount - 1;
+                frame->module = NULL;
                 return true;
             }
 
@@ -295,6 +296,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
 
     noxInitTable(&vm->globals);
     noxInitTable(&vm->strings);
+    noxInitTable(&vm->modules);
 
     vm->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * STACK_INITIAL);
     vm->stackCapacity = STACK_INITIAL;
@@ -325,6 +327,7 @@ void noxFreeVM(VM *vm) {
 
     noxFreeTable(vm, &vm->globals);
     noxFreeTable(vm, &vm->strings);
+    noxFreeTable(vm, &vm->modules);
 
     Obj *objects = vm->objects;
     while (objects != NULL) {
@@ -783,6 +786,72 @@ dispatch:
                 }
                 break;
             }
+            case OP_IMPORT: {
+                ObjString *name = READ_STRING();
+
+                Value cached;
+                if (noxTableGet(&vm->modules, name, &cached)) {
+                    PUSH(cached);
+                    break;
+                }
+
+                for (int i = 0; i < vm->frameCount; i++) {
+                    if (vm->frames[i].module == name) {
+                        runtimeError(vm, "Cyclic import of module '%s'", name->chars);
+                        goto handleError;
+                    }
+                }
+
+                if (vm->config.load == NULL) {
+                    runtimeError(vm, "Cannot import module '%s' without a module loader", name->chars);
+                    goto handleError;
+                }
+
+                // The loader pushes the source in an API window of its own.
+                int base = (int)(vm->stackTop - vm->stack);
+                int savedApiStart = vm->apiStart;
+                vm->apiStart = base;
+                bool found = vm->config.load(vm, name->chars);
+                vm->apiStart = savedApiStart;
+
+                if (vm->errorState == ERROR_PENDING) {
+                    vm->stackTop = vm->stack + base;
+                    if (vm->errorHasValue) {
+                        vm->errorHasValue = false;
+                        raiseValue(vm, vm->errorValue);
+                    } else {
+                        runtimeError(vm, "%s", vm->errorMessage);
+                    }
+                    goto handleError;
+                }
+
+                Value source = vm->stackTop > vm->stack + base ? vm->stackTop[-1] : NIL_VAL;
+                vm->stackTop = vm->stack + base;
+                if (!found || !IS_STRING(source)) {
+                    runtimeError(vm, "Cannot find module '%s'", name->chars);
+                    goto handleError;
+                }
+
+                // Keep the source alive while compiling, then replace it with
+                // the module's function and closure.
+                PUSH(source);
+                ObjFunction *function = noxCompileModule(vm, name->chars, AS_STRING(source)->chars);
+                if (function == NULL) {
+                    DROP();
+                    runtimeError(vm, "Cannot compile module '%s'", name->chars);
+                    goto handleError;
+                }
+                vm->stackTop[-1] = OBJ_VAL(function);
+                ObjClosure *closure = noxNewClosure(vm, function);
+                vm->stackTop[-1] = OBJ_VAL(closure);
+
+                if (!callValue(vm, OBJ_VAL(closure), 0)) {
+                    goto handleError;
+                }
+                frame = &vm->frames[vm->frameCount - 1];
+                frame->module = name;
+                break;
+            }
             case OP_TRY: {
                 uint16_t offset = READ_SHORT();
                 if (vm->handlerCount == NOX_MAX_TRY) {
@@ -860,6 +929,7 @@ dispatch:
             }
             case OP_RETURN: {
                 Value result = POP();
+                ObjString *module = frame->module;
 
                 closeUpvalues(vm, frame->slots);
 
@@ -870,6 +940,12 @@ dispatch:
                 }
                 vm->stackTop = frame->slots;
                 PUSH(result);
+
+                // A module's top level finished: remember what it returned.
+                // The result is on the stack while the table grows.
+                if (module != NULL) {
+                    noxTableSet(vm, &vm->modules, module, result);
+                }
 
                 if (vm->frameCount == baseFrame) {
                     return NOX_OK;

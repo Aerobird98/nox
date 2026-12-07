@@ -3,7 +3,8 @@
 
 Usage: python3 tools/test.py [path/to/nox] [tests-dir]
 
-Each .nox file under tests-dir is run and its output compared to the
+Each .nox file under tests-dir (except modules imported by tests, which
+start with a `// Module` comment) is run and its output compared to the
 expectations written in comments:
     // Expect: <stdout line>
     // Expect runtime error: <stderr text>   (exit code 70)
@@ -15,6 +16,8 @@ root = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "tests")
 fails = []; n = 0
 for f in sorted(root.rglob("*.nox")):
     src = f.read_text()
+    # Modules that tests import start with a `// Module` line.
+    if src.startswith("// Module"): continue
     exp = []; rt = None; se = []
     for m in re.finditer(r"//[ \t]*[Ee]xpect(?: (runtime|syntax) error)?:[ \t]*(.*)", src):
         kind, txt = m.group(1), m.group(2).strip()

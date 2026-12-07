@@ -1,0 +1,3 @@
+// Module with private state.
+var count = 0;
+return [next = fun() { count += 1; return count; }];

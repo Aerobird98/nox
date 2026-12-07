@@ -1,0 +1,3 @@
+import mathx; // Expect: loading mathx
+print(mathx.square(3)); // Expect: 9
+print(mathx.cube(2) + mathx.pi); // Expect: 11.14

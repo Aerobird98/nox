@@ -1,0 +1,7 @@
+import mathx; // Expect: loading mathx
+fun again() {
+  import mathx;
+  return mathx;
+}
+// The second import reuses the first one's value: no second "loading".
+print(again() == mathx); // Expect: true

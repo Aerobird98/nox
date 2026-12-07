@@ -1,0 +1,3 @@
+// Module that imports another module.
+import mathx;
+return [eight = mathx.cube(2)];

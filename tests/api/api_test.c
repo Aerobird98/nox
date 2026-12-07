@@ -476,6 +476,57 @@ static void testTryCatch(void) {
     nox_free(vm);
 }
 
+// A loader serving modules from memory, as an embedder might.
+static int loads = 0;
+
+static bool memoryLoader(NoxVM *vm, const char *name) {
+    loads++;
+    if (strcmp(name, "greet") == 0) {
+        nox_push_string(vm, "var greeting = \"hi\"; return [say = fun(who) { return greeting .. \" \" .. who; }];");
+        return true;
+    }
+    if (strcmp(name, "refuse") == 0) {
+        return nox_error(vm, "Module 'refuse' is not allowed");
+    }
+    return false;
+}
+
+static void testImport(void) {
+    output[0] = '\0';
+    errors[0] = '\0';
+
+    NoxConfig config;
+    nox_init_config(&config);
+    config.reallocate = countingReallocate;
+    config.write = captureWrite;
+    config.error = captureError;
+    config.userData = &liveAllocations;
+    config.load = memoryLoader;
+
+    NoxVM *vm = nox_new(&config);
+    nox_open_base(vm);
+
+    CHECK(nox_eval(vm, "t", "import greet; print(greet.say(\"nox\"));") == NOX_OK);
+    CHECK(strcmp(output, "hi nox\n") == 0);
+    CHECK(nox_eval(vm, "t", "import greet;") == NOX_OK);
+    CHECK(loads == 1);  // Cached.
+
+    CHECK(nox_eval(vm, "t", "import nothing;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Cannot find module 'nothing'.") != NULL);
+
+    // A loader can refuse with an error of its own.
+    CHECK(nox_eval(vm, "t", "import refuse;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Module 'refuse' is not allowed.") != NULL);
+    CHECK(nox_get_top(vm) == 0);
+    nox_free(vm);
+
+    // Without a loader nothing can be imported.
+    vm = newTestVM();
+    CHECK(nox_eval(vm, "t", "import greet;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "without a module loader") != NULL);
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -502,6 +553,7 @@ int main(void) {
     testUserdata();
     testCollections();
     testTryCatch();
+    testImport();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);
