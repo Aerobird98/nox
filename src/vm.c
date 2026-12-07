@@ -18,15 +18,17 @@ static void resetStack(VM *vm) {
     vm->upvalues = NULL;
 }
 
-// Report the frames of one stack, innermost first.
-static void traceFrames(VM *vm, CallFrame *frames, int frameCount) {
-    char buffer[64];
+// How one line of a stack trace is delivered: [name] is the function's name,
+// or NULL for a note that [skipped] frames were left out.
+typedef void (*TraceFn)(VM *vm, void *context, const char *name, int line, int skipped);
+
+// Walk the frames of one stack, innermost first.
+static void traceFrames(VM *vm, CallFrame *frames, int frameCount, TraceFn emit, void *context) {
     for (int i = frameCount - 1; i >= 0; i--) {
-        // Deep recursion would print thousands of identical lines: show only
+        // Deep recursion would give thousands of identical lines: keep only
         // the innermost and outermost frames.
         if (frameCount > 20 && i == frameCount - 11) {
-            snprintf(buffer, sizeof(buffer), "... %d more frames ...", frameCount - 20);
-            vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
+            emit(vm, context, NULL, -1, frameCount - 20);
             i = 10;
         }
 
@@ -36,67 +38,224 @@ static void traceFrames(VM *vm, CallFrame *frames, int frameCount) {
         // -1 because the IP is sitting on the next instruction to be executed.
         size_t instruction = frame->ip - function->chunk.code.values - 1;
 
-        vm->config.error(vm, NOX_ERROR_TRACE, function->identifier->chars, function->chunk.lines.values[instruction], NULL);
+        emit(vm, context, function->identifier->chars, function->chunk.lines.values[instruction], 0);
     }
 }
 
-// Report a runtime error with a stack trace through the error callback. The
-// stack is unwound later, by whoever started running code (see noxCall).
-static void runtimeError(VM *vm, const char *message, ...) {
-    char buffer[sizeof(vm->errorMessage)];
+// The running fiber's frames, then those of whoever resumed it.
+static void traceAll(VM *vm, TraceFn emit, void *context) {
+    traceFrames(vm, vm->frames, vm->frameCount, emit, context);
+    for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
+        ExecState *caller = fiber->caller != NULL ? &fiber->caller->state : &vm->mainState;
+        traceFrames(vm, caller->frames, caller->frameCount, emit, context);
+    }
+}
 
-    va_list args;
-    va_start(args, message);
-    int length = vsnprintf(buffer, sizeof(buffer) - 1, message, args);
-    va_end(args);
+static void reportTraceLine(VM *vm, void *context, const char *name, int line, int skipped) {
+    (void)context;
+    if (name == NULL) {
+        char buffer[64];
+        snprintf(buffer, sizeof(buffer), "... %d more frames ...", skipped);
+        vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
+    } else {
+        vm->config.error(vm, NOX_ERROR_TRACE, name, line, NULL);
+    }
+}
 
-    if (length < 0) {
-        length = 0;
-    } else if (length > (int)sizeof(buffer) - 2) {
+// The slots of vm->errorRoots, which keep the pieces of an error (or of the
+// trace list made from one) alive while it is put together: any allocation
+// may collect.
+enum { ROOT_KIND, ROOT_MESSAGE, ROOT_VALUE, ROOT_KEY, ROOT_TRACE, ROOT_ENTRY };
+
+static void clearErrorRoots(VM *vm) {
+    for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
+        vm->errorRoots[i] = NIL_VAL;
+    }
+}
+
+static void countFrame(VM *vm, void *context, const char *name, int line, int skipped) {
+    (void)vm, (void)name, (void)line, (void)skipped;
+    (*(int *)context)++;
+}
+
+// A new error value of [kind] with [message], carrying [value] (what was
+// given to error(), or nil) and the trace of where the VM is now. It is
+// left in vm->errorValue, for a try's else block.
+static void makeError(VM *vm, const char *kind, ObjString *message, Value value) {
+    vm->errorRoots[ROOT_MESSAGE] = OBJ_VAL(message);
+    vm->errorRoots[ROOT_VALUE] = value;
+    ObjString *kindString = noxCopyString(vm, kind, (int)strlen(kind));
+    vm->errorRoots[ROOT_KIND] = OBJ_VAL(kindString);
+
+    ObjError *error = noxNewError(vm, kindString, message, value);
+    vm->errorValue = OBJ_VAL(error);
+
+    // The frames are plain memory: filling them in cannot collect.
+    int count = 0;
+    traceAll(vm, countFrame, &count);
+    noxErrorReserveFrames(vm, error, count);
+    for (ObjFiber *fiber = vm->fiber;; fiber = fiber->caller) {
+        // Same order as traceAll: the running stack, then its resumers.
+        CallFrame *frames = fiber == vm->fiber ? vm->frames : (fiber != NULL ? fiber->state.frames : vm->mainState.frames);
+        int frameCount = fiber == vm->fiber ? vm->frameCount : (fiber != NULL ? fiber->state.frameCount : vm->mainState.frameCount);
+        for (int i = frameCount - 1; i >= 0; i--) {
+            ErrorFrame *out = &error->frames[error->frameCount++];
+            if (frameCount > 20 && i == frameCount - 11) {
+                out->function = NULL;
+                out->line = frameCount - 20;
+                i = 10;
+                out = &error->frames[error->frameCount++];
+            }
+            ObjFunction *function = frames[i].closure->function;
+            out->function = function;
+            out->line = function->chunk.lines.values[frames[i].ip - function->chunk.code.values - 1];
+        }
+        if (fiber == NULL) {
+            break;
+        }
+    }
+
+    clearErrorRoots(vm);
+}
+
+// map[name] = value. The map must be reachable.
+static void setField(VM *vm, ObjMap *map, const char *name, Value value) {
+    vm->errorRoots[ROOT_VALUE] = value;
+    Value key = OBJ_VAL(noxCopyString(vm, name, (int)strlen(name)));
+    vm->errorRoots[ROOT_KEY] = key;
+    noxMapSet(vm, map, key, value);
+}
+
+// What `error.trace` gives: a list of [name = function, line = number],
+// innermost first, where a long run of frames is [skipped = count].
+static Value errorTrace(VM *vm, ObjError *error) {
+    ObjList *trace = noxNewList(vm);
+    vm->errorRoots[ROOT_TRACE] = OBJ_VAL(trace);
+    for (int i = 0; i < error->frameCount; i++) {
+        ErrorFrame *frame = &error->frames[i];
+        ObjMap *entry = noxNewMap(vm);
+        vm->errorRoots[ROOT_ENTRY] = OBJ_VAL(entry);
+        if (frame->function == NULL) {
+            setField(vm, entry, "skipped", NUMBER_VAL(frame->line));
+        } else {
+            setField(vm, entry, "name", OBJ_VAL(frame->function->identifier));
+            setField(vm, entry, "line", NUMBER_VAL(frame->line));
+        }
+        noxWriteValueArray(vm, &trace->items, OBJ_VAL(entry));
+    }
+    clearErrorRoots(vm);
+    return OBJ_VAL(trace);
+}
+
+// The field [name] of an error: kind, message, value, line or trace. Any
+// other name gives nil, as a missing key of a map does.
+static Value errorField(VM *vm, ObjError *error, ObjString *name) {
+    if (strcmp(name->chars, "kind") == 0) {
+        return OBJ_VAL(error->kind);
+    }
+    if (strcmp(name->chars, "message") == 0) {
+        return OBJ_VAL(error->message);
+    }
+    if (strcmp(name->chars, "value") == 0) {
+        return error->value;
+    }
+    if (strcmp(name->chars, "line") == 0) {
+        return error->frameCount > 0 && error->frames[0].function != NULL ? NUMBER_VAL(error->frames[0].line) : NIL_VAL;
+    }
+    if (strcmp(name->chars, "trace") == 0) {
+        return errorTrace(vm, error);
+    }
+    return NIL_VAL;
+}
+
+static bool isCaught(VM *vm) {
+    return vm->handlerCount + vm->outerHandlers > 0;
+}
+
+// Report an uncaught error through the error callback: the message, then
+// the stack trace. [error] is the error value being raised again, whose own
+// trace is reported, or NULL to report where the VM is now.
+static void reportError(VM *vm, const char *message, int length, ObjError *error) {
+    char buffer[sizeof(vm->errorMessage) + 2];
+    if (length > (int)sizeof(buffer) - 2) {
         length = (int)sizeof(buffer) - 2;
     }
-    // Inside a try block the error is caught, not reported: keep its message
-    // (without the final period) for the try's else block.
-    if (vm->handlerCount + vm->outerHandlers > 0) {
-        buffer[length] = '\0';
-        vm->errorValue = NIL_VAL;
-        vm->errorValue = OBJ_VAL(noxCopyString(vm, buffer, length));
-        vm->errorState = ERROR_RAISED;
-        return;
+    memcpy(buffer, message, (size_t)length);
+    if (length > 0 && buffer[length - 1] == '.') {
+        length--;
     }
-
     buffer[length] = '.';
     buffer[length + 1] = '\0';
 
     vm->config.error(vm, NOX_ERROR_RUNTIME, NULL, -1, buffer);
 
-    // The running fiber's frames, then those of whoever resumed it.
-    traceFrames(vm, vm->frames, vm->frameCount);
-    for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
-        ExecState *caller = fiber->caller != NULL ? &fiber->caller->state : &vm->mainState;
-        traceFrames(vm, caller->frames, caller->frameCount);
+    if (error != NULL) {
+        for (int i = 0; i < error->frameCount; i++) {
+            ErrorFrame *frame = &error->frames[i];
+            if (frame->function == NULL) {
+                reportTraceLine(vm, NULL, NULL, -1, frame->line);
+            } else {
+                reportTraceLine(vm, NULL, frame->function->identifier->chars, frame->line, 0);
+            }
+        }
+    } else {
+        traceAll(vm, reportTraceLine, NULL);
+    }
+}
+
+// Raise a runtime error of the given [kind] ("type", "index", ...; see the
+// README). Inside a try block it becomes an error value for the else block;
+// otherwise it is reported with a stack trace through the error callback.
+// The stack is unwound later, by whoever started running code (see noxCall).
+static void runtimeError(VM *vm, const char *kind, const char *message, ...) {
+    char buffer[sizeof(vm->errorMessage)];
+
+    va_list args;
+    va_start(args, message);
+    int length = vsnprintf(buffer, sizeof(buffer), message, args);
+    va_end(args);
+
+    if (length < 0) {
+        length = 0;
+    } else if (length > (int)sizeof(buffer) - 1) {
+        length = (int)sizeof(buffer) - 1;
     }
 
+    if (isCaught(vm)) {
+        vm->errorValue = NIL_VAL;
+        makeError(vm, kind, noxCopyString(vm, buffer, length), NIL_VAL);
+    } else {
+        reportError(vm, buffer, length, NULL);
+    }
     vm->errorState = ERROR_RAISED;
 }
 
-// Raise an error whose value is [value] (from error() or nox_raise). Caught,
-// the try's else block receives the value itself; uncaught, it is reported as a
-// runtime error with the value's string form as the message.
-static void raiseValue(VM *vm, Value value) {
+// Raise [value] as an error of [kind] (from error() or nox_raise). An error
+// value, caught earlier, is raised again as it is and keeps its kind and
+// trace. Anything else becomes the `value` of a new error whose message is
+// the value's string form.
+static void raiseValue(VM *vm, Value value, const char *kind) {
     vm->errorValue = value;  // Also keeps it alive while it is stringified.
-    if (vm->handlerCount + vm->outerHandlers > 0) {
+
+    if (IS_ERROR(value)) {
+        if (!isCaught(vm)) {
+            ObjError *error = AS_ERROR(value);
+            reportError(vm, error->message->chars, error->message->length, error);
+            vm->errorValue = NIL_VAL;
+        }
         vm->errorState = ERROR_RAISED;
         return;
     }
 
     ObjString *message = noxStringifyValue(vm, value);
-    int length = message->length;
-    if (length > 0 && message->chars[length - 1] == '.') {
-        length--;  // runtimeError adds the period.
+    if (isCaught(vm)) {
+        vm->errorRoots[ROOT_MESSAGE] = OBJ_VAL(message);
+        makeError(vm, kind, message, value);
+    } else {
+        reportError(vm, message->chars, message->length, NULL);
+        vm->errorValue = NIL_VAL;
     }
-    runtimeError(vm, "%.*s", length, message->chars);
-    vm->errorValue = NIL_VAL;
+    vm->errorState = ERROR_RAISED;
 }
 
 // Grow one of the VM's own stacks. This never starts a garbage collection, so
@@ -115,7 +274,7 @@ bool noxEnsureStack(VM *vm, int needed) {
     }
 
     if (used + needed > STACK_MAX) {
-        runtimeError(vm, "Stack overflow");
+        runtimeError(vm, "overflow", "Stack overflow");
         return false;
     }
 
@@ -148,7 +307,7 @@ bool noxEnsureStack(VM *vm, int needed) {
 
 static bool callNative(VM *vm, ObjNative *native, int argCount) {
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
-        runtimeError(vm, "Too many nested native calls");
+        runtimeError(vm, "overflow", "Too many nested native calls");
         return false;
     }
 
@@ -175,9 +334,9 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     if (vm->errorState == ERROR_PENDING) {
         if (vm->errorHasValue) {
             vm->errorHasValue = false;
-            raiseValue(vm, vm->errorValue);
+            raiseValue(vm, vm->errorValue, vm->errorKind);
         } else {
-            runtimeError(vm, "%s", vm->errorMessage);
+            runtimeError(vm, vm->errorKind, "%s", vm->errorMessage);
         }
         return false;
     }
@@ -301,6 +460,8 @@ static const char *describeType(Value value) {
             return "a fiber";
         case OBJ_RANGE:
             return "a range";
+        case OBJ_ERROR:
+            return "an error";
         default:
             return "a function";
     }
@@ -451,11 +612,11 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
 static void operandError(VM *vm, const char *message, Value value, int depth, const char *role) {
     char origin[160];
     if (describeOrigin(vm, value, depth, origin, sizeof(origin))) {
-        runtimeError(vm, "%s (%s is %s)", message, origin, describeType(value));
+        runtimeError(vm, "type", "%s (%s is %s)", message, origin, describeType(value));
     } else if (role != NULL) {
-        runtimeError(vm, "%s (%s is %s)", message, role, describeType(value));
+        runtimeError(vm, "type", "%s (%s is %s)", message, role, describeType(value));
     } else {
-        runtimeError(vm, "%s (got %s)", message, describeType(value));
+        runtimeError(vm, "type", "%s (got %s)", message, describeType(value));
     }
 }
 
@@ -485,19 +646,19 @@ static void closeUpvalues(VM *vm, Value *last);
 // in the resumer, like the failure of any call.
 static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     if (fiber->status == FIBER_DONE) {
-        runtimeError(vm, "Cannot resume a finished fiber");
+        runtimeError(vm, "fiber", "Cannot resume a finished fiber");
         return false;
     }
     if (fiber->status == FIBER_RUNNING) {
-        runtimeError(vm, "Cannot resume a running fiber");
+        runtimeError(vm, "fiber", "Cannot resume a running fiber");
         return false;
     }
     if (argCount > 1) {
-        runtimeError(vm, "Expect at most 1 argument to resume a fiber but got %d", argCount);
+        runtimeError(vm, "arity", "Expect at most 1 argument to resume a fiber but got %d", argCount);
         return false;
     }
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
-        runtimeError(vm, "Too many nested native calls");
+        runtimeError(vm, "overflow", "Too many nested native calls");
         return false;
     }
 
@@ -576,12 +737,12 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 ObjClosure *closure = AS_CLOSURE(callee);
 
                 if (argCount != closure->function->arity) {
-                    runtimeError(vm, "Expect %d arguments but got %d", closure->function->arity, argCount);
+                    runtimeError(vm, "arity", "Expect %d arguments but got %d", closure->function->arity, argCount);
                     return false;
                 }
 
                 if (vm->frameCount == FRAMES_MAX) {
-                    runtimeError(vm, "Too many callframes");
+                    runtimeError(vm, "overflow", "Too many callframes");
                     return false;
                 }
 
@@ -612,7 +773,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
         }
     }
 
-    runtimeError(vm, "Can only call functions and fibers (got %s)", describeType(callee));
+    runtimeError(vm, "type", "Can only call functions and fibers (got %s)", describeType(callee));
     return false;
 }
 
@@ -672,6 +833,10 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->errorMessage[0] = '\0';
     vm->errorValue = NIL_VAL;
     vm->errorHasValue = false;
+    vm->errorKind[0] = '\0';
+    for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
+        vm->errorRoots[i] = NIL_VAL;
+    }
     vm->handlers = NULL;
     vm->handlerCount = 0;
     vm->handlerCapacity = 0;
@@ -852,7 +1017,12 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
         return NULL;
     }
 
-    return "Only lists, maps and strings can be indexed";
+    if (IS_ERROR(object)) {
+        *result = IS_STRING(key) ? errorField(vm, AS_ERROR(object), AS_STRING(key)) : NIL_VAL;
+        return NULL;
+    }
+
+    return "Only lists, maps, strings and errors can be indexed";
 }
 
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
@@ -1063,7 +1233,7 @@ dispatch:
                 uint16_t slot = READ_SHORT();
                 Value value = vm->globalValues.values[slot];
                 if (IS_UNDEFINED(value)) {
-                    SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), runtimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 PUSH(value);
@@ -1077,7 +1247,7 @@ dispatch:
             CASE(OP_SET_GLOBAL) {
                 uint16_t slot = READ_SHORT();
                 if (IS_UNDEFINED(vm->globalValues.values[slot])) {
-                    SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), runtimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 vm->globalValues.values[slot] = PEEK1();
@@ -1285,7 +1455,7 @@ dispatch:
                 vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
                 vm->stackTop[-2] = OBJ_VAL(noxStringifyValue(vm, PEEK2()));
                 if ((int64_t)AS_STRING(PEEK2())->length + AS_STRING(PEEK1())->length > NOX_MAX_STRING) {
-                    SYNC_IP(), runtimeError(vm, "Resulting string too large");
+                    SYNC_IP(), runtimeError(vm, "overflow", "Resulting string too large");
                     goto handleError;
                 }
                 ObjString *c = noxConcatStrings(vm, AS_STRING(PEEK2()), AS_STRING(PEEK1()));
@@ -1322,7 +1492,7 @@ dispatch:
                 }
                 ObjList *list = AS_LIST(value);
                 if (list->items.count != count) {
-                    SYNC_IP(), runtimeError(vm, "Expect a list of %d values to unpack but got %d", count, list->items.count);
+                    SYNC_IP(), runtimeError(vm, "index", "Expect a list of %d values to unpack but got %d", count, list->items.count);
                     goto handleError;
                 }
                 DROP();
@@ -1356,7 +1526,7 @@ dispatch:
                 }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
-                    SYNC_IP(), runtimeError(vm, "%s", error);
+                    SYNC_IP(), runtimeError(vm, "index", "%s", error);
                     goto handleError;
                 }
                 DROP();
@@ -1383,7 +1553,7 @@ dispatch:
                     if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2())) {
                         operandError(vm, error, PEEK2(), 1, NULL);
                     } else {
-                        runtimeError(vm, "%s", error);
+                        runtimeError(vm, "index", "%s", error);
                     }
                     goto handleError;
                 }
@@ -1411,7 +1581,7 @@ dispatch:
                     if (!IS_LIST(PEEKN(2)) && !IS_MAP(PEEKN(2))) {
                         operandError(vm, error, PEEKN(2), 2, NULL);
                     } else {
-                        runtimeError(vm, "%s", error);
+                        runtimeError(vm, "index", "%s", error);
                     }
                     goto handleError;
                 }
@@ -1500,7 +1670,7 @@ dispatch:
                     }
                     *state = NUMBER_VAL(position + 1);
                 } else {
-                    SYNC_IP(), runtimeError(vm, "Can only iterate over lists, maps, strings, fibers and ranges (got %s)", describeType(*iterable));
+                    SYNC_IP(), runtimeError(vm, "type", "Can only iterate over lists, maps, strings, fibers and ranges (got %s)", describeType(*iterable));
                     goto handleError;
                 }
                 DISPATCH();
@@ -1516,13 +1686,13 @@ dispatch:
 
                 for (int i = 0; i < vm->frameCount; i++) {
                     if (vm->frames[i].module != NULL && noxStringsEqual(vm->frames[i].module, name)) {
-                        SYNC_IP(), runtimeError(vm, "Cyclic import of module '%s'", name->chars);
+                        SYNC_IP(), runtimeError(vm, "import", "Cyclic import of module '%s'", name->chars);
                         goto handleError;
                     }
                 }
 
                 if (vm->config.load == NULL) {
-                    SYNC_IP(), runtimeError(vm, "Cannot import module '%s' without a module loader", name->chars);
+                    SYNC_IP(), runtimeError(vm, "import", "Cannot import module '%s' without a module loader", name->chars);
                     goto handleError;
                 }
 
@@ -1538,9 +1708,9 @@ dispatch:
                     vm->stackTop = vm->stack + base;
                     if (vm->errorHasValue) {
                         vm->errorHasValue = false;
-                        raiseValue(vm, vm->errorValue);
+                        raiseValue(vm, vm->errorValue, vm->errorKind);
                     } else {
-                        SYNC_IP(), runtimeError(vm, "%s", vm->errorMessage);
+                        SYNC_IP(), runtimeError(vm, vm->errorKind, "%s", vm->errorMessage);
                     }
                     goto handleError;
                 }
@@ -1548,7 +1718,7 @@ dispatch:
                 Value source = vm->stackTop > vm->stack + base ? vm->stackTop[-1] : NIL_VAL;
                 vm->stackTop = vm->stack + base;
                 if (!found || !IS_STRING(source)) {
-                    SYNC_IP(), runtimeError(vm, "Cannot find module '%s'", name->chars);
+                    SYNC_IP(), runtimeError(vm, "import", "Cannot find module '%s'", name->chars);
                     goto handleError;
                 }
 
@@ -1558,7 +1728,7 @@ dispatch:
                 ObjFunction *function = noxCompileModule(vm, name->chars, noxCString(vm, AS_STRING(source)));
                 if (function == NULL) {
                     DROP();
-                    SYNC_IP(), runtimeError(vm, "Cannot compile module '%s'", name->chars);
+                    SYNC_IP(), runtimeError(vm, "import", "Cannot compile module '%s'", name->chars);
                     goto handleError;
                 }
                 vm->stackTop[-1] = OBJ_VAL(function);
@@ -1577,7 +1747,7 @@ dispatch:
                 uint16_t offset = READ_SHORT();
                 if (vm->handlerCount == vm->handlerCapacity) {
                     if (vm->handlerCount == NOX_MAX_TRY) {
-                        SYNC_IP(), runtimeError(vm, "Too many nested try blocks");
+                        SYNC_IP(), runtimeError(vm, "overflow", "Too many nested try blocks");
                         goto handleError;
                     }
                     int capacity = vm->handlerCapacity < 8 ? 8 : vm->handlerCapacity * 2;
@@ -1682,7 +1852,7 @@ dispatch:
             CASE(OP_SET_GLOBAL_POP) {
                 uint16_t slot = READ_SHORT();
                 if (IS_UNDEFINED(vm->globalValues.values[slot])) {
-                    SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), runtimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 vm->globalValues.values[slot] = PEEK1();
@@ -1774,11 +1944,11 @@ dispatch:
             }
             CASE(OP_YIELD) {
                 if (vm->fiber == NULL) {
-                    SYNC_IP(), runtimeError(vm, "Cannot yield outside of a fiber");
+                    SYNC_IP(), runtimeError(vm, "fiber", "Cannot yield outside of a fiber");
                     goto handleError;
                 }
                 if (baseFrame != 0) {
-                    SYNC_IP(), runtimeError(vm, "Cannot yield across a native call");
+                    SYNC_IP(), runtimeError(vm, "fiber", "Cannot yield across a native call");
                     goto handleError;
                 }
                 // The yielded value is on top; resumeFiber takes it.

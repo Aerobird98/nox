@@ -432,6 +432,11 @@ static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
             bufferAppendString(buffer, "fiber");
             return;
         }
+        case OBJ_ERROR: {
+            // An error reads as its message.
+            stringifyInto(buffer, OBJ_VAL(AS_ERROR(value)->message), quoteStrings);
+            return;
+        }
         case OBJ_RANGE: {
             ObjRange *range = AS_RANGE(value);
             bufferAppendString(buffer, "range(");
@@ -492,6 +497,25 @@ ObjRange *noxNewRange(VM *vm, double start, double end, double step) {
 }
 
 // How many numbers the range holds, capped at INT_MAX.
+ObjError *noxNewError(VM *vm, ObjString *kind, ObjString *message, Value value) {
+    ObjError *error = ALLOCATE_OBJ(vm, ObjError, OBJ_ERROR);
+    error->kind = kind;
+    error->message = message;
+    error->value = value;
+    error->frames = NULL;
+    error->frameCount = 0;
+    error->frameCapacity = 0;
+    return error;
+}
+
+void noxErrorReserveFrames(VM *vm, ObjError *error, int count) {
+    if (count > 0) {
+        ErrorFrame *frames = ALLOCATE_ARRAY(vm, ErrorFrame, count);
+        error->frames = frames;
+        error->frameCapacity = count;
+    }
+}
+
 int noxRangeCount(ObjRange *range) {
     double count = ceil((range->end - range->start) / range->step);
     if (!(count > 0)) {
@@ -611,6 +635,12 @@ void noxFreeObject(VM *vm, Obj *object) {
         }
         case OBJ_RANGE: {
             FREE(vm, ObjRange, object);
+            break;
+        }
+        case OBJ_ERROR: {
+            ObjError *error = (ObjError *)object;
+            FREE_ARRAY(vm, ErrorFrame, error->frames, error->frameCapacity);
+            FREE(vm, ObjError, object);
             break;
         }
     }

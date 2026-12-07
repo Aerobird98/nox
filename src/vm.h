@@ -20,6 +20,7 @@
 // How deeply C and the VM may call each other (native -> nox_call -> ...).
 #define NOX_MAX_NATIVE_DEPTH 200
 #define NOX_MAX_TRY          256
+#define NOX_ERROR_ROOTS      6
 
 struct NoxHandle {
     Value value;
@@ -124,10 +125,13 @@ struct NoxVM {
 
     ErrorState errorState;
     char errorMessage[512];
+    char errorKind[32];  // The kind of the pending error: "argument", ...
     // The value a try's else block receives; nil when there is none.
     Value errorValue;
     // Set when a pending error was raised with a value (nox_raise).
     bool errorHasValue;
+    // Keeps the pieces of an error value alive while it is being built.
+    Value errorRoots[NOX_ERROR_ROOTS];
 
     // Active try blocks, innermost last.
     TryHandler *handlers;

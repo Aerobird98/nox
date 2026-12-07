@@ -561,20 +561,64 @@ return if n < 0 { -n } else { n };
 
 At the start of a statement the two keywords keep their statement meaning.
 
-Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"List index out of bounds"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
+Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the **error** in the named variable. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace.
+
+Whatever went wrong, the `else` block always receives the same kind of _value_, an error, with these fields:
+
+- `kind` – a short word that says what sort of error it is. This is what a script should branch on: the wording of messages may change, the kinds will not.
+- `message` – the text an uncaught error is reported with. Printing an error, or putting it in a string, gives its message.
+- `value` – what was given to `error`, or `nil` for an error raised by Nox itself.
+- `line` – the line the error happened on.
+- `trace` – the calls that led there, innermost first, as a list of `[name = function, line = number]`. A very deep trace keeps its first and last ten calls with a `[skipped = count]` entry between them.
 
 ```
-try {
-    error([code = 404, reason = "not found"]);
-} else e {
-    print(e.code);   // 404
-}
-
 try {
     var count = nil;
     var sum = count + 1;
 } else e {
     print(e);        // Operands must be numbers (local 'count' is nil)
+    print(e.kind);   // type
+    print(e.line);   // 3
+}
+
+try {
+    error([code = 404, reason = "not found"]);
+} else e {
+    print(e.kind);        // error
+    print(e.value.code);  // 404
+}
+```
+
+The errors Nox and its standard library raise have one of these kinds:
+
+| KIND       | RAISED WHEN                                                                        |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `type`     | A _value_ of the wrong type is used: `nil + 1`, calling a number, `for x in 5`     |
+| `index`    | A list or string index is out of bounds or not an integer, or a map key is invalid |
+| `name`     | A variable that isn’t defined is read or assigned                                  |
+| `arity`    | A function is called with the wrong number of *argument*s                          |
+| `argument` | A built-in function is given an _argument_ it can’t use                            |
+| `overflow` | A limit is exceeded: too many nested calls, a string that would be too long        |
+| `fiber`    | A fiber is misused: resuming a finished one, `yield` outside of a fiber            |
+| `import`   | A module can’t be found, loaded or compiled, or imports itself                     |
+| `assert`   | `assert` failed                                                                    |
+| `error`    | `error(value)` was called without a kind                                           |
+
+`error` takes a kind of your own as its second _argument_, so that a handler can pick out the errors it knows about and pass the rest on. Raising an error that was caught passes it on unchanged: it keeps its kind and its trace, so an uncaught error is always reported where it first happened:
+
+```
+fun load(path) {
+    error("No such file: " .. path, "io");
+}
+
+try {
+    load("save.dat");
+} else e {
+    if e.kind == "io" {
+        print("Starting a new game.");
+    } else {
+        error(e);    // Not ours to handle.
+    }
 }
 ```
 
@@ -819,7 +863,7 @@ An error inside a fiber finishes it and is raised in whoever resumed it, where `
 
 ## Standard library
 
-The functions everyone needs are always there: `print(...)`, `read()`, `error(value)`, `range(start, end, step)` (the numbers from `start` up to but not including `end`; `range(end)` starts at 0 and the step is 1 unless given), `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
+The functions everyone needs are always there: `print(...)`, `read()`, `error(value, kind)`, `range(start, end, step)` (the numbers from `start` up to but not including `end`; `range(end)` starts at 0 and the step is 1 unless given), `type(value)` (the type’s name, like `"list"`), `str(value)` (the string form), `num(string)` (the number a string spells, or `nil`), `assert(condition, message)`, `fiber(fn)` and `done(fiber)`.
 
 The rest lives in built-in modules, loaded like any other with `import`:
 
@@ -896,7 +940,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 
 - **Configuration** – `NoxConfig` sets the allocator, where `print` writes and where errors go. Each VM is independent; there is no global state.
 - **A value stack, like Lua’s** – positive indices count from the bottom of the current window (inside a native, 1 is the first argument), negative ones from the top. `nox_push_*`, `nox_to_*`, `nox_is_*`, `nox_type`, `nox_get_top`/`nox_set_top`.
-- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `else` can catch it. Safe to use from C++.
+- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `else` can catch it. `nox_error_kind` and `nox_raise_kind` give the error a kind of the host’s own, such as `"io"`, for scripts to branch on. A caught error is a value of type `NOX_TYPE_ERROR` (`nox_is_error`) whose fields `nox_get_field` reads. Safe to use from C++.
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable. `nox_load` compiles a script without running it and pushes it as a function, so the host can check it first, run it later with `nox_call` and read the value it returned.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.

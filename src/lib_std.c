@@ -35,7 +35,7 @@ static Value argument(NoxVM *vm, int arg) {
 static ObjList *checkList(NoxVM *vm, int arg) {
     Value value = argument(vm, arg);
     if (!IS_LIST(value)) {
-        nox_error(vm, "Bad argument #%d to '%s' (list expected, got %s)", arg, vm->native->identifier->chars, nox_type_name(nox_type(vm, arg)));
+        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (list expected, got %s)", arg, vm->native->identifier->chars, nox_type_name(nox_type(vm, arg)));
         return NULL;
     }
     return AS_LIST(value);
@@ -44,7 +44,7 @@ static ObjList *checkList(NoxVM *vm, int arg) {
 static ObjMap *checkMap(NoxVM *vm, int arg) {
     Value value = argument(vm, arg);
     if (!IS_MAP(value)) {
-        nox_error(vm, "Bad argument #%d to '%s' (map expected, got %s)", arg, vm->native->identifier->chars, nox_type_name(nox_type(vm, arg)));
+        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (map expected, got %s)", arg, vm->native->identifier->chars, nox_type_name(nox_type(vm, arg)));
         return NULL;
     }
     return AS_MAP(value);
@@ -56,7 +56,7 @@ static bool checkInteger(NoxVM *vm, int arg, int *result) {
         return false;
     }
     if (number != floor(number) || number < -2147483647.0 || number > 2147483647.0) {
-        nox_error(vm, "Bad argument #%d to '%s' (integer expected)", arg, vm->native->identifier->chars);
+        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (integer expected)", arg, vm->native->identifier->chars);
         return false;
     }
     *result = (int)number;
@@ -136,15 +136,15 @@ static int assertNative(NoxVM *vm, int argc) {
     }
     if (argc >= 2) {
         nox_push_value(vm, 2);
-        return nox_raise(vm);
+        return nox_raise_kind(vm, "assert");
     }
-    return nox_error(vm, "Assertion failed");
+    return nox_error_kind(vm, "assert", "Assertion failed");
 }
 
 // fiber(fn): a fiber that runs [fn], a function taking at most 1 argument.
 static int fiberNative(NoxVM *vm, int argc) {
     if (!nox_new_fiber(vm, 1)) {
-        return nox_error(vm, "Bad argument #1 to 'fiber' (function of at most 1 parameter expected)");
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'fiber' (function of at most 1 parameter expected)");
     }
     return 1;
 }
@@ -152,7 +152,7 @@ static int fiberNative(NoxVM *vm, int argc) {
 // done(fiber): whether the fiber has finished.
 static int doneNative(NoxVM *vm, int argc) {
     if (!nox_is_fiber(vm, 1)) {
-        return nox_error(vm, "Bad argument #1 to 'done' (fiber expected, got %s)", nox_type_name(nox_type(vm, 1)));
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'done' (fiber expected, got %s)", nox_type_name(nox_type(vm, 1)));
     }
     nox_push_bool(vm, nox_fiber_done(vm, 1));
     return 1;
@@ -233,7 +233,7 @@ static int mathLog(NoxVM *vm, int argc) {
 
 static int minMax(NoxVM *vm, int argc, bool isMax) {
     if (argc == 0) {
-        return nox_error(vm, "Bad argument #1 to '%s' (number expected, got no value)", vm->native->identifier->chars);
+        return nox_error_kind(vm, "argument", "Bad argument #1 to '%s' (number expected, got no value)", vm->native->identifier->chars);
     }
     double result = nox_check_number(vm, 1);
     for (int i = 2; i <= argc; i++) {
@@ -292,7 +292,7 @@ static int mathRandom(NoxVM *vm, int argc) {
         return 0;
     }
     if (high < low) {
-        return nox_error(vm, "Empty range in '%s'", vm->native->identifier->chars);
+        return nox_error_kind(vm, "argument", "Empty range in '%s'", vm->native->identifier->chars);
     }
 
     nox_push_number(vm, low + floor(unit * ((double)high - low + 1)));
@@ -499,7 +499,7 @@ static int stringJoin(NoxVM *vm, int argc) {
     }
     if (allStrings) {
         if (total > INT_MAX) {
-            return nox_error(vm, "List too long to join");
+            return nox_error_kind(vm, "overflow", "List too long to join");
         }
         // The list and the separator are arguments, so they stay alive
         // if this allocation collects.
@@ -522,7 +522,7 @@ static int stringJoin(NoxVM *vm, int argc) {
     // Otherwise stringify every item first (each stays on the stack), then
     // copy.
     if (!nox_check_stack(vm, count + 2)) {
-        return nox_error(vm, "List too long to join");
+        return nox_error_kind(vm, "overflow", "List too long to join");
     }
     int first = nox_get_top(vm) + 1;
     size_t length = 0;
@@ -564,7 +564,7 @@ static int stringRep(NoxVM *vm, int argc) {
         return 1;
     }
     if ((double)s->length * times > NOX_MAX_STRING) {
-        return nox_error(vm, "Resulting string too large");
+        return nox_error_kind(vm, "overflow", "Resulting string too large");
     }
 
     int length = s->length * times;
@@ -606,7 +606,7 @@ static int stringReplace(NoxVM *vm, int argc) {
         return 0;
     }
     if (from->length == 0) {
-        return nox_error(vm, "Bad argument #2 to 'string.replace' (empty string)");
+        return nox_error_kind(vm, "argument", "Bad argument #2 to 'string.replace' (empty string)");
     }
 
     int count = 0;
@@ -621,7 +621,7 @@ static int stringReplace(NoxVM *vm, int argc) {
 
     double newLength = (double)s->length + (double)count * (to->length - from->length);
     if (newLength > NOX_MAX_STRING) {
-        return nox_error(vm, "Resulting string too large");
+        return nox_error_kind(vm, "overflow", "Resulting string too large");
     }
     int length = (int)newLength;
     char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
@@ -666,7 +666,7 @@ static int stringChar(NoxVM *vm, int argc) {
         if (!checkInteger(vm, i, &byte) || byte < 0 || byte > 255) {
             FREE_ARRAY(vm, char, chars, argc + 1);
             if (vm->errorState == ERROR_NONE) {
-                nox_error(vm, "Bad argument #%d to 'string.char' (value out of range)", i);
+                nox_error_kind(vm, "argument", "Bad argument #%d to 'string.char' (value out of range)", i);
             }
             return 0;
         }
@@ -735,7 +735,7 @@ static int listInsert(NoxVM *vm, int argc) {
         position += count;
     }
     if (position < 0 || position > count) {
-        return nox_error(vm, "List index out of bounds");
+        return nox_error_kind(vm, "index", "List index out of bounds");
     }
 
     noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
@@ -758,7 +758,7 @@ static int listRemove(NoxVM *vm, int argc) {
         position += count;
     }
     if (position < 0 || position >= count) {
-        return nox_error(vm, "List index out of bounds");
+        return nox_error_kind(vm, "index", "List index out of bounds");
     }
 
     Value *values = list->items.values;
@@ -895,7 +895,7 @@ static int lessThan(NoxVM *vm, Value a, Value b, bool hasComparator) {
 
     pushValue(vm, b);  // Merge sort asks whether the right one goes first.
     pushValue(vm, a);
-    nox_error(vm, "Cannot compare %s with %s (pass a comparison function to sort)", nox_type_name(nox_type(vm, -2)), nox_type_name(nox_type(vm, -1)));
+    nox_error_kind(vm, "type", "Cannot compare %s with %s (pass a comparison function to sort)", nox_type_name(nox_type(vm, -2)), nox_type_name(nox_type(vm, -1)));
     return -1;
 }
 

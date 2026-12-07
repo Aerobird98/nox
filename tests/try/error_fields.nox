@@ -1,0 +1,75 @@
+// Every error a try catches is an error value with a kind, a message, the
+// value that was raised, the line it happened on and the trace of calls.
+fun fails() {
+  return nil + 1;
+}
+fun calls() {
+  return fails();
+}
+
+try {
+  calls();
+} else e {
+  print(type(e));    // Expect: error
+  print(e);          // Expect: Operands must be numbers (left operand is nil)
+  print(e.kind);     // Expect: type
+  print(e.message);  // Expect: Operands must be numbers (left operand is nil)
+  print(e.value);    // Expect: nil
+  print(e.line);     // Expect: 4
+  for frame in e.trace {
+    print(frame.name, frame.line);
+  }
+  // Expect: fails 4
+  // Expect: calls 7
+  // Expect: script 11
+  print(e.nothing);  // Expect: nil
+  print(e == e, "%(e)!"); // Expect: true Operands must be numbers (left operand is nil)!
+}
+
+// What error() is given becomes the value, and its string form the message.
+try {
+  error("boom");
+} else e {
+  print(e.kind, e.message, e.value, e.line); // Expect: error boom boom 31
+}
+try {
+  error([code = 404]);
+} else e {
+  print(e.kind, e.value.code, e.message); // Expect: error 404 ["code" = 404]
+}
+try {
+  error();
+} else e {
+  print(e.kind, e.message, e.value); // Expect: error nil nil
+}
+
+// The second argument of error() is the kind.
+try {
+  error("no such file", "io");
+} else e {
+  print(e.kind, e.message); // Expect: io no such file
+}
+try {
+  error("x", 5);
+} else e {
+  print(e.kind, e.message); // Expect: argument Bad argument #2 to 'error' (string expected, got number)
+}
+
+// Errors cannot be changed.
+try {
+  error("fixed");
+} else e {
+  try {
+    e.kind = "other";
+  } else inner {
+    print(inner.kind, inner); // Expect: type Only lists and maps support index assignment (local 'e' is an error)
+  }
+}
+
+// A deep trace keeps the innermost and outermost frames.
+fun forever() { return forever() + 1; }
+try {
+  forever();
+} else e {
+  print(e.kind, #e.trace, e.trace[10].skipped > 1000, e.trace[21].name); // Expect: overflow 22 true script
+}

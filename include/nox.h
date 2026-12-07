@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  25
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.25.1"
+#define NOX_VERSION_MINOR  26
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.26.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -55,7 +55,8 @@ typedef enum NoxType {
     NOX_TYPE_LIST,
     NOX_TYPE_MAP,
     NOX_TYPE_FIBER,
-    NOX_TYPE_RANGE
+    NOX_TYPE_RANGE,
+    NOX_TYPE_ERROR /* What a script's try ... else block catches. */
 } NoxType;
 
 /* What an error callback is being told about. */
@@ -177,6 +178,7 @@ bool nox_is_userdata(NoxVM *vm, int index);
 bool nox_is_list(NoxVM *vm, int index);
 bool nox_is_map(NoxVM *vm, int index);
 bool nox_is_fiber(NoxVM *vm, int index);
+bool nox_is_error(NoxVM *vm, int index);
 
 /* Reading. Each returns a zero value when the type does not match. */
 bool nox_to_bool(NoxVM *vm, int index); /* Truthiness: only nil and false are false. */
@@ -229,11 +231,20 @@ const char *nox_check_string(NoxVM *vm, int arg, size_t *length);
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
 
 /* Report an error from a native function. Always returns 0, so a native can
-   end with: return nox_error(vm, "..."); */
+   end with: return nox_error(vm, "..."); A script that catches it receives
+   an error value whose `message` is the text and whose `kind` is "error". */
 int nox_error(NoxVM *vm, const char *format, ...);
-/* Like nox_error, but the error is the value on top of the stack (popped):
-   a script's try ... else block receives that value itself. Always returns 0. */
+/* Like nox_error, with the error's [kind]: a short, stable word such as "io"
+   that scripts branch on instead of the message text. The kinds the VM and
+   the standard library use are listed in the README. */
+int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...);
+/* Like nox_error, but raises the value on top of the stack (popped). An
+   error value (one a script caught and passed along) is raised again as it
+   is, keeping its kind and trace. Anything else becomes the `value` of a new
+   error of kind "error" (or [kind]), whose message is the value's string
+   form. Always returns 0. */
 int nox_raise(NoxVM *vm);
+int nox_raise_kind(NoxVM *vm, const char *kind);
 
 /* Globals. nox_get_global pushes the value (nil if undefined) and returns its
    type; nox_set_global pops the top value into the global. */

@@ -1,0 +1,25 @@
+// Raising a caught error again reports where it first happened, not where
+// it was raised again.
+fun fails() {
+  error("deep");
+}
+
+fun cleanup() {
+  try {
+    fails();
+  } else e {
+    print("cleaning up"); // Expect: cleaning up
+    error(e);
+  }
+}
+
+try {
+  cleanup();
+} else e {
+  print(e.message, e.line); // Expect: deep 4
+  print(e.trace[0].name);   // Expect: fails
+}
+
+cleanup();
+// Expect: cleaning up
+// Expect runtime error: deep.

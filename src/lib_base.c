@@ -19,8 +19,20 @@ static int printNative(NoxVM *vm, int argc) {
     return 0;
 }
 
-// error(value): raises an error. A try's else block receives the value itself.
+// error(value) or error(value, kind): raises an error. A try's else block
+// receives an error with that value and kind ("error" unless given); an
+// error it caught earlier is raised again unchanged.
 static int errorNative(NoxVM *vm, int argc) {
+    if (argc >= 2 && !nox_is_nil(vm, 2)) {
+        size_t length;
+        const char *kind = nox_check_string(vm, 2, &length);
+        if (!nox_is_string(vm, 2)) {
+            return 0;
+        }
+        nox_set_top(vm, 1);
+        // The kind's bytes stay valid: the pop only moved the top.
+        return nox_raise_kind(vm, kind);
+    }
     nox_set_top(vm, 1);  // Exactly one value: nil when none was given.
     return nox_raise(vm);
 }
@@ -43,7 +55,7 @@ static int rangeNative(NoxVM *vm, int argc) {
     double step = 1;
 
     if (argc < 1 || argc > 3) {
-        return nox_error(vm, "Expect 1 to 3 arguments to 'range' but got %d", argc);
+        return nox_error_kind(vm, "arity", "Expect 1 to 3 arguments to 'range' but got %d", argc);
     }
 
     if (argc == 1) {
@@ -59,7 +71,7 @@ static int rangeNative(NoxVM *vm, int argc) {
     if (!nox_new_range(vm, start, end, step)) {
         // A step that is not a number was already reported by the check.
         if (nox_is_number(vm, 3)) {
-            return nox_error(vm, "Bad argument #3 to 'range' (step must not be zero)");
+            return nox_error_kind(vm, "argument", "Bad argument #3 to 'range' (step must not be zero)");
         }
         return 0;
     }
