@@ -1,0 +1,21 @@
+class Shape {
+  var size = 1;
+  fun +(self, other) { return self.size + other.size; }
+  fun ==(self, other) { return self.size == other.size; }
+  fun str(self) { return "shape of " .. self.size; }
+}
+class Square is Shape {
+  fun init(self, size) { self.size = size; }
+}
+class Loud is Square {
+  fun +(self, other) { return "loud " .. Shape["+"](self, other); }
+  fun str(self) { return "LOUD " .. Shape.str(self); }
+}
+
+print(Square(2) + Square(3)); // Expect: 5
+print(Square(2) == Square(2), Square(2) != Shape()); // Expect: true true
+print(Square(4), Loud(5)); // Expect: shape of 4 LOUD shape of 5
+print(Loud(1) + Square(1), Square(1) + Loud(1)); // Expect: loud 2 2
+
+// An operator is an ordinary function of the class under the sign's name.
+print(Shape["+"](Square(1), Square(1)), type(Shape["=="])); // Expect: 2 function

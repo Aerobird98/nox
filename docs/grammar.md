@@ -103,7 +103,8 @@ values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
 classStmt      -> "class" IDENTIFIER ( "is" call )? "{" ( fieldDecl | methodDecl )* "}" ;
 fieldDecl      -> "var" NAME ( "=" expression | ( "," NAME )* ) ";" ;
-methodDecl     -> "fun" NAME "(" parameters? ")" blockStmt ;
+methodDecl     -> "fun" ( NAME | OPERATOR ) "(" parameters? ")" blockStmt ;
+OPERATOR       -> "+" | "-" | "*" | "/" | "==" | "<" | "<=" ;
 ```
 
 A script is simply a series of *statement*s:

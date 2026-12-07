@@ -688,6 +688,42 @@ static void testTypeMethods(void) {
     nox_free(vm);
 }
 
+static void testOperators(void) {
+    NoxVM *vm = newTestVM();
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "class Vec { var x = 0; fun init(self, x) { self.x = x; }"
+                   " fun +(self, other) { return Vec(self.x + other.x); }"
+                   " fun str(self) { return \"<\" .. self.x .. \">\"; } }"
+                   "class Broken { fun str(self) { return self.missing; } }"
+                   "var v = Vec(1) + Vec(2); var broken = Broken(); print(v);") == NOX_OK);
+    CHECK(strcmp(output, "<3>\n") == 0);
+
+    // The host sees an object the way print does: through its class.
+    size_t length = 0;
+    nox_get_global(vm, "v");
+    const char *text = nox_stringify(vm, -1, &length);
+    CHECK(text != NULL && strcmp(text, "<3>") == 0 && length == 3);
+    CHECK(nox_is_string(vm, -1));
+    nox_pop(vm, 2);
+
+    // A `str` that fails gives no text, and the error like a failed call.
+    errors[0] = '\0';
+    nox_get_global(vm, "broken");
+    CHECK(nox_stringify(vm, -1, &length) == NULL && length == 0);
+    CHECK(nox_is_string(vm, -1));
+    nox_pop(vm, 2);
+    CHECK(nox_get_error(vm));
+    CHECK(strstr(nox_stringify(vm, -1, NULL), "Broken has no field 'missing'") != NULL);
+    nox_pop(vm, 2);
+
+    // And the VM goes on.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(Vec(5) + v, \"%(v)\");") == NOX_OK);
+    CHECK(strcmp(output, "<8> <3>\n") == 0);
+    nox_free(vm);
+}
+
 static void testCollections(void) {
     NoxVM *vm = newTestVM();
 
@@ -1298,6 +1334,7 @@ int main(void) {
     testParents();
     testClasses();
     testTypeMethods();
+    testOperators();
     testCollections();
     testTryCatch();
     testImport();

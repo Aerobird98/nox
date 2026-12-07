@@ -209,7 +209,7 @@ static void runLoaded(NoxVM *vm, bool echo) {
         return;
     }
 
-    if (echo && !nox_is_nil(vm, -1)) {
+    if (echo && nox_is_string(vm, -1)) {
         // Strings are shown as print shows them inside a list: quoted.
         nox_new_list(vm);
         nox_push_value(vm, -2);
@@ -218,6 +218,14 @@ static void runLoaded(NoxVM *vm, bool echo) {
         const char *text = nox_stringify(vm, -1, &length);
         printf("%.*s\n", (int)(length - 2), text + 1);
         nox_pop(vm, 2);
+    } else if (echo && !nox_is_nil(vm, -1)) {
+        // Anything else as print shows it. (An object's `str` function may
+        // fail; its error has been reported then.)
+        const char *text = nox_stringify(vm, -1, NULL);
+        if (text != NULL) {
+            printf("%s\n", text);
+        }
+        nox_pop(vm, 1);
     }
 
     nox_pop(vm, 1);

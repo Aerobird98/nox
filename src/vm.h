@@ -19,6 +19,9 @@
 
 // How deeply C and the VM may call each other (native -> nox_call -> ...).
 #define NOX_MAX_NATIVE_DEPTH 200
+
+// The name a class stores its `-` of one operand under.
+#define NOX_UNARY_MINUS "unary -"
 #define NOX_MAX_TRY          256
 #define NOX_ERROR_ROOTS      6
 
@@ -241,6 +244,12 @@ bool noxEnsureStack(VM *vm, int needed);
 /* Call the value at stackTop[-argCount - 1] and run it to completion,
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
+
+// With a value on top of the stack: if it is an object whose class has a
+// `str` function, replaces it with the text that returns and gives 1. Gives
+// 0 for anything else, and -1 if the function failed. [running] is true only
+// when asked from inside the running loop.
+int noxObjectString(VM *vm, bool running);
 
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.

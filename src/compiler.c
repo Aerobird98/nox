@@ -2882,15 +2882,19 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
 // compiler state lives there.
 #define FUNCTION_NESTING 4
 
-static void functionBody(Compiler *compiler, ObjString *identifier, bool isInit);
+static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit);
 
-static void functionOfKind(Compiler *compiler, ObjString *identifier, bool isInit) {
+// Compiles a function from its parameter list on. Returns how many
+// parameters it has, or -1 if it is nested too deep to compile.
+static int functionOfKind(Compiler *compiler, ObjString *identifier, bool isInit) {
+    int arity = -1;
     if (enterNesting(compiler->parser, FUNCTION_NESTING)) {
-        functionBody(compiler, identifier, isInit);
+        arity = functionBody(compiler, identifier, isInit);
     } else {
         emitOp(compiler, OP_NIL);  // Keeps the slot count right; never run.
     }
     leaveNesting(compiler->parser, FUNCTION_NESTING);
+    return arity;
 }
 
 static void function(Compiler *compiler, ObjString *identifier) {
@@ -2912,7 +2916,7 @@ static void emitClosure(Compiler *compiler, Compiler *functionCompiler) {
     }
 }
 
-static void functionBody(Compiler *compiler, ObjString *identifier, bool isInit) {
+static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) {
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
     functionCompiler.isInit = isInit;
@@ -2946,7 +2950,9 @@ static void functionBody(Compiler *compiler, ObjString *identifier, bool isInit)
     if (isInit && functionCompiler.function->arity == 0) {
         syntaxError(functionCompiler.parser, "'init' needs a parameter for the object it sets up");
     }
+    int arity = functionCompiler.function->arity;
     emitClosure(compiler, &functionCompiler);
+    return arity;
 }
 
 // An anonymous function expression: `fun (params) { body }`.
@@ -3072,6 +3078,23 @@ static void fieldDeclaration(Compiler *compiler) {
 //
 // Makes a class and binds it to a variable, like `fun` does a function. The
 // class stays on top of the stack while its body adds to it.
+// The operators a class can give a meaning to, by a function named after
+// the sign.
+static bool isClassOperator(TokenType type) {
+    switch (type) {
+        case TOKEN_PLUS:
+        case TOKEN_MINUS:
+        case TOKEN_STAR:
+        case TOKEN_SLASH:
+        case TOKEN_EQUAL_EQUAL:
+        case TOKEN_LESS:
+        case TOKEN_LESS_EQUAL:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static void classStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     consume(parser, TOKEN_IDENTIFIER, "Expect class name");
@@ -3094,14 +3117,30 @@ static void classStmt(Compiler *compiler) {
         if (match(parser, TOKEN_VAR)) {
             fieldDeclaration(compiler);
         } else if (match(parser, TOKEN_FUN)) {
-            if (isKeyword(parser->current)) {
+            bool isOperator = isClassOperator(parser->current.type);
+            if (isOperator || isKeyword(parser->current)) {
                 advance(parser);
             } else {
                 consume(parser, TOKEN_IDENTIFIER, "Expect function name");
             }
             Token function = parser->previous;
             bool isInit = function.length == 4 && memcmp(function.chars, "init", 4) == 0;
-            functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);
+            bool isStr = function.length == 3 && memcmp(function.chars, "str", 3) == 0;
+            int arity = functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);
+
+            // An operator takes its operands and nothing else.
+            if (isOperator && function.type == TOKEN_MINUS && arity == 1) {
+                function.chars = NOX_UNARY_MINUS;
+                function.length = (int)strlen(NOX_UNARY_MINUS);
+            } else if (isOperator && arity != 2 && arity >= 0) {
+                if (function.type == TOKEN_MINUS) {
+                    syntaxError(parser, "Operator '-' takes one or two parameters");
+                } else {
+                    syntaxError(parser, "An operator takes two parameters");
+                }
+            } else if (isStr && arity != 1 && arity >= 0) {
+                syntaxError(parser, "'str' takes one parameter, the object it shows");
+            }
             emitOp(compiler, OP_CLASS_METHOD);
             emitShort(compiler, makeIdentifierConstant(compiler, &function));
         } else {

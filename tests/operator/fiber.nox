@@ -1,0 +1,18 @@
+// An operator function may yield like any other function.
+class Slow {
+  var n = 0;
+  fun init(self, n) { self.n = n; }
+  fun +(self, other) { yield "adding"; return Slow(self.n + other.n); }
+  fun <(self, other) { yield "comparing"; return self.n < other.n; }
+}
+
+var f = fiber(fun() {
+  var total = Slow(1) + Slow(2);
+  yield total.n;
+  yield total < Slow(5);
+});
+for step in f { print(step); }
+// Expect: adding
+// Expect: 3
+// Expect: comparing
+// Expect: true

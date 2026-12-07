@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  39
+#define NOX_VERSION_MINOR  40
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.39.0"
+#define NOX_VERSION_STRING "0.40.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -278,7 +278,10 @@ const char *nox_to_string(NoxVM *vm, int index, size_t *length); /* NULL if not 
 void *nox_to_userdata(NoxVM *vm, int index);
 /* Push the string form of any value (as print shows it) and return it. When
    there is no memory for it the string is empty, and a native function that
-   asked raises an error of kind "memory" when it returns. */
+   asked raises an error of kind "memory" when it returns. An object whose
+   class has a `str` function is shown by calling that; if the call fails the
+   result is NULL (an empty string is still pushed) and the error goes on as
+   after a failed nox_call. */
 const char *nox_stringify(NoxVM *vm, int index, size_t *length);
 
 /* Lists and maps. Lists are indexed from 0 and negative indexes count from

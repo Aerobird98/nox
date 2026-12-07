@@ -1,0 +1,7 @@
+class Twice {
+  fun +(self, other) { return 1; }
+  fun -(self) { return 1; }
+  fun -(self, other) { return 2; }
+  fun +(self, other) { return 2; }
+}
+// Expect runtime error: Twice already has '+'.

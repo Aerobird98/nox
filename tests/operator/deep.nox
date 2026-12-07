@@ -1,0 +1,21 @@
+// A tree compared with `==` and `!=` all the way down.
+class Node {
+  var value; var next;
+  fun init(self, value, next) { self.value = value; self.next = next; }
+  fun ==(self, other) {
+    if self.value != other.value { return false; }
+    if self.next == nil or other.next == nil { return self.next == other.next; }
+    return not (self.next != other.next);
+  }
+}
+
+fun chain(length, last) {
+  var node = Node(last, nil);
+  for i in range(length) { node = Node(i, node); }
+  return node;
+}
+print(chain(50, 1) == chain(50, 1), chain(50, 1) == chain(50, 2)); // Expect: true false
+print(chain(50, 1) != chain(50, 1), chain(50, 1) != chain(50, 2)); // Expect: false true
+
+// Too deep for `!=`, which has to wait for each answer: an error, not a crash.
+try { print(chain(5000, 1) != chain(5000, 1)); } else e { print(e.kind, e.message); } // Expect: overflow Too many nested native calls
