@@ -569,6 +569,28 @@ static const char *toPosition(Value key, int count, bool allowEnd, bool isString
     return NULL;
 }
 
+// The entry of [key] in a map small enough to have no index, found by
+// comparing bits alone, or NULL if that fails (the general lookup then
+// decides). Bits match only for equal keys; a nil key can match nothing
+// but a deleted entry, whose value is nil as well.
+static inline MapEntry *smallMapFind(ObjMap *map, Value key) {
+#if NOX_NAN_BOXING
+    if (map->index == NULL) {
+        MapEntry *entry = map->entries;
+        MapEntry *end = entry + map->entryCount;
+        for (; entry < end; entry++) {
+            if (entry->key == key) {
+                return entry;
+            }
+        }
+    }
+#else
+    (void)map;
+    (void)key;
+#endif
+    return NULL;
+}
+
 const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
@@ -994,6 +1016,12 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_MAP_INSERT) {
+                if (IS_STRING(PEEK2())) {
+                    noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
+                    DROP();
+                    DROP();
+                    DISPATCH();
+                }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
                     SYNC_IP(), runtimeError(vm, "%s", error);
@@ -1007,7 +1035,10 @@ dispatch:
                 Value result;
                 if (IS_MAP(PEEK2())) {
                     // The usual case (x.name) skips the general path.
-                    if (!noxMapGet(AS_MAP(PEEK2()), PEEK1(), &result)) {
+                    MapEntry *entry = smallMapFind(AS_MAP(PEEK2()), PEEK1());
+                    if (entry != NULL) {
+                        result = entry->value;
+                    } else if (!noxMapGet(AS_MAP(PEEK2()), PEEK1(), &result)) {
                         result = NIL_VAL;
                     }
                     DROP();
@@ -1026,7 +1057,12 @@ dispatch:
             CASE(OP_SET_INDEX) {
                 if (IS_MAP(PEEKN(2)) && IS_STRING(PEEK2())) {
                     // x.name = value: a string is always a valid key.
-                    noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
+                    MapEntry *entry = IS_NIL(PEEK1()) ? NULL : smallMapFind(AS_MAP(PEEKN(2)), PEEK2());
+                    if (entry != NULL) {
+                        entry->value = PEEK1();
+                    } else {
+                        noxMapSet(vm, AS_MAP(PEEKN(2)), PEEK2(), PEEK1());
+                    }
                     vm->stackTop[-3] = PEEK1();
                     DROP();
                     DROP();

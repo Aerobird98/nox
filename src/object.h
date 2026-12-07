@@ -116,6 +116,7 @@ struct sObjMap {
     int live;           // Entries, which is what `#` reports.
     int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
     int indexCapacity;  // Always zero or a power of two.
+    MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.
 };
 
 #define OBJ_TYPE(value) (AS_OBJ(value)->type)

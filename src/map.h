@@ -15,6 +15,10 @@ typedef struct sMapEntry {
     Value value;
 } MapEntry;
 
+// A map keeps its first few entries inside the object itself, so a small
+// record costs a single allocation.
+#define MAP_INLINE_ENTRIES 4
+
 void noxInitMapEntries(ObjMap *map);
 void noxFreeMapEntries(VM *vm, ObjMap *map);
 
