@@ -1,0 +1,8 @@
+var f;
+try {
+  var captured = "kept";
+  f = fun() { return captured; };
+  error("x");
+} else {
+}
+print(f()); // Expect: kept

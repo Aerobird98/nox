@@ -1,0 +1,10 @@
+for x in [1, 2, 3] {
+  try {
+    if x == 2 { break; }
+    print(x); // Expect: 1
+  } else e {
+    print("never");
+  }
+}
+// The loop's try block was ended by break, so this error is not caught by it.
+error("uncaught"); // Expect runtime error: uncaught.

@@ -1,0 +1,1 @@
+error("not caught"); // Expect runtime error: not caught.

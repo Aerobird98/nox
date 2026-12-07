@@ -1,0 +1,10 @@
+try {
+  try {
+    error("inner");
+  } else e {
+    print("1 " .. e); // Expect: 1 inner
+    error("rethrown");
+  }
+} else e {
+  print("2 " .. e); // Expect: 2 rethrown
+}

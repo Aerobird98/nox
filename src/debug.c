@@ -151,6 +151,12 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
             printf("%-16s %4d %d -> %d\n", "OP_FOR_ITER", slot, names, offset + 5 + jump);
             return offset + 5;
         }
+        case OP_TRY: {
+            return jumpInstruction(vm, "OP_TRY", 1, chunk, offset);
+        }
+        case OP_END_TRY: {
+            return simpleInstruction(vm, "OP_END_TRY", offset);
+        }
         case OP_DUP2: {
             return simpleInstruction(vm, "OP_DUP2", offset);
         }

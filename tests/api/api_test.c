@@ -427,6 +427,55 @@ static void testCollections(void) {
     nox_free(vm);
 }
 
+// raiseMap(): raises a map value from C.
+static int raiseMap(NoxVM *vm, int argc) {
+    nox_new_map(vm);
+    nox_push_number(vm, 7);
+    nox_set_field(vm, -2, "code");
+    return nox_raise(vm);
+}
+
+static void testTryCatch(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "raiseMap", raiseMap);
+    nox_register(vm, "fail", fail);
+    nox_register(vm, "apply", apply);
+
+    // Values raised from C reach the try's else block as they are.
+    CHECK(nox_eval(vm, "t", "try { raiseMap(); } else e { print(e.code); }") == NOX_OK);
+    CHECK(strcmp(output, "7\n") == 0);
+    CHECK(errors[0] == '\0');
+
+    // nox_error messages are caught as strings.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { fail(); } else e { print(e); }") == NOX_OK);
+    CHECK(strcmp(output, "Failed with 42\n") == 0);
+
+    // An error in a script function called back from C (through apply)
+    // unwinds through the native to the script's try block, unreported.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { apply(fun(x) { error(x * 2); }, 21); } else e { print(e); }") == NOX_OK);
+    CHECK(strcmp(output, "42\n") == 0);
+    CHECK(errors[0] == '\0');
+
+    // A try block inside the callback catches there, and apply returns.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "print(apply(fun(x) { try { error(x); } else e { return e + 1; } }, 1));") == NOX_OK);
+    CHECK(strcmp(output, "2\n") == 0);
+
+    // Uncaught, a raised value is reported with its string form.
+    CHECK(nox_eval(vm, "t", "raiseMap();") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] [\"code\" = 7].") != NULL);
+
+    // The VM is still usable, with nothing left on the stack.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { error(1); } else {}") == NOX_OK);
+    CHECK(errors[0] == '\0');
+    CHECK(nox_get_top(vm) == 0);
+
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -452,6 +501,7 @@ int main(void) {
     testHandles();
     testUserdata();
     testCollections();
+    testTryCatch();
     testSeparateVMs();
 
     CHECK(liveAllocations == 0);

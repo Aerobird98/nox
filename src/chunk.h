@@ -38,6 +38,8 @@ typedef enum eOpCode {
     OP_SET_INDEX,
     OP_DUP2,
     OP_FOR_ITER,
+    OP_TRY,
+    OP_END_TRY,
     OP_NOT,
     OP_NEGATE,
     OP_CONCAT,
