@@ -1,0 +1,1 @@
+var def = 1; // Expect syntax error: Expect identifier near 'def'.

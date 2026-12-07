@@ -43,6 +43,7 @@ typedef enum eOpCode {
     OP_GET_INDEX,
     OP_SET_INDEX,
     OP_DUP2,
+    OP_UNPACK,
     OP_FOR_ITER,
     OP_IMPORT,
     OP_TRY,

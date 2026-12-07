@@ -1,0 +1,1 @@
+var a, b, c = 1, 2; // Expect syntax error: Expect 3 values or one list to unpack but got 2 values near '2'.

@@ -91,6 +91,9 @@ static TokenType identifierType(Lexer *lexer) {
         case 'm': {
             return checkKeyword(lexer, 1, 4, "atch", TOKEN_MATCH);
         }
+        case 'd': {
+            return checkKeyword(lexer, 1, 2, "ef", TOKEN_DEF);
+        }
         case 'e': {
             return checkKeyword(lexer, 1, 3, "lse", TOKEN_ELSE);
         }

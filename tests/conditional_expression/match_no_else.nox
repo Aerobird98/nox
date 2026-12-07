@@ -1,0 +1,1 @@
+var a = match 1 { 1 { 2 } }; // Expect syntax error: Expect 'else': a match expression needs a value when no case matches near ';'.

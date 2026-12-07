@@ -1,0 +1,1 @@
+var B = 1; B = 2; def B = 3; // Expect syntax error: Cannot make 'B' a constant: it is assigned to elsewhere near 'B'.

@@ -1,0 +1,38 @@
+def PI = 3.14;
+print(PI); // Expect: 3.14
+
+fun area(r) {
+    def two = 2;
+    return PI * r ** two;
+}
+print(area(1)); // Expect: 3.14
+
+// Closures read constants like any variable.
+fun outer() {
+    def k = 1;
+    return fun () { return k + 1; };
+}
+print(outer()()); // Expect: 2
+
+// The name is fixed, not the value it refers to.
+def list = [1];
+list[0] = 2;
+def map = [=];
+map.x = 1;
+print(list, map); // Expect: [2] ["x" = 1]
+
+// A constant can be shadowed by a variable in an inner scope.
+{
+    var PI = 3;
+    PI = 4;
+    print(PI); // Expect: 4
+}
+print(PI); // Expect: 3.14
+
+// Each call makes its own.
+fun make(n) { def value = n * 2; return value; }
+print(make(1), make(2)); // Expect: 2 4
+
+// The value may be anything, computed at run time.
+def greet = fun (name) { return "hi %(name)"; };
+print(greet("nox")); // Expect: hi nox

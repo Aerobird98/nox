@@ -205,6 +205,8 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
     noxPush(vm, OBJ_VAL(name));  // Growing the arrays may collect.
     noxWriteValueArray(vm, &vm->globalValues, UNDEFINED_VAL);
     noxWriteValueArray(vm, &vm->globalNames, OBJ_VAL(name));
+    noxWriteIntArray(vm, &vm->globalConstants, 0);
+    noxWriteByteArray(vm, &vm->globalAssigned, 0);
     noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
     noxPop(vm);
     return index;
@@ -686,6 +688,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxInitTable(&vm->globals);
     noxInitValueArray(&vm->globalValues);
     noxInitValueArray(&vm->globalNames);
+    noxInitIntArray(&vm->globalConstants);
+    noxInitByteArray(&vm->globalAssigned);
+    vm->compilations = 0;
     noxInitTable(&vm->strings);
     noxInitTable(&vm->modules);
 
@@ -720,6 +725,8 @@ void noxFreeVM(VM *vm) {
     noxFreeTable(vm, &vm->globals);
     noxFreeValueArray(vm, &vm->globalValues);
     noxFreeValueArray(vm, &vm->globalNames);
+    noxFreeIntArray(vm, &vm->globalConstants);
+    noxFreeByteArray(vm, &vm->globalAssigned);
     noxFreeTable(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
 
@@ -934,6 +941,7 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_DIVIDE] = &&op_OP_DIVIDE,
         [OP_MODULO] = &&op_OP_MODULO,
         [OP_POWER] = &&op_OP_POWER,
+        [OP_UNPACK] = &&op_OP_UNPACK,
         [OP_BIT_AND] = &&op_OP_BIT_AND,
         [OP_BIT_OR] = &&op_OP_BIT_OR,
         [OP_BIT_XOR] = &&op_OP_BIT_XOR,
@@ -1302,6 +1310,25 @@ dispatch:
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(length);
+                DISPATCH();
+            }
+            CASE(OP_UNPACK) {
+                // Replaces a list of exactly [count] values with the values.
+                int count = READ_BYTE();
+                Value value = PEEK1();
+                if (!IS_LIST(value)) {
+                    SYNC_IP(), operandError(vm, "Can only unpack a list", value, 0, NULL);
+                    goto handleError;
+                }
+                ObjList *list = AS_LIST(value);
+                if (list->items.count != count) {
+                    SYNC_IP(), runtimeError(vm, "Expect a list of %d values to unpack but got %d", count, list->items.count);
+                    goto handleError;
+                }
+                DROP();
+                for (int i = 0; i < count; i++) {
+                    PUSH(list->items.values[i]);
+                }
                 DISPATCH();
             }
             CASE(OP_NEW_LIST) {

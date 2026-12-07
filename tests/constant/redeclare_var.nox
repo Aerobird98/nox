@@ -1,0 +1,1 @@
+def A = 1; var A = 2; // Expect syntax error: Constant 'A' is already defined near 'A'.

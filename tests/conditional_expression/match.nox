@@ -1,0 +1,30 @@
+fun kind(v) {
+    return "<" .. match v { 1, 2 { "low" } 3 { "mid" } } else { "high" } .. ">";
+}
+print(kind(1), kind(2), kind(3), kind(9)); // Expect: <low> <low> <mid> <high>
+
+// Without a subject the first truthy case wins.
+fun sign(n) {
+    return match { n < 0 { -1 } n > 0 { 1 } } else { 0 };
+}
+print(sign(-5), sign(5), sign(0)); // Expect: -1 1 0
+
+// The subject is evaluated once.
+var calls = 0;
+fun subject() { calls += 1; return 3; }
+var name = match subject() { 1 { "one" } 2 { "two" } 3 { "three" } } else { "many" };
+print(name, calls); // Expect: three 1
+
+// else can continue with another match.
+fun chain(a) {
+    var list = [0];
+    list[0] = 2 * match a { "x" { 1 } } else match a { "y" { 5 } } else { 7 };
+    return list[0];
+}
+print(chain("x"), chain("y"), chain("z")); // Expect: 2 10 14
+
+var global = [match 3 { 3 { "t" } } else { "e" }, match nil { false { 1 } } else { 2 }];
+print(global); // Expect: ["t", 2]
+
+// At the start of a statement `match` is still a statement.
+match 5 { 5 { print("statement"); } } // Expect: statement

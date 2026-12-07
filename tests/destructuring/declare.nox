@@ -1,0 +1,21 @@
+var a, b = 1, 2;
+print(a, b); // Expect: 1 2
+
+def x, y, z = "x", "y", "z";
+print(x, y, z); // Expect: x y z
+
+var p, q;
+print(p, q); // Expect: nil nil
+
+// Values are evaluated left to right before any name is bound.
+var n = 1;
+fun next() { n += 1; return n; }
+var first, second = next(), next();
+print(first, second); // Expect: 2 3
+
+fun local() {
+    var i, j = 10, 20;
+    def k, l = i + j, i - j;
+    return [i, j, k, l];
+}
+print(local()); // Expect: [10, 20, 30, -10]

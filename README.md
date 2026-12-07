@@ -52,7 +52,10 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 *Expression*s produce *value*s and come in the form of unary and binary operators with different levels of precedence. To make that explicit in the grammar, each has its own separate rule:
 
 ```
-primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | "(" expression ")" ;
+primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | ifExpr | matchExpr | "(" expression ")" ;
+ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
+matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
+branch         -> "{" expression "}" ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( IDENTIFIER | Logical_or ) "=" Logical_or ;
@@ -81,6 +84,8 @@ Regular *statement*s produce side effects, but don’t introduce bindings:
 ```
 blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
+assignStmt     -> target ( "," target )+ "=" values ";" ;
+target         -> call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ;
 returnStmt     -> "return" expression? ";" ;
 breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;
@@ -101,15 +106,18 @@ matchCase      -> expression ( "," expression )* blockStmt ;
 Declarations are *statement*s whose side effects bind new identifiers:
 
 ```
-varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
+varStmt        -> "var" names ( "=" values )? ";" ;
+defStmt        -> "def" names "=" values ";" ;
+names          -> IDENTIFIER ( "," IDENTIFIER )* ;
+values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
 ```
 
 A script is simply a series of *statement*s:
 
 ```
-statement      -> exprStmt | blockStmt | returnStmt | breakStmt | continueStmt
-               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | funStmt ;
+statement      -> exprStmt | assignStmt | blockStmt | returnStmt | breakStmt | continueStmt
+               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | defStmt | funStmt ;
 
 script         -> statement* EOF ;
 ```
@@ -149,7 +157,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break continue else false for fun if import in match nil not or return true try var yield
+and break continue def else false for fun if import in match nil not or return true try var yield
 ```
 
 ### Identifiers
@@ -538,6 +546,21 @@ match {
 }
 ```
 
+Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Since there must always be a _value_, the `else` is required. Only the chosen branch is evaluated:
+
+```
+var size = if count > 10 { "big" } else { "small" };
+
+var name = match digit {
+    0 { "zero" }
+    1, 2, 3 { "few" }
+} else { "many" };
+
+return if n < 0 { -n } else { n };
+```
+
+At the start of a statement the two keywords keep their statement meaning.
+
 Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"List index out of bounds"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
 
 ```
@@ -587,6 +610,37 @@ If the initializer is omited, the variable’s _value_ defaults to `nil`.
 ```
 var nilVar;
 ```
+
+A `def` *statement* declares a **constant**: a variable that must be given a _value_ and can’t be assigned to afterwards. Assigning to one is an error the compiler reports before the script runs. It is the name that is fixed, not what it refers to: a list or map held by a constant can still change.
+
+```
+def maxSpeed = 120;
+maxSpeed = 130;      // Error: Cannot assign to constant 'maxSpeed'.
+
+def colors = ["red"];
+colors[0] = "green"; // Fine: the list changes, the constant still names it.
+```
+
+`var` and `def` can declare several names at once, and an assignment can have several targets. With as many *value*s as names, each name gets its own _value_. All *value*s are evaluated before anything is stored, so two variables can be swapped without a helper:
+
+```
+var width, height = 4, 3;
+width, height = height, width;
+print(width, height); // 3 4
+```
+
+With a single _value_ on the right, it must be a list holding exactly one element per name, and it is **unpacked**. This is how a function returns more than one _value_:
+
+```
+fun divide(a, b) {
+    return [(a - a % b) / b, a % b];
+}
+
+var quotient, remainder = divide(17, 5);
+print(quotient, remainder); // 3 2
+```
+
+Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
 
 We can reference already defined variables trough their identifier:
 
