@@ -73,6 +73,10 @@ $(LIB): $(LIB_OBJECTS)
 $(NM): $(CLI_OBJECTS) $(LIB)
 	@ $(CC) $(LDFLAGS) $^ -o $@
 
+# Build the C API tests against the public API.
+$(OBJDIR)/api_test: tests/api/api_test.c include/nox.h $(LIB)
+	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) tests/api/api_test.c $(LIB) -o $@
+
 # Build the embedding example against the public API.
 $(OBJDIR)/embed: examples/embed.c include/nox.h $(LIB)
 	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) examples/embed.c $(LIB) -o $@
@@ -106,20 +110,23 @@ clean:
 
 # Run the end-to-end test suite.
 .PHONY: test
-test: $(NM) $(OBJDIR)/embed
+test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
 
 # Like sanitize, but collect garbage on every allocation to flush out GC bugs.
 .PHONY: stress
 stress: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -DNOX_STRESS_GC -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -DNOX_STRESS_GC -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
 
 # Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
 .PHONY: sanitize
 sanitize: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed

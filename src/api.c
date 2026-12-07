@@ -3,14 +3,76 @@
 #include "memory.h"
 #include "vm.h"
 
-NoxVM *nox_new(void) {
-    // The VM itself is allocated directly: the allocator needs a VM to work.
-    VM *vm = (VM *)malloc(sizeof(VM));
+/* Configuration */
+
+static void *defaultReallocate(void *memory, size_t newSize, void *userData) {
+    if (newSize == 0) {
+        free(memory);
+        return NULL;
+    }
+
+    return realloc(memory, newSize);
+}
+
+static void defaultWrite(NoxVM *vm, const char *text) {
+    fputs(text, stdout);
+}
+
+static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    switch (type) {
+        case NOX_ERROR_SYNTAX: {
+            fprintf(stderr, "line %d: %s\n", line, message);
+            break;
+        }
+        case NOX_ERROR_RUNTIME: {
+            fprintf(stderr, "%s\n", message);
+            break;
+        }
+        case NOX_ERROR_TRACE: {
+            if (line < 0) {
+                fprintf(stderr, "%s\n", message);
+            } else {
+                fprintf(stderr, "line %d in '%s'\n", line, chunk);
+            }
+            break;
+        }
+    }
+}
+
+void nox_init_config(NoxConfig *config) {
+    config->reallocate = defaultReallocate;
+    config->write = defaultWrite;
+    config->error = defaultError;
+    config->userData = NULL;
+}
+
+/* Lifetime */
+
+NoxVM *nox_new(const NoxConfig *config) {
+    NoxConfig defaults;
+    nox_init_config(&defaults);
+
+    if (config != NULL) {
+        if (config->reallocate != NULL) {
+            defaults.reallocate = config->reallocate;
+        }
+        if (config->write != NULL) {
+            defaults.write = config->write;
+        }
+        if (config->error != NULL) {
+            defaults.error = config->error;
+        }
+        defaults.userData = config->userData;
+    }
+
+    // The VM itself comes straight from the allocator: it cannot be counted
+    // by the collector that it contains.
+    VM *vm = (VM *)defaults.reallocate(NULL, sizeof(VM), defaults.userData);
     if (vm == NULL) {
         return NULL;
     }
 
-    noxInitVM(vm);
+    noxInitVM(vm, &defaults);
     return vm;
 }
 
@@ -19,10 +81,362 @@ void nox_free(NoxVM *vm) {
         return;
     }
 
+    NoxConfig config = vm->config;
     noxFreeVM(vm);
-    free(vm);
+    config.reallocate(vm, 0, config.userData);
 }
+
+void *nox_get_userdata(NoxVM *vm) {
+    return vm->config.userData;
+}
+
+void nox_print(NoxVM *vm, const char *text) {
+    vm->config.write(vm, text);
+}
+
+/* Running code */
 
 NoxResult nox_eval(NoxVM *vm, const char *name, const char *source) {
     return noxInterpret(vm, name, source);
+}
+
+NoxResult nox_call(NoxVM *vm, int argc) {
+    if (argc < 0 || nox_get_top(vm) < argc + 1) {
+        return NOX_RUNTIME_ERROR;
+    }
+
+    return noxCall(vm, argc);
+}
+
+/* Stack */
+
+// The slot for an API index, or NULL if there is no value there.
+static Value *slotAt(VM *vm, int index) {
+    Value *start = vm->stack + vm->apiStart;
+
+    if (index > 0) {
+        Value *slot = start + index - 1;
+        return slot < vm->stackTop ? slot : NULL;
+    }
+
+    if (index < 0) {
+        Value *slot = vm->stackTop + index;
+        return slot >= start ? slot : NULL;
+    }
+
+    return NULL;
+}
+
+int nox_get_top(NoxVM *vm) {
+    return (int)(vm->stackTop - (vm->stack + vm->apiStart));
+}
+
+void nox_set_top(NoxVM *vm, int index) {
+    int top = nox_get_top(vm);
+    int newTop = index >= 0 ? index : top + index + 1;
+    if (newTop < 0) {
+        newTop = 0;
+    }
+
+    if (newTop > top && !noxEnsureStack(vm, newTop - top)) {
+        return;
+    }
+
+    while (top < newTop) {
+        *vm->stackTop++ = NIL_VAL;
+        top++;
+    }
+
+    vm->stackTop = vm->stack + vm->apiStart + newTop;
+}
+
+void nox_pop(NoxVM *vm, int count) {
+    nox_set_top(vm, -count - 1);
+}
+
+bool nox_check_stack(NoxVM *vm, int extra) {
+    return noxEnsureStack(vm, extra);
+}
+
+void nox_push_value(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    noxPush(vm, slot != NULL ? *slot : NIL_VAL);
+}
+
+/* Pushing */
+
+void nox_push_nil(NoxVM *vm) {
+    noxPush(vm, NIL_VAL);
+}
+
+void nox_push_bool(NoxVM *vm, bool value) {
+    noxPush(vm, BOOL_VAL(value));
+}
+
+void nox_push_number(NoxVM *vm, double value) {
+    noxPush(vm, NUMBER_VAL(value));
+}
+
+void nox_push_string(NoxVM *vm, const char *chars) {
+    nox_push_lstring(vm, chars, strlen(chars));
+}
+
+void nox_push_lstring(NoxVM *vm, const char *chars, size_t length) {
+    noxPush(vm, OBJ_VAL(noxCopyString(vm, chars, (int)length)));
+}
+
+void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name) {
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while allocating.
+    ObjNative *native = noxNewNative(vm, function, identifier);
+    vm->stackTop[-1] = OBJ_VAL(native);
+}
+
+void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
+    ObjUserdata *userdata = noxNewUserdata(vm, size, tag, finalizer);
+    noxPush(vm, OBJ_VAL(userdata));
+    return userdata->data;
+}
+
+/* Inspecting */
+
+NoxType nox_type(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    if (slot == NULL) {
+        return NOX_TYPE_NONE;
+    }
+
+    Value value = *slot;
+    switch (value.type) {
+        case VAL_NIL:
+            return NOX_TYPE_NIL;
+        case VAL_BOOL:
+            return NOX_TYPE_BOOL;
+        case VAL_NUMBER:
+            return NOX_TYPE_NUMBER;
+        case VAL_OBJ:
+            break;
+    }
+
+    switch (OBJ_TYPE(value)) {
+        case OBJ_STRING:
+            return NOX_TYPE_STRING;
+        case OBJ_USERDATA:
+            return NOX_TYPE_USERDATA;
+        default:
+            return NOX_TYPE_FUNCTION;
+    }
+}
+
+const char *nox_type_name(NoxType type) {
+    switch (type) {
+        case NOX_TYPE_NIL:
+            return "nil";
+        case NOX_TYPE_BOOL:
+            return "bool";
+        case NOX_TYPE_NUMBER:
+            return "number";
+        case NOX_TYPE_STRING:
+            return "string";
+        case NOX_TYPE_FUNCTION:
+            return "function";
+        case NOX_TYPE_USERDATA:
+            return "userdata";
+        default:
+            return "no value";
+    }
+}
+
+bool nox_is_nil(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_NIL;
+}
+
+bool nox_is_bool(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_BOOL;
+}
+
+bool nox_is_number(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_NUMBER;
+}
+
+bool nox_is_string(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_STRING;
+}
+
+bool nox_is_function(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_FUNCTION;
+}
+
+bool nox_is_userdata(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_USERDATA;
+}
+
+/* Reading */
+
+bool nox_to_bool(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    return slot != NULL && !noxValueFalsey(*slot);
+}
+
+double nox_to_number(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    return slot != NULL && IS_NUMBER(*slot) ? AS_NUMBER(*slot) : 0;
+}
+
+const char *nox_to_string(NoxVM *vm, int index, size_t *length) {
+    Value *slot = slotAt(vm, index);
+    if (slot == NULL || !IS_STRING(*slot)) {
+        if (length != NULL) {
+            *length = 0;
+        }
+        return NULL;
+    }
+
+    ObjString *string = AS_STRING(*slot);
+    if (length != NULL) {
+        *length = (size_t)string->length;
+    }
+    return string->chars;
+}
+
+void *nox_to_userdata(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+    return slot != NULL && IS_USERDATA(*slot) ? AS_USERDATA(*slot)->data : NULL;
+}
+
+const char *nox_stringify(NoxVM *vm, int index, size_t *length) {
+    Value *slot = slotAt(vm, index);
+    ObjString *string = noxStringifyValue(vm, slot != NULL ? *slot : NIL_VAL);
+    noxPush(vm, OBJ_VAL(string));
+
+    if (length != NULL) {
+        *length = (size_t)string->length;
+    }
+    return string->chars;
+}
+
+/* Errors and argument checks */
+
+int nox_error(NoxVM *vm, const char *format, ...) {
+    // Keep the first error: later ones are usually consequences of it.
+    if (vm->errorState == ERROR_NONE) {
+        va_list args;
+        va_start(args, format);
+        vsnprintf(vm->errorMessage, sizeof(vm->errorMessage), format, args);
+        va_end(args);
+
+        // runtimeError adds the final period.
+        size_t length = strlen(vm->errorMessage);
+        if (length > 0 && vm->errorMessage[length - 1] == '.') {
+            vm->errorMessage[length - 1] = '\0';
+        }
+
+        vm->errorState = ERROR_PENDING;
+    }
+
+    return 0;
+}
+
+static void argumentError(VM *vm, int arg, const char *expected) {
+    const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
+    nox_error(vm, "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, nox_type_name(nox_type(vm, arg)));
+}
+
+double nox_check_number(NoxVM *vm, int arg) {
+    if (!nox_is_number(vm, arg)) {
+        argumentError(vm, arg, "number");
+        return 0;
+    }
+
+    return nox_to_number(vm, arg);
+}
+
+const char *nox_check_string(NoxVM *vm, int arg, size_t *length) {
+    if (!nox_is_string(vm, arg)) {
+        argumentError(vm, arg, "string");
+        if (length != NULL) {
+            *length = 0;
+        }
+        return "";
+    }
+
+    return nox_to_string(vm, arg, length);
+}
+
+void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
+    Value *slot = slotAt(vm, arg);
+    if (slot == NULL || !IS_USERDATA(*slot) || AS_USERDATA(*slot)->tag == NULL || strcmp(AS_USERDATA(*slot)->tag, tag) != 0) {
+        argumentError(vm, arg, tag);
+        return NULL;
+    }
+
+    return AS_USERDATA(*slot)->data;
+}
+
+/* Globals */
+
+NoxType nox_get_global(NoxVM *vm, const char *name) {
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+
+    Value value;
+    if (!noxTableGet(&vm->globals, identifier, &value)) {
+        value = NIL_VAL;
+    }
+
+    noxPush(vm, value);
+    return nox_type(vm, -1);
+}
+
+void nox_set_global(NoxVM *vm, const char *name) {
+    if (nox_get_top(vm) < 1) {
+        return;
+    }
+
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
+    noxTableSet(vm, &vm->globals, identifier, vm->stackTop[-2]);
+    vm->stackTop -= 2;
+}
+
+void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {
+    nox_push_cfunction(vm, function, name);
+    nox_set_global(vm, name);
+}
+
+/* Handles */
+
+NoxHandle *nox_ref(NoxVM *vm, int index) {
+    Value *slot = slotAt(vm, index);
+
+    NoxHandle *handle = (NoxHandle *)noxRawReallocate(vm, NULL, sizeof(NoxHandle));
+    handle->value = slot != NULL ? *slot : NIL_VAL;
+    handle->prev = NULL;
+    handle->next = vm->handles;
+    if (vm->handles != NULL) {
+        vm->handles->prev = handle;
+    }
+    vm->handles = handle;
+
+    return handle;
+}
+
+void nox_push_ref(NoxVM *vm, NoxHandle *handle) {
+    noxPush(vm, handle != NULL ? handle->value : NIL_VAL);
+}
+
+void nox_unref(NoxVM *vm, NoxHandle *handle) {
+    if (handle == NULL) {
+        return;
+    }
+
+    if (handle->prev != NULL) {
+        handle->prev->next = handle->next;
+    } else {
+        vm->handles = handle->next;
+    }
+    if (handle->next != NULL) {
+        handle->next->prev = handle->prev;
+    }
+
+    noxRawReallocate(vm, handle, 0);
 }

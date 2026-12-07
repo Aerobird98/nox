@@ -65,7 +65,7 @@ int main(int argc, const char *argv[]) {
         return 64;  // EX_USAGE
     }
 
-    NoxVM *vm = nox_new();
+    NoxVM *vm = nox_new(NULL);
     if (vm == NULL) {
         fprintf(stderr, "Not enough memory to create the VM.\n");
         return 70;  // EX_SOFTWARE
