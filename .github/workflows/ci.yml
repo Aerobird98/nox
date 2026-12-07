@@ -3,6 +3,9 @@ name: CI
 on:
   push:
   pull_request:
+  # Lets a run be started by hand from the Actions tab, for when GitHub
+  # loses the event of a push.
+  workflow_dispatch:
 
 jobs:
   unix:
