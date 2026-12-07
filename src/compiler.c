@@ -311,6 +311,17 @@ static uint16_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
     return makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, identifier->chars, identifier->length)));
 }
 
+// The slot of a global variable, resolved now so the VM can index it.
+static uint16_t globalSlot(Compiler *compiler, Token *identifier) {
+    ObjString *name = noxCopyString(compiler->vm, identifier->chars, identifier->length);
+    int slot = noxGlobalSlot(compiler->vm, name);
+    if (slot > UINT16_MAX) {
+        syntaxError(compiler->parser, "Too many global variables");
+        return 0;
+    }
+    return (uint16_t)slot;
+}
+
 static void emitConstant(Compiler *compiler, Value value) {
     // Add the constant before emitting: until it is in the chunk, nothing
     // keeps a freshly created object alive, and emitting may collect.
@@ -569,7 +580,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
     } else {
-        arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
+        arg = globalSlot(compiler, &compiler->parser->previous);
         isGlobal = true;
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
@@ -1528,7 +1539,7 @@ static void matchStmt(Compiler *compiler) {
 static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
     if (compiler->scopeDepth == 0) {
-        return makeIdentifierConstant(compiler, &compiler->parser->previous);
+        return globalSlot(compiler, identifier);
     }
 
     for (int i = compiler->localCount - 1; i >= 0; i--) {

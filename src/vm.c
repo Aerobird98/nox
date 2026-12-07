@@ -192,6 +192,24 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     return true;
 }
 
+/* Globals */
+
+// The slot of the global [name], made (undefined) if there is none yet.
+int noxGlobalSlot(VM *vm, ObjString *name) {
+    Value slot;
+    if (noxTableGet(&vm->globals, name, &slot)) {
+        return (int)AS_NUMBER(slot);
+    }
+
+    int index = vm->globalValues.count;
+    noxPush(vm, OBJ_VAL(name));  // Growing the arrays may collect.
+    noxWriteValueArray(vm, &vm->globalValues, UNDEFINED_VAL);
+    noxWriteValueArray(vm, &vm->globalNames, OBJ_VAL(name));
+    noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
+    noxPop(vm);
+    return index;
+}
+
 /* Fibers */
 
 static void saveState(VM *vm, ExecState *state) {
@@ -472,6 +490,8 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     resetStack(vm);
 
     noxInitTable(&vm->globals);
+    noxInitValueArray(&vm->globalValues);
+    noxInitValueArray(&vm->globalNames);
     noxInitTable(&vm->strings);
     noxInitTable(&vm->modules);
 
@@ -504,6 +524,8 @@ void noxFreeVM(VM *vm) {
     noxRawReallocate(vm, vm->handlers, 0);
 
     noxFreeTable(vm, &vm->globals);
+    noxFreeValueArray(vm, &vm->globalValues);
+    noxFreeValueArray(vm, &vm->globalNames);
     noxFreeTable(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
 
@@ -610,6 +632,21 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     return "Only lists and maps support index assignment";
 }
 
+// Computed gotos are a GCC/Clang extension; debug builds trace every
+// instruction from the loop head, so they use the plain switch.
+#ifndef NOX_COMPUTED_GOTO
+    #if defined(__GNUC__) && !defined(DEBUG_TRACE_EXECUTION) && !defined(DEBUG_PRINT_STACK)
+        #define NOX_COMPUTED_GOTO 1
+    #else
+        #define NOX_COMPUTED_GOTO 0
+    #endif
+#endif
+
+#if NOX_COMPUTED_GOTO
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wpedantic"
+#endif
+
 static NoxResult run(VM *vm, int baseFrame) {
 #define PUSH(value)     (*vm->stackTop++ = value)
 #define POP()           (*(--vm->stackTop))
@@ -617,12 +654,88 @@ static NoxResult run(VM *vm, int baseFrame) {
 #define PEEK1()         (*(vm->stackTop - 1))
 #define PEEK2()         (*(vm->stackTop - 2))
 #define PEEKN(n)        (*(vm->stackTop - 1 - n))
-#define READ_BYTE()     (*frame->ip++)
-#define READ_SHORT()    (frame->ip += 2, (uint16_t)((frame->ip[-2] << 8) | frame->ip[-1]))
+#define READ_BYTE()     (*ip++)
+#define READ_SHORT()    (ip += 2, (uint16_t)((ip[-2] << 8) | ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_SHORT()])
 #define READ_STRING()   AS_STRING(READ_CONSTANT())
 
-    CallFrame *frame = &vm->frames[vm->frameCount - 1];
+#if NOX_COMPUTED_GOTO
+    // Each instruction jumps straight to the next one's code, which lets the
+    // CPU predict every jump separately (GCC and Clang extension).
+    static void *dispatchTable[] = {
+        [OP_CONSTANT] = &&op_OP_CONSTANT,
+        [OP_NIL] = &&op_OP_NIL,
+        [OP_TRUE] = &&op_OP_TRUE,
+        [OP_FALSE] = &&op_OP_FALSE,
+        [OP_POP] = &&op_OP_POP,
+        [OP_GET_LOCAL] = &&op_OP_GET_LOCAL,
+        [OP_SET_LOCAL] = &&op_OP_SET_LOCAL,
+        [OP_GET_UPVALUE] = &&op_OP_GET_UPVALUE,
+        [OP_SET_UPVALUE] = &&op_OP_SET_UPVALUE,
+        [OP_CLOSE_UPVALUE] = &&op_OP_CLOSE_UPVALUE,
+        [OP_GET_GLOBAL] = &&op_OP_GET_GLOBAL,
+        [OP_DEFINE_GLOBAL] = &&op_OP_DEFINE_GLOBAL,
+        [OP_SET_GLOBAL] = &&op_OP_SET_GLOBAL,
+        [OP_EQUAL] = &&op_OP_EQUAL,
+        [OP_NOT_EQUAL] = &&op_OP_NOT_EQUAL,
+        [OP_GREATER] = &&op_OP_GREATER,
+        [OP_GREATER_EQUAL] = &&op_OP_GREATER_EQUAL,
+        [OP_LESS] = &&op_OP_LESS,
+        [OP_LESS_EQUAL] = &&op_OP_LESS_EQUAL,
+        [OP_ADD] = &&op_OP_ADD,
+        [OP_SUBTRACT] = &&op_OP_SUBTRACT,
+        [OP_MULTIPLY] = &&op_OP_MULTIPLY,
+        [OP_DIVIDE] = &&op_OP_DIVIDE,
+        [OP_MODULO] = &&op_OP_MODULO,
+        [OP_POWER] = &&op_OP_POWER,
+        [OP_NOT] = &&op_OP_NOT,
+        [OP_NEGATE] = &&op_OP_NEGATE,
+        [OP_CONCAT] = &&op_OP_CONCAT,
+        [OP_LENGTH] = &&op_OP_LENGTH,
+        [OP_NEW_LIST] = &&op_OP_NEW_LIST,
+        [OP_LIST_APPEND] = &&op_OP_LIST_APPEND,
+        [OP_NEW_MAP] = &&op_OP_NEW_MAP,
+        [OP_MAP_INSERT] = &&op_OP_MAP_INSERT,
+        [OP_GET_INDEX] = &&op_OP_GET_INDEX,
+        [OP_SET_INDEX] = &&op_OP_SET_INDEX,
+        [OP_FOR_ITER] = &&op_OP_FOR_ITER,
+        [OP_IMPORT] = &&op_OP_IMPORT,
+        [OP_TRY] = &&op_OP_TRY,
+        [OP_END_TRY] = &&op_OP_END_TRY,
+        [OP_DUP2] = &&op_OP_DUP2,
+        [OP_JUMP] = &&op_OP_JUMP,
+        [OP_AND] = &&op_OP_AND,
+        [OP_OR] = &&op_OP_OR,
+        [OP_LOOP] = &&op_OP_LOOP,
+        [OP_CALL] = &&op_OP_CALL,
+        [OP_CLOSURE] = &&op_OP_CLOSURE,
+        [OP_YIELD] = &&op_OP_YIELD,
+        [OP_RETURN] = &&op_OP_RETURN,
+    };
+    #define CASE(op)   case op: op_##op:
+    #define DISPATCH() goto *dispatchTable[instruction = READ_BYTE()]
+#else
+    #define CASE(op)   case op:
+    #define DISPATCH() break
+#endif
+
+// The running frame's ip and slots live in locals (registers, ideally).
+// Write ip back before anything that may look at it: an error's stack
+// trace, a call, a fiber switch. Reload both whenever the frame changes or
+// the stack may have moved (calls can grow it).
+#define SYNC_IP()    (frame->ip = ip)
+#define LOAD_FRAME()                                \
+    do {                                            \
+        frame = &vm->frames[vm->frameCount - 1];    \
+        ip = frame->ip;                             \
+        slots = frame->slots;                       \
+    } while (false)
+
+    CallFrame *frame;
+    uint8_t *ip;
+    Value *slots;
+    uint8_t instruction;
+    LOAD_FRAME();
 
 dispatch:
     for (;;) {
@@ -630,172 +743,170 @@ dispatch:
         noxPrintStack(vm);
 #endif
 #ifdef DEBUG_TRACE_EXECUTION
-        noxDisassembleInstruction(vm, &frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code.values));
+        noxDisassembleInstruction(vm, &frame->closure->function->chunk, (int)(ip - frame->closure->function->chunk.code.values));
 #endif
 
-        uint8_t instruction;
         switch (instruction = READ_BYTE()) {
-            case OP_CONSTANT: {
+            CASE(OP_CONSTANT) {
                 PUSH(READ_CONSTANT());
-                break;
+                DISPATCH();
             }
-            case OP_NIL: {
+            CASE(OP_NIL) {
                 PUSH(NIL_VAL);
-                break;
+                DISPATCH();
             }
-            case OP_TRUE: {
+            CASE(OP_TRUE) {
                 PUSH(BOOL_VAL(true));
-                break;
+                DISPATCH();
             }
-            case OP_FALSE: {
+            CASE(OP_FALSE) {
                 PUSH(BOOL_VAL(false));
-                break;
+                DISPATCH();
             }
-            case OP_POP: {
+            CASE(OP_POP) {
                 DROP();
-                break;
+                DISPATCH();
             }
-            case OP_GET_LOCAL: {
-                PUSH(frame->slots[READ_BYTE()]);
-                break;
+            CASE(OP_GET_LOCAL) {
+                PUSH(slots[READ_BYTE()]);
+                DISPATCH();
             }
-            case OP_SET_LOCAL: {
-                frame->slots[READ_BYTE()] = PEEK1();
-                break;
+            CASE(OP_SET_LOCAL) {
+                slots[READ_BYTE()] = PEEK1();
+                DISPATCH();
             }
-            case OP_GET_UPVALUE: {
+            CASE(OP_GET_UPVALUE) {
                 PUSH(*frame->closure->upvalues[READ_BYTE()]->location);
-                break;
+                DISPATCH();
             }
-            case OP_SET_UPVALUE: {
+            CASE(OP_SET_UPVALUE) {
                 *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
-                break;
+                DISPATCH();
             }
-            case OP_CLOSE_UPVALUE: {
+            CASE(OP_CLOSE_UPVALUE) {
                 closeUpvalues(vm, vm->stackTop - 1);
                 DROP();
-                break;
+                DISPATCH();
             }
-            case OP_GET_GLOBAL: {
-                ObjString *identifier = READ_STRING();
-                Value value;
-                if (!noxTableGet(&vm->globals, identifier, &value)) {
-                    runtimeError(vm, "Undefined variable '%s'", identifier->chars);
+            CASE(OP_GET_GLOBAL) {
+                uint16_t slot = READ_SHORT();
+                Value value = vm->globalValues.values[slot];
+                if (value.type == VAL_UNDEFINED) {
+                    SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 PUSH(value);
-                break;
+                DISPATCH();
             }
-            case OP_DEFINE_GLOBAL: {
-                ObjString *identifier = READ_STRING();
-                noxTableSet(vm, &vm->globals, identifier, PEEK1());
+            CASE(OP_DEFINE_GLOBAL) {
+                vm->globalValues.values[READ_SHORT()] = PEEK1();
                 DROP();
-                break;
+                DISPATCH();
             }
-            case OP_SET_GLOBAL: {
-                ObjString *identifier = READ_STRING();
-                if (noxTableSet(vm, &vm->globals, identifier, PEEK1())) {
-                    noxTableDel(&vm->globals, identifier);
-                    runtimeError(vm, "Undefined variable '%s'", identifier->chars);
+            CASE(OP_SET_GLOBAL) {
+                uint16_t slot = READ_SHORT();
+                if (vm->globalValues.values[slot].type == VAL_UNDEFINED) {
+                    SYNC_IP(), runtimeError(vm, "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
-                break;
+                vm->globalValues.values[slot] = PEEK1();
+                DISPATCH();
             }
-            case OP_EQUAL: {
+            CASE(OP_EQUAL) {
                 Value b = POP();
                 Value a = POP();
                 PUSH(BOOL_VAL(noxValuesEqual(a, b)));
-                break;
+                DISPATCH();
             }
-            case OP_NOT_EQUAL: {
+            CASE(OP_NOT_EQUAL) {
                 Value b = POP();
                 Value a = POP();
                 PUSH(BOOL_VAL(!noxValuesEqual(a, b)));
-                break;
+                DISPATCH();
             }
-            case OP_GREATER: {
+            CASE(OP_GREATER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a > b));
-                break;
+                DISPATCH();
             }
-            case OP_GREATER_EQUAL: {
+            CASE(OP_GREATER_EQUAL) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a >= b));
-                break;
+                DISPATCH();
             }
-            case OP_LESS: {
+            CASE(OP_LESS) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a < b));
-                break;
+                DISPATCH();
             }
-            case OP_LESS_EQUAL: {
+            CASE(OP_LESS_EQUAL) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(BOOL_VAL(a <= b));
-                break;
+                DISPATCH();
             }
-            case OP_ADD: {
+            CASE(OP_ADD) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a + b));
-                break;
+                DISPATCH();
             }
-            case OP_SUBTRACT: {
+            CASE(OP_SUBTRACT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a - b));
-                break;
+                DISPATCH();
             }
-            case OP_MULTIPLY: {
+            CASE(OP_MULTIPLY) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a * b));
-                break;
+                DISPATCH();
             }
-            case OP_DIVIDE: {
+            CASE(OP_DIVIDE) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(a / b));
-                break;
+                DISPATCH();
             }
-            case OP_MODULO: {
+            CASE(OP_MODULO) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -808,31 +919,31 @@ dispatch:
                     r = 0.0;  // Normalize -0 so `-6 % 3` prints 0.
                 }
                 PUSH(NUMBER_VAL(r));
-                break;
+                DISPATCH();
             }
-            case OP_POWER: {
+            CASE(OP_POWER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    runtimeError(vm, "Operands must be numbers");
+                    SYNC_IP(), runtimeError(vm, "Operands must be numbers");
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
                 PUSH(NUMBER_VAL(pow(a, b)));
-                break;
+                DISPATCH();
             }
-            case OP_NOT: {
+            CASE(OP_NOT) {
                 vm->stackTop[-1] = BOOL_VAL(noxValueFalsey(PEEK1()));
-                break;
+                DISPATCH();
             }
-            case OP_NEGATE: {
+            CASE(OP_NEGATE) {
                 if (!IS_NUMBER(PEEK1())) {
-                    runtimeError(vm, "Operand must be a number");
+                    SYNC_IP(), runtimeError(vm, "Operand must be a number");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK1()));
-                break;
+                DISPATCH();
             }
-            case OP_CONCAT: {
+            CASE(OP_CONCAT) {
                 // Replace the operands with their string forms in place, so
                 // the new strings stay reachable while the result is built.
                 vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
@@ -850,9 +961,9 @@ dispatch:
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));
-                break;
+                DISPATCH();
             }
-            case OP_LENGTH: {
+            CASE(OP_LENGTH) {
                 Value a = PEEK1();
                 int length;
                 if (IS_STRING(a)) {
@@ -862,63 +973,63 @@ dispatch:
                 } else if (IS_MAP(a)) {
                     length = AS_MAP(a)->live;
                 } else {
-                    runtimeError(vm, "Operand must be a string, list or map");
+                    SYNC_IP(), runtimeError(vm, "Operand must be a string, list or map");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(length);
-                break;
+                DISPATCH();
             }
-            case OP_NEW_LIST: {
+            CASE(OP_NEW_LIST) {
                 ObjList *list = noxNewList(vm);
                 PUSH(OBJ_VAL(list));
-                break;
+                DISPATCH();
             }
-            case OP_LIST_APPEND: {
+            CASE(OP_LIST_APPEND) {
                 // The list stays on the stack below the value while it grows.
                 noxWriteValueArray(vm, &AS_LIST(PEEK2())->items, PEEK1());
                 DROP();
-                break;
+                DISPATCH();
             }
-            case OP_NEW_MAP: {
+            CASE(OP_NEW_MAP) {
                 ObjMap *map = noxNewMap(vm);
                 PUSH(OBJ_VAL(map));
-                break;
+                DISPATCH();
             }
-            case OP_MAP_INSERT: {
+            CASE(OP_MAP_INSERT) {
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
-                    runtimeError(vm, "%s", error);
+                    SYNC_IP(), runtimeError(vm, "%s", error);
                     goto handleError;
                 }
                 DROP();
                 DROP();
-                break;
+                DISPATCH();
             }
-            case OP_GET_INDEX: {
+            CASE(OP_GET_INDEX) {
                 Value result;
                 const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
-                    runtimeError(vm, "%s", error);
+                    SYNC_IP(), runtimeError(vm, "%s", error);
                     goto handleError;
                 }
                 DROP();
                 vm->stackTop[-1] = result;
-                break;
+                DISPATCH();
             }
-            case OP_SET_INDEX: {
+            CASE(OP_SET_INDEX) {
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
-                    runtimeError(vm, "%s", error);
+                    SYNC_IP(), runtimeError(vm, "%s", error);
                     goto handleError;
                 }
                 // Like any assignment, this leaves the assigned value.
                 vm->stackTop[-3] = PEEK1();
                 DROP();
                 DROP();
-                break;
+                DISPATCH();
             }
-            case OP_FOR_ITER: {
-                Value *iterable = &frame->slots[READ_BYTE()];
+            CASE(OP_FOR_ITER) {
+                Value *iterable = &slots[READ_BYTE()];
                 Value *state = iterable + 1;  // The position, a hidden local too.
                 int names = READ_BYTE();
                 uint16_t offset = READ_SHORT();
@@ -927,8 +1038,8 @@ dispatch:
                 if (IS_LIST(*iterable)) {
                     ObjList *list = AS_LIST(*iterable);
                     if (position >= list->items.count) {
-                        frame->ip += offset;
-                        break;
+                        ip += offset;
+                        DISPATCH();
                     }
                     if (names == 2) {
                         PUSH(NUMBER_VAL(position));
@@ -938,8 +1049,8 @@ dispatch:
                 } else if (IS_MAP(*iterable)) {
                     Value key, value;
                     if (!noxMapNext(AS_MAP(*iterable), &position, &key, &value)) {
-                        frame->ip += offset;
-                        break;
+                        ip += offset;
+                        DISPATCH();
                     }
                     PUSH(key);
                     if (names == 2) {
@@ -949,8 +1060,8 @@ dispatch:
                 } else if (IS_STRING(*iterable)) {
                     ObjString *string = AS_STRING(*iterable);
                     if (position >= string->length) {
-                        frame->ip += offset;
-                        break;
+                        ip += offset;
+                        DISPATCH();
                     }
                     if (names == 2) {
                         PUSH(NUMBER_VAL(position));
@@ -963,46 +1074,47 @@ dispatch:
                     // loop value. The resume's result takes the fiber's slot.
                     ObjFiber *fiber = AS_FIBER(*iterable);
                     if (fiber->status == FIBER_DONE) {
-                        frame->ip += offset;
-                        break;
+                        ip += offset;
+                        DISPATCH();
                     }
                     if (names == 2) {
                         PUSH(NUMBER_VAL(position));
                     }
                     PUSH(OBJ_VAL(fiber));
+                    SYNC_IP();
                     if (!resumeFiber(vm, fiber, 0)) {
                         goto handleError;
                     }
                     if (fiber->status == FIBER_DONE) {
                         vm->stackTop -= names == 2 ? 2 : 1;
-                        frame->ip += offset;
-                        break;
+                        ip += offset;
+                        DISPATCH();
                     }
                     *state = NUMBER_VAL(position + 1);
                 } else {
-                    runtimeError(vm, "Can only iterate over lists, maps, strings and fibers");
+                    SYNC_IP(), runtimeError(vm, "Can only iterate over lists, maps, strings and fibers");
                     goto handleError;
                 }
-                break;
+                DISPATCH();
             }
-            case OP_IMPORT: {
+            CASE(OP_IMPORT) {
                 ObjString *name = READ_STRING();
 
                 Value cached;
                 if (noxTableGet(&vm->modules, name, &cached)) {
                     PUSH(cached);
-                    break;
+                    DISPATCH();
                 }
 
                 for (int i = 0; i < vm->frameCount; i++) {
                     if (vm->frames[i].module == name) {
-                        runtimeError(vm, "Cyclic import of module '%s'", name->chars);
+                        SYNC_IP(), runtimeError(vm, "Cyclic import of module '%s'", name->chars);
                         goto handleError;
                     }
                 }
 
                 if (vm->config.load == NULL) {
-                    runtimeError(vm, "Cannot import module '%s' without a module loader", name->chars);
+                    SYNC_IP(), runtimeError(vm, "Cannot import module '%s' without a module loader", name->chars);
                     goto handleError;
                 }
 
@@ -1019,7 +1131,7 @@ dispatch:
                         vm->errorHasValue = false;
                         raiseValue(vm, vm->errorValue);
                     } else {
-                        runtimeError(vm, "%s", vm->errorMessage);
+                        SYNC_IP(), runtimeError(vm, "%s", vm->errorMessage);
                     }
                     goto handleError;
                 }
@@ -1027,7 +1139,7 @@ dispatch:
                 Value source = vm->stackTop > vm->stack + base ? vm->stackTop[-1] : NIL_VAL;
                 vm->stackTop = vm->stack + base;
                 if (!found || !IS_STRING(source)) {
-                    runtimeError(vm, "Cannot find module '%s'", name->chars);
+                    SYNC_IP(), runtimeError(vm, "Cannot find module '%s'", name->chars);
                     goto handleError;
                 }
 
@@ -1037,25 +1149,26 @@ dispatch:
                 ObjFunction *function = noxCompileModule(vm, name->chars, AS_STRING(source)->chars);
                 if (function == NULL) {
                     DROP();
-                    runtimeError(vm, "Cannot compile module '%s'", name->chars);
+                    SYNC_IP(), runtimeError(vm, "Cannot compile module '%s'", name->chars);
                     goto handleError;
                 }
                 vm->stackTop[-1] = OBJ_VAL(function);
                 ObjClosure *closure = noxNewClosure(vm, function);
                 vm->stackTop[-1] = OBJ_VAL(closure);
 
+                SYNC_IP();
                 if (!callValue(vm, OBJ_VAL(closure), 0)) {
                     goto handleError;
                 }
-                frame = &vm->frames[vm->frameCount - 1];
+                LOAD_FRAME();
                 frame->module = name;
-                break;
+                DISPATCH();
             }
-            case OP_TRY: {
+            CASE(OP_TRY) {
                 uint16_t offset = READ_SHORT();
                 if (vm->handlerCount == vm->handlerCapacity) {
                     if (vm->handlerCount == NOX_MAX_TRY) {
-                        runtimeError(vm, "Too many nested try blocks");
+                        SYNC_IP(), runtimeError(vm, "Too many nested try blocks");
                         goto handleError;
                     }
                     int capacity = vm->handlerCapacity < 8 ? 8 : vm->handlerCapacity * 2;
@@ -1065,54 +1178,55 @@ dispatch:
                 TryHandler *handler = &vm->handlers[vm->handlerCount++];
                 handler->frameCount = vm->frameCount;
                 handler->stackSlot = (int)(vm->stackTop - vm->stack);
-                handler->ip = frame->ip + offset;
-                break;
+                handler->ip = ip + offset;
+                DISPATCH();
             }
-            case OP_END_TRY: {
+            CASE(OP_END_TRY) {
                 vm->handlerCount--;
-                break;
+                DISPATCH();
             }
-            case OP_DUP2: {
+            CASE(OP_DUP2) {
                 Value a = PEEK2();
                 Value b = PEEK1();
                 PUSH(a);
                 PUSH(b);
-                break;
+                DISPATCH();
             }
-            case OP_JUMP: {
+            CASE(OP_JUMP) {
                 uint16_t offset = READ_SHORT();
-                frame->ip += offset;
-                break;
+                ip += offset;
+                DISPATCH();
             }
-            case OP_AND: {
+            CASE(OP_AND) {
                 uint16_t offset = READ_SHORT();
                 if (noxValueFalsey(PEEK1()))
-                    frame->ip += offset;
+                    ip += offset;
 
-                break;
+                DISPATCH();
             }
-            case OP_OR: {
+            CASE(OP_OR) {
                 uint16_t offset = READ_SHORT();
                 if (!noxValueFalsey(PEEK1()))
-                    frame->ip += offset;
+                    ip += offset;
 
-                break;
+                DISPATCH();
             }
-            case OP_LOOP: {
+            CASE(OP_LOOP) {
                 uint16_t offset = READ_SHORT();
-                frame->ip -= offset;
-                break;
+                ip -= offset;
+                DISPATCH();
             }
-            case OP_CALL: {
+            CASE(OP_CALL) {
                 uint8_t argCount = READ_BYTE();
+                SYNC_IP();
                 if (!callValue(vm, PEEKN(argCount), argCount)) {
                     goto handleError;
                 }
 
-                frame = &vm->frames[vm->frameCount - 1];
-                break;
+                LOAD_FRAME();
+                DISPATCH();
             }
-            case OP_CLOSURE: {
+            CASE(OP_CLOSURE) {
                 ObjFunction *function = AS_FUNCTION(READ_CONSTANT());
                 PUSH(OBJ_VAL(function));
                 ObjClosure *closure = noxNewClosure(vm, function);
@@ -1124,26 +1238,27 @@ dispatch:
                     uint8_t index = READ_BYTE();
 
                     if (isLocal) {
-                        closure->upvalues[i] = captureUpvalue(vm, frame->slots + index);
+                        closure->upvalues[i] = captureUpvalue(vm, slots + index);
                     } else {
                         closure->upvalues[i] = frame->closure->upvalues[index];
                     }
                 }
-                break;
+                DISPATCH();
             }
-            case OP_YIELD: {
+            CASE(OP_YIELD) {
                 if (vm->fiber == NULL) {
-                    runtimeError(vm, "Cannot yield outside of a fiber");
+                    SYNC_IP(), runtimeError(vm, "Cannot yield outside of a fiber");
                     goto handleError;
                 }
                 if (baseFrame != 0) {
-                    runtimeError(vm, "Cannot yield across a native call");
+                    SYNC_IP(), runtimeError(vm, "Cannot yield across a native call");
                     goto handleError;
                 }
                 // The yielded value is on top; resumeFiber takes it.
+                SYNC_IP();
                 return RUN_YIELD;
             }
-            case OP_RETURN: {
+            CASE(OP_RETURN) {
                 Value result = POP();
                 ObjString *module = frame->module;
 
@@ -1167,8 +1282,8 @@ dispatch:
                     return NOX_OK;
                 }
 
-                frame = &vm->frames[vm->frameCount - 1];
-                break;
+                LOAD_FRAME();
+                DISPATCH();
             }
         }
     }
@@ -1181,9 +1296,9 @@ handleError:
         TryHandler *handler = &vm->handlers[--vm->handlerCount];
         closeUpvalues(vm, vm->stack + handler->stackSlot);
         vm->frameCount = handler->frameCount;
-        frame = &vm->frames[vm->frameCount - 1];
         vm->stackTop = vm->stack + handler->stackSlot;
-        frame->ip = handler->ip;
+        vm->frames[vm->frameCount - 1].ip = handler->ip;
+        LOAD_FRAME();
 
         Value error = vm->errorValue;
         vm->errorValue = NIL_VAL;
@@ -1194,6 +1309,10 @@ handleError:
 
     return NOX_RUNTIME_ERROR;
 
+#undef DISPATCH
+#undef CASE
+#undef LOAD_FRAME
+#undef SYNC_IP
 #undef READ_STRING
 #undef READ_CONSTANT
 #undef READ_SHORT
@@ -1207,6 +1326,10 @@ handleError:
 
     return NOX_OK;
 }
+
+#if NOX_COMPUTED_GOTO
+    #pragma GCC diagnostic pop
+#endif
 
 /* Interpreter */
 

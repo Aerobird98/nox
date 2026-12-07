@@ -171,6 +171,8 @@ static void markRoots(VM *vm) {
 
     noxMarkValue(vm, vm->errorValue);
     markTable(vm, &vm->globals);
+    markArray(vm, &vm->globalValues);
+    markArray(vm, &vm->globalNames);
     markTable(vm, &vm->modules);
     noxMarkCompilerRoots(vm);
 }

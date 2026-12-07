@@ -1,0 +1,5 @@
+// Integers print without a fraction; large and fractional ones like %.14g.
+print(0, -0, 1, -1, 123456789, -987654321); // Expect: 0 -0 1 -1 123456789 -987654321
+print(99999999999999, 100000000000000, -100000000000000); // Expect: 99999999999999 1e+14 -1e+14
+print(1.5, -2.25, 0.1, 10 ** 20, 1 / 0, -1 / 0); // Expect: 1.5 -2.25 0.1 1e+20 inf -inf
+print("k" .. 7, str(-42)); // Expect: k7 -42

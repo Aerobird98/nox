@@ -85,7 +85,11 @@ struct NoxVM {
     Value *stackTop;
     int stackCapacity;
 
+    // Globals live in an array, indexed by slot numbers that the compiler
+    // resolves once; the table maps each name to its slot (a number).
     Table globals;
+    ValueArray globalValues;
+    ValueArray globalNames;
     Table strings;
     Table modules;  // Imported modules: name -> the value the module returned.
 
@@ -145,6 +149,7 @@ NoxResult noxCall(VM *vm, int argCount);
 
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.
+int noxGlobalSlot(VM *vm, ObjString *name);
 ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure);
 void noxFreeExecState(VM *vm, ExecState *state);
 

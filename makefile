@@ -133,3 +133,8 @@ sanitize: clean
 	@ python3 tools/test.py ./$(NM) tests
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/embed
+
+# Time the benchmarks in bench/ (an optimized build; needs Python 3).
+.PHONY: bench
+bench: $(NM)
+	@ python3 tools/bench.py
