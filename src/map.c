@@ -176,6 +176,31 @@ bool noxMapGet(ObjMap *map, Value key, Value *value) {
     return true;
 }
 
+bool noxMapLookup(ObjMap *map, Value key, Value *value) {
+    do {
+        if (noxMapGet(map, key, value)) {
+            return true;
+        }
+        map = map->parent;
+    } while (map != NULL);
+    return false;
+}
+
+bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent) {
+    int length = 1;
+    for (ObjMap *ancestor = parent; ancestor != NULL; ancestor = ancestor->parent) {
+        if (ancestor == map || ++length > NOX_MAX_PARENTS) {
+            return false;
+        }
+    }
+
+    map->parent = parent;
+    if (parent != NULL) {
+        noxBarrierObject(vm, parent);
+    }
+    return true;
+}
+
 bool noxMapRoom(VM *vm, ObjMap *map) {
     // The entries are the bulk of a map; the index grows about when they do.
     if (map->entryCount < map->entryCapacity) {

@@ -501,6 +501,25 @@ NoxType nox_get_field(NoxVM *vm, int index, const char *name) {
     return nox_type(vm, -1);
 }
 
+bool nox_set_parent(NoxVM *vm, int index) {
+    Value *slot = noxApiSlot(vm, index);
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+    Value parent = vm->stackTop[-1];
+    bool ok = slot != NULL && IS_MAP(*slot) && (IS_NIL(parent) || IS_MAP(parent)) &&
+              noxMapSetParent(vm, AS_MAP(*slot), IS_NIL(parent) ? NULL : AS_MAP(parent));
+    vm->stackTop--;
+    return ok;
+}
+
+NoxType nox_get_parent(NoxVM *vm, int index) {
+    Value *slot = noxApiSlot(vm, index);
+    ObjMap *parent = slot != NULL && IS_MAP(*slot) ? AS_MAP(*slot)->parent : NULL;
+    noxPush(vm, parent != NULL ? OBJ_VAL(parent) : NIL_VAL);
+    return nox_type(vm, -1);
+}
+
 bool nox_set_field(NoxVM *vm, int index, const char *name) {
     Value *slot = noxApiSlot(vm, index);
     Value container = slot != NULL ? *slot : NIL_VAL;

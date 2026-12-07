@@ -438,6 +438,25 @@ static void testUserdata(void) {
     CHECK(nox_eval(vm, "script", "print(q->length()); try { q->x(); } else e { print(e.message); } try { q->z(); } else e { print(e.message); }") == NOX_OK);
     CHECK(strcmp(output, "125\nCan only call functions and fibers (got a number)\nA point has no field 'z'\n") == 0);
 
+    // The shared fields can have a parent: what a type does not have
+    // itself comes from there, before the getter is asked.
+    nox_new_map(vm);
+    nox_push_string(vm, "shape");
+    nox_set_field(vm, -2, "family");
+    nox_get_global(vm, "q");
+    CHECK(nox_get_field(vm, -1, "length") == NOX_TYPE_FUNCTION);
+    nox_pop(vm, 2);
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointLength, "length");
+    nox_set_field(vm, -2, "length");
+    nox_push_value(vm, -2);
+    CHECK(nox_set_parent(vm, -2));
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    nox_pop(vm, 1);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(q.family, q->length(), q.x);") == NOX_OK);
+    CHECK(strcmp(output, "shape 125 5\n") == 0);
+
     // Each point has its own, and they survive the collector moving on.
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "var points = for i in range(300) { Point(i, i * 2) }; var sum = 0; for point in points { point.x += 1; sum += point.x + point.y; } print(sum, p.x);") == NOX_OK);
@@ -486,6 +505,109 @@ static int sumList(NoxVM *vm, int argc) {
     }
     nox_push_number(vm, total);
     return 1;
+}
+
+// inherit(map, parent): makes [parent] the parent of [map], returns [map].
+static int inherit(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_push_value(vm, 2);
+    if (!nox_set_parent(vm, 1)) {
+        return nox_error(vm, "Cannot inherit");
+    }
+    nox_push_value(vm, 1);
+    return 1;
+}
+
+// parent(map): the parent of [map] or nil.
+static int parentOf(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_get_parent(vm, 1);
+    return 1;
+}
+
+static void testParents(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "inherit", inherit);
+    nox_register(vm, "parent", parentOf);
+
+    // Reads go on to the parent; writes stay in the map itself.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "var Enemy = [hp = 10, hit = fun(self, n) { self.hp -= n; return self; }];\n"
+                   "var e = inherit([x = 3], Enemy);\n"
+                   "e->hit(4);\n"
+                   "print(e.hp, Enemy.hp, e.x, e[\"hit\"] == Enemy.hit, e.missing);\n"
+                   "print(parent(e) == Enemy, parent(Enemy));") == NOX_OK);
+    CHECK(strcmp(output, "6 10 3 true nil\ntrue nil\n") == 0);
+
+    // Length, iteration and printing see own keys only.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "var names = for name, value in e { name };\n"
+                   "print(#e, names, e);") == NOX_OK);
+    CHECK(strcmp(output, "2 [\"x\", \"hp\"] [\"x\" = 3, \"hp\" = 6]\n") == 0);
+
+    // Removing an own key lets the parent's value show again, and a change
+    // of the parent is seen by every child right away.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "e.hp = nil; print(e.hp, #e);\n"
+                   "Enemy.roar = fun(self) { return \"roar \" .. self.x; };\n"
+                   "print(e->roar());") == NOX_OK);
+    CHECK(strcmp(output, "10 1\nroar 3\n") == 0);
+
+    // A chain: the nearest one wins, and a missing method is still named.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "var Boss = inherit([hp = 100, roar = fun(self) { return \"ROAR\"; }], Enemy);\n"
+                   "var b = inherit([x = 0], Boss);\n"
+                   "print(b.hp, b->roar(), b->hit(1).hp, Boss.hp, parent(parent(b)) == Enemy);\n"
+                   "try { b->fly(); } else error { print(error.message); }") == NOX_OK);
+    CHECK(strcmp(output, "100 ROAR 99 100 true\nCan only call functions and fibers (method 'fly' is nil)\n") == 0);
+
+    // No cycles, no endless chains, and nil takes the parent away.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "try { inherit(Enemy, b); } else error { print(error.message); }\n"
+                   "try { inherit(Enemy, Enemy); } else error { print(error.message); }\n"
+                   "var chain = [depth = 0];\n"
+                   "var count = 0;\n"
+                   "try { for { chain = inherit([=], chain); count += 1; } } else error { print(count, chain.depth); }\n"
+                   "inherit(b, nil); print(b.hp, parent(b));") == NOX_OK);
+    CHECK(strcmp(output, "Cannot inherit\nCannot inherit\n63 0\n99 nil\n") == 0);
+
+    // Parents are kept alive by their children alone, through collections
+    // that run while the chain is being built.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "fun make(n) { var top = [level = 0]; for i in range(1, n) { top = inherit([level = i], top); } return inherit([=], top); }\n"
+                   "var kept = for i in range(200) { make(40) };\n"
+                   "var junk = for i in range(20000) { [i] }; junk = nil;\n"
+                   "var sum = 0; for item in kept { sum += item.level + parent(parent(item)).level; }\n"
+                   "print(sum);") == NOX_OK);
+    nox_gc_collect(vm);
+    CHECK(strcmp(output, "15400\n") == 0);
+
+    // The host's own reads follow the chain too.
+    nox_get_global(vm, "e");
+    CHECK(nox_get_field(vm, -1, "hit") == NOX_TYPE_FUNCTION);
+    CHECK(nox_get_parent(vm, -2) == NOX_TYPE_MAP);
+    CHECK(nox_get_field(vm, -1, "hp") == NOX_TYPE_NUMBER);
+    nox_pop(vm, 4);
+
+    // Only maps have parents.
+    nox_push_number(vm, 1);
+    nox_new_map(vm);
+    CHECK(!nox_set_parent(vm, -2));
+    CHECK(nox_get_top(vm) == 1);
+    CHECK(nox_get_parent(vm, -1) == NOX_TYPE_NIL);
+    nox_new_map(vm);
+    nox_push_number(vm, 2);
+    CHECK(!nox_set_parent(vm, -2));
+    nox_pop(vm, 3);
+    CHECK(nox_get_top(vm) == 0);
+
+    nox_free(vm);
 }
 
 static void testCollections(void) {
@@ -1095,6 +1217,7 @@ int main(void) {
     testStackAndGlobals();
     testHandles();
     testUserdata();
+    testParents();
     testCollections();
     testTryCatch();
     testImport();
