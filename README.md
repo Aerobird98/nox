@@ -504,6 +504,24 @@ Nox lives on [Github](). To play around with it, sync it down then:
 - Run `make test` to build and run the test suite (needs Python 3).
 - Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
 
+The source is split into a small library and a command line interpreter:
+
+- `include/nox.h` – the public C API, the only header an embedding application needs.
+- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`). Internal names are prefixed with `nox`, public ones with `nox_`.
+- `cli/` – the `nox` executable, built only on top of `nox.h`.
+- `examples/embed.c` – a minimal embedding example (`make example`).
+
+Embedding Nox looks like this:
+
+```c
+#include "nox.h"
+
+NoxVM *vm = nox_new();
+nox_open_base(vm);
+nox_eval(vm, "script", "print(\"Hello from Nox!\");");
+nox_free(vm);
+```
+
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately.
 
 If you run it with a single _argument_, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension. Actualy the compiler do not complain if you pass it any other file extension as long as it contains valid source code.

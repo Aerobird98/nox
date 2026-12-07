@@ -10,6 +10,12 @@ CP ?= install -C -m 755
 # Command used to delete files.
 RM ?= rm -f
 
+# Command used to create directories.
+MKDIR ?= mkdir -p
+
+# Archiver used to build the static library.
+AR ?= ar
+
 # Compiler.
 CC ?= gcc
 
@@ -33,47 +39,80 @@ endif
 LIBDIR := $(DESTDIR)/lib
 BINDIR := $(DESTDIR)/bin
 INCDIR := $(DESTDIR)/include
+OBJDIR := build
 
-# Files.
-HEADERS := $(wildcard *.h)
-SOURCES := $(wildcard *.c)
-OBJECTS := $(notdir $(SOURCES:.c=.o))
-
-# Compile all object files.
-%.o: %.c $(HEADERS)
-	@ $(CC) -c $(CFLAGS) -o $@ $<
-
-# Link all object files.
-$(NM): $(OBJECTS)
-	@ $(CC) $(LDFLAGS) $^ -o $@
+# The library (src/) is built into libnox.a, the command line interpreter
+# (cli/) links against it and only uses the public header include/nox.h.
+LIB         := $(OBJDIR)/libnox.a
+LIB_HEADERS := $(wildcard include/*.h src/*.h)
+LIB_SOURCES := $(wildcard src/*.c)
+LIB_OBJECTS := $(patsubst src/%.c,$(OBJDIR)/src/%.o,$(LIB_SOURCES))
+CLI_SOURCES := $(wildcard cli/*.c)
+CLI_OBJECTS := $(patsubst cli/%.c,$(OBJDIR)/cli/%.o,$(CLI_SOURCES))
 
 # Build all targets.
 .PHONY: all
 all: $(NM)
 
+# Compile library object files.
+$(OBJDIR)/src/%.o: src/%.c $(LIB_HEADERS)
+	@ $(MKDIR) $(dir $@)
+	@ $(CC) -c $(CFLAGS) -Iinclude -o $@ $<
+
+# Compile command line interpreter object files (public header only).
+$(OBJDIR)/cli/%.o: cli/%.c include/nox.h
+	@ $(MKDIR) $(dir $@)
+	@ $(CC) -c $(CFLAGS) -Iinclude -o $@ $<
+
+# Archive the static library.
+$(LIB): $(LIB_OBJECTS)
+	@ $(RM) $@
+	@ $(AR) rcs $@ $^
+
+# Link the command line interpreter.
+$(NM): $(CLI_OBJECTS) $(LIB)
+	@ $(CC) $(LDFLAGS) $^ -o $@
+
+# Build the embedding example against the public API.
+$(OBJDIR)/embed: examples/embed.c include/nox.h $(LIB)
+	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) examples/embed.c $(LIB) -o $@
+
+.PHONY: example
+example: $(OBJDIR)/embed
+
+# Build only the library.
+.PHONY: lib
+lib: $(LIB)
+
 # Install all built files.
 .PHONY: install
-install: $(NM)
+install: $(NM) $(LIB)
 	@ $(CP) $(NM) $(BINDIR)/
+	@ install -C -m 644 $(LIB) $(LIBDIR)/
+	@ install -C -m 644 include/nox.h $(INCDIR)/
 
 # Uninstall all built files.
 .PHONY: uninstall
 uninstall:
 	@ $(RM) $(BINDIR)/$(NM)
+	@ $(RM) $(LIBDIR)/libnox.a
+	@ $(RM) $(INCDIR)/nox.h
 
 # Clean all built files.
 .PHONY: clean
 clean:
-	@ $(RM) $(OBJECTS)
+	@ $(RM) -r $(OBJDIR)
 	@ $(RM) $(NM)
 
 # Run the end-to-end test suite.
 .PHONY: test
-test: $(NM)
+test: $(NM) $(OBJDIR)/embed
 	@ python3 tools/test.py ./$(NM) tests
+	@ ./$(OBJDIR)/embed
 
 # Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
 .PHONY: sanitize
 sanitize: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM)
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed
 	@ python3 tools/test.py ./$(NM) tests
+	@ ./$(OBJDIR)/embed
