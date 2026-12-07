@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Runs the benchmarks in bench/ and prints the best wall-clock time of each.
 
-Usage: python3 tools/bench.py [--runs N] [--lua] [--python] [--save FILE] [--compare FILE] [names...]
+Usage: python3 tools/bench.py [--runs N] [--lua] [--wren] [--python] [--save FILE] [--compare FILE] [names...]
 
 Each bench/NAME.nox is run N times (default 5) with the nox binary; the best
-time is reported. --lua and --python also time bench/NAME.lua and
-bench/NAME.py (idiomatic versions of the same program) as reference points;
---lua runs `lua` (or --lua-bin). --save writes the results as JSON, and --compare
+time is reported. --lua, --wren and --python also time bench/NAME.lua,
+bench/NAME.wren and bench/NAME.py (idiomatic versions of the same program) as
+reference points; --lua runs `lua` (or --lua-bin) and --wren runs `wren_cli`
+(or --wren-bin). --save writes the results as JSON, and --compare
 shows the speedup over results saved earlier (for example on master).
 """
 
@@ -42,6 +43,8 @@ def main():
     parser.add_argument("--python", action="store_true")
     parser.add_argument("--lua", action="store_true")
     parser.add_argument("--lua-bin", default="lua")
+    parser.add_argument("--wren", action="store_true")
+    parser.add_argument("--wren-bin", default="wren_cli")
     parser.add_argument("--save")
     parser.add_argument("--compare")
     parser.add_argument("names", nargs="*")
@@ -60,6 +63,8 @@ def main():
     references = []
     if args.lua:
         references.append(("lua", ".lua", [args.lua_bin]))
+    if args.wren:
+        references.append(("wren", ".wren", [args.wren_bin]))
     if args.python:
         references.append(("python", ".py", [sys.executable]))
     for title, _, _ in references:
