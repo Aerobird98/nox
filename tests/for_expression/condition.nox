@@ -1,0 +1,1 @@
+var a = for x < 3 { x }; // Expect syntax error: Expect 'in': a for expression is 'for name in iterable { value }' near '<'.

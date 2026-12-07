@@ -1452,6 +1452,7 @@ static void dot(Compiler *compiler, bool canAssign) {
 }
 
 static void funLiteral(Compiler *compiler, bool canAssign);
+static void addHiddenLocal(Compiler *compiler);
 
 // `yield value` suspends the running fiber, handing [value] (nil if left
 // out) to whoever resumed it; it evaluates to the value of the next resume.
@@ -1478,6 +1479,9 @@ static void yield(Compiler *compiler, bool canAssign) {
     }
     emitOp(compiler, OP_YIELD);
 }
+
+// The most names one declaration or assignment can list.
+#define MAX_TARGETS 16
 
 /* Compiler -> Conditional expressions */
 
@@ -1640,6 +1644,156 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
     leaveNesting(parser, 1);
 }
 
+// Compiles the body of a for expression, appending its value to the list in
+// [listSlot]. A body that is an `if` may leave out the `else`: an iteration
+// that takes no branch adds nothing, which filters the elements.
+static void collectValue(Compiler *compiler, int listSlot) {
+    Parser *parser = compiler->parser;
+    if (!enterNesting(parser, 1)) {
+        return;
+    }
+
+    if (match(parser, TOKEN_IF)) {
+        expression(compiler);
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+        int thenJump = emitJump(compiler, OP_JUMP_IF_FALSE);
+        collectValue(compiler, listSlot);
+        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
+
+        if (match(parser, TOKEN_ELSE)) {
+            int elseJump = emitJump(compiler, OP_JUMP);
+            patchJump(compiler, thenJump);
+            if (check(parser, TOKEN_IF)) {
+                collectValue(compiler, listSlot);
+            } else {
+                consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+                collectValue(compiler, listSlot);
+                consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
+            }
+            patchJump(compiler, elseJump);
+        } else {
+            patchJump(compiler, thenJump);
+        }
+    } else if (check(parser, TOKEN_RIGHT_BRACE)) {
+        syntaxErrorAtCurrent(parser, "Expect expression: the body of a for expression needs a value");
+    } else {
+        emitOp(compiler, OP_GET_LOCAL);
+        emitByte(compiler, (uint8_t)listSlot);
+        expression(compiler);
+        if (check(parser, TOKEN_SEMICOLON)) {
+            syntaxErrorAtCurrent(parser, "The body of a for expression is a single expression without ';'");
+        }
+        emitOp(compiler, OP_LIST_APPEND);
+        emitOp(compiler, OP_POP);
+    }
+
+    leaveNesting(parser, 1);
+}
+
+// `for name in iterable { value }` where an expression is expected: a new
+// list of the body's value in each iteration.
+//
+// The loop needs real local variables, and a local's index is its stack slot.
+// In the middle of an expression there may be temporaries on the stack, and
+// declared variables whose initializer this is: the temporaries are covered
+// by hidden locals for the duration and the pending variables set aside.
+//
+//         OP_NEW_LIST              (hidden local: the result)
+//         <iterable>               (hidden local)
+//         <0>                      (hidden local: the iteration position)
+//         OP_FOR_ITER exit
+//   body: OP_GET_LOCAL list, <value>, OP_LIST_APPEND, OP_POP
+//         <pop loop variables>
+//         OP_FOR_ITER exit
+//         OP_LOOP body
+//   exit: <pop iterable and position>
+static void forExpr(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    Parser *parser = compiler->parser;
+
+    Token names[2];
+    int nameCount = 1;
+    consume(parser, TOKEN_IDENTIFIER, "Expect a loop variable: a for expression is 'for name in iterable { value }'");
+    names[0] = parser->previous;
+    if (match(parser, TOKEN_COMMA)) {
+        consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
+        names[nameCount++] = parser->previous;
+    }
+    consume(parser, TOKEN_IN, "Expect 'in': a for expression is 'for name in iterable { value }'");
+    if (parser->panic) {
+        return;
+    }
+
+    Local pending[MAX_TARGETS];
+    int pendingCount = 0;
+    while (pendingCount < MAX_TARGETS && compiler->localCount > 0 &&
+           compiler->locals[compiler->localCount - 1].depth == -1) {
+        pending[pendingCount++] = compiler->locals[--compiler->localCount];
+    }
+
+    int padCount = compiler->slotCount - compiler->localCount;
+    if (padCount < 0 || compiler->slotCount + 3 + nameCount > UINT8_COUNT) {
+        syntaxError(parser, "Too many variables are in scope");
+        padCount = 0;
+    }
+
+    openScope(compiler);
+    for (int i = 0; i < padCount; i++) {
+        addHiddenLocal(compiler);
+    }
+
+    emitOp(compiler, OP_NEW_LIST);
+    addHiddenLocal(compiler);
+    int listSlot = compiler->localCount - 1;
+
+    openScope(compiler);
+    expression(compiler);
+    addHiddenLocal(compiler);
+    int iterableSlot = compiler->localCount - 1;
+    emitConstant(compiler, NUMBER_VAL(0));
+    addHiddenLocal(compiler);
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+
+    emitOp(compiler, OP_FOR_ITER);
+    emitByte(compiler, (uint8_t)iterableSlot);
+    emitByte(compiler, (uint8_t)nameCount);
+    int emptyJump = compiler->function->chunk.code.count;
+    emitShort(compiler, 0xffff);
+
+    int bodyStart = compiler->function->chunk.code.count;
+    openScope(compiler);
+    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
+    if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
+        syntaxError(parser, "Variable with this name already declared in this scope");
+    }
+    for (int i = 0; i < nameCount; i++) {
+        addLocal(compiler, names[i]);
+        markInitialized(compiler);
+    }
+    collectValue(compiler, listSlot);
+    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
+    closeScope(compiler);
+
+    emitOp(compiler, OP_FOR_ITER);
+    emitByte(compiler, (uint8_t)iterableSlot);
+    emitByte(compiler, (uint8_t)nameCount);
+    int exitJump = compiler->function->chunk.code.count;
+    emitShort(compiler, 0xffff);
+    emitLoop(compiler, bodyStart);
+
+    patchJump(compiler, exitJump);
+    patchJump(compiler, emptyJump);
+    closeScope(compiler);
+
+    // The list stays on the stack as the value; the temporaries below it
+    // were never this scope's to pop.
+    compiler->scopeDepth--;
+    compiler->localCount -= padCount + 1;
+    while (pendingCount > 0) {
+        compiler->locals[compiler->localCount++] = pending[--pendingCount];
+    }
+}
+
 static ParseRule rules[] = {
     {group, call, PREC_CALL},            // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_PAREN
@@ -1697,7 +1851,7 @@ static ParseRule rules[] = {
     {NULL, logicalAnd, PREC_AND},        // TOKEN_AND
     {NULL, NULL, PREC_NONE},             // TOKEN_ELSE
     {literal, NULL, PREC_NONE},          // TOKEN_FALSE
-    {NULL, NULL, PREC_NONE},             // TOKEN_FOR
+    {forExpr, NULL, PREC_NONE},          // TOKEN_FOR
     {funLiteral, NULL, PREC_NONE},       // TOKEN_FUN
     {ifExpr, NULL, PREC_NONE},           // TOKEN_IF
     {literal, NULL, PREC_NONE},          // TOKEN_NIL
@@ -2251,8 +2405,6 @@ static void importStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
-// The most names one declaration or assignment can list.
-#define MAX_TARGETS 16
 
 // Compiles the right-hand side of a declaration or assignment with [count]
 // names on its left: either one value for each, or a single list that is

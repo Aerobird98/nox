@@ -1,0 +1,1 @@
+var a = for x in 5 { x }; // Expect runtime error: Can only iterate over lists, maps, strings, fibers and ranges (got a number).

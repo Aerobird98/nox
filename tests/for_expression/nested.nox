@@ -1,0 +1,36 @@
+// Inside larger expressions, with temporaries below it on the stack.
+print(1, for x in range(3) { x + 1 }, 2); // Expect: 1 [1, 2, 3] 2
+
+fun inner(items) {
+    var pad = "p";
+    var joined, count = for x in items { x .. pad }, #items;
+    return [joined, count, 1 + #for k in items { k }];
+}
+print(inner(["a", "b"])); // Expect: [["ap", "bp"], 2, 3]
+
+// A for expression inside another gives a list of lists.
+var table = for x in range(1, 4) { for y in range(1, 4) { x * y } };
+print(table); // Expect: [[1, 2, 3], [2, 4, 6], [3, 6, 9]]
+print(for row in table { row[1:] }[2]); // Expect: [6, 9]
+
+// The loop variables are new in every iteration.
+var closures = for i in range(3) { fun() { return i * 10; } };
+print(closures[0](), closures[1](), closures[2]()); // Expect: 0 10 20
+
+// Locals declared after it keep their slots.
+fun after() {
+    var kept = for x in range(4) { if x != 2 { x } };
+    var next = 7;
+    return [kept, next];
+}
+print(after()); // Expect: [[0, 1, 3], 7]
+
+// An error inside can be caught and leaves the stack in order.
+fun risky() {
+    try {
+        return for x in [1, "two"] { x * 2 };
+    } else e {
+        return e;
+    }
+}
+print(risky()); // Expect: Operands must be numbers (local 'x' is a string)
