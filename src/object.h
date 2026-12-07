@@ -15,7 +15,8 @@ typedef enum eObjType {
     OBJ_CLOSURE,
     OBJ_USERDATA,
     OBJ_LIST,
-    OBJ_MAP
+    OBJ_MAP,
+    OBJ_FIBER
 } ObjType;
 
 struct sObj {
@@ -47,11 +48,16 @@ typedef struct sObjFunction {
     int maxSlots;  // The most stack slots the function needs, including slot zero.
 } ObjFunction;
 
+typedef struct sObjFiber ObjFiber;  // Defined in vm.h.
+
 typedef struct sObjUpvalue {
     Obj obj;
     struct sObjUpvalue *next;
     Value *location;
     Value closed;
+    // While open, the fiber whose stack [location] points into (NULL for the
+    // main stack). Reaching the upvalue keeps that stack alive.
+    ObjFiber *fiber;
 } ObjUpvalue;
 
 typedef struct sObjClosure {
@@ -110,6 +116,7 @@ static inline bool isObjType(Value value, ObjType type) {
 #define IS_USERDATA(value) (IS_OBJ_TYPE(value, OBJ_USERDATA))
 #define IS_LIST(value)     (IS_OBJ_TYPE(value, OBJ_LIST))
 #define IS_MAP(value)      (IS_OBJ_TYPE(value, OBJ_MAP))
+#define IS_FIBER(value)    (IS_OBJ_TYPE(value, OBJ_FIBER))
 
 #define AS_STRING(value)   ((ObjString *)AS_OBJ(value))
 #define AS_NATIVE(value)   (((ObjNative *)AS_OBJ(value)))
@@ -118,6 +125,7 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_USERDATA(value) ((ObjUserdata *)AS_OBJ(value))
 #define AS_LIST(value)     ((ObjList *)AS_OBJ(value))
 #define AS_MAP(value)      ((ObjMap *)AS_OBJ(value))
+#define AS_FIBER(value)    ((ObjFiber *)AS_OBJ(value))
 
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 ObjString *noxTakeString(VM *vm, char *chars, int length);
@@ -128,6 +136,7 @@ ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer f
 ObjFunction *noxNewFunction(VM *vm, ObjString *identifier);
 ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot);
 ObjClosure *noxNewClosure(VM *vm, ObjFunction *function);
+Obj *noxAllocateObject(VM *vm, size_t size, ObjType type);
 ObjList *noxNewList(VM *vm);
 ObjMap *noxNewMap(VM *vm);
 

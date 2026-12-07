@@ -229,6 +229,8 @@ NoxType nox_type(NoxVM *vm, int index) {
             return NOX_TYPE_LIST;
         case OBJ_MAP:
             return NOX_TYPE_MAP;
+        case OBJ_FIBER:
+            return NOX_TYPE_FIBER;
         default:
             return NOX_TYPE_FUNCTION;
     }
@@ -252,6 +254,8 @@ const char *nox_type_name(NoxType type) {
             return "list";
         case NOX_TYPE_MAP:
             return "map";
+        case NOX_TYPE_FIBER:
+            return "fiber";
         default:
             return "no value";
     }
@@ -287,6 +291,10 @@ bool nox_is_list(NoxVM *vm, int index) {
 
 bool nox_is_map(NoxVM *vm, int index) {
     return nox_type(vm, index) == NOX_TYPE_MAP;
+}
+
+bool nox_is_fiber(NoxVM *vm, int index) {
+    return nox_type(vm, index) == NOX_TYPE_FIBER;
 }
 
 /* Reading */
@@ -622,4 +630,22 @@ void nox_unref(NoxVM *vm, NoxHandle *handle) {
     }
 
     noxRawReallocate(vm, handle, 0);
+}
+
+/* Fibers */
+
+bool nox_new_fiber(NoxVM *vm, int index) {
+    Value *slot = noxApiSlot(vm, index);
+    if (slot == NULL || !IS_CLOSURE(*slot) || AS_CLOSURE(*slot)->function->arity > 1) {
+        return false;
+    }
+    // The closure stays reachable in its slot while the fiber is made.
+    ObjFiber *fiber = noxNewFiber(vm, AS_CLOSURE(*slot));
+    noxPush(vm, OBJ_VAL(fiber));
+    return true;
+}
+
+bool nox_fiber_done(NoxVM *vm, int index) {
+    Value *slot = noxApiSlot(vm, index);
+    return slot != NULL && IS_FIBER(*slot) && AS_FIBER(*slot)->status == FIBER_DONE;
 }

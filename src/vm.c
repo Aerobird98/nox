@@ -18,6 +18,28 @@ static void resetStack(VM *vm) {
     vm->upvalues = NULL;
 }
 
+// Report the frames of one stack, innermost first.
+static void traceFrames(VM *vm, CallFrame *frames, int frameCount) {
+    char buffer[64];
+    for (int i = frameCount - 1; i >= 0; i--) {
+        // Deep recursion would print thousands of identical lines: show only
+        // the innermost and outermost frames.
+        if (frameCount > 20 && i == frameCount - 11) {
+            snprintf(buffer, sizeof(buffer), "... %d more frames ...", frameCount - 20);
+            vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
+            i = 10;
+        }
+
+        CallFrame *frame = &frames[i];
+        ObjFunction *function = frame->closure->function;
+
+        // -1 because the IP is sitting on the next instruction to be executed.
+        size_t instruction = frame->ip - function->chunk.code.values - 1;
+
+        vm->config.error(vm, NOX_ERROR_TRACE, function->identifier->chars, function->chunk.lines.values[instruction], NULL);
+    }
+}
+
 // Report a runtime error with a stack trace through the error callback. The
 // stack is unwound later, by whoever started running code (see noxCall).
 static void runtimeError(VM *vm, const char *message, ...) {
@@ -35,7 +57,7 @@ static void runtimeError(VM *vm, const char *message, ...) {
     }
     // Inside a try block the error is caught, not reported: keep its message
     // (without the final period) for the try's else block.
-    if (vm->handlerCount > 0) {
+    if (vm->handlerCount + vm->outerHandlers > 0) {
         buffer[length] = '\0';
         vm->errorValue = NIL_VAL;
         vm->errorValue = OBJ_VAL(noxCopyString(vm, buffer, length));
@@ -48,22 +70,11 @@ static void runtimeError(VM *vm, const char *message, ...) {
 
     vm->config.error(vm, NOX_ERROR_RUNTIME, NULL, -1, buffer);
 
-    for (int i = vm->frameCount - 1; i >= 0; i--) {
-        // Deep recursion would print thousands of identical lines: show only
-        // the innermost and outermost frames.
-        if (vm->frameCount > 20 && i == vm->frameCount - 11) {
-            snprintf(buffer, sizeof(buffer), "... %d more frames ...", vm->frameCount - 20);
-            vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
-            i = 10;
-        }
-
-        CallFrame *frame = &vm->frames[i];
-        ObjFunction *function = frame->closure->function;
-
-        // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - function->chunk.code.values - 1;
-
-        vm->config.error(vm, NOX_ERROR_TRACE, function->identifier->chars, function->chunk.lines.values[instruction], NULL);
+    // The running fiber's frames, then those of whoever resumed it.
+    traceFrames(vm, vm->frames, vm->frameCount);
+    for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
+        ExecState *caller = fiber->caller != NULL ? &fiber->caller->state : &vm->mainState;
+        traceFrames(vm, caller->frames, caller->frameCount);
     }
 
     vm->errorState = ERROR_RAISED;
@@ -74,7 +85,7 @@ static void runtimeError(VM *vm, const char *message, ...) {
 // runtime error with the value's string form as the message.
 static void raiseValue(VM *vm, Value value) {
     vm->errorValue = value;  // Also keeps it alive while it is stringified.
-    if (vm->handlerCount > 0) {
+    if (vm->handlerCount + vm->outerHandlers > 0) {
         vm->errorState = ERROR_RAISED;
         return;
     }
@@ -181,11 +192,171 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     return true;
 }
 
+/* Fibers */
+
+static void saveState(VM *vm, ExecState *state) {
+    state->frames = vm->frames;
+    state->frameCount = vm->frameCount;
+    state->frameCapacity = vm->frameCapacity;
+    state->stack = vm->stack;
+    state->stackTop = vm->stackTop;
+    state->stackCapacity = vm->stackCapacity;
+    state->upvalues = vm->upvalues;
+    state->handlers = vm->handlers;
+    state->handlerCount = vm->handlerCount;
+    state->handlerCapacity = vm->handlerCapacity;
+    state->apiStart = vm->apiStart;
+}
+
+static void loadState(VM *vm, ExecState *state) {
+    vm->frames = state->frames;
+    vm->frameCount = state->frameCount;
+    vm->frameCapacity = state->frameCapacity;
+    vm->stack = state->stack;
+    vm->stackTop = state->stackTop;
+    vm->stackCapacity = state->stackCapacity;
+    vm->upvalues = state->upvalues;
+    vm->handlers = state->handlers;
+    vm->handlerCount = state->handlerCount;
+    vm->handlerCapacity = state->handlerCapacity;
+    vm->apiStart = state->apiStart;
+}
+
+#define FIBER_STACK_INITIAL  32
+#define FIBER_FRAMES_INITIAL 4
+
+ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure) {
+    ObjFiber *fiber = (ObjFiber *)noxAllocateObject(vm, sizeof(ObjFiber), OBJ_FIBER);
+    fiber->closure = closure;
+    fiber->status = FIBER_NEW;
+    fiber->caller = NULL;
+
+    // Raw allocations: they never collect, so the half-made fiber is safe.
+    ExecState *state = &fiber->state;
+    state->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * FIBER_STACK_INITIAL);
+    state->stackTop = state->stack;
+    state->stackCapacity = FIBER_STACK_INITIAL;
+    state->frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * FIBER_FRAMES_INITIAL);
+    state->frameCount = 0;
+    state->frameCapacity = FIBER_FRAMES_INITIAL;
+    state->upvalues = NULL;
+    state->handlers = NULL;
+    state->handlerCount = 0;
+    state->handlerCapacity = 0;
+    state->apiStart = 0;
+    return fiber;
+}
+
+void noxFreeExecState(VM *vm, ExecState *state) {
+    growStack(vm, state->stack, sizeof(Value) * state->stackCapacity, 0);
+    growStack(vm, state->frames, sizeof(CallFrame) * state->frameCapacity, 0);
+    growStack(vm, state->handlers, sizeof(TryHandler) * state->handlerCapacity, 0);
+    state->stack = state->stackTop = NULL;
+    state->frames = NULL;
+    state->handlers = NULL;
+    state->stackCapacity = state->frameCapacity = state->handlerCapacity = 0;
+}
+
+static NoxResult run(VM *vm, int baseFrame);
+static bool callValue(VM *vm, Value callee, int argCount);
+static void closeUpvalues(VM *vm, Value *last);
+
+// What run() returns when the fiber it runs yields.
+#define RUN_YIELD ((NoxResult)100)
+
+// Resumes [fiber] with the callee and its arguments (at most one: the value
+// of the yield it stopped at, or the argument of its function) on the stack.
+// Runs it, on its own stack, until it yields, returns or fails; then the
+// yielded or returned value replaces callee and argument. A failure is raised
+// in the resumer, like the failure of any call.
+static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
+    if (fiber->status == FIBER_DONE) {
+        runtimeError(vm, "Cannot resume a finished fiber");
+        return false;
+    }
+    if (fiber->status == FIBER_RUNNING) {
+        runtimeError(vm, "Cannot resume a running fiber");
+        return false;
+    }
+    if (argCount > 1) {
+        runtimeError(vm, "Expect at most 1 argument to resume a fiber but got %d", argCount);
+        return false;
+    }
+    if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
+        runtimeError(vm, "Too many nested native calls");
+        return false;
+    }
+
+    Value argument = argCount == 1 ? vm->stackTop[-1] : NIL_VAL;
+    vm->stackTop -= argCount + 1;  // The fiber stays reachable as the callee's value is still in it.
+
+    ExecState *callerState = vm->fiber != NULL ? &vm->fiber->state : &vm->mainState;
+    saveState(vm, callerState);
+    int savedOuterHandlers = vm->outerHandlers;
+    vm->outerHandlers += callerState->handlerCount;
+
+    fiber->caller = vm->fiber;
+    fiber->status = FIBER_RUNNING;
+    vm->fiber = fiber;
+    loadState(vm, &fiber->state);
+    vm->nativeDepth++;  // Resuming nests a run() on the C stack.
+
+    bool started = true;
+    if (fiber->state.frameCount == 0) {
+        // First resume: call the fiber's function, with the argument if it
+        // takes one. (The stack has room: fibers start with a few slots.)
+        ObjClosure *closure = fiber->closure;
+        *vm->stackTop++ = OBJ_VAL(closure);
+        int arity = closure->function->arity;
+        if (arity == 1) {
+            *vm->stackTop++ = argument;
+        }
+        started = callValue(vm, OBJ_VAL(closure), arity);
+    } else {
+        *vm->stackTop++ = argument;  // The value of the yield expression.
+    }
+
+    NoxResult result = started ? run(vm, 0) : NOX_RUNTIME_ERROR;
+    Value value = NIL_VAL;
+    if (result == RUN_YIELD) {
+        value = *--vm->stackTop;
+        fiber->status = FIBER_SUSPENDED;
+    } else if (result == NOX_OK) {
+        value = *--vm->stackTop;
+        fiber->status = FIBER_DONE;
+    } else {
+        // Failed: close what it captured, so its stack can be dropped.
+        closeUpvalues(vm, vm->stack);
+        vm->frameCount = 0;
+        vm->stackTop = vm->stack;
+        vm->handlerCount = 0;
+        fiber->status = FIBER_DONE;
+    }
+
+    vm->nativeDepth--;
+    saveState(vm, &fiber->state);
+    vm->fiber = fiber->caller;
+    fiber->caller = NULL;
+    vm->outerHandlers = savedOuterHandlers;
+    loadState(vm, callerState);
+
+    if (result != NOX_OK && result != RUN_YIELD) {
+        return false;
+    }
+
+    // There is room: the callee and its argument were popped.
+    *vm->stackTop++ = value;
+    return true;
+}
+
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_NATIVE: {
                 return callNative(vm, AS_NATIVE(callee), argCount);
+            }
+            case OBJ_FIBER: {
+                return resumeFiber(vm, AS_FIBER(callee), argCount);
             }
             case OBJ_CLOSURE: {
                 ObjClosure *closure = AS_CLOSURE(callee);
@@ -261,6 +432,7 @@ static void closeUpvalues(VM *vm, Value *last) {
         ObjUpvalue *upvalue = vm->upvalues;
         upvalue->closed = *upvalue->location;
         upvalue->location = &upvalue->closed;
+        upvalue->fiber = NULL;
         vm->upvalues = upvalue->next;
     }
 }
@@ -286,7 +458,11 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->errorMessage[0] = '\0';
     vm->errorValue = NIL_VAL;
     vm->errorHasValue = false;
+    vm->handlers = NULL;
     vm->handlerCount = 0;
+    vm->handlerCapacity = 0;
+    vm->fiber = NULL;
+    vm->outerHandlers = 0;
     vm->randomState = 0x9e3779b97f4a7c15ULL;
 
     vm->stack = NULL;
@@ -325,6 +501,7 @@ void noxFreeVM(VM *vm) {
 
     noxRawReallocate(vm, vm->stack, 0);
     noxRawReallocate(vm, vm->frames, 0);
+    noxRawReallocate(vm, vm->handlers, 0);
 
     noxFreeTable(vm, &vm->globals);
     noxFreeTable(vm, &vm->strings);
@@ -781,8 +958,29 @@ dispatch:
                     ObjString *character = noxCopyString(vm, string->chars + position, 1);
                     PUSH(OBJ_VAL(character));
                     *state = NUMBER_VAL(position + 1);
+                } else if (IS_FIBER(*iterable)) {
+                    // Resume it until it finishes; what it returns is not a
+                    // loop value. The resume's result takes the fiber's slot.
+                    ObjFiber *fiber = AS_FIBER(*iterable);
+                    if (fiber->status == FIBER_DONE) {
+                        frame->ip += offset;
+                        break;
+                    }
+                    if (names == 2) {
+                        PUSH(NUMBER_VAL(position));
+                    }
+                    PUSH(OBJ_VAL(fiber));
+                    if (!resumeFiber(vm, fiber, 0)) {
+                        goto handleError;
+                    }
+                    if (fiber->status == FIBER_DONE) {
+                        vm->stackTop -= names == 2 ? 2 : 1;
+                        frame->ip += offset;
+                        break;
+                    }
+                    *state = NUMBER_VAL(position + 1);
                 } else {
-                    runtimeError(vm, "Can only iterate over lists, maps and strings");
+                    runtimeError(vm, "Can only iterate over lists, maps, strings and fibers");
                     goto handleError;
                 }
                 break;
@@ -855,9 +1053,14 @@ dispatch:
             }
             case OP_TRY: {
                 uint16_t offset = READ_SHORT();
-                if (vm->handlerCount == NOX_MAX_TRY) {
-                    runtimeError(vm, "Too many nested try blocks");
-                    goto handleError;
+                if (vm->handlerCount == vm->handlerCapacity) {
+                    if (vm->handlerCount == NOX_MAX_TRY) {
+                        runtimeError(vm, "Too many nested try blocks");
+                        goto handleError;
+                    }
+                    int capacity = vm->handlerCapacity < 8 ? 8 : vm->handlerCapacity * 2;
+                    vm->handlers = (TryHandler *)growStack(vm, vm->handlers, sizeof(TryHandler) * vm->handlerCapacity, sizeof(TryHandler) * capacity);
+                    vm->handlerCapacity = capacity;
                 }
                 TryHandler *handler = &vm->handlers[vm->handlerCount++];
                 handler->frameCount = vm->frameCount;
@@ -927,6 +1130,18 @@ dispatch:
                     }
                 }
                 break;
+            }
+            case OP_YIELD: {
+                if (vm->fiber == NULL) {
+                    runtimeError(vm, "Cannot yield outside of a fiber");
+                    goto handleError;
+                }
+                if (baseFrame != 0) {
+                    runtimeError(vm, "Cannot yield across a native call");
+                    goto handleError;
+                }
+                // The yielded value is on top; resumeFiber takes it.
+                return RUN_YIELD;
             }
             case OP_RETURN: {
                 Value result = POP();

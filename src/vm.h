@@ -41,6 +41,37 @@ typedef struct {
     uint8_t *ip;     // The start of the else block.
 } TryHandler;
 
+// Everything a running thread of execution owns. The VM's own fields hold
+// the running one's; a fiber that is not running keeps its state here.
+typedef struct {
+    CallFrame *frames;
+    int frameCount;
+    int frameCapacity;
+    Value *stack;
+    Value *stackTop;
+    int stackCapacity;
+    ObjUpvalue *upvalues;
+    TryHandler *handlers;
+    int handlerCount;
+    int handlerCapacity;
+    int apiStart;
+} ExecState;
+
+typedef enum {
+    FIBER_NEW,        // Created, never resumed.
+    FIBER_SUSPENDED,  // Stopped at a yield.
+    FIBER_RUNNING,    // Running, or waiting for a fiber it resumed.
+    FIBER_DONE        // Returned or failed: cannot be resumed.
+} FiberStatus;
+
+struct sObjFiber {
+    Obj obj;
+    ObjClosure *closure;  // The function the fiber runs.
+    ExecState state;      // Stale while the fiber is the running one.
+    FiberStatus status;
+    ObjFiber *caller;  // The fiber that resumed this one (NULL: the main one).
+};
+
 struct NoxVM {
     NoxConfig config;
 
@@ -83,8 +114,15 @@ struct NoxVM {
     bool errorHasValue;
 
     // Active try blocks, innermost last.
-    TryHandler handlers[NOX_MAX_TRY];
+    TryHandler *handlers;
     int handlerCount;
+    int handlerCapacity;
+
+    // The running fiber (NULL: the main one), the main one's state while a
+    // fiber runs, and how many try blocks the fibers waiting below have.
+    ObjFiber *fiber;
+    ExecState mainState;
+    int outerHandlers;
 
     NoxHandle *handles;
 
@@ -104,6 +142,11 @@ bool noxEnsureStack(VM *vm, int needed);
 /* Call the value at stackTop[-argCount - 1] and run it to completion,
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
+
+// A new fiber that will run [closure], which must be reachable (e.g. on the
+// stack) during the call.
+ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure);
+void noxFreeExecState(VM *vm, ExecState *state);
 
 // The stack slot for a C API index, or NULL if there is no value there.
 Value *noxApiSlot(VM *vm, int index);

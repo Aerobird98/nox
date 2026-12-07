@@ -1,0 +1,14 @@
+var outer = fiber(fun() {
+  var inner = fiber(fun() {
+    yield "a";
+    yield "b";
+  });
+  for v in inner {
+    yield v .. "!";
+  }
+});
+for v in outer {
+  print(v);
+}
+// Expect: a!
+// Expect: b!

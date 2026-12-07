@@ -258,6 +258,7 @@ static const int stackEffects[] = {
     [OP_IMPORT] = 1,
     [OP_TRY] = 0,
     [OP_END_TRY] = 0,
+    [OP_YIELD] = 0,  // Gives the yielded value, gets the resume value.
     [OP_FOR_ITER] = 0,  // Pushes the loop variables, accounted for by forInStmt.
     [OP_NOT] = 0,
     [OP_NEGATE] = 0,
@@ -949,6 +950,32 @@ static void dot(Compiler *compiler, bool canAssign) {
 
 static void funLiteral(Compiler *compiler, bool canAssign);
 
+// `yield value` suspends the running fiber, handing [value] (nil if left
+// out) to whoever resumed it; it evaluates to the value of the next resume.
+static void yield(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    if (compiler->enclosing == NULL) {
+        syntaxError(compiler->parser, "Can't yield from top-level code");
+    }
+
+    switch (compiler->parser->current.type) {
+        case TOKEN_SEMICOLON:
+        case TOKEN_RIGHT_PAREN:
+        case TOKEN_RIGHT_BRACKET:
+        case TOKEN_RIGHT_BRACE:
+        case TOKEN_COMMA:
+        case TOKEN_COLON:
+        case TOKEN_EOF: {
+            emitOp(compiler, OP_NIL);
+            break;
+        }
+        default: {
+            parsePrecedence(compiler, PREC_OR);
+        }
+    }
+    emitOp(compiler, OP_YIELD);
+}
+
 static ParseRule rules[] = {
     {group, call, PREC_CALL},            // TOKEN_LEFT_PAREN
     {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_PAREN
@@ -1009,6 +1036,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
     {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
+    {yield, NULL, PREC_NONE},            // TOKEN_YIELD
     {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},             // TOKEN_EOF
 };
