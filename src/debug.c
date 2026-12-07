@@ -17,6 +17,12 @@ static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int
     return offset + 3;
 }
 
+static int globalInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
+    uint16_t slot = (uint16_t)((chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2]);
+    printf("%-16s %5d '%s'\n", identifier, slot, AS_STRING(vm->globalNames.values[slot])->chars);
+    return offset + 3;
+}
+
 static int jumpInstruction(VM *vm, const char *identifier, int sign, Chunk *chunk, int offset) {
     uint16_t jump = (uint16_t)(chunk->code.values[offset + 1] << 8);
     jump |= chunk->code.values[offset + 2];
@@ -82,13 +88,13 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
             return simpleInstruction(vm, "OP_CLOSE_UPVALUE", offset);
         }
         case OP_GET_GLOBAL: {
-            return constantInstruction(vm, "OP_GET_GLOBAL", chunk, offset);
+            return globalInstruction(vm, "OP_GET_GLOBAL", chunk, offset);
         }
         case OP_DEFINE_GLOBAL: {
-            return constantInstruction(vm, "OP_DEFINE_GLOBAL", chunk, offset);
+            return globalInstruction(vm, "OP_DEFINE_GLOBAL", chunk, offset);
         }
         case OP_SET_GLOBAL: {
-            return constantInstruction(vm, "OP_SET_GLOBAL", chunk, offset);
+            return globalInstruction(vm, "OP_SET_GLOBAL", chunk, offset);
         }
         case OP_EQUAL: {
             return simpleInstruction(vm, "OP_EQUAL", offset);

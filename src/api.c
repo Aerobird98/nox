@@ -211,6 +211,7 @@ NoxType nox_type(NoxVM *vm, int index) {
     Value value = *slot;
     switch (value.type) {
         case VAL_NIL:
+        case VAL_UNDEFINED:
             return NOX_TYPE_NIL;
         case VAL_BOOL:
             return NOX_TYPE_BOOL;
@@ -556,9 +557,13 @@ void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
 NoxType nox_get_global(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
 
-    Value value;
-    if (!noxTableGet(&vm->globals, identifier, &value)) {
-        value = NIL_VAL;
+    Value value = NIL_VAL;
+    Value slot;
+    if (noxTableGet(&vm->globals, identifier, &slot)) {
+        value = vm->globalValues.values[(int)AS_NUMBER(slot)];
+        if (value.type == VAL_UNDEFINED) {
+            value = NIL_VAL;
+        }
     }
 
     noxPush(vm, value);
@@ -571,9 +576,9 @@ void nox_set_global(NoxVM *vm, const char *name) {
     }
 
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
-    noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
-    noxTableSet(vm, &vm->globals, identifier, vm->stackTop[-2]);
-    vm->stackTop -= 2;
+    int slot = noxGlobalSlot(vm, identifier);
+    vm->globalValues.values[slot] = vm->stackTop[-1];
+    vm->stackTop--;
 }
 
 void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {

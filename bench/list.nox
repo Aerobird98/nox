@@ -1,0 +1,13 @@
+import list;
+var items = [];
+var i = 0;
+for i < 300000 {
+  items[#items] = (i * 7919) % 100003;
+  i += 1;
+}
+var total = 0;
+for round in [1, 2, 3, 4, 5] {
+  for x in items { total += x; }
+}
+list.sort(items);
+print(total, items[0], items[-1]);
