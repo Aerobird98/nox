@@ -1,0 +1,2 @@
+var s = "ok
+%(1 + nil)"; // Expect runtime error: Operands must be numbers.

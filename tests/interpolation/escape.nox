@@ -1,0 +1,8 @@
+var x = 5;
+print("\%(x)");        // Expect: %(x)
+print("100% %x % (x)"); // Expect: 100% %x % (x)
+print("\%");           // Expect: %
+print("%");            // Expect: %
+print("\\%(x)");       // Expect: \5
+print("%(x)\"%(x)\""); // Expect: 5"5"
+print("%%(x)");        // Expect: %5

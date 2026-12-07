@@ -36,7 +36,7 @@ DIGIT          -> "0" ... "9" ;
 ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
 
-STRING         -> "\"" <any char except "\"">* "\"" ;
+STRING         -> "\"" ( <any char except "\""> | "%(" expression ")" )* "\"" ;
 NUMBER         -> DIGITS ( "." DIGITS )? ( ( "e" | "E" ) ( "+" | "-" )? DIGITS )?
                 | "0" ( "x" | "X" ) HEX ( "_"? HEX )*
                 | "0" ( "b" | "B" ) BIT ( "_"? BIT )* ;
@@ -187,7 +187,7 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   1_000_000;  // Underscores make long numbers readable.
   ```
 
-- **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string.Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\n`, `\t` and `\0`:
+- **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string. Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\%`, `\n`, `\t` and `\0`:
 
   ```
   "A string"; // A string.
@@ -329,6 +329,15 @@ The dots `..` operator is used to concatenate two *value*s of any type as a stri
 
 ```
 concatenate .. me;
+```
+
+A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
+
+```
+var name = "Nox";
+"Hello, %(name)!";             // Hello, Nox!
+"2 + 2 = %(2 + 2)";            // 2 + 2 = 4
+"%(#name) letters, 100\%(ish)"; // 3 letters, 100%(ish)
 ```
 
 A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
