@@ -1,0 +1,2 @@
+var f = fun() { return 1 + nil; };
+f(); // Expect runtime error: Operands must be numbers.
