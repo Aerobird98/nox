@@ -191,24 +191,29 @@ static void emitByte(Compiler *compiler, uint8_t byte) {
     emitByteAtLine(compiler, byte, compiler->parser->previous.line);
 }
 
-static uint8_t makeConstant(Compiler *compiler, Value value) {
+static void emitShort(Compiler *compiler, uint16_t value) {
+    emitByte(compiler, (value >> 8) & 0xff);
+    emitByte(compiler, value & 0xff);
+}
+
+static uint16_t makeConstant(Compiler *compiler, Value value) {
     int constant = noxAddConstant(&compiler->function->chunk, value);
 
-    if (constant > UINT8_MAX) {
+    if (constant > UINT16_MAX) {
         syntaxError(compiler->parser, "Too many constants in chunk");
         return 0;
     }
 
-    return (uint8_t)constant;
+    return (uint16_t)constant;
 }
 
-static uint8_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
+static uint16_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
     return makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, identifier->chars, identifier->length)));
 }
 
 static void emitConstant(Compiler *compiler, Value value) {
     emitByte(compiler, OP_CONSTANT);
-    emitByte(compiler, makeConstant(compiler, value));
+    emitShort(compiler, makeConstant(compiler, value));
 }
 
 static int emitJump(Compiler *compiler, uint8_t instruction) {
@@ -405,6 +410,7 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
 
 static void variableLiteral(Compiler *compiler, bool canAssign) {
     uint8_t getOp, setOp;
+    bool isGlobal = false;
     int arg = resolveLocal(compiler, &compiler->parser->previous);
     if (arg != -1) {
         getOp = OP_GET_LOCAL;
@@ -414,6 +420,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         setOp = OP_SET_UPVALUE;
     } else {
         arg = makeIdentifierConstant(compiler, &compiler->parser->previous);
+        isGlobal = true;
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
     }
@@ -425,7 +432,11 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         emitByte(compiler, getOp);
     }
 
-    emitByte(compiler, (uint8_t)arg);
+    if (isGlobal) {
+        emitShort(compiler, (uint16_t)arg);
+    } else {
+        emitByte(compiler, (uint8_t)arg);
+    }
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
@@ -776,7 +787,7 @@ static void forStmt(Compiler *compiler) {
     emitByte(compiler, OP_POP);
 }
 
-static uint8_t declareVariable(Compiler *compiler, Token *identifier) {
+static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
     if (compiler->scopeDepth == 0) {
         return makeIdentifierConstant(compiler, &compiler->parser->previous);
@@ -806,19 +817,19 @@ static void initializeVariable(Compiler *compiler) {
     compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
 }
 
-static void defineVariable(Compiler *compiler, uint8_t global) {
+static void defineVariable(Compiler *compiler, uint16_t global) {
     if (compiler->scopeDepth > 0) {
         initializeVariable(compiler);
         return;
     }
 
     emitByte(compiler, OP_DEFINE_GLOBAL);
-    emitByte(compiler, global);
+    emitShort(compiler, global);
 }
 
 static void varStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
-    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
+    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
 
     if (match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
@@ -832,7 +843,7 @@ static void varStmt(Compiler *compiler) {
 
 static void funStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
-    uint8_t global = declareVariable(compiler, &compiler->parser->previous);
+    uint16_t global = declareVariable(compiler, &compiler->parser->previous);
     initializeVariable(compiler);
 
     Compiler functionCompiler;
@@ -850,7 +861,7 @@ static void funStmt(Compiler *compiler) {
             }
 
             consume(functionCompiler.parser, TOKEN_IDENTIFIER, "Expect identifier");
-            uint8_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
+            uint16_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
             defineVariable(&functionCompiler, paramConstant);
         } while (match(functionCompiler.parser, TOKEN_COMMA));
     }
@@ -866,7 +877,7 @@ static void funStmt(Compiler *compiler) {
     ObjFunction *function = closeCompiler(&functionCompiler);
 
     emitByte(compiler, OP_CLOSURE);
-    emitByte(compiler, makeConstant(compiler, OBJ_VAL(function)));
+    emitShort(compiler, makeConstant(compiler, OBJ_VAL(function)));
 
     for (int i = 0; i < function->upvalueCount; i++) {
         emitByte(compiler, functionCompiler.upvalues[i].isLocal ? 1 : 0);

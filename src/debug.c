@@ -12,9 +12,9 @@ static int byteInstruction(VM *vm, const char *identifier, Chunk *chunk, int off
 }
 
 static int constantInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
-    uint8_t constant = chunk->code.values[offset + 1];
-    printf("%-16s %4d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
-    return offset + 2;
+    uint16_t constant = (uint16_t)((chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2]);
+    printf("%-16s %5d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
+    return offset + 3;
 }
 
 static int jumpInstruction(VM *vm, const char *identifier, int sign, Chunk *chunk, int offset) {
@@ -26,8 +26,9 @@ static int jumpInstruction(VM *vm, const char *identifier, int sign, Chunk *chun
 
 static int closureInstruction(VM *vm, const char *identifier, Chunk *chunk, int offset) {
     offset++;
-    uint8_t constant = chunk->code.values[offset++];
-    printf("%-16s %4d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
+    uint16_t constant = (uint16_t)((chunk->code.values[offset] << 8) | chunk->code.values[offset + 1]);
+    offset += 2;
+    printf("%-16s %5d '%s'\n", identifier, constant, noxStringifyValue(vm, chunk->constants.values[constant])->chars);
 
     ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
 
