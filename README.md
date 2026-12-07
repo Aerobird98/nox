@@ -741,7 +741,7 @@ Nox lives on [Github](). To play around with it, sync it down then:
 - Run `make clean` to clean built files.
 - Run `make test` to build and run the test suite (needs Python 3).
 - Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
-- Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--python` times the same programs in Python as a reference point.
+- Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--lua` / `--python` time idiomatic versions of the same programs in Lua and Python as reference points.
 
 The source is split into a small library and a command line interpreter:
 
