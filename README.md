@@ -81,6 +81,8 @@ Regular *statement*s produce side effects, but don’t introduce bindings:
 ```
 blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
+assignStmt     -> target ( "," target )+ "=" values ";" ;
+target         -> call "[" expression "]" | call "." IDENTIFIER | IDENTIFIER ;
 returnStmt     -> "return" expression? ";" ;
 breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;
@@ -101,15 +103,17 @@ matchCase      -> expression ( "," expression )* blockStmt ;
 Declarations are *statement*s whose side effects bind new identifiers:
 
 ```
-varStmt        -> "var" IDENTIFIER ( "=" expression )? ";" ;
-defStmt        -> "def" IDENTIFIER "=" expression ";" ;
+varStmt        -> "var" names ( "=" values )? ";" ;
+defStmt        -> "def" names "=" values ";" ;
+names          -> IDENTIFIER ( "," IDENTIFIER )* ;
+values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
 ```
 
 A script is simply a series of *statement*s:
 
 ```
-statement      -> exprStmt | blockStmt | returnStmt | breakStmt | continueStmt
+statement      -> exprStmt | assignStmt | blockStmt | returnStmt | breakStmt | continueStmt
                | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | defStmt | funStmt ;
 
 script         -> statement* EOF ;
@@ -598,6 +602,27 @@ maxSpeed = 130;      // Error: Cannot assign to constant 'maxSpeed'.
 def colors = ["red"];
 colors[0] = "green"; // Fine: the list changes, the constant still names it.
 ```
+
+`var` and `def` can declare several names at once, and an assignment can have several targets. With as many *value*s as names, each name gets its own _value_. All *value*s are evaluated before anything is stored, so two variables can be swapped without a helper:
+
+```
+var width, height = 4, 3;
+width, height = height, width;
+print(width, height); // 3 4
+```
+
+With a single _value_ on the right, it must be a list holding exactly one element per name, and it is **unpacked**. This is how a function returns more than one _value_:
+
+```
+fun divide(a, b) {
+    return [(a - a % b) / b, a % b];
+}
+
+var quotient, remainder = divide(17, 5);
+print(quotient, remainder); // 3 2
+```
+
+Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
 
 We can reference already defined variables trough their identifier:
 

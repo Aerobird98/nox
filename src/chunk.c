@@ -128,6 +128,7 @@ int noxNextInstruction(Chunk *chunk, int offset) {
         case OP_SET_UPVALUE:
         case OP_SET_UPVALUE_POP:
         case OP_CALL:
+        case OP_UNPACK:
             return offset + 2;
         case OP_CONSTANT:
         case OP_GET_GLOBAL:

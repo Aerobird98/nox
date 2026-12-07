@@ -1,0 +1,23 @@
+fun pair() { return [7, 3]; }
+
+var q, r = pair();
+print(q, r); // Expect: 7 3
+
+def a, b, c = [1, 2, 3];
+print(a, b, c); // Expect: 1 2 3
+
+q, r = [r, q];
+print(q, r); // Expect: 3 7
+
+fun local() {
+    var x, y = pair();
+    var list = [0, 0];
+    list[1], list[0] = pair();
+    x, y = [y, x];
+    return [x, y, list];
+}
+print(local()); // Expect: [3, 7, [3, 7]]
+
+// A single target takes the list itself.
+var whole = pair();
+print(whole); // Expect: [7, 3]

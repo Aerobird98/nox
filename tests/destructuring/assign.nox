@@ -1,0 +1,37 @@
+var a, b = 1, 2;
+a, b = b, a;
+print(a, b); // Expect: 2 1
+
+var list = [1, 2, 3];
+list[0], list[2] = list[2], list[0];
+print(list); // Expect: [3, 2, 1]
+
+var map = [=];
+map.x, map["y"], a = 10, 20, 30;
+print(map, a); // Expect: ["x" = 10, "y" = 20] 30
+
+// All values are evaluated first, then targets are stored left to right.
+var i = 0;
+var slots = [0, 0, 0];
+i, slots[i] = 1, 5;
+print(i, slots); // Expect: 1 [0, 5, 0]
+
+fun local() {
+    var x, y, z = 1, 2, 3;
+    x, y, z = z, x, y;
+    var after = "kept";
+    return [x, y, z, after];
+}
+print(local()); // Expect: [3, 1, 2, "kept"]
+
+fun counter() {
+    var low, high = 0, 10;
+    fun step() { low, high = low + 1, high - 1; return [low, high]; }
+    return step;
+}
+var step = counter();
+step();
+print(step()); // Expect: [2, 8]
+
+// Commas inside calls and lists are not targets.
+print(a, b); // Expect: 30 1
