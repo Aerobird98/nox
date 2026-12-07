@@ -23,6 +23,10 @@ typedef struct NoxVM VM;
 #define ARRAY_MAX_CAPACITY 8
 #define ARRAY_GROW_FACTOR  2
 
+// The most bytes a string may hold. Lengths are ints, so a longer result
+// (from `..` or the string library) is an error instead of an overflow.
+#define NOX_MAX_STRING (1 << 30)
+
 // How deeply nested collections are printed before showing `[...]`.
 #define NOX_MAX_PRINT_DEPTH 64
 #define TABLE_MAX_LOAD      0.75

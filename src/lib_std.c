@@ -563,7 +563,7 @@ static int stringRep(NoxVM *vm, int argc) {
         nox_push_string(vm, "");
         return 1;
     }
-    if ((double)s->length * times > 1 << 30) {
+    if ((double)s->length * times > NOX_MAX_STRING) {
         return nox_error(vm, "Resulting string too large");
     }
 
@@ -620,7 +620,7 @@ static int stringReplace(NoxVM *vm, int argc) {
     }
 
     double newLength = (double)s->length + (double)count * (to->length - from->length);
-    if (newLength > 1 << 30) {
+    if (newLength > NOX_MAX_STRING) {
         return nox_error(vm, "Resulting string too large");
     }
     int length = (int)newLength;

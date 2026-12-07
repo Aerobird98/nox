@@ -1276,6 +1276,10 @@ dispatch:
                 // the new strings stay reachable while the result is built.
                 vm->stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
                 vm->stackTop[-2] = OBJ_VAL(noxStringifyValue(vm, PEEK2()));
+                if ((int64_t)AS_STRING(PEEK2())->length + AS_STRING(PEEK1())->length > NOX_MAX_STRING) {
+                    SYNC_IP(), runtimeError(vm, "Resulting string too large");
+                    goto handleError;
+                }
                 ObjString *c = noxConcatStrings(vm, AS_STRING(PEEK2()), AS_STRING(PEEK1()));
                 DROP();
                 DROP();

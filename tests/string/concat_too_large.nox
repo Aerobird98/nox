@@ -1,0 +1,11 @@
+import string;
+
+// Joining two strings whose lengths add up past the limit is an error, not
+// an overflow of the length.
+var s = string.rep("x", 600000000);
+try {
+  var t = s .. s;
+  print(#t);
+} else e {
+  print(e); // Expect: Resulting string too large
+}
