@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  27
+#define NOX_VERSION_MINOR  28
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.27.0"
+#define NOX_VERSION_STRING "0.28.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -100,6 +100,7 @@ typedef struct NoxConfig {
     NoxErrorFn error;        /* Default: writes to stderr. */
     void *userData;          /* Passed to reallocate; see nox_get_userdata. */
     NoxLoadFn load;          /* Default: NULL, so nothing can be imported. */
+    size_t maxHeap;          /* Most bytes scripts may keep; default 0: no limit. */
 } NoxConfig;
 
 /* Fill [config] with the defaults. */
@@ -147,6 +148,43 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * native function the error propagates once it returns.
  */
 NoxResult nox_call(NoxVM *vm, int argc);
+
+/*
+ * Push the error that made the host's last nox_call or nox_eval return
+ * NOX_RUNTIME_ERROR, and return its type: NOX_TYPE_ERROR, or NOX_TYPE_NIL
+ * (pushing nil) when that call succeeded or failed to compile. Read its
+ * kind, message, value, line and trace with nox_get_field. To handle errors
+ * here only, give NoxConfig.error a function that does nothing.
+ */
+NoxType nox_get_error(NoxVM *vm);
+
+/*
+ * Keeping scripts in check. Each of these stops the running script with an
+ * error that no try block catches; the host's nox_call or nox_eval returns
+ * NOX_RUNTIME_ERROR and the VM stays usable. The script is stopped at its
+ * next loop iteration or call (give or take a thousand), so not while it is
+ * inside a native function.
+ *
+ * nox_interrupt stops the script that is running, or the next one to run,
+ * with an error of kind "interrupt". It only sets a flag, so it may be
+ * called from another thread or a signal handler.
+ *
+ * nox_set_step_limit gives every nox_call and nox_eval the host makes that
+ * many steps (loop iterations and calls) before it is stopped with an error
+ * of kind "interrupt"; 0 means no limit.
+ *
+ * NoxConfig.maxHeap limits the memory scripts keep alive. When a garbage
+ * collection cannot bring the heap under it, the script is stopped with an
+ * error of kind "memory". The limit is soft: the allocation that crosses it
+ * still happens.
+ */
+void nox_interrupt(NoxVM *vm);
+void nox_set_step_limit(NoxVM *vm, long steps);
+
+/* The bytes the VM has allocated, and a full garbage collection now (for
+   example between two frames of a game). */
+size_t nox_memory(NoxVM *vm);
+void nox_collect(NoxVM *vm);
 
 /* Stack. */
 int nox_get_top(NoxVM *vm);             /* Number of values in the window. */
