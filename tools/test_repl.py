@@ -33,6 +33,7 @@ CASES = [
         "if true {\n\n1\n",
         "x> .. line 3: Unterminated block near end.\nx> 1\nx> \n",
     ),
+    ("constant persists", "def Q = 1;\nQ\nQ = 2\n", "x> x> 1\nx> line 1: Cannot assign to constant 'Q' near 'Q'.\nx> \n"),
     ("syntax error", "1 +* 2\n3\n", "x> line 1: Expect expression near '*'.\nx> 3\nx> \n"),
     (
         "runtime error",

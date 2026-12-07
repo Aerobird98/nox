@@ -205,6 +205,8 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
     noxPush(vm, OBJ_VAL(name));  // Growing the arrays may collect.
     noxWriteValueArray(vm, &vm->globalValues, UNDEFINED_VAL);
     noxWriteValueArray(vm, &vm->globalNames, OBJ_VAL(name));
+    noxWriteIntArray(vm, &vm->globalConstants, 0);
+    noxWriteByteArray(vm, &vm->globalAssigned, 0);
     noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
     noxPop(vm);
     return index;
@@ -686,6 +688,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxInitTable(&vm->globals);
     noxInitValueArray(&vm->globalValues);
     noxInitValueArray(&vm->globalNames);
+    noxInitIntArray(&vm->globalConstants);
+    noxInitByteArray(&vm->globalAssigned);
+    vm->compilations = 0;
     noxInitTable(&vm->strings);
     noxInitTable(&vm->modules);
 
@@ -720,6 +725,8 @@ void noxFreeVM(VM *vm) {
     noxFreeTable(vm, &vm->globals);
     noxFreeValueArray(vm, &vm->globalValues);
     noxFreeValueArray(vm, &vm->globalNames);
+    noxFreeIntArray(vm, &vm->globalConstants);
+    noxFreeByteArray(vm, &vm->globalAssigned);
     noxFreeTable(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
 

@@ -1,0 +1,1 @@
+fun g() { Z = 1; } def Z = 2; // Expect syntax error: Cannot make 'Z' a constant: it is assigned to elsewhere near 'Z'.

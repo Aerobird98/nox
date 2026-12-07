@@ -33,11 +33,13 @@ typedef struct sLocal {
     int depth;
     bool isUpvalue;
     int info;  // Its entry in the chunk's debug information, or -1.
+    bool isConstant;  // Declared with `def`: cannot be assigned to.
 } Local;
 
 typedef struct sUpvalue {
     uint8_t index;
     bool isLocal;
+    bool isConstant;
 } Upvalue;
 
 // The innermost loop being compiled, for break and continue.
@@ -203,6 +205,7 @@ static void synchronize(Parser *parser) {
         switch (parser->current.type) {
             case TOKEN_FUN:
             case TOKEN_VAR:
+            case TOKEN_DEF:
             case TOKEN_IF:
             case TOKEN_FOR:
             case TOKEN_RETURN:
@@ -505,6 +508,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     local->depth = 0;
     local->isUpvalue = false;
     local->info = -1;
+    local->isConstant = false;
     local->identifier.chars = "";
     local->identifier.length = 0;
 }
@@ -609,6 +613,26 @@ static int matchCompoundAssign(Parser *parser) {
     return op;
 }
 
+static bool isCompoundAssign(Parser *parser) {
+    switch (parser->current.type) {
+        case TOKEN_PLUS_EQUAL:
+        case TOKEN_MINUS_EQUAL:
+        case TOKEN_STAR_EQUAL:
+        case TOKEN_SLASH_EQUAL:
+        case TOKEN_PERCENT_EQUAL:
+        case TOKEN_STAR_STAR_EQUAL:
+        case TOKEN_DOT_DOT_EQUAL:
+        case TOKEN_AMP_EQUAL:
+        case TOKEN_PIPE_EQUAL:
+        case TOKEN_CARET_EQUAL:
+        case TOKEN_LESS_LESS_EQUAL:
+        case TOKEN_GREATER_GREATER_EQUAL:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign);
 
 static void parsePrecedence(Compiler *compiler, Precedence precedence) {
@@ -662,6 +686,7 @@ static void addLocal(Compiler *compiler, Token identifier) {
     local->depth = -1;
     local->isUpvalue = false;
     local->info = -1;
+    local->isConstant = false;
     local->identifier = identifier;
 }
 
@@ -681,7 +706,7 @@ static void markInitialized(Compiler *compiler) {
     }
 }
 
-static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal, Token *identifier) {
+static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal, bool isConstant, Token *identifier) {
     int upvalueCount = compiler->function->upvalueCount;
 
     for (int i = 0; i < upvalueCount; i++) {
@@ -698,6 +723,7 @@ static int addUpvalue(Compiler *compiler, uint8_t index, bool isLocal, Token *id
 
     compiler->upvalues[upvalueCount].isLocal = isLocal;
     compiler->upvalues[upvalueCount].index = index;
+    compiler->upvalues[upvalueCount].isConstant = isConstant;
 
     // Its name, for error messages and the disassembler.
     VM *vm = compiler->vm;
@@ -731,12 +757,13 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     int local = resolveLocal(compiler->enclosing, identifier);
     if (local != -1) {
         compiler->enclosing->locals[local].isUpvalue = true;
-        return addUpvalue(compiler, (uint8_t)local, true, identifier);
+        return addUpvalue(compiler, (uint8_t)local, true, compiler->enclosing->locals[local].isConstant, identifier);
     }
 
     int upvalue = resolveUpvalue(compiler->enclosing, identifier);
     if (upvalue != -1) {
-        return addUpvalue(compiler, (uint8_t)upvalue, false, identifier);
+        return addUpvalue(compiler, (uint8_t)upvalue, false, compiler->enclosing->upvalues[upvalue].isConstant,
+                          identifier);
     }
 
     return -1;
@@ -745,18 +772,32 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
 static void variableLiteral(Compiler *compiler, bool canAssign) {
     uint8_t getOp, setOp;
     bool isGlobal = false;
-    int arg = resolveLocal(compiler, &compiler->parser->previous);
+    bool isConstant;
+    Token name = compiler->parser->previous;
+    int arg = resolveLocal(compiler, &name);
     if (arg != -1) {
         getOp = OP_GET_LOCAL;
         setOp = OP_SET_LOCAL;
-    } else if ((arg = resolveUpvalue(compiler, &compiler->parser->previous)) != -1) {
+        isConstant = compiler->locals[arg].isConstant;
+    } else if ((arg = resolveUpvalue(compiler, &name)) != -1) {
         getOp = OP_GET_UPVALUE;
         setOp = OP_SET_UPVALUE;
+        isConstant = compiler->upvalues[arg].isConstant;
     } else {
-        arg = globalSlot(compiler, &compiler->parser->previous);
+        arg = globalSlot(compiler, &name);
         isGlobal = true;
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
+        isConstant = compiler->vm->globalConstants.values[arg] != 0;
+    }
+
+    // An assignment to a constant is caught here, before anything runs.
+    if (canAssign && (check(compiler->parser, TOKEN_EQUAL) || isCompoundAssign(compiler->parser))) {
+        if (isConstant) {
+            syntaxError(compiler->parser, "Cannot assign to constant '%.*s'", name.length, name.chars);
+        } else if (isGlobal) {
+            compiler->vm->globalAssigned.values[arg] = 1;
+        }
     }
 
     int compoundOp;
@@ -1346,6 +1387,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_RETURN
     {literal, NULL, PREC_NONE},          // TOKEN_TRUE
     {NULL, NULL, PREC_NONE},             // TOKEN_VAR
+    {NULL, NULL, PREC_NONE},             // TOKEN_DEF
     {NULL, NULL, PREC_NONE},             // TOKEN_BREAK
     {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
     {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
@@ -1829,7 +1871,15 @@ static void matchStmt(Compiler *compiler) {
 static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
     // Global variables are implicitly declared.
     if (compiler->scopeDepth == 0) {
-        return globalSlot(compiler, identifier);
+        uint16_t slot = globalSlot(compiler, identifier);
+        VM *vm = compiler->vm;
+        // A constant cannot be declared again, by this script or once it has
+        // its value. (One whose script never ran can.)
+        if (slot < vm->globalConstants.count && vm->globalConstants.values[slot] != 0 &&
+            (vm->globalConstants.values[slot] == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
+            syntaxError(compiler->parser, "Constant '%.*s' is already defined", identifier->length, identifier->chars);
+        }
+        return slot;
     }
 
     for (int i = compiler->localCount - 1; i >= 0; i--) {
@@ -1893,6 +1943,34 @@ static void varStmt(Compiler *compiler) {
         emitOp(compiler, OP_NIL);
     }
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
+
+    defineVariable(compiler, global);
+}
+
+// def name = value;
+//
+// Declares a constant: a variable that must be given a value and can never
+// be assigned to again, which the compiler checks.
+static void defStmt(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+
+    consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+    Token name = parser->previous;
+    uint16_t global = declareVariable(compiler, &name);
+
+    if (compiler->scopeDepth > 0) {
+        compiler->locals[compiler->localCount - 1].isConstant = true;
+    } else if (!parser->panic) {
+        VM *vm = compiler->vm;
+        if (vm->globalAssigned.values[global]) {
+            syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", name.length, name.chars);
+        }
+        vm->globalConstants.values[global] = vm->compilations;
+    }
+
+    consume(parser, TOKEN_EQUAL, "Expect '=' after the name: a constant needs a value");
+    expression(compiler);
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
 
     defineVariable(compiler, global);
 }
@@ -2037,6 +2115,8 @@ static void statementBody(Compiler *compiler) {
         funStmt(compiler);
     } else if (match(compiler->parser, TOKEN_VAR)) {
         varStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_DEF)) {
+        defStmt(compiler);
     } else if (match(compiler->parser, TOKEN_FOR)) {
         forStmt(compiler);
     } else if (match(compiler->parser, TOKEN_IF)) {
@@ -2067,6 +2147,8 @@ static void statementBody(Compiler *compiler) {
 static ObjFunction *compile(VM *vm, const char *identifier, const char *source, bool isModule) {
     Lexer lexer;
     noxInitLexer(&lexer, source);
+
+    vm->compilations++;
 
     Parser parser;
     parser.vm = vm;

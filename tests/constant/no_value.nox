@@ -1,0 +1,1 @@
+def A; // Expect syntax error: Expect '=' after the name: a constant needs a value near ';'.

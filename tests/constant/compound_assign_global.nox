@@ -1,0 +1,1 @@
+def A = 1; A += 2; // Expect syntax error: Cannot assign to constant 'A' near 'A'.

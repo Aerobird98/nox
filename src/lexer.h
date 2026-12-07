@@ -66,6 +66,7 @@ typedef enum eTokenType {
     TOKEN_RETURN,
     TOKEN_TRUE,
     TOKEN_VAR,
+    TOKEN_DEF,
     TOKEN_BREAK,
     TOKEN_CONTINUE,
     TOKEN_MATCH,
