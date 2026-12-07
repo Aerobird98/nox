@@ -52,6 +52,8 @@ static const char *script =
     "var joined = string.join(parts, \",\");\n"
     "var next = counter();\n"
     "next(); next();\n"
+    "var object = [value = [1], get = fun(self) { return self.value; }];\n"
+    "items[0] = \"item \" .. (#object->get() - 1);\n"
     "var gen = fiber(fun() {\n"
     "    for i in range(0, 20) { yield [i, str(i)]; }\n"
     "});\n"

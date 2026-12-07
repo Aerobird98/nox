@@ -336,6 +336,7 @@ static const int stackEffects[] = {
     [OP_OR] = 0,
     [OP_LOOP] = 0,
     [OP_CALL] = 0,
+    [OP_METHOD] = 1,  // The receiver becomes the function and the receiver.
     [OP_CLOSURE] = 1,
     [OP_RETURN] = -1,
     [OP_ADD_CONST] = 0,
@@ -1160,6 +1161,42 @@ static void call(Compiler *compiler, bool canAssign) {
     emitOp(compiler, OP_CALL);
     emitByte(compiler, argCount);
     // The callee and the arguments are replaced by the result.
+    adjustSlots(compiler, -argCount);
+}
+
+// `receiver->name(arguments)` calls the function in the receiver's field
+// `name` with the receiver as its first argument, ahead of the ones given:
+// `receiver.name(receiver, arguments)`, with the receiver evaluated once.
+static bool isKeyword(Token token);
+
+static void method(Compiler *compiler, bool canAssign) {
+    Parser *parser = compiler->parser;
+    (void)canAssign;
+
+    if (isKeyword(parser->current)) {
+        advance(parser);
+    } else {
+        consume(parser, TOKEN_IDENTIFIER, "Expect method name after '->'");
+    }
+    uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after method name");
+
+    emitOp(compiler, OP_METHOD);
+    emitShort(compiler, name);
+
+    int argCount = 1;  // The receiver.
+    if (!check(parser, TOKEN_RIGHT_PAREN)) {
+        do {
+            expression(compiler);
+            argCount++;
+            if (argCount == UINT8_MAX) {
+                syntaxError(parser, "Too many arguments");
+            }
+        } while (match(parser, TOKEN_COMMA));
+    }
+    consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
+    emitOp(compiler, OP_CALL);
+    emitByte(compiler, argCount);
     adjustSlots(compiler, -argCount);
 }
 
@@ -2000,6 +2037,7 @@ static ParseRule rules[] = {
     {NULL, binary, PREC_TERM},           // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},             // TOKEN_SEMICOLON
     {NULL, NULL, PREC_NONE},             // TOKEN_COLON
+    {NULL, method, PREC_CALL},           // TOKEN_ARROW
     {unary, NULL, PREC_NONE},            // TOKEN_TILDE
     {NULL, binary, PREC_FACTOR},         // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},         // TOKEN_STAR

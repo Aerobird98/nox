@@ -1,0 +1,2 @@
+var object = [=];
+object.child->update(); // Expect runtime error: Only maps and userdata have methods (field 'child' is nil).

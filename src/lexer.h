@@ -18,6 +18,7 @@ typedef enum eTokenType {
     TOKEN_PLUS,
     TOKEN_SEMICOLON,
     TOKEN_COLON,
+    TOKEN_ARROW,
     TOKEN_TILDE,
     TOKEN_SLASH,
     TOKEN_STAR,

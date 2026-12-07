@@ -1,0 +1,16 @@
+// A method call can stand anywhere an expression can, also as the bound
+// of a slice.
+var list = [10, 20, 30, 40];
+var two = [get = fun(self) { return 2; }, at = 1];
+
+print(list[1:3]); // Expect: [20, 30]
+print(list[two->get()]); // Expect: 30
+print(list[two->get():]); // Expect: [30, 40]
+print(list[:two->get()]); // Expect: [10, 20]
+print(list[two.at:two->get() + 1]); // Expect: [20, 30]
+print([two->get(), two->get()]); // Expect: [2, 2]
+print([key = two->get()]); // Expect: ["key" = 2]
+print("%(two->get()) and %(list[two->get():])"); // Expect: 2 and [30, 40]
+
+// The arrow is one token; a minus and a greater-than apart are not it.
+print(3 - 1 > two->get() - 1); // Expect: true

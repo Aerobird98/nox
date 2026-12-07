@@ -86,6 +86,16 @@ typedef enum eGCState {
     GC_SWEEP
 } GCState;
 
+// What the host said about a userdata type (nox_set_userdata_fields,
+// nox_set_userdata_access): how `userdata.name` is read and assigned.
+// Declared outside the VM so that the sources also compile as C++.
+typedef struct {
+    const char *tag;
+    ObjMap *fields;  // Shared by the type; may be NULL.
+    ObjNative *get;  // Asked for what the fields do not have; may be NULL.
+    ObjNative *set;  // Called to assign a field; may be NULL.
+} UserdataType;
+
 struct NoxVM {
     NoxConfig config;
 
@@ -188,15 +198,8 @@ struct NoxVM {
 
     uint64_t randomState;  // For math.random.
 
-    // What the host said about userdata types (nox_set_userdata_fields,
-    // nox_set_userdata_access): how `userdata.name` is read and assigned,
-    // by tag.
-    struct UserdataType {
-        const char *tag;
-        ObjMap *fields;  // Shared by the type; may be NULL.
-        ObjNative *get;  // Asked for what the fields do not have; may be NULL.
-        ObjNative *set;  // Called to assign a field; may be NULL.
-    } *userdataTypes;
+    // By tag; see UserdataType.
+    UserdataType *userdataTypes;
     int userdataTypeCount;
     int userdataTypeCapacity;
 

@@ -1,0 +1,7 @@
+var object = [=];
+try { object->missing(1, 2); } else e { print(e.kind, e.message); } // Expect: type Can only call functions and fibers (method 'missing' is nil)
+try { 1->missing(); } else e { print(e.kind); } // Expect: type
+
+// The first argument still counts for the arity.
+object.one = fun(self) { return 1; };
+try { object->one(2); } else e { print(e.kind, e.message); } // Expect: arity Expect 1 arguments but got 2

@@ -1,0 +1,2 @@
+var object = [name = "object"];
+object->missing(); // Expect runtime error: Can only call functions and fibers (method 'missing' is nil).

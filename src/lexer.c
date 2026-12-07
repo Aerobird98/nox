@@ -410,6 +410,9 @@ Token noxLexToken(Lexer *lexer) {
             return makeToken(lexer, TOKEN_COMMA);
         }
         case '-': {
+            if (match(lexer, '>')) {
+                return makeToken(lexer, TOKEN_ARROW);
+            }
             return makeToken(lexer, match(lexer, '=') ? TOKEN_MINUS_EQUAL : TOKEN_MINUS);
         }
         case '+': {

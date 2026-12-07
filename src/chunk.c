@@ -138,6 +138,7 @@ int noxNextInstruction(Chunk *chunk, int offset) {
         case OP_SET_GLOBAL:
         case OP_SET_GLOBAL_POP:
         case OP_IMPORT:
+        case OP_METHOD:
         case OP_TRY:
         case OP_JUMP:
         case OP_JUMP_IF_FALSE:

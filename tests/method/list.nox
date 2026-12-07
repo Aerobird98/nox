@@ -1,0 +1,1 @@
+[1, 2]->push(3); // Expect runtime error: Only maps and userdata have methods (got a list).

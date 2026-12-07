@@ -282,6 +282,9 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_LOOP: {
             return jumpInstruction(vm, "OP_LOOP", -1, chunk, offset);
         }
+        case OP_METHOD: {
+            return constantInstruction(vm, "OP_METHOD", chunk, offset);
+        }
         case OP_CALL: {
             return byteInstruction(vm, "OP_CALL", chunk, offset);
         }
