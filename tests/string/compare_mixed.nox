@@ -1,0 +1,7 @@
+fun report(f) { try { f(); } else e { print(e.kind, e.message); } }
+
+report(fun () { return "a" < 1; });   // Expect: type Operands must be two numbers or two strings (left operand is a string)
+report(fun () { return 1 < "a"; });   // Expect: type Operands must be two numbers or two strings (right operand is a string)
+report(fun () { return nil >= "a"; }); // Expect: type Operands must be two numbers or two strings (left operand is nil)
+report(fun () { var s = "a"; return s <= 3; }); // Expect: type Operands must be two numbers or two strings (local 's' is a string)
+report(fun () { return [1] > [2]; }); // Expect: type Operands must be two numbers or two strings (left operand is a list)

@@ -80,12 +80,14 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   1_000_000;  // Underscores make long numbers readable.
   ```
 
-- **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string. Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\%`, `\n`, `\t` and `\0`:
+- **Strings** – Nox is encoding-agnostic. It makes no assumptions about the contents of a string. Like most languages, string *literal*s are enclosed in double quotes. The supported escape sequences are `\"`, `\\`, `\%`, `\n`, `\t`, `\r`, `\0`, `\xNN` for the byte with that two-digit hex value, and `\u{N}` for the Unicode code point with that hex number, which is written into the string as UTF-8:
 
   ```
   "A string"; // A string.
   "";         // The empty string.
   "123";      // This is a string, not a number.
+  "caf\u{e9}\r\n"; // café, then a Windows line ending.
+  "\x00\xff"; // Two bytes.
   ```
 
 - **Functions** – We create them either with `fun` *statement*s or with anonymous `fun` *expression*s, both of which we discuss later on.
@@ -155,7 +157,7 @@ greater > than;
 greaterThan >= orEqual;
 ```
 
-All of these operators work on numbers, and it’s an error to pass any other types to them.
+All of these operators work on two numbers or on two strings, and it’s an error to pass anything else to them, or a number with a string. Strings are ordered byte by byte, the way `list.sort` sorts them: `"apple" < "banana"`, a string comes after any of its prefixes, and uppercase letters come before lowercase ones.
 
 Comparisons can be **chained**, as in mathematics: `a < b <= c` means `a < b and b <= c`, except that `b` is evaluated only once. The chain stops at the first comparison that fails, without evaluating what comes after it:
 
@@ -228,11 +230,15 @@ The shifts fill with zeros, and shifting by 32 or more leaves `0`. Unlike in C, 
 
 ### String
 
-The dots `..` operator is used to concatenate two *value*s of any type as a string:
+The dots `..` operator joins two strings into one. A number is as good as a string here and is written the way `print` shows it:
 
 ```
 concatenate .. me;
+"item " .. 3;      // item 3
+1 .. 2;            // 12
 ```
+
+Anything else is an error, so that a `nil` that shouldn’t be there doesn’t quietly end up in the text. To put any *value* in a string, interpolate it or pass it to `str`.
 
 A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
 

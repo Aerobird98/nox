@@ -1,4 +1,4 @@
 var s = nil;
-for s < 3 { // Expect runtime error: Operands must be numbers.
+for s < 3 { // Expect runtime error: Operands must be two numbers or two strings.
   s = 1;
 }

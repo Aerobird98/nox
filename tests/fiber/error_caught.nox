@@ -16,7 +16,7 @@ var safe = fiber(fun() {
     yield 1;
     error("inside");
   } else e {
-    yield "caught " .. e;
+    yield "caught " .. e.message;
   }
 });
 print(safe()); // Expect: 1

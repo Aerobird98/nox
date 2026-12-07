@@ -231,6 +231,9 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_CONCAT: {
             return simpleInstruction(vm, "OP_CONCAT", offset);
         }
+        case OP_STRINGIFY: {
+            return simpleInstruction(vm, "OP_STRINGIFY", offset);
+        }
         case OP_LENGTH: {
             return simpleInstruction(vm, "OP_LENGTH", offset);
         }

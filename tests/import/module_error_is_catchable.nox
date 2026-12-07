@@ -7,5 +7,5 @@ try {
 try {
   import fails;
 } else e {
-  print("again " .. e); // Expect: again module failed
+  print("again " .. e.message); // Expect: again module failed
 }

@@ -2,9 +2,9 @@ try {
   try {
     error("inner");
   } else e {
-    print("1 " .. e); // Expect: 1 inner
+    print("1 " .. e.message); // Expect: 1 inner
     error("rethrown");
   }
 } else e {
-  print("2 " .. e); // Expect: 2 rethrown
+  print("2 " .. e.message); // Expect: 2 rethrown
 }

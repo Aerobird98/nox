@@ -1,0 +1,1 @@
+print("\u{110000}"); // Expect syntax error: Invalid Unicode code point

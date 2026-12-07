@@ -174,6 +174,14 @@ bool noxObjectsEqual(Obj *a, Obj *b) {
     return a->type == OBJ_STRING && b->type == OBJ_STRING && noxStringsEqual((ObjString *)a, (ObjString *)b);
 }
 
+// Negative, zero or positive as [a] sorts before, with or after [b], byte by
+// byte.
+int noxCompareStrings(ObjString *a, ObjString *b) {
+    int shorter = a->length < b->length ? a->length : b->length;
+    int order = memcmp(a->chars, b->chars, (size_t)shorter);
+    return order != 0 ? order : a->length - b->length;
+}
+
 // The bytes noxConcatStrings allocates for [a] followed by [b].
 size_t noxConcatSize(ObjString *a, ObjString *b) {
     size_t length = (size_t)a->length + (size_t)b->length;

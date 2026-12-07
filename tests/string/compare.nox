@@ -1,0 +1,17 @@
+// Strings are ordered byte by byte; a prefix sorts first.
+print("a" < "b", "b" < "a", "a" < "a");        // Expect: true false false
+print("a" <= "a", "a" >= "a", "b" > "a");      // Expect: true true true
+print("abc" < "abd", "abc" < "ab", "ab" < "abc"); // Expect: true false true
+print("" < "a", "" < "", "" <= "");            // Expect: true false true
+print("Z" < "a", "10" < "9");                  // Expect: true true
+print("a" < "b" < "c", "a" < "c" < "b");       // Expect: true false
+
+var long = "a string that is long enough not to be interned at all, x";
+var other = "a string that is long enough not to be interned at all, y";
+print(long < other, long >= other, long <= long); // Expect: true false true
+
+// Bytes compare unsigned.
+print("z" < "\xff", "\u{e9}" > "z");           // Expect: true true
+
+var name = "m";
+print(name < "n", name > "n", "l" <= name);    // Expect: true false true

@@ -2,7 +2,7 @@ try {
   error("boom");
   print("never");
 } else e {
-  print("caught " .. e); // Expect: caught boom
+  print("caught " .. e.message); // Expect: caught boom
 }
 try {
   error([code = 42]);

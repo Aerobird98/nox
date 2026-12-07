@@ -329,6 +329,7 @@ static const int stackEffects[] = {
     [OP_NOT] = 0,
     [OP_NEGATE] = 0,
     [OP_CONCAT] = -1,
+    [OP_STRINGIFY] = 0,
     [OP_LENGTH] = 0,
     [OP_JUMP] = 0,
     [OP_AND] = 0,
@@ -926,6 +927,37 @@ static void numberLiteral(Compiler *compiler, bool canAssign) {
     emitConstant(compiler, NUMBER_VAL(number));
 }
 
+static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+static void writeUtf8(VM *vm, ByteArray *buffer, uint32_t point) {
+    if (point < 0x80) {
+        noxWriteByteArray(vm, buffer, (uint8_t)point);
+    } else if (point < 0x800) {
+        noxWriteByteArray(vm, buffer, (uint8_t)(0xC0 | (point >> 6)));
+        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | (point & 0x3F)));
+    } else if (point < 0x10000) {
+        noxWriteByteArray(vm, buffer, (uint8_t)(0xE0 | (point >> 12)));
+        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | ((point >> 6) & 0x3F)));
+        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | (point & 0x3F)));
+    } else {
+        noxWriteByteArray(vm, buffer, (uint8_t)(0xF0 | (point >> 18)));
+        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | ((point >> 12) & 0x3F)));
+        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | ((point >> 6) & 0x3F)));
+        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | (point & 0x3F)));
+    }
+}
+
 // The text of a string token with its escapes resolved. The token starts with
 // a quote, or with the right paren that ended an interpolation, and ends with
 // a quote, or with the "%(" that starts one.
@@ -955,9 +987,49 @@ static ObjString *stringPart(Compiler *compiler, Token token) {
                 case 't':
                     noxWriteByteArray(compiler->vm, &buffer, '\t');
                     break;
+                case 'r':
+                    noxWriteByteArray(compiler->vm, &buffer, '\r');
+                    break;
                 case '0':
                     noxWriteByteArray(compiler->vm, &buffer, '\0');
                     break;
+                case 'x': {
+                    // \xNN: one byte, two hex digits.
+                    int high = i + 2 < end ? hexDigit(token.chars[i + 1]) : -1;
+                    int low = i + 2 < end ? hexDigit(token.chars[i + 2]) : -1;
+                    if (high < 0 || low < 0) {
+                        syntaxError(compiler->parser, "Expect two hex digits after '\\x'");
+                        break;
+                    }
+                    noxWriteByteArray(compiler->vm, &buffer, (uint8_t)(high * 16 + low));
+                    i += 2;
+                    break;
+                }
+                case 'u': {
+                    // \u{N...}: a Unicode code point, written out as UTF-8.
+                    int at = i + 1;
+                    uint32_t point = 0;
+                    int digits = 0;
+                    if (at < end && token.chars[at] == '{') {
+                        at++;
+                        while (at < end && hexDigit(token.chars[at]) >= 0 && digits < 7) {
+                            point = point * 16 + (uint32_t)hexDigit(token.chars[at]);
+                            at++;
+                            digits++;
+                        }
+                    }
+                    if (digits == 0 || digits > 6 || at >= end || token.chars[at] != '}') {
+                        syntaxError(compiler->parser, "Expect a code point in braces after '\\u', like '\\u{1F600}'");
+                        break;
+                    }
+                    if (point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF)) {
+                        syntaxError(compiler->parser, "Invalid Unicode code point");
+                        break;
+                    }
+                    writeUtf8(compiler->vm, &buffer, point);
+                    i = at;
+                    break;
+                }
                 default:
                     syntaxError(compiler->parser, "Unexpected escape character");
                     break;
@@ -992,8 +1064,9 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
 }
 
 // A string with interpolated expressions, "a %(b) c", compiles to the
-// concatenation "a " .. (b) .. " c". Starting from the first piece of text,
-// even an empty one, makes the result a string whatever the expressions are.
+// concatenation "a " .. str(b) .. " c": unlike `..` itself, interpolation
+// takes any value. Starting from the first piece of text, even an empty one,
+// makes the result a string whatever the expressions are.
 static void interpolation(Compiler *compiler, bool canAssign) {
     Parser *parser = compiler->parser;
 
@@ -1007,6 +1080,7 @@ static void interpolation(Compiler *compiler, bool canAssign) {
         int line = parser->previous.line;
 
         expression(compiler);
+        emitOpAtLine(compiler, OP_STRINGIFY, line);
         emitOpAtLine(compiler, OP_CONCAT, line);
 
         // The lexer turns the closing paren into the rest of the string.
