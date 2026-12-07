@@ -1,1 +1,1 @@
-"1" >= 1; // Expect runtime error: Operands must be numbers.
+"1" >= 1; // Expect runtime error: Operands must be two numbers or two strings.

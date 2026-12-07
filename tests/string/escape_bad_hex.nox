@@ -1,0 +1,1 @@
+print("\x4"); // Expect syntax error: Expect two hex digits after '\x'

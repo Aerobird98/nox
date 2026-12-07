@@ -1,1 +1,1 @@
-print(1 < "a" < 3); // Expect runtime error: Operands must be numbers (right operand is a string).
+print(1 < "a" < 3); // Expect runtime error: Operands must be two numbers or two strings (right operand is a string).

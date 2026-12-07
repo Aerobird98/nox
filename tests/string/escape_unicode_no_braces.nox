@@ -1,0 +1,1 @@
+print("\u0041"); // Expect syntax error: Expect a code point in braces after '\u', like '\u{1F600}'

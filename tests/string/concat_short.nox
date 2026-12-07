@@ -23,7 +23,5 @@ for i < 3 {
 }
 print(m.k0, m.k1, m["k" .. 2]); // Expect: 0 1 2
 
-// Other operands take the general path.
-print("a" .. nil);            // Expect: anil
-print(true .. "b");           // Expect: trueb
-print("l" .. [1, 2]);         // Expect: l[1, 2]
+// Longer results take the general path.
+print("a long piece of text that is not short " .. 12345678); // Expect: a long piece of text that is not short 12345678

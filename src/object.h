@@ -196,6 +196,7 @@ ObjString *noxTakeString(VM *vm, char *chars, int length);
 uint32_t noxHashChars(const char *chars, int length);
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
 size_t noxConcatSize(ObjString *a, ObjString *b);
+int noxCompareStrings(ObjString *a, ObjString *b);
 ObjString *noxConcatShort(VM *vm, Value a, Value b);
 const char *noxCString(VM *vm, ObjString *string);
 

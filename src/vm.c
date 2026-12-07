@@ -689,6 +689,30 @@ static void numberOperandsError(VM *vm) {
     }
 }
 
+// The error of an ordering comparison: it takes two numbers or two strings.
+static void comparisonError(VM *vm) {
+    static const char message[] = "Operands must be two numbers or two strings";
+    Value left = vm->stackTop[-2];
+    Value right = vm->stackTop[-1];
+    if (!IS_NUMBER(left) && !IS_STRING(left)) {
+        operandError(vm, message, left, 1, "left operand");
+    } else {
+        operandError(vm, message, right, 0, "right operand");
+    }
+}
+
+// The error of `..`: it joins strings and numbers, nothing else.
+static void concatError(VM *vm) {
+    static const char message[] = "Operands must be strings or numbers";
+    Value left = vm->stackTop[-2];
+    Value right = vm->stackTop[-1];
+    if (!IS_NUMBER(left) && !IS_STRING(left)) {
+        operandError(vm, message, left, 1, "left operand");
+    } else {
+        operandError(vm, message, right, 0, "right operand");
+    }
+}
+
 static NoxResult run(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
@@ -1280,6 +1304,7 @@ static NoxResult run(VM *vm, int baseFrame) {
         [OP_NOT] = &&op_OP_NOT,
         [OP_NEGATE] = &&op_OP_NEGATE,
         [OP_CONCAT] = &&op_OP_CONCAT,
+        [OP_STRINGIFY] = &&op_OP_STRINGIFY,
         [OP_LENGTH] = &&op_OP_LENGTH,
         [OP_NEW_LIST] = &&op_OP_NEW_LIST,
         [OP_LIST_APPEND] = &&op_OP_LIST_APPEND,
@@ -1428,7 +1453,13 @@ dispatch:
             }
             CASE(OP_GREATER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
+                        int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
+                        DROP();
+                        vm->stackTop[-1] = BOOL_VAL(order > 0);
+                        DISPATCH();
+                    }
+                    SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1438,7 +1469,13 @@ dispatch:
             }
             CASE(OP_GREATER_EQUAL) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
+                        int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
+                        DROP();
+                        vm->stackTop[-1] = BOOL_VAL(order >= 0);
+                        DISPATCH();
+                    }
+                    SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1448,7 +1485,13 @@ dispatch:
             }
             CASE(OP_LESS) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
+                        int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
+                        DROP();
+                        vm->stackTop[-1] = BOOL_VAL(order < 0);
+                        DISPATCH();
+                    }
+                    SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1458,7 +1501,13 @@ dispatch:
             }
             CASE(OP_LESS_EQUAL) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
+                        int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
+                        DROP();
+                        vm->stackTop[-1] = BOOL_VAL(order <= 0);
+                        DISPATCH();
+                    }
+                    SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -1622,6 +1671,13 @@ dispatch:
                     DISPATCH();
                 }
 
+                // Only text and numbers are joined; anything else goes
+                // through str() or an interpolation first.
+                if ((!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) || (!IS_STRING(PEEK2()) && !IS_NUMBER(PEEK2()))) {
+                    SYNC_IP(), concatError(vm);
+                    goto handleError;
+                }
+
                 // Replace the operands with their string forms in place, so
                 // the new strings stay reachable while the result is built.
                 ObjString *right = noxStringifyValue(vm, PEEK1());
@@ -1646,6 +1702,18 @@ dispatch:
                 DROP();
                 DROP();
                 PUSH(OBJ_VAL(c));
+                DISPATCH();
+            }
+            CASE(OP_STRINGIFY) {
+                // An interpolated value: anything, as str() shows it.
+                if (!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) {
+                    ObjString *text = noxStringifyValue(vm, PEEK1());
+                    if (text == NULL) {
+                        SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                        goto handleError;
+                    }
+                    vm->stackTop[-1] = OBJ_VAL(text);
+                }
                 DISPATCH();
             }
             CASE(OP_LENGTH) {
@@ -2023,7 +2091,7 @@ dispatch:
             CASE(OP_LESS_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) < AS_NUMBER(constant));
@@ -2032,7 +2100,7 @@ dispatch:
             CASE(OP_LESS_EQUAL_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) <= AS_NUMBER(constant));
@@ -2041,7 +2109,7 @@ dispatch:
             CASE(OP_GREATER_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) > AS_NUMBER(constant));
@@ -2050,7 +2118,7 @@ dispatch:
             CASE(OP_GREATER_EQUAL_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) >= AS_NUMBER(constant));

@@ -1,4 +1,3 @@
 print(123 .. "string"); // Expect: 123string
-print(true .. "string"); // Expect: truestring
-print(false .. "string"); // Expect: falsestring
-print(nil .. "string"); // Expect: nilstring
+print(1.5 .. "string"); // Expect: 1.5string
+print(1 .. 2); // Expect: 12
