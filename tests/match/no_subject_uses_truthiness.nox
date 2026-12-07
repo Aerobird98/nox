@@ -1,0 +1,17 @@
+// Without a subject the first truthy case runs, so 1 counts as true.
+var x = 1;
+match {
+  x == 2 {
+    print("two");
+  }
+  x {
+    print("truthy"); // Expect: truthy
+  }
+}
+match {
+  nil, false {
+    print("never");
+  }
+} else {
+  print("else"); // Expect: else
+}

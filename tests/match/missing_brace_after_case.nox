@@ -1,0 +1,3 @@
+match 1 {
+  1 print("x"); // Expect syntax error: Expect left brace '{' after case value near 'print'.
+}

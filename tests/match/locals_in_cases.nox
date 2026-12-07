@@ -1,0 +1,13 @@
+var outer = "outer";
+match 2 {
+  1 {
+    var inside = "one";
+    print(inside);
+  }
+  2 {
+    var inside = "two";
+    var more = inside .. "!";
+    print(more); // Expect: two!
+  }
+}
+print(outer); // Expect: outer
