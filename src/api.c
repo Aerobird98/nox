@@ -492,6 +492,19 @@ int nox_error(NoxVM *vm, const char *format, ...) {
     return 0;
 }
 
+int nox_raise(NoxVM *vm) {
+    Value value = nox_get_top(vm) > 0 ? vm->stackTop[-1] : NIL_VAL;
+    if (vm->errorState == ERROR_NONE) {
+        vm->errorValue = value;
+        vm->errorHasValue = true;
+        vm->errorState = ERROR_PENDING;
+    }
+    if (nox_get_top(vm) > 0) {
+        vm->stackTop--;
+    }
+    return 0;
+}
+
 static void argumentError(VM *vm, int arg, const char *expected) {
     const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
     nox_error(vm, "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, nox_type_name(nox_type(vm, arg)));

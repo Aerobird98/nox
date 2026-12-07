@@ -1,0 +1,6 @@
+try {
+  print("body"); // Expect: body
+} catch e {
+  print("never");
+}
+print("after"); // Expect: after

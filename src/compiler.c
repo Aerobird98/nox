@@ -39,11 +39,13 @@ typedef struct sLoop {
     int breakCount;
     int continueJumps[UINT8_COUNT];
     int continueCount;
+    int tryDepth;  // Try blocks that break/continue would leave are ended.
 } Loop;
 
 struct sCompiler {
     struct sCompiler *enclosing;
     Loop *loop;
+    int tryDepth;  // How many try blocks enclose the code being compiled.
 
     VM *vm;
     Parser *parser;
@@ -170,7 +172,8 @@ static void synchronize(Parser *parser) {
             case TOKEN_RETURN:
             case TOKEN_BREAK:
             case TOKEN_CONTINUE:
-            case TOKEN_MATCH: {
+            case TOKEN_MATCH:
+            case TOKEN_TRY: {
                 return;
             }
             default: {
@@ -251,6 +254,8 @@ static const int stackEffects[] = {
     [OP_GET_INDEX] = -1,
     [OP_SET_INDEX] = -2,
     [OP_DUP2] = 2,
+    [OP_TRY] = 0,
+    [OP_END_TRY] = 0,
     [OP_FOR_ITER] = 0,  // Pushes the loop variables, accounted for by forInStmt.
     [OP_NOT] = 0,
     [OP_NEGATE] = 0,
@@ -357,6 +362,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->scopeDepth = 0;
     compiler->slotCount = 1;  // Slot zero holds the function being called.
     compiler->loop = NULL;
+    compiler->tryDepth = 0;
 
     // Link the compiler in first, so the GC can find the function as soon as
     // it exists, and keep the name alive while the function is allocated.
@@ -999,6 +1005,8 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
     {NULL, NULL, PREC_NONE},             // TOKEN_MATCH
     {NULL, NULL, PREC_NONE},             // TOKEN_IN
+    {NULL, NULL, PREC_NONE},             // TOKEN_TRY
+    {NULL, NULL, PREC_NONE},             // TOKEN_CATCH
     {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
     {NULL, NULL, PREC_NONE},             // TOKEN_EOF
 };
@@ -1088,6 +1096,9 @@ static void breakStmt(Compiler *compiler) {
 
     Loop *loop = compiler->loop;
     discardLocals(compiler, loop->scopeDepth);
+    for (int i = loop->tryDepth; i < compiler->tryDepth; i++) {
+        emitOp(compiler, OP_END_TRY);
+    }
 
     if (loop->breakCount == UINT8_COUNT) {
         syntaxError(compiler->parser, "Too many breaks in loop");
@@ -1105,6 +1116,9 @@ static void continueStmt(Compiler *compiler) {
 
     Loop *loop = compiler->loop;
     discardLocals(compiler, loop->scopeDepth);
+    for (int i = loop->tryDepth; i < compiler->tryDepth; i++) {
+        emitOp(compiler, OP_END_TRY);
+    }
 
     // Where the loop goes next is only known at the end of its body.
     if (loop->continueCount == UINT8_COUNT) {
@@ -1166,6 +1180,7 @@ static void forStmt(Compiler *compiler) {
     loop.scopeDepth = compiler->scopeDepth;
     loop.breakCount = 0;
     loop.continueCount = 0;
+    loop.tryDepth = compiler->tryDepth;
     compiler->loop = &loop;
 
     if (startsWithIdentifier) {
@@ -1294,6 +1309,7 @@ static void forInStmt(Compiler *compiler, Token first) {
     loop.scopeDepth = compiler->scopeDepth;
     loop.breakCount = 0;
     loop.continueCount = 0;
+    loop.tryDepth = compiler->tryDepth;
     compiler->loop = &loop;
 
     emitOp(compiler, OP_FOR_ITER);
@@ -1601,6 +1617,48 @@ static void funStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
+// try { body } catch name { handler }
+//
+// An error raised in the body (or in anything it calls) unwinds the stack to
+// where the try began and runs the catch block, with the error in `name`: the
+// value given to error(), or the message of a runtime error. The name is
+// optional.
+//
+//          OP_TRY catch
+//          <body>
+//          OP_END_TRY
+//          OP_JUMP end
+//   catch: <handler>        (the error value is a local)
+//     end:
+static void tryStmt(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'try'");
+    int catchJump = emitJump(compiler, OP_TRY);
+    compiler->tryDepth++;
+    blockStmt(compiler);
+    compiler->tryDepth--;
+    emitOp(compiler, OP_END_TRY);
+    int endJump = emitJump(compiler, OP_JUMP);
+
+    patchJump(compiler, catchJump);
+    consume(parser, TOKEN_CATCH, "Expect 'catch' after try block");
+
+    openScope(compiler);
+    adjustSlots(compiler, 1);  // The VM pushes the error.
+    if (match(parser, TOKEN_IDENTIFIER)) {
+        addLocal(compiler, parser->previous);
+        compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+    } else {
+        addHiddenLocal(compiler);
+    }
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'catch'");
+    blockStmt(compiler);
+    closeScope(compiler);
+
+    patchJump(compiler, endJump);
+}
+
 static void statement(Compiler *compiler) {
     if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler);
@@ -1616,6 +1674,8 @@ static void statement(Compiler *compiler) {
         breakStmt(compiler);
     } else if (match(compiler->parser, TOKEN_CONTINUE)) {
         continueStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_TRY)) {
+        tryStmt(compiler);
     } else if (match(compiler->parser, TOKEN_MATCH)) {
         matchStmt(compiler);
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
