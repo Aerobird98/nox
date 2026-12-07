@@ -74,7 +74,7 @@ static void statement(Compiler *compiler);
 
 /* Parser */
 
-static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...) {
+static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va_list args) {
     if (parser->panic) {
         return;
     }
@@ -83,10 +83,7 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...
 
     fprintf(stderr, "line %d: ", token->line);
 
-    va_list args;
-    va_start(args, message);
     vfprintf(stderr, message, args);
-    va_end(args);
 
     switch (token->type) {
         case TOKEN_EOF: {
@@ -111,14 +108,14 @@ static void syntaxErrorAt(Parser *parser, Token *token, const char *message, ...
 static void syntaxErrorAtCurrent(Parser *parser, const char *message, ...) {
     va_list args;
     va_start(args, message);
-    syntaxErrorAt(parser, &parser->current, message, args);
+    syntaxErrorAtV(parser, &parser->current, message, args);
     va_end(args);
 }
 
 static void syntaxError(Parser *parser, const char *message, ...) {
     va_list args;
     va_start(args, message);
-    syntaxErrorAt(parser, &parser->previous, message, args);
+    syntaxErrorAtV(parser, &parser->previous, message, args);
     va_end(args);
 }
 
@@ -131,7 +128,7 @@ static void advance(Parser *parser) {
             break;
         }
 
-        syntaxErrorAtCurrent(parser, parser->current.chars);
+        syntaxErrorAtCurrent(parser, "%s", parser->current.chars);
     }
 }
 
@@ -658,7 +655,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},          // TOKEN_COMMA
     {NULL, NULL, PREC_NONE},          // TOKEN_DOT
     {NULL, binary, PREC_TERM},        // TOKEN_DOT_DOT
-    {unary, NULL, PREC_TERM},         // TOKEN_HASHTAG
+    {unary, NULL, PREC_NONE},         // TOKEN_HASHTAG
     {unary, binary, PREC_TERM},       // TOKEN_MINUS
     {NULL, binary, PREC_TERM},        // TOKEN_PLUS
     {NULL, NULL, PREC_NONE},          // TOKEN_SEMICOLON

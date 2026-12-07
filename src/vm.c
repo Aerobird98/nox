@@ -130,9 +130,11 @@ void noxDefineNative(VM *vm, const char *identifier, NativeFn native) {
 #define PUSH(value) (*vm->stackTop++ = value)
 #define DROP()      (vm->stackTop--)
 
+    // Keep both objects on the stack while allocating, relative to the current
+    // top so that this is safe to call even while the VM is running.
     PUSH(OBJ_VAL(noxCopyString(vm, identifier, (int)strlen(identifier))));
-    PUSH(OBJ_VAL(noxNewNative(vm, native, AS_STRING(vm->stack[0]))));
-    noxTableSet(&vm->globals, AS_STRING(vm->stack[0]), vm->stack[1]);
+    PUSH(OBJ_VAL(noxNewNative(vm, native, AS_STRING(vm->stackTop[-1]))));
+    noxTableSet(&vm->globals, AS_STRING(vm->stackTop[-2]), vm->stackTop[-1]);
     DROP();
     DROP();
 
