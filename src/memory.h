@@ -40,6 +40,10 @@ void noxResurrect(VM *vm, Obj *object);
             noxMarkValue(vm, value);         \
         }                                    \
     } while (0)
+/* Moving items around inside a list (not just storing one, which the barrier
+   covers) can carry an unmarked item into the part of a long list the
+   collector has already done: this has it start that list over. */
+#define noxListReordered(list) ((list)->scanned = 0)
 #define noxBarrierObject(vm, object)                 \
     do {                                             \
         if ((vm)->gcState == GC_MARK) {              \

@@ -84,8 +84,10 @@ Example:
 - The collector is incremental, so code that stores a reference into an
   object that already exists (not one it has just allocated) calls
   `noxBarrier` or `noxBarrierObject` from `src/memory.h` for the value it
-  stores. `noxWriteValueArray` and `noxMapSet` do it themselves. `make stress`
-  finds a store that forgot, provided a test in `tests/gc` exercises it.
+  stores. `noxWriteValueArray` and `noxMapSet` do it themselves. Code that
+  moves items toward the front of a list (removing, reversing, sorting in
+  place) calls `noxListReordered`. `make stress` finds a store that forgot,
+  provided a test in `tests/gc` exercises it.
 
 ## Documentation
 

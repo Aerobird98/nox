@@ -489,6 +489,7 @@ ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer f
 ObjList *noxNewList(VM *vm) {
     ObjList *list = ALLOCATE_OBJ(vm, ObjList, OBJ_LIST);
     noxInitValueArray(&list->items);
+    list->scanned = 0;
     return list;
 }
 

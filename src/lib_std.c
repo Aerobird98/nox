@@ -1,5 +1,5 @@
 /* The standard library: base functions (type, str, num, assert) and the
-   built-in modules math, string, list and map, which scripts load with
+   built-in modules math, string, list, map and gc, which scripts load with
    `import name;`. */
 
 #include <limits.h>
@@ -742,7 +742,7 @@ static int listInsert(NoxVM *vm, int argc) {
     Value *values = list->items.values;
     memmove(values + position + 1, values + position, sizeof(Value) * (count - position));
     noxBarrier(vm, argument(vm, 3));
-    values[position] = argument(vm, 3);
+    values[position] = argument(vm, 3);  // Items only moved toward the end.
     nox_push_value(vm, 1);
     return 1;
 }
@@ -766,6 +766,7 @@ static int listRemove(NoxVM *vm, int argc) {
     pushValue(vm, values[position]);
     memmove(values + position, values + position + 1, sizeof(Value) * (count - position - 1));
     list->items.count--;
+    noxListReordered(list);
     return 1;
 }
 
@@ -818,6 +819,7 @@ static int listReverse(NoxVM *vm, int argc) {
         values[i] = values[j];
         values[j] = swap;
     }
+    noxListReordered(list);
     nox_push_value(vm, 1);
     return 1;
 }
@@ -927,6 +929,7 @@ static bool mergeSort(NoxVM *vm, ObjList *items, ObjList *scratch, int low, int 
         scratch->items.values[k++] = items->items.values[j++];
     }
     memcpy(items->items.values + low, scratch->items.values + low, sizeof(Value) * (high - low));
+    noxListReordered(items);
     return true;
 }
 
@@ -1053,6 +1056,59 @@ static const LibFunction mapFunctions[] = {
     {NULL, NULL},
 };
 
+/* gc module */
+
+static int gcCollect(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_gc_collect(vm);
+    return 0;
+}
+
+// step(kilobytes) does a slice of collection sized like that much
+// allocation; true when a cycle has finished.
+static int gcStep(NoxVM *vm, int argc) {
+    int kilobytes = 0;
+    if (argc >= 1 && !nox_is_nil(vm, 1) && !checkInteger(vm, 1, &kilobytes)) {
+        return 0;
+    }
+    nox_push_bool(vm, nox_gc_step(vm, kilobytes));
+    return 1;
+}
+
+static int gcStop(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_gc_stop(vm);
+    return 0;
+}
+
+static int gcStart(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_gc_start(vm);
+    return 0;
+}
+
+static int gcBytes(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_push_number(vm, (double)nox_gc_bytes(vm));
+    return 1;
+}
+
+// tune(pause, stepMultiplier): nil or 0 leaves a setting as it is.
+static int gcTune(NoxVM *vm, int argc) {
+    int settings[2] = {0, 0};
+    for (int i = 0; i < 2; i++) {
+        if (argc > i && !nox_is_nil(vm, i + 1) && !checkInteger(vm, i + 1, &settings[i])) {
+            return 0;
+        }
+    }
+    nox_gc_tune(vm, settings[0], settings[1]);
+    return 0;
+}
+
+static const LibFunction gcFunctions[] = {
+    {"collect", gcCollect}, {"step", gcStep}, {"stop", gcStop}, {"start", gcStart}, {"bytes", gcBytes}, {"tune", gcTune}, {NULL, NULL},
+};
+
 void nox_open_libs(NoxVM *vm) {
     nox_open_base(vm);
 
@@ -1080,4 +1136,6 @@ void nox_open_libs(NoxVM *vm) {
     nox_register_module(vm, "list");
     newModule(vm, "map", mapFunctions);
     nox_register_module(vm, "map");
+    newModule(vm, "gc", gcFunctions);
+    nox_register_module(vm, "gc");
 }

@@ -1,0 +1,16 @@
+// Removing from the front of a long list shifts items the collector has not
+// seen yet into the part it has already marked.
+import list;
+
+var items = for i in range(3000) { [i] };
+var junk;
+for round in range(10) {
+  for i in range(500) { junk = [i]; }
+  for i in range(50) { list.push(items, list.remove(items, 0)); }
+  list.insert(items, 0, [0]);
+  list.remove(items, 0);
+}
+
+var sum = 0;
+for item in items { sum += item[0]; }
+print(#items, sum); // Expect: 3000 4498500

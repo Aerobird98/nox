@@ -8,6 +8,7 @@ The rest lives in built-in modules, loaded like any other with `import`:
 - **string** – `sub(s, start, end)`, `find(s, part, start)`, `upper`, `lower`, `trim`, `split(s, separator)`, `join(list, separator)`, `rep(s, n)`, `starts(s, prefix)`, `ends(s, suffix)`, `replace(s, old, new)`, `byte(s, position)` and `char(byte, ...)`. Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.
 - **list** – `push(list, value, ...)`, `pop(list)`, `insert(list, position, value)`, `remove(list, position)`, `slice(list, start, end)`, `concat(a, b)`, `reverse(list)`, `index(list, value)`, `contains(list, value)`, `copy(list)` and `sort(list, less)`. `sort` is stable; without `less` it sorts numbers or strings in ascending order.
 - **map** – `keys(map)`, `values(map)` (both in insertion order), `has(map, key)`, `remove(map, key)` and `copy(map)`.
+- **gc** – the garbage collector, which needs no attention unless the script wants a say in when it works: `collect()` runs a full collection, `bytes()` tells how much memory the script’s values use, `stop()` turns the automatic steps off and `start()` back on, `step(kilobytes)` does a slice of collection sized like that much allocation and returns `true` when a cycle has finished, and `tune(pause, stepMultiplier)` changes the two settings described under [embedding](embedding.md) (`nil` leaves one as it is).
 
 ```
 import string;

@@ -61,8 +61,12 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
             // A cycle is under way: it advances with the allocation.
             vm->gcDebt += newSize - oldSize;
             if (vm->gcDebt >= GC_STEP_BYTES) {
-                collectStep(vm, vm->gcDebt / 100 * vm->gcStepMultiplier);
-                vm->gcDebt = 0;
+                // One large allocation must not turn into one long step:
+                // what is over the limit is paid for by the allocations
+                // that follow, a step each.
+                size_t paid = vm->gcDebt > GC_STEP_MAX_BYTES ? GC_STEP_MAX_BYTES : vm->gcDebt;
+                collectStep(vm, paid / 100 * vm->gcStepMultiplier);
+                vm->gcDebt = vm->gcState == GC_PAUSE ? 0 : vm->gcDebt - paid;
             }
         } else if (vm->bytesAllocated > vm->nextGC) {
             vm->gcDebt = 0;
@@ -129,6 +133,17 @@ void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
 
 #define OTHER_WHITE(vm) ((uint8_t)(1 - (vm)->gcWhite))
 
+// The gray stack is allocated with the system allocator directly, so growing
+// it never triggers a nested collection.
+static void pushGray(VM *vm, Obj *object) {
+    if (vm->grayCapacity < vm->grayCount + 1) {
+        vm->grayCapacity = GROW_CAPACITY(vm->grayCapacity);
+        vm->grayStack = (Obj **)noxRawReallocate(vm, vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
+    }
+
+    vm->grayStack[vm->grayCount++] = object;
+}
+
 void noxMarkObject(VM *vm, Obj *object) {
     if (object == NULL || object->mark == GC_BLACK) {
         return;
@@ -142,15 +157,7 @@ void noxMarkObject(VM *vm, Obj *object) {
 #endif
 
     object->mark = GC_BLACK;
-
-    // The gray stack is allocated with the system allocator directly, so
-    // growing it never triggers a nested collection.
-    if (vm->grayCapacity < vm->grayCount + 1) {
-        vm->grayCapacity = GROW_CAPACITY(vm->grayCapacity);
-        vm->grayStack = (Obj **)noxRawReallocate(vm, vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
-    }
-
-    vm->grayStack[vm->grayCount++] = object;
+    pushGray(vm, object);
 }
 
 void noxMarkValue(VM *vm, Value value) {
@@ -160,15 +167,9 @@ void noxMarkValue(VM *vm, Value value) {
 }
 
 void noxRegray(VM *vm, Obj *object) {
-    if (vm->gcState != GC_MARK || object->mark != GC_BLACK) {
-        return;
+    if (vm->gcState == GC_MARK && object->mark == GC_BLACK) {
+        pushGray(vm, object);
     }
-
-    if (vm->grayCapacity < vm->grayCount + 1) {
-        vm->grayCapacity = GROW_CAPACITY(vm->grayCapacity);
-        vm->grayStack = (Obj **)noxRawReallocate(vm, vm->grayStack, sizeof(Obj *) * vm->grayCapacity);
-    }
-    vm->grayStack[vm->grayCount++] = object;
 }
 
 void noxResurrect(VM *vm, Obj *object) {
@@ -259,7 +260,27 @@ static void blackenObject(VM *vm, Obj *object) {
             break;
         }
         case OBJ_LIST: {
-            markArray(vm, &((ObjList *)object)->items);
+            // A long list is done a piece at a time, so that no single
+            // object holds the program up for long.
+            ObjList *list = (ObjList *)object;
+            int count = list->items.count;
+            int start = vm->gcVerifying || list->scanned > count ? 0 : list->scanned;
+            int end = count;
+            if (!vm->gcVerifying && vm->gcChunked && end - start > GC_SCAN_CHUNK) {
+                end = start + GC_SCAN_CHUNK;
+            }
+            if (!vm->gcVerifying) {
+                // The rest waits under the items of this piece on the gray
+                // stack, so the stack never holds more than a piece of it.
+                list->scanned = end < count ? end : 0;
+                if (end < count) {
+                    pushGray(vm, object);
+                }
+            }
+            for (int i = start; i < end; i++) {
+                noxMarkValue(vm, list->items.values[i]);
+            }
+            vm->gcWork += (size_t)(end - start) * sizeof(Value);
             break;
         }
         case OBJ_MAP: {
@@ -341,9 +362,11 @@ static void verifyMarks(VM *vm) {
 // in a global since the cycle began is found now, and the sweep is set up.
 static void finishMarking(VM *vm) {
     markRoots(vm);
+    vm->gcChunked = false;  // Nothing runs in between: no point in pieces.
     while (vm->grayCount > 0) {
         blackenObject(vm, vm->grayStack[--vm->grayCount]);
     }
+    vm->gcChunked = true;
 
 #ifdef NOX_STRESS_GC
     verifyMarks(vm);

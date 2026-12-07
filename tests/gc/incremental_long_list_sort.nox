@@ -1,0 +1,41 @@
+// Sorting moves items around in a working copy. A collection that is half
+// way through that copy when a merge happens must not lose the items that
+// moved into the part it has already marked. The script drives the
+// collector by hand to get exactly there; the comparator empties the list
+// itself, so the copy is all that holds the items.
+import gc;
+import list;
+
+gc.stop();
+
+fun fill() {
+  return for i in range(20000) { [(i * 7919) % 20000] };
+}
+
+// How many comparisons the sort takes: the last thousand are in the final
+// merge, after the two halves were merged in place.
+var total = 0;
+list.sort(fill(), fun(a, b) {
+  total += 1;
+  return a[0] < b[0];
+});
+
+var items = fill();
+var calls = 0;
+gc.collect();
+list.sort(items, fun(a, b) {
+  calls += 1;
+  if calls == 1 {
+    for #items > 0 { list.pop(items); }
+    gc.step(100);  // Start a cycle: it stops with part of the copy marked.
+  }
+  if calls == total - 1000 { gc.collect(); }
+  return a[0] < b[0];
+});
+gc.start();
+
+var ordered = true;
+for i in range(1, #items) {
+  if items[i - 1][0] > items[i][0] { ordered = false; }
+}
+print(#items, ordered, items[0][0], items[19999][0]); // Expect: 20000 true 0 19999
