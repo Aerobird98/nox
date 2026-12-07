@@ -1,11 +1,11 @@
 try {
   error("boom");
   print("never");
-} catch e {
+} else e {
   print("caught " .. e); // Expect: caught boom
 }
 try {
   error([code = 42]);
-} catch e {
+} else e {
   print(e.code); // Expect: 42
 }

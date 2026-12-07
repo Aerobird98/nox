@@ -83,7 +83,7 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
-tryStmt        -> "try" blockStmt "catch" IDENTIFIER? blockStmt ;
+tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;
 ```
@@ -139,7 +139,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords, they can’t be used as identifiers:
 
 ```
-and break catch continue else false for fun if in match nil not or return true try var
+and break continue else false for fun if in match nil not or return true try var
 ```
 
 ### Identifiers
@@ -485,18 +485,18 @@ match {
 }
 ```
 
-Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `catch`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `catch` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"Operands must be numbers"`. The name is optional. An error that no `try` catches stops the script and is reported with a stack trace:
+Errors are raised with the built-in `error` function, which takes any _value_, and handled with `try` … `else`. When anything inside the `try` block raises an error, even deep inside the functions it calls, execution jumps to the `else` block with the error in the named variable: the _value_ given to `error`, or the message of a runtime error such as `"Operands must be numbers"`. The name is optional, and like the `else` of `for` and `match`, the block runs when the body did not get to finish. An error that no `try` catches stops the script and is reported with a stack trace:
 
 ```
 try {
     error([code = 404, reason = "not found"]);
-} catch e {
+} else e {
     print(e.code);   // 404
 }
 
 try {
     var sum = 1 + nil;
-} catch e {
+} else e {
     print(e);        // Operands must be numbers
 }
 ```
@@ -709,7 +709,7 @@ The C API in a nutshell (see `include/nox.h` for the details):
 
 - **Configuration** – `NoxConfig` sets the allocator, where `print` writes and where errors go. Each VM is independent; there is no global state.
 - **A value stack, like Lua’s** – positive indices count from the bottom of the current window (inside a native, 1 is the first argument), negative ones from the top. `nox_push_*`, `nox_to_*`, `nox_is_*`, `nox_type`, `nox_get_top`/`nox_set_top`.
-- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `catch` can catch it. Safe to use from C++.
+- **Errors without `longjmp`** – a native reports an error with `return nox_error(vm, ...)`, a failed `nox_check_*`, or `return nox_raise(vm)` to raise the value on top of the stack; it is raised when the native returns, and a script’s `try` … `else` can catch it. Safe to use from C++.
 - **Calling back into scripts** – `nox_call` works from the host and from inside natives; an error is unwound to the caller and the VM stays usable.
 - **Handles** – `nox_ref` keeps a value (for example a callback) alive from C until `nox_unref`.
 - **Userdata** – `nox_new_userdata` wraps C memory with a type tag and a finalizer the collector runs.

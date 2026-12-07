@@ -2,7 +2,7 @@ for x in [1, 2, 3] {
   try {
     if x == 2 { break; }
     print(x); // Expect: 1
-  } catch e {
+  } else e {
     print("never");
   }
 }

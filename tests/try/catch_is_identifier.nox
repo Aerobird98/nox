@@ -1,0 +1,3 @@
+// `catch` is not a keyword.
+var catch = "ok";
+print(catch); // Expect: ok
