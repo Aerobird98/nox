@@ -275,6 +275,61 @@ static int stringEnds(NoxVM *vm, int argc) {
 }
 
 // replace(s, old, new): every `old` replaced by `new`.
+// pad(s, width, fill) makes the string at least [width] bytes long with
+// copies of [fill] (a space, if left out) in front of it, or after it for
+// a negative width: the way a width works in "%(x:5)". Only whole copies
+// of [fill] are added.
+static int stringPad(NoxVM *vm, int argc) {
+    ObjString *s = checkString(vm, 1);
+    int width;
+    if (s == NULL || !noxLibCheckInteger(vm, 2, &width)) {
+        return 0;
+    }
+    const char *fill = " ";
+    int fillLength = 1;
+    if (argc >= 3 && !nox_is_nil(vm, 3)) {
+        ObjString *given = checkString(vm, 3);
+        if (given == NULL) {
+            return 0;
+        }
+        if (given->length == 0) {
+            return nox_error_kind(vm, "argument", "Bad argument #3 to 'string.pad' (empty string)");
+        }
+        fill = given->chars;
+        fillLength = given->length;
+    }
+    bool after = width < 0;
+    double wanted = after ? -(double)width : (double)width;
+    if (wanted > NOX_MAX_STRING) {
+        return nox_error_kind(vm, "overflow", "Resulting string too large");
+    }
+    int copies = (int)wanted > s->length ? ((int)wanted - s->length) / fillLength : 0;
+    if (copies == 0) {
+        nox_push_value(vm, 1);
+        return 1;
+    }
+    int length = s->length + copies * fillLength;
+    if (!noxLibRoom(vm, (size_t)length + 1)) {
+        return 0;
+    }
+    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
+    char *at = chars;
+    if (after) {
+        memcpy(at, s->chars, s->length);
+        at += s->length;
+    }
+    for (int i = 0; i < copies; i++) {
+        memcpy(at, fill, fillLength);
+        at += fillLength;
+    }
+    if (!after) {
+        memcpy(at, s->chars, s->length);
+    }
+    chars[length] = '\0';
+    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, length)));
+    return 1;
+}
+
 static int stringReplace(NoxVM *vm, int argc) {
     ObjString *s = checkString(vm, 1);
     ObjString *from = checkString(vm, 2);
@@ -368,6 +423,7 @@ static const NoxFunction stringFunctions[] = {
     {"starts", stringStarts, 2, 2},
     {"ends", stringEnds, 2, 2},
     {"replace", stringReplace, 3, 3},
+    {"pad", stringPad, 2, 3},
     {"byte", stringByte, 1, 2},
     {"char", stringChar, 0, -1},
     {NULL, NULL, 0, 0},

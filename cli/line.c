@@ -457,6 +457,9 @@ typedef struct {
 } Output;
 
 static void outputBytes(Output *output, const char *bytes, size_t length) {
+    if (length == 0) {
+        return;  // Nothing to copy, and maybe no buffer yet to copy it to.
+    }
     if (output->length + length > output->capacity) {
         output->capacity = (output->length + length) * 2 + 256;
         output->bytes = (char *)grow(output->bytes, output->capacity);

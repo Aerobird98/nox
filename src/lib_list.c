@@ -118,6 +118,18 @@ static int listConcat(NoxVM *vm, int argc) {
     return 1;
 }
 
+// clear(list) takes every item out and returns the list.
+static int listClear(NoxVM *vm, int argc) {
+    ObjList *list = noxLibCheckList(vm, 1);
+    if (list == NULL) {
+        return 0;
+    }
+    list->items.count = 0;
+    noxListReordered(list);
+    nox_push_value(vm, 1);
+    return 1;
+}
+
 static int listReverse(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
     if (list == NULL) {
@@ -284,6 +296,7 @@ static const NoxFunction listFunctions[] = {
     {"reverse", listReverse, 1, 1},
     {"index", listIndex, 2, 2},
     {"copy", listCopy, 1, 1},
+    {"clear", listClear, 1, 1},
     {"sort", listSort, 1, 2},
     {NULL, NULL, 0, 0},
 };

@@ -105,6 +105,20 @@ static int mathMax(NoxVM *vm, int argc) {
     return minMax(vm, argc, true);
 }
 
+// sign(x) is -1, 0 or 1 (and NaN for NaN).
+static int mathSign(NoxVM *vm, int argc) {
+    double x = nox_check_number(vm, 1);
+    nox_push_number(vm, x > 0 ? 1 : (x < 0 ? -1 : x));
+    return 1;
+}
+
+// trunc(x) drops the fraction: rounds toward zero.
+static int mathTrunc(NoxVM *vm, int argc) {
+    double x = nox_check_number(vm, 1);
+    nox_push_number(vm, x < 0 ? ceil(x) : floor(x));
+    return 1;
+}
+
 static int mathClamp(NoxVM *vm, int argc) {
     double x = nox_check_number(vm, 1);
     double low = nox_check_number(vm, 2);
@@ -179,6 +193,8 @@ static const NoxFunction mathFunctions[] = {
     {"min", mathMin, 1, -1},
     {"max", mathMax, 1, -1},
     {"clamp", mathClamp, 3, 3},
+    {"sign", mathSign, 1, 1},
+    {"trunc", mathTrunc, 1, 1},
     {"random", mathRandom, 0, 2},
     {"seed", mathSeed, 1, 1},
     {NULL, NULL, 0, 0},
