@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Tests the nox command itself: its options, the arguments it hands to a
+script and the code it ends with.
+
+Usage: tools/test_cli.py path/to/nox
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+
+def main():
+    nox = sys.argv[1] if len(sys.argv) > 1 else "./nox"
+    folder = tempfile.mkdtemp()
+    script = os.path.join(folder, "args.nox")
+    with open(script, "w", encoding="utf-8") as file:
+        file.write('import os;\nprint(os.args);\nif #os.args > 0 { return num(os.args[0]); }\n')
+    dashed = os.path.join(folder, "-dash.nox")
+    with open(dashed, "w", encoding="utf-8") as file:
+        file.write('print("dashed");\n')
+
+    version = subprocess.run([nox, "--version"], capture_output=True, text=True).stdout.strip()
+
+    # (what it checks, arguments, expected code, expected stdout or None, text stderr must hold)
+    cases = [
+        ("version", ["-v"], 0, version, ""),
+        ("version names the program", ["--version"], 0, None, ""),
+        ("help", ["-h"], 0, None, ""),
+        ("help, long", ["--help"], 0, None, ""),
+        ("eval", ["-e", "print(1 + 2);"], 0, "3", ""),
+        ("eval, long", ["--eval", "print(1 + 2);"], 0, "3", ""),
+        ("eval gets arguments", ["-e", "import os; print(os.args);", "a", "b c", "-v"], 0, '["a", "b c", "-v"]', ""),
+        ("eval returns the code", ["-e", "return 3;"], 3, "", ""),
+        ("eval imports from the current folder", ["-e", "import math; print(math.floor(2.5));"], 0, "2", ""),
+        ("eval without code", ["-e"], 64, "", "needs the code"),
+        ("eval syntax error", ["-e", "print(1 +"], 65, "", "Expect expression"),
+        ("eval runtime error", ["-e", 'error("no");'], 70, "", "no"),
+        ("unknown option", ["--frobnicate"], 64, "", "unknown option '--frobnicate'"),
+        ("script without arguments", [script], 0, "[]", ""),
+        ("script with arguments", [script, "7", "--eval", "x y"], 7, '["7", "--eval", "x y"]', ""),
+        ("number out of range is 1", [script, "300"], 1, '["300"]', ""),
+        ("fraction is cut", [script, "2.9"], 2, '["2.9"]', ""),
+        ("no number is 0", ["-e", 'return "text";'], 0, "", ""),
+        ("nothing returned is 0", ["-e", "var a = 1;"], 0, "", ""),
+        ("script named with a dash", ["--", dashed], 0, "dashed", ""),
+        ("missing script", [os.path.join(folder, "none.nox")], 74, "", "Could not open"),
+    ]
+
+    failed = 0
+    for name, arguments, code, stdout, stderr in cases:
+        run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=20)
+        problems = []
+        if run.returncode != code:
+            problems.append("code %d, expected %d" % (run.returncode, code))
+        if stdout is not None and run.stdout.strip() != stdout:
+            problems.append("stdout %r, expected %r" % (run.stdout.strip(), stdout))
+        if stderr not in run.stderr:
+            problems.append("stderr %r lacks %r" % (run.stderr, stderr))
+        if name == "version names the program" and not run.stdout.startswith("nox "):
+            problems.append("stdout %r does not start with 'nox '" % run.stdout)
+        if name.startswith("help") and "--eval" not in run.stdout:
+            problems.append("help does not mention --eval")
+        if problems:
+            failed += 1
+            print("FAIL command: %s: %s" % (name, "; ".join(problems)))
+
+    os.remove(script)
+    os.remove(dashed)
+    os.rmdir(folder)
+    if failed:
+        print("Command tests: %d of %d failed" % (failed, len(cases)))
+        return 1
+    print("Command tests: %d passed" % len(cases))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

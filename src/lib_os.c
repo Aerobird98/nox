@@ -84,5 +84,7 @@ void nox_open_os(NoxVM *vm) {
     nox_push_string(vm, "unknown");
 #endif
     nox_set_field(vm, -2, "name");
+    nox_new_list(vm);  // For the host to fill: the module is closed, the list is not.
+    nox_set_field(vm, -2, "args");
     nox_register_module(vm, "os");
 }

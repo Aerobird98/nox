@@ -860,6 +860,14 @@ static void testClosedModules(void) {
     CHECK(nox_to_number(vm, -1) == 60);
     nox_set_top(vm, 0);
 
+    // The host gets a module back by its name; one nobody registered or
+    // imported is nil.
+    CHECK(nox_get_module(vm, "game") == NOX_TYPE_MAP);
+    CHECK(nox_get_field(vm, -1, "fps") == NOX_TYPE_NUMBER);
+    CHECK(nox_to_number(vm, -1) == 60);
+    CHECK(nox_get_module(vm, "no_such_module") == NOX_TYPE_NIL);
+    nox_set_top(vm, 0);
+
     errors[0] = '\0';
     CHECK(nox_eval(vm, "script", "import game; game.fps = 30;") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "A module cannot be changed (game)") != NULL);

@@ -68,6 +68,19 @@ On a terminal the REPL has a line editor of its own (no library is needed for it
 
 When its input or output is not a terminal (a pipe, a file), the REPL reads plain lines and uses no colors.
 
-If you run it with a single _argument_, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension. Actually the compiler does not complain if you pass it any other file extension as long as it contains valid source code.
+Given the path of a script, it runs the script. Scripts are usually stored in plain text files with a `.nox` file extension, though any file that holds valid source code will do. Whatever follows the script on the command line is for the script, which finds it as a list of strings in `os.args`:
 
-Otherwise it will signal an error.
+```
+nox greet.nox Ada "Grace Hopper"     # os.args is ["Ada", "Grace Hopper"]
+```
+
+The command has four options, each with a short and a long form:
+
+| Option | Does |
+| --- | --- |
+| `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
+| `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
+| `-h`, `--help` | Prints a summary of all this. |
+| `--` | Says that the next argument is the script, even if its name starts with a dash. |
+
+When the script ends, the command ends with a code other programs can read: the number the script returned from its top level (`return 3;`, from 0 to 255; a number outside of that is 1), or 0 if it returned none. A syntax error ends it with 65, an error while running with 70, a file that cannot be read with 74 and a wrong option with 64.
