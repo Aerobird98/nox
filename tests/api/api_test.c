@@ -915,6 +915,106 @@ static void testChosenLibraries(void) {
     nox_free(vm);
 }
 
+static int span(NoxVM *vm, int argc) {
+    // span(from, to, step): how many steps; step may be left out.
+    (void)argc;
+    int from = nox_check_integer(vm, 1);
+    int to = nox_check_integer(vm, 2);
+    int step = nox_opt_integer(vm, 3, 1);
+    double scale = nox_opt_number(vm, 4, 1.0);
+    if (nox_has_error(vm)) {
+        return 0;
+    }
+    nox_push_number(vm, (to - from) / step * scale);
+    return 1;
+}
+
+static const NoxFunction toolFunctions[] = {
+    {"span", span, 2, 4},
+    {"shout", shout, 1, 1},
+    {NULL, NULL, 0, 0},
+};
+
+static void testLibraryHelpers(void) {
+    NoxVM *vm = newTestVM();
+    CHECK(!nox_has_error(vm));
+
+    // A module from a table: names, functions and argument counts.
+    nox_new_library(vm, "tool", toolFunctions);
+    nox_push_number(vm, 7);
+    nox_set_field(vm, -2, "lucky");
+    nox_register_module(vm, "tool");
+    CHECK(nox_get_top(vm) == 0);
+
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; print(tool.span(0, 10), tool.span(0, 10, 2), tool.span(0, 10, nil, 0.5), tool.shout(\"hi\"), tool.lucky);") == NOX_OK);
+    CHECK(strcmp(output, "10 5 5 HEY 7\n") == 0);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.span(0, 1.5);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Bad argument #2 to 'tool.span' (integer expected)") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.span(\"a\", 1);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Bad argument #1 to 'tool.span' (integer expected, got string)") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.span(0, 1, \"x\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Bad argument #3 to 'tool.span' (integer expected, got string)") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.span(0);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect 2 to 4 arguments to 'tool.span' but got 1") != NULL);
+    CHECK(!nox_has_error(vm));
+
+    // Insert and remove by position; negative ones count from the end.
+    nox_new_list(vm);
+    for (int i = 1; i <= 3; i++) {
+        nox_push_number(vm, i);
+        nox_append(vm, -2);
+    }
+    nox_push_number(vm, 0);
+    CHECK(nox_insert(vm, 1, 0));   // [0, 1, 2, 3]
+    nox_push_number(vm, 9);
+    CHECK(nox_insert(vm, 1, 4));   // [0, 1, 2, 3, 9]: the length appends.
+    nox_push_number(vm, 8);
+    CHECK(nox_insert(vm, 1, -1));  // [0, 1, 2, 3, 8, 9]
+    nox_push_number(vm, 5);
+    CHECK(!nox_insert(vm, 1, 7));
+    CHECK(nox_get_top(vm) == 1);
+    CHECK(strcmp(nox_stringify(vm, 1, NULL), "[0, 1, 2, 3, 8, 9]") == 0);
+
+    CHECK(nox_remove(vm, 1, 0));
+    CHECK(nox_to_number(vm, -1) == 0);
+    nox_pop(vm, 1);
+    CHECK(nox_remove(vm, 1, -1));
+    CHECK(nox_to_number(vm, -1) == 9);
+    nox_pop(vm, 1);
+    CHECK(!nox_remove(vm, 1, 4));
+    CHECK(nox_is_nil(vm, -1));
+    nox_pop(vm, 1);
+    CHECK(strcmp(nox_stringify(vm, 1, NULL), "[1, 2, 3, 8]") == 0);
+    nox_set_top(vm, 0);
+
+    // Neither works on anything but a list.
+    nox_new_map(vm);
+    nox_push_number(vm, 1);
+    CHECK(!nox_insert(vm, 1, 0));
+    CHECK(!nox_remove(vm, 1, 0));
+    nox_set_top(vm, 0);
+
+    // Each VM has a random generator of its own, seeded the same way.
+    NoxVM *other = newTestVM();
+    nox_open_core(vm);
+    nox_open_math(vm);
+    nox_open_core(other);
+    nox_open_math(other);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import math; math.seed(1); math.random(); print(math.random(100));") == NOX_OK);
+    CHECK(nox_eval(other, "script", "import math; math.seed(1); math.random(); print(math.random(100));") == NOX_OK);
+    char first[32], second[32];
+    CHECK(sscanf(output, "%31s %31s", first, second) == 2);
+    CHECK(strcmp(first, second) == 0);
+    nox_free(other);
+    nox_free(vm);
+}
+
 static void testOperators(void) {
     // Operator functions run for values the host hands over as well.
     NoxVM *vm = newTestVM();
@@ -1547,6 +1647,7 @@ int main(void) {
     testClasses();
     testTypeMethods();
     testOperators();
+    testLibraryHelpers();
     testChosenLibraries();
     testClosedModules();
     testNativeClosures();

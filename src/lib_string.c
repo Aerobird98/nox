@@ -1,4 +1,8 @@
-/* The string module: searching, splitting, joining and changing the case of strings. Also the methods of strings (`"a"->upper()`). */
+/* The string module: searching, splitting, joining and changing the case
+   of strings; also the methods of strings (`"a"->upper()`).
+
+   Uses the inside of the VM (lib.h): it builds its results in the memory
+   of the new string itself, which the public API has no way to do. */
 
 #include <limits.h>
 #include <math.h>
@@ -353,7 +357,7 @@ static int stringChar(NoxVM *vm, int argc) {
     return 1;
 }
 
-static const LibFunction stringFunctions[] = {
+static const NoxFunction stringFunctions[] = {
     {"find", stringFind, 2, 3},
     {"upper", stringUpper, 1, 1},
     {"lower", stringLower, 1, 1},
@@ -370,6 +374,6 @@ static const LibFunction stringFunctions[] = {
 };
 
 void nox_open_string(NoxVM *vm) {
-    noxLibNewModule(vm, "string", stringFunctions);
+    nox_new_library(vm, "string", stringFunctions);
     nox_register_module(vm, "string");
 }

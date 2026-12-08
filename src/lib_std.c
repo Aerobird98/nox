@@ -1,32 +1,18 @@
 /* The standard library: the functions every script has (type, str, num,
    assert, fiber, done) and what the built-in modules share. Each module
    is a file of its own: lib_math.c, lib_string.c, lib_list.c, lib_map.c
-   and lib_gc.c. */
+   and lib_gc.c.
+
+   Uses the inside of the VM (lib.h): `type` tells the kinds of map apart
+   and the methods of fibers are kept in the VM. */
 
 #include <limits.h>
 #include <math.h>
 
 #include "lib.h"
 
-// Pushes a map of [functions], named "module.function" for error messages.
-// The caller adds anything else and registers it with nox_register_module.
-void noxLibNewModule(NoxVM *vm, const char *module, const LibFunction *functions) {
-    nox_new_map(vm);
-    for (const LibFunction *f = functions; f->name != NULL; f++) {
-        char qualified[64];
-        snprintf(qualified, sizeof(qualified), "%s.%s", module, f->name);
-        nox_push_cfunction(vm, f->function, qualified);
-        nox_set_arity(vm, -1, f->min, f->max);
-        nox_set_field(vm, -2, f->name);
-    }
-}
 
 /* Argument helpers */
-
-Value noxLibArgument(NoxVM *vm, int arg) {
-    Value *slot = noxApiSlot(vm, arg);
-    return slot != NULL ? *slot : NIL_VAL;
-}
 
 // Whether there is memory for [bytes] more; raises an error if not. Large
 // results are checked like this before they are built (see memory.c).
@@ -66,16 +52,8 @@ ObjMap *noxLibCheckMap(NoxVM *vm, int arg) {
 }
 
 bool noxLibCheckInteger(NoxVM *vm, int arg, int *result) {
-    double number = nox_check_number(vm, arg);
-    if (vm->errorState != ERROR_NONE) {
-        return false;
-    }
-    if (number != floor(number) || number < -2147483647.0 || number > 2147483647.0) {
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (integer expected)", arg, vm->native->identifier->chars);
-        return false;
-    }
-    *result = (int)number;
-    return true;
+    *result = nox_check_integer(vm, arg);
+    return vm->errorState == ERROR_NONE;
 }
 
 // An optional integer argument: [fallback] when missing or nil.
@@ -85,22 +63,6 @@ bool noxLibOptInteger(NoxVM *vm, int arg, int fallback, int *result) {
         return true;
     }
     return noxLibCheckInteger(vm, arg, result);
-}
-
-// Resolves a possibly negative position against [count], clamped to
-// [0, count]: the convention of slices.
-int noxLibClampPosition(int position, int count) {
-    if (position < 0) {
-        position += count;
-    }
-    if (position < 0) {
-        return 0;
-    }
-    return position > count ? count : position;
-}
-
-void noxLibPushValue(NoxVM *vm, Value value) {
-    noxPush(vm, value);
 }
 
 /* Base */
@@ -183,12 +145,12 @@ static int doneNative(NoxVM *vm, int argc) {
 void nox_open_core(NoxVM *vm) {
     nox_open_base(vm);
 
-    static const LibFunction globals[] = {
+    static const NoxFunction globals[] = {
         {"type", typeNative, 1, 1},     {"str", strNative, 1, 1},     {"num", numNative, 1, 1},
         {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1}, {"done", doneNative, 1, 1},
         {NULL, NULL, 0, 0},
     };
-    for (const LibFunction *f = globals; f->name != NULL; f++) {
+    for (const NoxFunction *f = globals; f->name != NULL; f++) {
         nox_push_cfunction(vm, f->function, f->name);
         nox_set_arity(vm, -1, f->min, f->max);
         nox_set_global(vm, f->name);
@@ -196,9 +158,9 @@ void nox_open_core(NoxVM *vm) {
     }
 
     // What a fiber answers to with an arrow: `f->done()`.
-    static const LibFunction fiberMethods[] = {{"done", doneNative, 1, 1}, {NULL, NULL, 0, 0}};
+    static const NoxFunction fiberMethods[] = {{"done", doneNative, 1, 1}, {NULL, NULL, 0, 0}};
     nox_new_map(vm);
-    for (const LibFunction *f = fiberMethods; f->name != NULL; f++) {
+    for (const NoxFunction *f = fiberMethods; f->name != NULL; f++) {
         nox_push_cfunction(vm, f->function, f->name);
         nox_set_arity(vm, -1, f->min, f->max);
         nox_set_field(vm, -2, f->name);

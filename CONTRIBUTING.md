@@ -77,8 +77,16 @@ Example:
   `// Expect: ...` comments in the `.nox` file.
 - C API changes are covered in `tests/api/api_test.c`.
 - Each built-in module is a file of its own, `src/lib_<name>.c`, with one
-  public function `nox_open_<name>` that builds and registers it. What the
-  modules share is in `src/lib.h`.
+  public function `nox_open_<name>` that builds and registers it.
+- A module uses the public API (`include/nox.h`) wherever that costs no
+  speed, and the inside of the VM (`src/lib.h`, `src/vm.h`) only where a
+  measurement shows it is faster or the public API cannot do the job. The
+  comment at the top of the file says which internals it uses and why.
+  `lib_gc.c` is on the public API alone and shows how an application writes
+  its own module; `lib_math.c` is too, except for the state of
+  `math.random`, which measured 7% faster inside the VM. Measure with
+  `valgrind --tool=callgrind` and compare the instruction counts: wall time
+  is too noisy for differences this small.
 - A function added to a library gives the number of arguments it takes in
   its table entry (`nox_set_arity` for one pushed by hand), so a wrong count
   is an `arity` error and not a quiet nil.

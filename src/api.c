@@ -587,6 +587,61 @@ bool nox_set_field(NoxVM *vm, int index, const char *name) {
     return error == NULL;
 }
 
+bool nox_insert(NoxVM *vm, int index, int position) {
+    Value *slot = noxApiSlot(vm, index);
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+    if (slot == NULL || !IS_LIST(*slot)) {
+        vm->stackTop--;
+        return false;
+    }
+
+    ObjList *list = AS_LIST(*slot);
+    int count = list->items.count;
+    if (position < 0) {
+        position += count;
+    }
+    if (position < 0 || position > count) {
+        vm->stackTop--;
+        return false;
+    }
+    if (count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
+        nox_error_kind(vm, "memory", "Out of memory");
+        vm->stackTop--;
+        return false;
+    }
+    noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
+    Value *values = list->items.values;
+    memmove(values + position + 1, values + position, sizeof(Value) * (size_t)(count - position));
+    noxBarrier(vm, vm->stackTop[-1]);
+    values[position] = vm->stackTop[-1];
+    noxListReordered(list);
+    vm->stackTop--;
+    return true;
+}
+
+bool nox_remove(NoxVM *vm, int index, int position) {
+    Value *slot = noxApiSlot(vm, index);
+    ObjList *list = slot != NULL && IS_LIST(*slot) ? AS_LIST(*slot) : NULL;
+    int count = list != NULL ? list->items.count : 0;
+    if (position < 0) {
+        position += count;
+    }
+    if (list == NULL || position < 0 || position >= count) {
+        noxPush(vm, NIL_VAL);
+        return false;
+    }
+
+    Value *values = list->items.values;
+    noxPush(vm, values[position]);
+    // Pushing may have moved nothing but the stack; the list is where it was.
+    memmove(values + position, values + position + 1, sizeof(Value) * (size_t)(count - position - 1));
+    list->items.count--;
+    noxListReordered(list);
+    return true;
+}
+
 bool nox_append(NoxVM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
     if (slot == NULL || !IS_LIST(*slot) || nox_get_top(vm) < 1) {
@@ -709,12 +764,40 @@ static void argumentError(VM *vm, int arg, const char *expected) {
 }
 
 double nox_check_number(NoxVM *vm, int arg) {
-    if (!nox_is_number(vm, arg)) {
+    Value *slot = noxApiSlot(vm, arg);
+    if (slot == NULL || !IS_NUMBER(*slot)) {
         argumentError(vm, arg, "number");
         return 0;
     }
 
-    return nox_to_number(vm, arg);
+    return AS_NUMBER(*slot);
+}
+
+int nox_check_integer(NoxVM *vm, int arg) {
+    Value *slot = noxApiSlot(vm, arg);
+    if (slot == NULL || !IS_NUMBER(*slot)) {
+        argumentError(vm, arg, "integer");
+        return 0;
+    }
+    double number = AS_NUMBER(*slot);
+    if (number != floor(number) || number < -2147483647.0 || number > 2147483647.0) {
+        const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
+        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (integer expected)", arg, name);
+        return 0;
+    }
+    return (int)number;
+}
+
+double nox_opt_number(NoxVM *vm, int arg, double fallback) {
+    return nox_type(vm, arg) <= NOX_TYPE_NIL ? fallback : nox_check_number(vm, arg);
+}
+
+int nox_opt_integer(NoxVM *vm, int arg, int fallback) {
+    return nox_type(vm, arg) <= NOX_TYPE_NIL ? fallback : nox_check_integer(vm, arg);
+}
+
+bool nox_has_error(NoxVM *vm) {
+    return vm->errorState != ERROR_NONE;
 }
 
 const char *nox_check_string(NoxVM *vm, int arg, size_t *length) {
@@ -804,6 +887,17 @@ void nox_register_module(NoxVM *vm, const char *name) {
         }
     }
     vm->stackTop -= 2;
+}
+
+void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions) {
+    nox_new_map(vm);
+    for (const NoxFunction *f = functions; f->name != NULL; f++) {
+        char qualified[64];
+        snprintf(qualified, sizeof(qualified), "%s.%s", name, f->name);
+        nox_push_cfunction(vm, f->function, qualified);
+        nox_set_arity(vm, -1, f->min, f->max);
+        nox_set_field(vm, -2, f->name);
+    }
 }
 
 /* Handles */

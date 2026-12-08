@@ -1,2 +1,2 @@
 import gc;
-gc.tune("fast"); // Expect runtime error: Bad argument #1 to 'gc.tune' (number expected, got string).
+gc.tune("fast"); // Expect runtime error: Bad argument #1 to 'gc.tune' (integer expected, got string).
