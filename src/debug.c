@@ -309,6 +309,15 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_METHOD_GUARDED: {
             return constantInstruction(vm, "OP_METHOD_GUARDED", chunk, offset);
         }
+        case OP_DUP: {
+            return simpleInstruction(vm, "OP_DUP", offset);
+        }
+        case OP_GET_FIELD: {
+            return constantInstruction(vm, "OP_GET_FIELD", chunk, offset);
+        }
+        case OP_SET_FIELD: {
+            return constantInstruction(vm, "OP_SET_FIELD", chunk, offset);
+        }
         case OP_GET_GUARDED: {
             return simpleInstruction(vm, "OP_GET_GUARDED", offset);
         }

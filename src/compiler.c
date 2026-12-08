@@ -328,6 +328,7 @@ static const int stackEffects[] = {
     [OP_SLICE] = -2,
     [OP_SET_INDEX] = -2,
     [OP_DUP2] = 2,
+    [OP_DUP] = 1,
     [OP_UNPACK] = 0,  // Pops a list, pushes its values: accounted for by the caller.
     [OP_IMPORT] = 1,
     [OP_TRY] = 0,
@@ -348,6 +349,8 @@ static const int stackEffects[] = {
     [OP_GET_GUARDED] = -1,
     [OP_SET_GUARDED] = -2,
     [OP_METHOD_GUARDED] = 1,
+    [OP_GET_FIELD] = 0,
+    [OP_SET_FIELD] = -1,
     [OP_CLASS] = 1,
     [OP_INHERIT] = -1,
     [OP_CLASS_METHOD] = -1,
@@ -1203,6 +1206,10 @@ static void method(Compiler *compiler, bool canAssign) {
         consume(parser, TOKEN_IDENTIFIER, "Expect method name after '->'");
     }
     uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    // Two more constants right after the name, for the VM to remember what
+    // it found here (see OP_METHOD).
+    makeConstant(compiler, NIL_VAL);
+    makeConstant(compiler, NIL_VAL);
     // Outside the classes a private name is looked at before it is called.
     bool guarded = parser->classDepth == 0 && parser->previous.chars[0] == '_';
     consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after method name");
@@ -1645,9 +1652,41 @@ static void dot(Compiler *compiler, bool canAssign) {
     } else {
         consume(compiler->parser, TOKEN_IDENTIFIER, "Expect field name after '.'");
     }
-    bool isPrivate = compiler->parser->previous.chars[0] == '_';
-    identifierKey(compiler);
-    indexAccess(compiler, canAssign, isPrivate);
+    Parser *parser = compiler->parser;
+    bool isPrivate = parser->previous.chars[0] == '_';
+    if (isPrivate && parser->classDepth == 0) {
+        // The general instructions, which can refuse a private name.
+        identifierKey(compiler);
+        indexAccess(compiler, canAssign, isPrivate);
+        return;
+    }
+
+    // The name as an operand, and two constants after it for the VM to
+    // remember where it found the field (see OP_GET_FIELD).
+    uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    makeConstant(compiler, NIL_VAL);
+    makeConstant(compiler, NIL_VAL);
+    int compoundOp;
+    if (canAssign && isStoreTarget(compiler)) {
+        emitStoredValue(compiler);
+        emitOp(compiler, OP_SET_FIELD);
+    } else if (canAssign && match(parser, TOKEN_EQUAL)) {
+        expression(compiler);
+        emitOp(compiler, OP_SET_FIELD);
+    } else if (canAssign && (compoundOp = matchCompoundAssign(parser)) >= 0) {
+        // x.name += value: read the field of a copy of x, then store.
+        int operatorLine = parser->previous.line;
+        emitOp(compiler, OP_DUP);
+        emitOp(compiler, OP_GET_FIELD);
+        emitShort(compiler, name);
+        int rightStart = compiler->function->chunk.code.count;
+        expression(compiler);
+        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
+        emitOp(compiler, OP_SET_FIELD);
+    } else {
+        emitOp(compiler, OP_GET_FIELD);
+    }
+    emitShort(compiler, name);
 }
 
 static void funLiteral(Compiler *compiler, bool canAssign);

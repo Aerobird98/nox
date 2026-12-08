@@ -140,6 +140,8 @@ int noxNextInstruction(Chunk *chunk, int offset) {
         case OP_IMPORT:
         case OP_METHOD:
         case OP_METHOD_GUARDED:
+        case OP_GET_FIELD:
+        case OP_SET_FIELD:
         case OP_CLASS:
         case OP_CLASS_METHOD:
         case OP_CLASS_FIELD:

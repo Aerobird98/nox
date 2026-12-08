@@ -645,6 +645,12 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
             snprintf(out, size, "global '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
             return true;
         }
+        case OP_GET_FIELD: {
+            // x.name: the key is the operand.
+            Value constant = chunk->constants.values[(code[producer + 1] << 8) | code[producer + 2]];
+            snprintf(out, size, "field '%s'", AS_STRING(constant)->chars);
+            return true;
+        }
         case OP_GET_GUARDED:
         case OP_GET_INDEX: {
             // x.name and x["name"]: the key is a string constant.
@@ -839,14 +845,24 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
 
     if (klass->init != NULL) {
         // The object is also the first argument of init.
-        if (!noxEnsureStack(vm, 1)) {
+        if (vm->stackTop - vm->stack >= vm->stackCapacity && !noxEnsureStack(vm, 1)) {
             return false;
         }
         Value *first = vm->stackTop - argCount;
         memmove(first + 1, first, sizeof(Value) * (size_t)argCount);
         *first = OBJ_VAL(object);
         vm->stackTop++;
-        if (!callValue(vm, OBJ_VAL(klass->init), argCount + 1)) {
+        // The arity was checked above; with a free frame and room on the
+        // stack, the usual case, the frame is set up right here.
+        ObjClosure *init = klass->init;
+        if (vm->frameCount < vm->frameCapacity &&
+            (vm->stackTop - vm->stack) + init->function->maxSlots + NOX_FRAME_SLACK <= vm->stackCapacity) {
+            CallFrame *frame = &vm->frames[vm->frameCount++];
+            frame->closure = init;
+            frame->ip = init->function->chunk.code.values;
+            frame->slots = vm->stackTop - argCount - 2;
+            frame->module = NULL;
+        } else if (!callValue(vm, OBJ_VAL(init), argCount + 1)) {
             return false;
         }
     }
@@ -1369,13 +1385,14 @@ void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunctio
 // Reading a field of a userdata: the userdata and the key are the top two
 // values of the stack and are replaced by the result. The fields of the
 // type come first; what they do not have is asked of the type's get
-// function. False if that raised an error.
-static bool userdataGet(VM *vm) {
+// function. False if that raised an error. [depth] is how many instructions
+// after the one that made the userdata the failing one is, for the message.
+static bool userdataGet(VM *vm, int depth) {
     Value object = vm->stackTop[-2];
     Value key = vm->stackTop[-1];
     UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
     if (type == NULL || (type->fields == NULL && type->get == NULL)) {
-        operandError(vm, "This userdata has no fields", object, 1, NULL);
+        operandError(vm, "This userdata has no fields", object, depth, NULL);
         return false;
     }
 
@@ -1407,11 +1424,11 @@ static bool userdataGet(VM *vm) {
 // are the top three values of the stack and are replaced by the value, as
 // by any assignment. It is up to the type's set function; without one the
 // fields cannot be assigned. False if an error was raised.
-static bool userdataSet(VM *vm) {
+static bool userdataSet(VM *vm, int depth) {
     Value object = vm->stackTop[-3];
     UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
     if (type == NULL || type->set == NULL) {
-        operandError(vm, "The fields of this userdata cannot be assigned", object, 2, NULL);
+        operandError(vm, "The fields of this userdata cannot be assigned", object, depth, NULL);
         return false;
     }
 
@@ -1680,6 +1697,9 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
         [OP_GET_GUARDED] = &&op_OP_GET_GUARDED,
         [OP_SET_GUARDED] = &&op_OP_SET_GUARDED,
         [OP_METHOD_GUARDED] = &&op_OP_METHOD_GUARDED,
+        [OP_DUP] = &&op_OP_DUP,
+        [OP_GET_FIELD] = &&op_OP_GET_FIELD,
+        [OP_SET_FIELD] = &&op_OP_SET_FIELD,
         [OP_CLASS] = &&op_OP_CLASS,
         [OP_INHERIT] = &&op_OP_INHERIT,
         [OP_CLASS_METHOD] = &&op_OP_CLASS_METHOD,
@@ -1742,6 +1762,9 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
     CallFrame *frame;
     uint8_t *ip;
     Value *slots;
+    // 1 while a fused field instruction borrows the code of the general
+    // one: the key was not pushed by an instruction of its own.
+    int fused = 0;
     uint8_t instruction;
     LOAD_FRAME();
 
@@ -2215,7 +2238,42 @@ dispatch:
                 }
                 goto getIndex;
             }
+            CASE(OP_GET_FIELD) {
+                Value *site = &frame->closure->function->chunk.constants.values[READ_SHORT()];
+                if (IS_MAP(PEEK1())) {
+                    ObjMap *map = AS_MAP(PEEK1());
+                    if (map->kind == MAP_OBJECT) {
+                        // Every object of a class keeps a field in the same
+                        // place, so the place found for one serves the next.
+                        if (IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)map->parent) {
+                            vm->stackTop[-1] = map->entries[(int)AS_NUMBER(site[2])].value;
+                            DISPATCH();
+                        }
+                        int position = noxMapFindPosition(map, site[0]);
+                        if (position >= 0) {
+                            site[1] = OBJ_VAL(map->parent);
+                            site[2] = NUMBER_VAL(position);
+                            noxBarrier(vm, site[1]);
+                            vm->stackTop[-1] = map->entries[position].value;
+                            DISPATCH();
+                        }
+                    } else {
+                        MapEntry *entry = smallMapFind(map, site[0]);
+                        if (entry != NULL) {
+                            vm->stackTop[-1] = entry->value;
+                            DISPATCH();
+                        }
+                    }
+                }
+                // Everything else as OP_GET_INDEX does it, with the key on
+                // the stack. (There is room: see NOX_FRAME_SLACK.)
+                PUSH(site[0]);
+                fused = 1;
+                goto getIndexFused;
+            }
             CASE(OP_GET_INDEX) getIndex: {
+                fused = 0;
+            getIndexFused:;
                 Value result;
                 if (IS_MAP(PEEK2())) {
                     // The usual case (x.name) skips the general path.
@@ -2237,7 +2295,7 @@ dispatch:
                     // May call the type's get function, which may run
                     // anything and move the stack.
                     SYNC_IP();
-                    if (!userdataGet(vm)) {
+                    if (!userdataGet(vm, 1 - fused)) {
                         goto handleError;
                     }
                     LOAD_FRAME();
@@ -2247,7 +2305,7 @@ dispatch:
                 if (error != NULL) {
                     SYNC_IP();
                     if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2())) {
-                        operandError(vm, error, PEEK2(), 1, NULL);
+                        operandError(vm, error, PEEK2(), 1 - fused, NULL);
                     } else {
                         runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
@@ -2281,7 +2339,47 @@ dispatch:
                 }
                 goto setIndex;
             }
+            CASE(OP_SET_FIELD) {
+                Value *site = &frame->closure->function->chunk.constants.values[READ_SHORT()];
+                if (IS_MAP(PEEK2())) {
+                    ObjMap *map = AS_MAP(PEEK2());
+                    if (map->kind == MAP_OBJECT) {
+                        bool known = IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)map->parent;
+                        int position = known ? (int)AS_NUMBER(site[2]) : noxMapFindPosition(map, site[0]);
+                        if (position >= 0) {
+                            if (!known) {
+                                site[1] = OBJ_VAL(map->parent);
+                                site[2] = NUMBER_VAL(position);
+                                noxBarrier(vm, site[1]);
+                            }
+                            noxBarrier(vm, PEEK1());
+                            map->entries[position].value = PEEK1();
+                            vm->stackTop[-2] = PEEK1();
+                            DROP();
+                            DISPATCH();
+                        }
+                    } else if (map->kind == MAP_PLAIN && !IS_NIL(PEEK1())) {
+                        MapEntry *entry = smallMapFind(map, site[0]);
+                        if (entry != NULL) {
+                            noxBarrier(vm, PEEK1());
+                            entry->value = PEEK1();
+                            vm->stackTop[-2] = PEEK1();
+                            DROP();
+                            DISPATCH();
+                        }
+                    }
+                }
+                // Everything else as OP_SET_INDEX does it, with the key
+                // between the container and the value.
+                vm->stackTop[0] = vm->stackTop[-1];
+                vm->stackTop[-1] = site[0];
+                vm->stackTop++;
+                fused = 1;
+                goto setIndexFused;
+            }
             CASE(OP_SET_INDEX) setIndex: {
+                fused = 0;
+            setIndexFused:;
                 if (IS_MAP(PEEKN(2)) && AS_MAP(PEEKN(2))->kind != MAP_PLAIN) {
                     // An object keeps exactly the fields of its class, and
                     // a class is closed.
@@ -2324,7 +2422,7 @@ dispatch:
                 }
                 if (IS_USERDATA(PEEKN(2))) {
                     SYNC_IP();
-                    if (!userdataSet(vm)) {
+                    if (!userdataSet(vm, 2 - fused)) {
                         goto handleError;
                     }
                     LOAD_FRAME();
@@ -2334,7 +2432,7 @@ dispatch:
                 if (error != NULL) {
                     SYNC_IP();
                     if (!IS_LIST(PEEKN(2)) && !IS_MAP(PEEKN(2))) {
-                        operandError(vm, error, PEEKN(2), 2, NULL);
+                        operandError(vm, error, PEEKN(2), 2 - fused, NULL);
                     } else {
                         runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
@@ -2519,6 +2617,11 @@ dispatch:
                 vm->handlerCount--;
                 DISPATCH();
             }
+            CASE(OP_DUP) {
+                Value a = PEEK1();
+                PUSH(a);
+                DISPATCH();
+            }
             CASE(OP_DUP2) {
                 Value a = PEEK2();
                 Value b = PEEK1();
@@ -2668,11 +2771,28 @@ dispatch:
                 // object or a map finds it among its own; a string, a list,
                 // a number, and a plain map that has no such key, in the
                 // module of their type.
-                Value name = READ_CONSTANT();
+                //
+                // The two constants after the name remember the last class
+                // an object had here and the function it found: classes do
+                // not change and a field is in every object of its class,
+                // so the same class gives the same function again.
+                Value *site = &frame->closure->function->chunk.constants.values[READ_SHORT()];
+                Value name = site[0];
                 Value receiver = PEEK1();
                 Value function = NIL_VAL;
                 ObjMap *methods = NULL;
-                if (IS_MAP(receiver)) {
+                if (IS_MAP(receiver) && AS_MAP(receiver)->kind == MAP_OBJECT) {
+                    ObjMap *object = AS_MAP(receiver);
+                    if (IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)object->parent) {
+                        function = site[2];
+                    } else if (!noxMapGet(object, name, &function) && noxMapLookup(object->parent, name, &function) &&
+                               !IS_NIL(function)) {
+                        site[1] = OBJ_VAL(object->parent);
+                        site[2] = function;
+                        noxBarrier(vm, site[1]);
+                        noxBarrier(vm, site[2]);
+                    }
+                } else if (IS_MAP(receiver)) {
                     MapEntry *entry = smallMapFind(AS_MAP(receiver), name);
                     if (entry != NULL) {
                         function = entry->value;
@@ -2687,7 +2807,7 @@ dispatch:
                     PUSH(receiver);
                     PUSH(name);
                     SYNC_IP();
-                    if (!userdataGet(vm)) {
+                    if (!userdataGet(vm, 1)) {
                         goto handleError;
                     }
                     LOAD_FRAME();
@@ -2752,7 +2872,7 @@ dispatch:
                     goto handleError;
                 }
 
-                if (!callValue(vm, callee, argCount)) {
+                if (IS_CLASS(callee) ? !construct(vm, AS_CLASS(callee), argCount) : !callValue(vm, callee, argCount)) {
                     goto handleError;
                 }
 

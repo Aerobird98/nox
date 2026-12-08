@@ -1,0 +1,62 @@
+import list;
+// One place in the code is handed objects of different classes, plain maps
+// and other values in turn: what it found for one must not leak to the next.
+class A { var x = 1; var y = 2; fun name(self) { return "A"; } fun get(self) { return self.x; } }
+class B { var y = 20; var x = 10; fun name(self) { return "B"; } fun get(self) { return self.x; } }
+class C is A { var z = 3; fun name(self) { return "C"; } }
+// A field that hides a function of the parent class.
+class D is A { var name = fun(self) { return "field of D"; }; }
+
+fun describe(o) { return o->name() .. ":" .. o.x .. ":" .. o.y; }
+fun bump(o) { o.x += 1; o.y = o.y * 2; return o; }
+
+var plain = [x = 100, y = 200, name = fun(self) { return "plain"; }];
+var things = [A(), B(), C(), D(), plain, A(), D(), B(), plain, C()];
+var out = [];
+for thing in things { list.push(out, describe(bump(thing))); }
+print(out[0], out[1], out[2], out[3], out[4]); // Expect: A:2:4 B:11:40 C:2:4 field of D:2:4 plain:101:400
+print(out[5], out[6], out[7], out[8], out[9]); // Expect: A:2:4 field of D:2:4 B:11:40 plain:102:800 C:2:4
+
+// The same again with the collector running in between.
+var sum = 0;
+for i in range(300) {
+  var o = if i % 3 == 0 { A() } else { if i % 3 == 1 { B() } else { C() } };
+  sum += bump(o)->get() + #describe(o);
+  var junk = for j in range(20) { [j] };
+}
+print(sum); // Expect: 3200
+
+// A class made again by the same code is a new class with its own layout.
+fun make(flip) {
+  if flip {
+    class P { var a = "a1"; var b = "b1"; fun who(self) { return "first"; } }
+    return P();
+  }
+  class P { var b = "b2"; var a = "a2"; fun who(self) { return "second"; } }
+  return P();
+}
+for flip in [true, false, true, false] {
+  var p = make(flip);
+  print(p.a, p.b, p->who());
+}
+// Expect: a1 b1 first
+// Expect: a2 b2 second
+// Expect: a1 b1 first
+// Expect: a2 b2 second
+
+// Objects with more fields than fit in the object itself.
+class Wide { var a = 1; var b = 2; var c = 3; var d = 4; var e = 5; var f = 6; var g = 7; var h = 8; var i = 9; var j = 10; fun total(self) { return self.a + self.j; } }
+class Wider is Wide { var k = 11; }
+var total = 0;
+for w in [Wide(), Wider(), Wide(), Wider()] { w.j += 1; w.a = w.i; total += w->total() + w.e; }
+print(total); // Expect: 100
+
+// Missing members are still errors at a place that has seen good ones.
+fun read(o) { return o.y; }
+fun call(o) { return o->get(); }
+class E { var x = 0; }
+read(A()); call(A());
+try { read(E()); } else e { print(e.message); } // Expect: E has no field 'y'
+try { call(E()); } else e { print(e.message); } // Expect: E has no method 'get'
+try { read(nil); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'o' is nil)
+print(read(A()), call(B()), read([y = "map"]), read([=])); // Expect: 2 10 map nil
