@@ -11,6 +11,9 @@
 typedef struct {
     const char *name;
     NoxCFunction function;
+    // How many arguments it takes; a max of -1 is any number.
+    int min;
+    int max;
 } LibFunction;
 
 // Pushes a map of [functions], named "module.function" for error messages.
@@ -21,6 +24,7 @@ static void newModule(NoxVM *vm, const char *module, const LibFunction *function
         char qualified[64];
         snprintf(qualified, sizeof(qualified), "%s.%s", module, f->name);
         nox_push_cfunction(vm, f->function, qualified);
+        nox_set_arity(vm, -1, f->min, f->max);
         nox_set_field(vm, -2, f->name);
     }
 }
@@ -337,25 +341,25 @@ static int mathSeed(NoxVM *vm, int argc) {
 }
 
 static const LibFunction mathFunctions[] = {
-    {"abs", mathAbs},
-    {"floor", mathFloor},
-    {"ceil", mathCeil},
-    {"round", mathRound},
-    {"sqrt", mathSqrt},
-    {"sin", mathSin},
-    {"cos", mathCos},
-    {"tan", mathTan},
-    {"asin", mathAsin},
-    {"acos", mathAcos},
-    {"atan", mathAtan},
-    {"exp", mathExp},
-    {"log", mathLog},
-    {"min", mathMin},
-    {"max", mathMax},
-    {"clamp", mathClamp},
-    {"random", mathRandom},
-    {"seed", mathSeed},
-    {NULL, NULL},
+    {"abs", mathAbs, 1, 1},
+    {"floor", mathFloor, 1, 1},
+    {"ceil", mathCeil, 1, 1},
+    {"round", mathRound, 1, 1},
+    {"sqrt", mathSqrt, 1, 1},
+    {"sin", mathSin, 1, 1},
+    {"cos", mathCos, 1, 1},
+    {"tan", mathTan, 1, 1},
+    {"asin", mathAsin, 1, 1},
+    {"acos", mathAcos, 1, 1},
+    {"atan", mathAtan, 1, 2},
+    {"exp", mathExp, 1, 1},
+    {"log", mathLog, 1, 2},
+    {"min", mathMin, 1, -1},
+    {"max", mathMax, 1, -1},
+    {"clamp", mathClamp, 3, 3},
+    {"random", mathRandom, 0, 2},
+    {"seed", mathSeed, 1, 1},
+    {NULL, NULL, 0, 0},
 };
 
 /* string */
@@ -722,20 +726,20 @@ static int stringChar(NoxVM *vm, int argc) {
 }
 
 static const LibFunction stringFunctions[] = {
-    {"sub", stringSub},
-    {"find", stringFind},
-    {"upper", stringUpper},
-    {"lower", stringLower},
-    {"trim", stringTrim},
-    {"split", stringSplit},
-    {"join", stringJoin},
-    {"rep", stringRep},
-    {"starts", stringStarts},
-    {"ends", stringEnds},
-    {"replace", stringReplace},
-    {"byte", stringByte},
-    {"char", stringChar},
-    {NULL, NULL},
+    {"sub", stringSub, 2, 3},
+    {"find", stringFind, 2, 3},
+    {"upper", stringUpper, 1, 1},
+    {"lower", stringLower, 1, 1},
+    {"trim", stringTrim, 1, 1},
+    {"split", stringSplit, 2, 2},
+    {"join", stringJoin, 1, 2},
+    {"rep", stringRep, 2, 2},
+    {"starts", stringStarts, 2, 2},
+    {"ends", stringEnds, 2, 2},
+    {"replace", stringReplace, 3, 3},
+    {"byte", stringByte, 1, 2},
+    {"char", stringChar, 0, -1},
+    {NULL, NULL, 0, 0},
 };
 
 /* list */
@@ -1034,18 +1038,18 @@ static int listSort(NoxVM *vm, int argc) {
 }
 
 static const LibFunction listFunctions[] = {
-    {"push", listPush},
-    {"pop", listPop},
-    {"insert", listInsert},
-    {"remove", listRemove},
-    {"slice", listSlice},
-    {"concat", listConcat},
-    {"reverse", listReverse},
-    {"index", listIndex},
-    {"contains", listContains},
-    {"copy", listCopy},
-    {"sort", listSort},
-    {NULL, NULL},
+    {"push", listPush, 1, -1},
+    {"pop", listPop, 1, 1},
+    {"insert", listInsert, 3, 3},
+    {"remove", listRemove, 2, 2},
+    {"slice", listSlice, 1, 3},
+    {"concat", listConcat, 2, 2},
+    {"reverse", listReverse, 1, 1},
+    {"index", listIndex, 2, 2},
+    {"contains", listContains, 2, 2},
+    {"copy", listCopy, 1, 1},
+    {"sort", listSort, 1, 2},
+    {NULL, NULL, 0, 0},
 };
 
 /* map */
@@ -1124,12 +1128,12 @@ static int mapCopy(NoxVM *vm, int argc) {
 }
 
 static const LibFunction mapFunctions[] = {
-    {"keys", mapKeys},
-    {"values", mapValues},
-    {"has", mapHas},
-    {"remove", mapRemove},
-    {"copy", mapCopy},
-    {NULL, NULL},
+    {"keys", mapKeys, 1, 1},
+    {"values", mapValues, 1, 1},
+    {"has", mapHas, 2, 2},
+    {"remove", mapRemove, 2, 2},
+    {"copy", mapCopy, 1, 1},
+    {NULL, NULL, 0, 0},
 };
 
 /* gc module */
@@ -1182,18 +1186,22 @@ static int gcTune(NoxVM *vm, int argc) {
 }
 
 static const LibFunction gcFunctions[] = {
-    {"collect", gcCollect}, {"step", gcStep}, {"stop", gcStop}, {"start", gcStart}, {"bytes", gcBytes}, {"tune", gcTune}, {NULL, NULL},
+    {"collect", gcCollect, 0, 0}, {"step", gcStep, 0, 1}, {"stop", gcStop, 0, 0}, {"start", gcStart, 0, 0}, {"bytes", gcBytes, 0, 0}, {"tune", gcTune, 0, 2}, {NULL, NULL, 0, 0},
 };
 
 void nox_open_libs(NoxVM *vm) {
     nox_open_base(vm);
 
-    nox_register(vm, "type", typeNative);
-    nox_register(vm, "str", strNative);
-    nox_register(vm, "num", numNative);
-    nox_register(vm, "assert", assertNative);
-    nox_register(vm, "fiber", fiberNative);
-    nox_register(vm, "done", doneNative);
+    static const LibFunction globals[] = {
+        {"type", typeNative, 1, 1},     {"str", strNative, 1, 1},     {"num", numNative, 1, 1},
+        {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1}, {"done", doneNative, 1, 1},
+        {NULL, NULL, 0, 0},
+    };
+    for (const LibFunction *f = globals; f->name != NULL; f++) {
+        nox_push_cfunction(vm, f->function, f->name);
+        nox_set_arity(vm, -1, f->min, f->max);
+        nox_set_global(vm, f->name);
+    }
 
     newModule(vm, "math", mathFunctions);
     nox_push_number(vm, 3.14159265358979323846);

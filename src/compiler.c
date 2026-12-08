@@ -2663,7 +2663,12 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         if (slot < vm->globalConstants.count && vm->globalConstants.values[slot] != 0 &&
             (vm->globalConstants.values[slot] == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
             syntaxError(compiler->parser, "Constant '%.*s' is already defined", identifier->length, identifier->chars);
+        } else if (vm->globalDeclared.values[slot] == vm->compilations) {
+            // Twice in one script is a mistake; a later script (or a line
+            // typed into the REPL) may declare the name again.
+            syntaxError(compiler->parser, "'%.*s' is already declared in this script", identifier->length, identifier->chars);
         }
+        vm->globalDeclared.values[slot] = vm->compilations;
         return slot;
     }
 
@@ -3323,6 +3328,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.panic = false;
     parser.nesting = 0;
     parser.aborted = false;
+    parser.classDepth = 0;
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));

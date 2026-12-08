@@ -21,4 +21,6 @@ list.sort(words);
 print(string.join(words, ", "));   // brown, fox, quick, the
 ```
 
+These functions count their arguments like the ones written in Nox do: a call with too few or too many is an error of kind `arity`, such as `Expect 2 arguments to 'split' but got 1`, raised before the function runs. A value of the wrong type is an error of kind `argument` that names the function and the position.
+
 An application embedding Nox gets all of this with `nox_open_libs`, or only the base functions with `nox_open_base`, and can add modules of its own written in C with `nox_register_module`.

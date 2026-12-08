@@ -232,10 +232,56 @@ void nox_push_lstring(NoxVM *vm, const char *chars, size_t length) {
 }
 
 void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name) {
+    nox_push_cclosure(vm, function, name, 0);
+}
+
+void nox_push_cclosure(NoxVM *vm, NoxCFunction function, const char *name, int count) {
+    // No more values than the caller's part of the stack holds.
+    int available = nox_get_top(vm);
+    if (count > available) {
+        count = available;
+    }
+    if (count < 0) {
+        count = 0;
+    }
+
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while allocating.
-    ObjNative *native = noxNewNative(vm, function, identifier);
+    ObjNative *native = noxNewNative(vm, function, identifier, count);
+    for (int i = 0; i < count; i++) {
+        native->upvalues[i] = vm->stackTop[-1 - count + i];
+    }
+    vm->stackTop -= count;
     vm->stackTop[-1] = OBJ_VAL(native);
+}
+
+void nox_push_upvalue(NoxVM *vm, int index) {
+    ObjNative *native = vm->native;
+    noxPush(vm, native != NULL && index >= 1 && index <= native->upvalueCount ? native->upvalues[index - 1] : NIL_VAL);
+}
+
+bool nox_set_upvalue(NoxVM *vm, int index) {
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+    ObjNative *native = vm->native;
+    bool ok = native != NULL && index >= 1 && index <= native->upvalueCount;
+    if (ok) {
+        noxBarrier(vm, vm->stackTop[-1]);
+        native->upvalues[index - 1] = vm->stackTop[-1];
+    }
+    vm->stackTop--;
+    return ok;
+}
+
+bool nox_set_arity(NoxVM *vm, int index, int min, int max) {
+    Value *slot = noxApiSlot(vm, index);
+    if (slot == NULL || !IS_NATIVE(*slot)) {
+        return false;
+    }
+    AS_NATIVE(*slot)->minArgs = min < 0 ? 0 : min;
+    AS_NATIVE(*slot)->maxArgs = max;
+    return true;
 }
 
 bool nox_set_userdata_fields(NoxVM *vm, const char *tag) {

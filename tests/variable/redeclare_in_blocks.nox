@@ -1,0 +1,10 @@
+// Blocks and functions have scopes of their own: the same name there is a
+// different variable, and assigning is not declaring.
+var a = 1;
+{
+  var a = 2;
+  print(a); // Expect: 2
+}
+fun f() { var a = 3; return a; }
+a = a + f();
+print(a); // Expect: 4

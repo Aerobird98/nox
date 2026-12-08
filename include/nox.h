@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  42
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.42.1"
+#define NOX_VERSION_MINOR  43
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.43.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -223,6 +223,23 @@ void nox_push_number(NoxVM *vm, double value);
 void nox_push_string(NoxVM *vm, const char *chars);
 void nox_push_lstring(NoxVM *vm, const char *chars, size_t length);
 void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name);
+/* Push a C function that carries [count] values of its own, popped from the
+   stack: the first one pushed is the first. While the function runs it reads
+   them with nox_push_upvalue and replaces them with nox_set_upvalue, by
+   number from 1. This is how a function finds its data (a pointer in a
+   userdata, a counter, a callback) without a global. */
+void nox_push_cclosure(NoxVM *vm, NoxCFunction function, const char *name, int count);
+/* Push value [index] of the running C function (nil if it has none there). */
+void nox_push_upvalue(NoxVM *vm, int index);
+/* Pop a value into value [index] of the running C function. False, with the
+   value still popped, if it has none there. */
+bool nox_set_upvalue(NoxVM *vm, int index);
+/* Say how many arguments the C function at [index] takes: from [min] to
+   [max], a [max] of -1 being any number. A call with another count is an
+   error of kind "arity" raised before the function runs, as for a function
+   written in Nox. Functions take any number until told otherwise. False if
+   the value is not a C function. */
+bool nox_set_arity(NoxVM *vm, int index, int min, int max);
 /* Push a new userdata of [size] bytes and return its memory. [tag] names the
    type (compared with strcmp by nox_check_userdata) and must outlive it. */
 void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer);

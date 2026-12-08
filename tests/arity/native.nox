@@ -1,0 +1,30 @@
+// Functions written in C take a fixed number of arguments too, and say so
+// the way functions written in Nox do.
+import string;
+import list;
+import math;
+import map;
+
+try { string.upper("a", "b"); } else e { print(e.kind, e.message); } // Expect: arity Expect 1 argument to 'string.upper' but got 2
+try { string.upper(); } else e { print(e.message); } // Expect: Expect 1 argument to 'string.upper' but got 0
+try { string.sub("abc"); } else e { print(e.message); } // Expect: Expect 2 to 3 arguments to 'string.sub' but got 1
+try { string.sub("abc", 0, 1, 2); } else e { print(e.message); } // Expect: Expect 2 to 3 arguments to 'string.sub' but got 4
+try { math.min(); } else e { print(e.message); } // Expect: Expect at least 1 argument to 'math.min' but got 0
+try { list.pop([1], 0); } else e { print(e.message); } // Expect: Expect 1 argument to 'list.pop' but got 2
+try { map.has([=]); } else e { print(e.message); } // Expect: Expect 2 arguments to 'map.has' but got 1
+try { type(); } else e { print(e.message); } // Expect: Expect 1 argument to 'type' but got 0
+try { str(1, 2); } else e { print(e.message); } // Expect: Expect 1 argument to 'str' but got 2
+try { range(); } else e { print(e.message); } // Expect: Expect 1 to 3 arguments to 'range' but got 0
+try { done(); } else e { print(e.message); } // Expect: Expect 1 argument to 'done' but got 0
+try { math.random(1, 2, 3); } else e { print(e.message); } // Expect: Expect 0 to 2 arguments to 'math.random' but got 3
+
+// Called with an arrow, the value counts as the first argument.
+try { "a"->upper(1); } else e { print(e.message); } // Expect: Expect 1 argument to 'string.upper' but got 2
+try { [1]->insert(0); } else e { print(e.message); } // Expect: Expect 3 arguments to 'list.insert' but got 2
+
+// The optional and the open-ended ones still are.
+print(string.sub("hello", 1), string.sub("hello", 1, 3), string.join(["a", "b"]), string.join(["a", "b"], "-")); // Expect: ello el ab a-b
+print(math.max(1, 5, 3), math.log(8, 2), #list.push([], 1, 2, 3), string.char(), list.sort([3, 1, 2])); // Expect: 5 3 3  [1, 2, 3]
+print(); // Expect:
+print(1, 2, 3); // Expect: 1 2 3
+try { error(); } else e { print(e.value, e.kind); } // Expect: nil error
