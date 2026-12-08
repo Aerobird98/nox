@@ -1,0 +1,40 @@
+{
+  "name": "nox-language",
+  "displayName": "Nox",
+  "description": "Syntax highlighting for the Nox scripting language",
+  "version": "0.1.0",
+  "publisher": "nox",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aerobird98/nox"
+  },
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "nox",
+        "aliases": [
+          "Nox",
+          "nox"
+        ],
+        "extensions": [
+          ".nox"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "nox",
+        "scopeName": "source.nox",
+        "path": "./syntaxes/nox.tmLanguage.json"
+      }
+    ]
+  }
+}

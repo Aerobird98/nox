@@ -204,6 +204,29 @@ cxx: clean
 	@ ./$(OBJDIR)/api_test
 	@ $(MAKE) clean
 
+# Join the library into one file: build/single/nox.c, with nox.h beside it
+# (tools/amalgamate.py). An application can add those two to its own build
+# in place of linking against libnox.a.
+SINGLE := $(OBJDIR)/single
+.PHONY: amalgamation
+amalgamation:
+	@ python3 tools/amalgamate.py $(SINGLE)
+
+# Build the interpreter and the API tests from that one file and run the
+# tests, so that it keeps working as the files of src/ change.
+.PHONY: single
+single: amalgamation
+	@ $(CC) -c $(CFLAGS) -I$(SINGLE) -o $(SINGLE)/nox.o $(SINGLE)/nox.c
+	@ $(CC) $(CFLAGS) -I$(SINGLE) $(LDFLAGS) $(CLI_SOURCES) $(SINGLE)/nox.o $(LDLIBS) -o $(SINGLE)/$(NM)
+	@ $(CC) $(CFLAGS) -I$(SINGLE) $(LDFLAGS) tests/api/api_test.c $(SINGLE)/nox.o $(LDLIBS) -o $(SINGLE)/api_test
+	@ $(CC) $(CFLAGS) -I$(SINGLE) $(LDFLAGS) tests/api/oom_test.c $(SINGLE)/nox.o $(LDLIBS) -o $(SINGLE)/oom_test
+	@ python3 tools/test.py $(SINGLE)/$(NM) tests
+	@ python3 tools/test.py $(SINGLE)/$(NM) examples
+	@ python3 tools/test_repl.py $(SINGLE)/$(NM)
+	@ python3 tools/test_cli.py $(SINGLE)/$(NM)
+	@ ./$(SINGLE)/api_test
+	@ ./$(SINGLE)/oom_test
+
 # Time the benchmarks in bench/ (an optimized build; needs Python 3).
 .PHONY: bench
 bench: $(NM)

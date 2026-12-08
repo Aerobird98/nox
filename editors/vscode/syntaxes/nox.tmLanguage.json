@@ -1,0 +1,167 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Nox",
+  "scopeName": "source.nox",
+  "fileTypes": ["nox"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#builtins" },
+    { "include": "#calls" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.nox",
+          "match": "//.*$"
+        },
+        { "include": "#block-comment" }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.nox",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [{ "include": "#block-comment" }]
+    },
+    "strings": {
+      "name": "string.quoted.double.nox",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.nox",
+          "match": "\\\\(?:x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]{1,6}\\}|.)"
+        },
+        { "include": "#interpolation" }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.interpolation.nox",
+      "contentName": "source.nox",
+      "begin": "%\\(",
+      "end": "\\)",
+      "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.nox" } },
+      "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.nox" } },
+      "patterns": [
+        { "include": "#parentheses" },
+        { "include": "$self" }
+      ]
+    },
+    "parentheses": {
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        { "include": "#parentheses" },
+        { "include": "$self" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.nox",
+          "match": "\\b0[xX][0-9a-fA-F]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.nox",
+          "match": "\\b0[bB][01]+\\b"
+        },
+        {
+          "name": "constant.numeric.nox",
+          "match": "\\b[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fun)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.nox" },
+            "2": { "name": "entity.name.function.nox" }
+          }
+        },
+        {
+          "match": "\\b(class)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(is)\\s+([A-Za-z_][A-Za-z0-9_]*))?",
+          "captures": {
+            "1": { "name": "storage.type.class.nox" },
+            "2": { "name": "entity.name.type.class.nox" },
+            "3": { "name": "keyword.operator.word.nox" },
+            "4": { "name": "entity.other.inherited-class.nox" }
+          }
+        },
+        {
+          "match": "\\b(import)\\s+([A-Za-z_][A-Za-z0-9_.]*)(?:\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*))?",
+          "captures": {
+            "1": { "name": "keyword.control.import.nox" },
+            "2": { "name": "entity.name.namespace.nox" },
+            "3": { "name": "keyword.control.import.nox" },
+            "4": { "name": "entity.name.namespace.nox" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.nox",
+          "match": "\\b(?:if|else|for|match|break|continue|return|try|yield|import)\\b"
+        },
+        {
+          "name": "storage.type.nox",
+          "match": "\\b(?:var|def|fun|class)\\b"
+        },
+        {
+          "name": "keyword.operator.word.nox",
+          "match": "\\b(?:and|or|not|in|is)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.nox",
+          "match": "\\b(?:true|false|nil)\\b"
+        },
+        {
+          "name": "variable.language.self.nox",
+          "match": "\\bself\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.nox",
+          "match": "\\b(?:print|read|error|range|type|str|num|assert|fiber|done)\\b(?=\\s*\\()"
+        },
+        {
+          "name": "support.class.nox",
+          "match": "\\b(?:math|string|list|map|gc|time|utf8|io|os)\\b(?=\\s*\\.)"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "entity.name.type.nox",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "entity.name.function.call.nox",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operators": {
+      "name": "keyword.operator.nox",
+      "match": "->|\\.\\.=?|\\*\\*=?|<<|>>|&&|\\|\\||[=!<>]=|[-+*/%\\\\]=?|[=<>!&|^~#:]"
+    }
+  }
+}

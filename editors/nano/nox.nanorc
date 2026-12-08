@@ -1,0 +1,31 @@
+## Syntax highlighting for the Nox scripting language.
+## Add to ~/.nanorc:  include "/path/to/nox/editors/nano/nox.nanorc"
+
+syntax nox "\.nox$"
+comment "//"
+
+# Names of built-in modules and functions.
+color cyan "\<(math|string|list|map|gc|time|utf8|io|os)\>"
+color cyan "\<(print|read|error|range|type|str|num|assert|fiber|done)\>"
+
+# Keywords.
+color brightblue "\<(var|def|fun|class|import|as)\>"
+color brightmagenta "\<(if|else|for|match|break|continue|return|try|yield)\>"
+color magenta "\<(and|or|not|in|is)\>"
+color brightred "\<(true|false|nil|self)\>"
+
+# Numbers.
+color yellow "\<[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?\>"
+color yellow "\<0[xX][0-9a-fA-F]+\>"
+color yellow "\<0[bB][01]+\>"
+
+# Strings, then what is marked inside them.
+color green ""([^"\\]|\\.)*""
+color brightgreen "\\(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\}|.)"
+
+# Comments.
+color brightblack "//.*"
+color brightblack start="/\*" end="\*/"
+
+# Spaces at the end of a line.
+color ,red "[[:space:]]+$"

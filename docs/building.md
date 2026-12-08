@@ -84,3 +84,45 @@ The command has four options, each with a short and a long form:
 | `--` | Says that the next argument is the script, even if its name starts with a dash. |
 
 When the script ends, the command ends with a code other programs can read: the number the script returned from its top level (`return 3;`, from 0 to 255; a number outside of that is 1), or 0 if it returned none. A syntax error ends it with 65, an error while running with 70, a file that cannot be read with 74 and a wrong option with 64.
+
+## One file
+
+`make amalgamation` joins the library into one C file, `build/single/nox.c`, and puts a copy of `nox.h` beside it. An application that would rather not link against a library adds the two to its own sources, whatever it is built with:
+
+```sh
+cc -O2 game.c nox.c -lm -o game
+```
+
+The build options above work on it the same way (`-DNOX_STACK_MAX=4096`), and it compiles as C99 or as C++98. It is the same code in another shape, not a faster one: against the library the benchmarks move a few percent in both directions, as the compiler arranges one big file differently. `tools/amalgamate.py` makes it and takes the directory to write to as its argument; the file is not kept in the repository. `make single` builds the interpreter and the API tests from it and runs the whole test suite, and CI does so on every change.
+
+## CMake
+
+The makefile is what Nox is developed with. For an application built with CMake there is a `CMakeLists.txt` that gives the same library:
+
+```cmake
+add_subdirectory(nox)
+target_link_libraries(game PRIVATE nox::nox)
+```
+
+Built on its own it also makes the interpreter and registers the tests:
+
+```sh
+cmake -B build/cmake
+cmake --build build/cmake
+ctest --test-dir build/cmake --output-on-failure
+cmake --install build/cmake --prefix ~/.local
+```
+
+An installed Nox is found with `find_package(nox)`, which gives the same `nox::nox` target.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `BUILD_SHARED_LIBS` | `OFF` | Builds a shared library (`libnox.so`, `nox.dll`) in place of the static one. |
+| `NOX_BUILD_CLI` | `ON` alone, `OFF` inside another project | Builds the `nox` command. |
+| `NOX_BUILD_TESTS` | `ON` alone, `OFF` inside another project | Builds the API tests and registers them and the script tests with CTest. |
+| `NOX_INSTALL` | `ON` alone, `OFF` inside another project | Adds the install rules. |
+| `NOX_FLAGS` | empty | Build options of the library, like the makefile's: `-DNOX_FLAGS="-DNOX_STACK_MAX=4096"`. |
+
+## Editors
+
+`editors/` has syntax highlighting for Visual Studio Code (a TextMate grammar, which Sublime Text and others read too), Vim and Neovim, and nano. [editors/README.md](../editors/README.md) says how to install each.
