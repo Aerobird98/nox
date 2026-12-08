@@ -17,9 +17,9 @@ def main():
 
     # Comments mention names too; only declarations count.
     code = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
-    names = set(re.findall(r"\b(nox_[a-z_]+)\s*\(", code))
+    names = set(re.findall(r"\b(nox_[a-z0-9_]+)\s*\(", code))
     names |= set(re.findall(r"\b(Nox[A-Z][A-Za-z]+)\b", code))
-    names |= set(re.findall(r"#define\s+(NOX_[A-Z_]+)", code))
+    names |= set(re.findall(r"#define\s+(NOX_[A-Z0-9_]+)", code))
 
     missing = sorted(name for name in names if name not in text)
     if missing:

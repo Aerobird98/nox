@@ -178,4 +178,5 @@ void nox_open_libs(NoxVM *vm) {
     nox_open_map(vm);
     nox_open_gc(vm);
     nox_open_time(vm);
+    nox_open_utf8(vm);
 }

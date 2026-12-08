@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  55
+#define NOX_VERSION_MINOR  56
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.55.0"
+#define NOX_VERSION_STRING "0.56.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -137,7 +137,7 @@ void nox_print(NoxVM *vm, const char *text);
 /* Define the base library: print(...), read() and error(value). */
 void nox_open_base(NoxVM *vm);
 /* The base library plus type, str, num and assert, and the modules math,
-   string, list, map, gc and time (scripts load them with `import math;`
+   string, list, map, gc, time and utf8 (scripts load them with `import math;`
    etc.). */
 void nox_open_libs(NoxVM *vm);
 /* The parts nox_open_libs is made of, for a host that wants only some:
@@ -151,6 +151,7 @@ void nox_open_list(NoxVM *vm);
 void nox_open_map(NoxVM *vm);
 void nox_open_gc(NoxVM *vm);
 void nox_open_time(NoxVM *vm);
+void nox_open_utf8(NoxVM *vm);
 /* Two modules nox_open_libs leaves out, because they reach outside the VM:
    io reads, writes, removes and renames files by name, and os reads the
    environment and runs commands. A host that trusts its scripts with that

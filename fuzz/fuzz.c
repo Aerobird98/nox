@@ -121,7 +121,7 @@ static const char *const pieces[] = {
     ">=", "+", "-", "*", "/", "%", "\\", "**", "#", "~", "&", "|", "^", "<<", ">>", "+=", "..=",
     "\"", "\"%(", ")\"", "\\x", "\\u{", "0", "1", "-1", "0x7fffffff", "1e308", "1e-320", "0.5",
     "9007199254740993", "math.nan", "math.inf", "print", "error", "range", "type", "str", "num",
-    "assert", "fiber", "done", "math", "string", "list", "map", "gc", "gc.collect()", "gc.step(1)", "time", "time.clock()", "time.format(\"%Y\", 0)",
+    "assert", "fiber", "done", "math", "string", "list", "map", "gc", "gc.collect()", "gc.step(1)", "time", "time.clock()", "utf8", "utf8.len(", "utf8.sub(", "utf8.chars(", "utf8.char(", "time.format(\"%Y\", 0)",
     "list.sort", "list.push", "list.pop", "list.insert", "list.remove", "list.concat", "list.copy",
     "map.keys", "map.values", "map.remove", "map.copy", "string.rep", "string.split", "string.join",
     "string.replace", "string.find", "string.char", "string.byte", "string.format", "[=]", "[]",
