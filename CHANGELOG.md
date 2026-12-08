@@ -7,7 +7,7 @@ the version adds its line here.
 
 ## 0.58.1 (2026-12-09)
 
-- Compute arithmetic on number constants at compile time; no jump at the end of an `if` without an `else`; no second return or cleanup at the end of a function; hold parent chains to 64 however they are built; shrink the table of interned strings after a collection
+- Compute arithmetic on number constants at compile time; no jump at the end of an `if` without an `else`; no second return or cleanup at the end of a function; hold parent chains to 64 however they are built
 
 ## 0.58.0 (2026-12-08)
 

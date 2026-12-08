@@ -58,51 +58,6 @@ static void tableAdjustCapacity(VM *vm, Table *table, int capacity) {
     table->capacity = capacity;
 }
 
-void noxTableShrink(VM *vm, Table *table) {
-    if (table->capacity <= ARRAY_MAX_CAPACITY) {
-        return;
-    }
-
-    int live = 0;
-    for (int i = 0; i < table->capacity; i++) {
-        if (table->fields[i].key != NULL) {
-            live++;
-        }
-    }
-    // Only when it is under an eighth full, and then to under three
-    // eighths: far from growing again, so a table whose size goes up and
-    // down a little is left alone.
-    if (live >= table->capacity / 8) {
-        return;
-    }
-    int capacity = ARRAY_MAX_CAPACITY;
-    while (live > capacity * TABLE_MAX_LOAD / 2) {
-        capacity *= ARRAY_GROW_FACTOR;
-    }
-
-    Field *fields = (Field *)noxTryReallocate(vm, NULL, 0, sizeof(Field) * (size_t)capacity);
-    if (fields == NULL) {
-        return;
-    }
-    for (int i = 0; i < capacity; i++) {
-        fields[i].key = NULL;
-        fields[i].value = NIL_VAL;
-    }
-    for (int i = 0; i < table->capacity; i++) {
-        Field *field = &table->fields[i];
-        if (field->key != NULL) {
-            Field *dest = tableFindField(fields, capacity, field->key);
-            dest->key = field->key;
-            dest->value = field->value;
-        }
-    }
-
-    FREE_ARRAY(vm, Field, table->fields, table->capacity);
-    table->fields = fields;
-    table->capacity = capacity;
-    table->count = live;
-}
-
 bool noxTableGet(Table *table, ObjString *key, Value *value) {
     if (table->count == 0)
         return false;

@@ -706,12 +706,6 @@ static void collectStep(VM *vm, size_t budget) {
             finishMarking(vm, budget);
         }
     } else if (sweepSome(vm, budget)) {
-        // The table of interned strings grew for strings that may all be
-        // gone now.
-        size_t before = vm->bytesAllocated;
-        noxTableShrink(vm, &vm->strings);
-        vm->gcLive -= before - vm->bytesAllocated;
-
         // What was alive when marking ended decides when the next cycle
         // starts, not what has been allocated since.
         vm->nextGC = vm->gcLive / 100 * vm->gcPause;
