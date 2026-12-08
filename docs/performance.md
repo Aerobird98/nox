@@ -25,12 +25,14 @@ The programs in `bench/` exercise one part of the interpreter each, and every on
 | map       | 0.027      | 0.324      |
 | objects   | 0.038      | 0.103      |
 
-Two more programs are about objects: classes with fields and methods in every language (metatables in Lua). On the same Linux machine, with Nox 0.38.0:
+Two more programs are about objects: classes with fields and methods in every language (metatables in Lua). On the same Linux machine, with Nox 0.42.0 and the official `wren_cli` 0.4.0 release for Linux:
 
-| benchmark | what it stresses                         | Nox 0.38.0 | Lua 5.4.6 | Python 3.13 |
-| --------- | ---------------------------------------- | ---------- | --------- | ----------- |
-| method    | method calls on two long-lived objects   | 0.104      | 0.162     | 0.219       |
-| instances | short-lived objects with three methods   | 0.101      | 0.117     | 0.120       |
+| benchmark | what it stresses                         | Nox 0.42.0 | Wren 0.4.0 | Lua 5.4.6 | Python 3.13 |
+| --------- | ---------------------------------------- | ---------- | ---------- | --------- | ----------- |
+| method    | method calls on two long-lived objects   | 0.126      | 0.110      | 0.168     | 0.229       |
+| instances | short-lived objects with three methods   | 0.106      | 0.097      | 0.133     | 0.131       |
+
+This is the one place where Wren is ahead, by a tenth or so: its classes are a type of their own, a field is a numbered slot and a method is found by a number the compiler worked out. A Nox object is a map whose class is its parent, so a field and a method are looked up by name, a short walk through a few entries that every call pays for.
 
 There is no Wren version of the string benchmark: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
 
