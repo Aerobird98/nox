@@ -1357,9 +1357,8 @@ static void testRanges(void) {
 
     // A zero or NaN step makes no range and pushes nothing.
     int top = nox_get_top(vm);
-    double zero = 0;
     CHECK(!nox_new_range(vm, 0, 10, 0));
-    CHECK(!nox_new_range(vm, 0, 10, zero / zero));
+    CHECK(!nox_new_range(vm, 0, 10, strtod("nan", NULL)));
     CHECK(nox_get_top(vm) == top);
 
     nox_free(vm);

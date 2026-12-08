@@ -6,6 +6,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 - Run `make GG=1` to build in verbose _debug_.
 - Run `make clean` to clean built files.
 - Run `make test` to build and run the test suite (needs Python 3).
+- Run `make cxx` to build everything as C++98 (`CXX=clang++` picks the compiler) and run the tests. CI does this with both `g++` and `clang++`, and builds with Visual C++ as well.
 - Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
 - Run `make stress` to run the tests with the sanitizers and the garbage collector at its most disruptive: first a full collection on every allocation, then a sliver of an incremental cycle on every allocation with the collector’s invariant checked at the end of every cycle. Changes to the VM, the compiler or the collector must pass it.
 - `make NOX_FLAGS=-DNOX_GC_TRACE` builds a `nox` that reports on exit how the collector did: the number of cycles and steps, the longest step (the longest the script was held up), the total time and the peak heap. The programs in `bench/gc/` are made for it.

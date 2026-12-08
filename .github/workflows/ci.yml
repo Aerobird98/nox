@@ -29,6 +29,17 @@ jobs:
       - name: Build the debug configuration
         run: make clean && make CC=${{ matrix.cc }} GG=1
 
+  cxx:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build as C++98 and test
+        run: make CXX=${{ matrix.cxx }} cxx
+
   sanitizers:
     runs-on: ubuntu-latest
     steps:
@@ -51,3 +62,20 @@ jobs:
           install: make mingw-w64-x86_64-gcc mingw-w64-x86_64-python
       - name: Build and test
         run: make NM=nox.exe test
+
+  msvc:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the Visual C++ compiler and test
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          mkdir build\msvc || exit /b 1
+          cl /nologo /W3 /WX /O2 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Fobuild\msvc\ /Fenox.exe src\*.c cli\*.c || exit /b 1
+          cl /nologo /W3 /WX /O2 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Fobuild\msvc\ /Febuild\msvc\api_test.exe tests\api\api_test.c src\*.c || exit /b 1
+          python tools\test.py .\nox.exe tests || exit /b 1
+          python tools\test.py .\nox.exe examples || exit /b 1
+          build\msvc\api_test.exe || exit /b 1

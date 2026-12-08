@@ -165,6 +165,19 @@ sanitize: clean
 	@ ./$(OBJDIR)/oom_test 10
 	@ ./$(OBJDIR)/embed
 
+# Build the library, the interpreter and the API tests as C++98 and run the
+# tests: an application written in C++ may compile Nox with its own compiler.
+CXX ?= g++
+CXX_CFLAGS = -x c++ -std=c++98 -O2 -Wall -Wextra -Wno-unused-parameter -Werror $(NOX_FLAGS)
+.PHONY: cxx
+cxx: clean
+	@ $(MAKE) CC="$(CXX)" CFLAGS="$(CXX_CFLAGS)" $(NM)
+	@ $(CXX) $(CXX_CFLAGS) -Iinclude tests/api/api_test.c -x none $(LIB) $(LDLIBS) -o $(OBJDIR)/api_test
+	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test.py ./$(NM) examples
+	@ ./$(OBJDIR)/api_test
+	@ $(MAKE) clean
+
 # Time the benchmarks in bench/ (an optimized build; needs Python 3).
 .PHONY: bench
 bench: $(NM)
