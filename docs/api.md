@@ -1,0 +1,249 @@
+# The C API
+
+Every function, type and constant of `include/nox.h`, by subject. The header's own comments are the last word on each; [embedding.md](embedding.md) explains how the pieces are used together.
+
+Three rules hold everywhere:
+
+- **The stack.** Values are passed on a stack. Each native function and each host call sees its own window of it: positive indices count from the bottom (in a native function, 1 is the first argument), negative ones from the top (-1 is the value pushed last). Twenty pushes are always safe; ask `nox_check_stack` for more.
+- **Errors never `longjmp`.** A native function reports an error with `nox_error` or a failed `nox_check_*` and returns; the error is raised then. Functions of the API that can fail say so with their result.
+- **Nothing is global.** All state is in the `NoxVM`; several can live in one process, each used by one thread at a time. Only `nox_interrupt` may be called from another thread.
+
+## Contents
+
+- [Version](#version)
+- [Types](#types)
+- [The VM](#the-vm)
+- [Libraries and modules](#libraries-and-modules)
+- [Running code](#running-code)
+- [Keeping scripts in check](#keeping-scripts-in-check)
+- [The stack](#the-stack)
+- [Pushing values](#pushing-values)
+- [Inspecting and reading values](#inspecting-and-reading-values)
+- [Lists, maps and ranges](#lists-maps-and-ranges)
+- [Functions written in C](#functions-written-in-c)
+- [Errors](#errors)
+- [Userdata](#userdata)
+- [Parents](#parents)
+- [Fibers](#fibers)
+- [Globals](#globals)
+- [Handles](#handles)
+- [Debugging](#debugging)
+- [The garbage collector](#the-garbage-collector)
+
+## Version
+
+| Name | Meaning |
+| --- | --- |
+| `NOX_VERSION_MAJOR`, `NOX_VERSION_MINOR`, `NOX_VERSION_PATCH` | The three numbers of the version. |
+| `NOX_VERSION_STRING` | The same as text, such as `"0.53.0"`. |
+
+What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#version-numbers); what changed in each version is in [CHANGELOG.md](../CHANGELOG.md).
+
+## Types
+
+| Type | Meaning |
+| --- | --- |
+| `NoxVM` | A virtual machine. |
+| `NoxHandle` | A value C code holds on to; see [Handles](#handles). |
+| `NoxResult` | `NOX_OK`, `NOX_SYNTAX_ERROR` or `NOX_RUNTIME_ERROR`: how compiling or running ended. |
+| `NoxType` | The type of a value: `NOX_TYPE_NIL`, `_BOOL`, `_NUMBER`, `_STRING`, `_FUNCTION`, `_USERDATA`, `_LIST`, `_MAP`, `_FIBER`, `_RANGE`, `_ERROR`, and `NOX_TYPE_NONE` for an index with no value at it. Classes and objects are maps. |
+| `NoxErrorType` | What the error callback is told about: `NOX_ERROR_SYNTAX`, `NOX_ERROR_RUNTIME` or `NOX_ERROR_TRACE` (one line of a stack trace). |
+| `NoxCFunction` | `int f(NoxVM *vm, int argc)`: a function written in C. Arguments are at 1..`argc`; it returns how many results it left on top of the stack, 0 or 1. |
+| `NoxFunction` | One entry of a library table: `name`, `function`, `min`, `max` (arguments). |
+| `NoxFinalizer` | `void f(void *data)`: called when a userdata is freed. |
+| `NoxReallocFn` | `void *f(void *memory, size_t newSize, void *userData)`: the allocator; like `realloc`, and a size of 0 frees. |
+| `NoxWriteFn` | `void f(NoxVM *vm, const char *text)`: where `print` writes. |
+| `NoxErrorFn` | `void f(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message)`: where errors are reported. |
+| `NoxLoadFn` | `bool f(NoxVM *vm, const char *name)`: finds the source of a module for `import`; pushes it as a string and returns true. |
+| `NoxFatalFn` | `void f(NoxVM *vm, const char *message)`: the last resort when memory is gone; must not return. |
+| `NoxHookFn` | `void f(NoxVM *vm, int event, int line)`: the debugging hook. |
+| `NoxFrame` | What `nox_get_frame` fills in: `function`, `module`, `line`. |
+| `NoxConfig` | The settings of a new VM: `reallocate`, `write`, `error`, `userData`, `load`, `maxHeap`, `fatal`. |
+
+## The VM
+
+| Function | What it does |
+| --- | --- |
+| `void nox_init_config(NoxConfig *config)` | Fills a config with the defaults. |
+| `NoxVM *nox_new(const NoxConfig *config)` | Creates a VM; `NULL` config for the defaults. Returns `NULL` when there is no memory. |
+| `void nox_free(NoxVM *vm)` | Destroys a VM and runs the finalizers of the userdata it still owns. |
+| `void *nox_get_userdata(NoxVM *vm)` | The `userData` of the config. |
+| `void nox_print(NoxVM *vm, const char *text)` | Writes through the config's `write`, as `print` does. |
+
+## Libraries and modules
+
+| Function | What it does |
+| --- | --- |
+| `void nox_open_libs(NoxVM *vm)` | Opens everything below. |
+| `void nox_open_base(NoxVM *vm)` | `print`, `read` and `error` only. |
+| `void nox_open_core(NoxVM *vm)` | The base functions and `type`, `str`, `num`, `assert`, `fiber`, `done`. |
+| `void nox_open_math(NoxVM *vm)` | The `math` module. |
+| `void nox_open_string(NoxVM *vm)` | The `string` module. |
+| `void nox_open_list(NoxVM *vm)` | The `list` module. |
+| `void nox_open_map(NoxVM *vm)` | The `map` module. |
+| `void nox_open_gc(NoxVM *vm)` | The `gc` module. |
+| `void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions)` | Pushes a map of the functions in a table that ends with a `NULL` name. |
+| `void nox_register_module(NoxVM *vm, const char *name)` | Pops a value and makes it what `import name;` gives. A map registered so is closed to scripts. The modules `string`, `list`, `map` and `math` also hold the methods of those types. |
+
+## Running code
+
+| Function | What it does |
+| --- | --- |
+| `NoxResult nox_eval(NoxVM *vm, const char *name, const char *source)` | Compiles and runs a script. Globals stay between calls. |
+| `NoxResult nox_load(NoxVM *vm, const char *name, const char *source)` | Compiles a script and pushes it as a function of no arguments, without running it. |
+| `NoxResult nox_call(NoxVM *vm, int argc)` | Calls the function under the `argc` arguments on top; they are replaced by its one result. On an error they are removed and the error has been reported. |
+| `NoxType nox_get_error(NoxVM *vm)` | Pushes the error of the host's last failed `nox_call` or `nox_eval` (nil if there was none) and returns its type. Read `kind`, `message`, `value`, `line` and `trace` with `nox_get_field`. |
+
+## Keeping scripts in check
+
+Each of these ends the running script with an error no `try` catches; the VM stays usable.
+
+| Function | What it does |
+| --- | --- |
+| `void nox_interrupt(NoxVM *vm)` | Stops the script that runs, or the next one, with an error of kind `"interrupt"`. Safe from another thread or a signal handler. |
+| `void nox_set_step_limit(NoxVM *vm, long steps)` | Gives each host call that many loop iterations and calls; 0 is no limit. |
+| `NoxConfig.maxHeap` | The most bytes scripts may keep; crossing it is an error of kind `"memory"`. |
+| `NoxConfig.fatal` | Called when even the VM's reserve of memory is gone. |
+
+## The stack
+
+| Function | What it does |
+| --- | --- |
+| `int nox_get_top(NoxVM *vm)` | How many values the window holds. |
+| `void nox_set_top(NoxVM *vm, int index)` | Grows the window with nils or shrinks it. |
+| `void nox_pop(NoxVM *vm, int count)` | Removes values from the top. |
+| `bool nox_check_stack(NoxVM *vm, int extra)` | Makes room for that many more pushes; false when there is no memory. |
+| `void nox_push_value(NoxVM *vm, int index)` | Pushes a copy of a value. |
+
+## Pushing values
+
+| Function | What it does |
+| --- | --- |
+| `void nox_push_nil(NoxVM *vm)` | Pushes nil. |
+| `void nox_push_bool(NoxVM *vm, bool value)` | Pushes true or false. |
+| `void nox_push_number(NoxVM *vm, double value)` | Pushes a number. |
+| `void nox_push_string(NoxVM *vm, const char *chars)` | Pushes a copy of a C string. |
+| `void nox_push_lstring(NoxVM *vm, const char *chars, size_t length)` | Pushes a copy of bytes, which may hold zeros. |
+| `void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name)` | Pushes a C function. |
+| `void nox_push_cclosure(NoxVM *vm, NoxCFunction function, const char *name, int count)` | Pushes a C function that carries `count` values of its own, popped from the stack. |
+| `void nox_new_list(NoxVM *vm)` | Pushes an empty list. |
+| `void nox_new_map(NoxVM *vm)` | Pushes an empty map. |
+| `bool nox_new_range(NoxVM *vm, double start, double end, double step)` | Pushes a range, as `range()` makes; false for a step of zero or NaN. |
+| `void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer)` | Pushes a userdata and returns its memory. |
+| `bool nox_new_fiber(NoxVM *vm, int index)` | Pushes a fiber that runs the script function at `index`. |
+
+## Inspecting and reading values
+
+| Function | What it does |
+| --- | --- |
+| `NoxType nox_type(NoxVM *vm, int index)` | The type of a value. |
+| `const char *nox_type_name(NoxType type)` | The name of a type. |
+| `bool nox_is_nil`, `nox_is_bool`, `nox_is_number`, `nox_is_string`, `nox_is_function`, `nox_is_userdata`, `nox_is_list`, `nox_is_map`, `nox_is_fiber`, `nox_is_error` `(NoxVM *vm, int index)` | Whether a value is of that type. |
+| `bool nox_to_bool(NoxVM *vm, int index)` | Truthiness: only nil and false are false. |
+| `double nox_to_number(NoxVM *vm, int index)` | The number, or 0. |
+| `const char *nox_to_string(NoxVM *vm, int index, size_t *length)` | The string, or `NULL`. It lives as long as the value does. |
+| `void *nox_to_userdata(NoxVM *vm, int index)` | The memory of a userdata, or `NULL`. |
+| `const char *nox_stringify(NoxVM *vm, int index, size_t *length)` | Pushes any value's string form, as `print` shows it, and returns it. |
+| `int nox_len(NoxVM *vm, int index)` | The length of a string, list or map; -1 for anything else. |
+
+## Lists, maps and ranges
+
+Lists are indexed from 0, negative indexes count from the end; maps take any key but nil and NaN, and storing nil removes a key. None of these raise errors: they return false, pushing nil where they would push.
+
+| Function | What it does |
+| --- | --- |
+| `bool nox_get_index(NoxVM *vm, int index)` | Pops a key and pushes `container[key]`. |
+| `bool nox_set_index(NoxVM *vm, int index)` | Pops a value, then a key, and stores `container[key] = value`. |
+| `NoxType nox_get_field(NoxVM *vm, int index, const char *name)` | Pushes `container[name]` and returns its type. |
+| `bool nox_set_field(NoxVM *vm, int index, const char *name)` | Pops a value into `container[name]`. |
+| `bool nox_append(NoxVM *vm, int index)` | Pops a value onto the end of a list. |
+| `bool nox_insert(NoxVM *vm, int index, int position)` | Pops a value into a list at a position. |
+| `bool nox_remove(NoxVM *vm, int index, int position)` | Takes an item out of a list and pushes it. |
+| `bool nox_next(NoxVM *vm, int index)` | Iterates: pops a key (nil to start) and pushes the next key and value; false at the end. |
+
+## Functions written in C
+
+| Function | What it does |
+| --- | --- |
+| `void nox_register(NoxVM *vm, const char *name, NoxCFunction function)` | Makes a C function a global. |
+| `bool nox_set_arity(NoxVM *vm, int index, int min, int max)` | Says how many arguments a C function takes; -1 for any number. |
+| `void nox_push_upvalue(NoxVM *vm, int index)` | Pushes one of the running C function's own values, counted from 1. |
+| `bool nox_set_upvalue(NoxVM *vm, int index)` | Pops a value into one of them. |
+| `double nox_check_number(NoxVM *vm, int arg)` | The number argument, or an error and 0. |
+| `int nox_check_integer(NoxVM *vm, int arg)` | A number without a fraction that fits an `int`. |
+| `const char *nox_check_string(NoxVM *vm, int arg, size_t *length)` | The string argument, or an error and `NULL`. |
+| `void *nox_check_userdata(NoxVM *vm, int arg, const char *tag)` | A userdata argument of that tag, or an error and `NULL`. |
+| `double nox_opt_number(NoxVM *vm, int arg, double fallback)` | A number argument that may be left out. |
+| `int nox_opt_integer(NoxVM *vm, int arg, int fallback)` | An integer argument that may be left out. |
+| `bool nox_has_error(NoxVM *vm)` | Whether an error waits for the function to return. |
+| `int nox_yield(NoxVM *vm)` | Suspends the fiber the function was called in, yielding the top value: `return nox_yield(vm);`. |
+
+## Errors
+
+| Function | What it does |
+| --- | --- |
+| `int nox_error(NoxVM *vm, const char *format, ...)` | Reports an error of kind `"error"`; returns 0, so `return nox_error(vm, ...);`. |
+| `int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...)` | The same with a kind of the host's own. |
+| `int nox_raise(NoxVM *vm)` | Raises the value on top: an error value as it is, anything else as the `value` of a new error. |
+| `int nox_raise_kind(NoxVM *vm, const char *kind)` | The same with a kind. |
+
+## Userdata
+
+| Function | What it does |
+| --- | --- |
+| `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. |
+| `void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set)` | Functions called when a script reads a field the shared ones do not have, or assigns to one. |
+
+## Parents
+
+| Function | What it does |
+| --- | --- |
+| `bool nox_set_parent(NoxVM *vm, int index)` | Pops a map or nil and makes it the parent of a map: where reads of missing keys go on. |
+| `NoxType nox_get_parent(NoxVM *vm, int index)` | Pushes the parent of a map, or nil. |
+
+## Fibers
+
+| Function | What it does |
+| --- | --- |
+| `bool nox_new_fiber(NoxVM *vm, int index)` | Pushes a fiber of a script function. Resume it with `nox_call`. |
+| `bool nox_fiber_done(NoxVM *vm, int index)` | Whether a fiber has finished. |
+| `int nox_yield(NoxVM *vm)` | See [Functions written in C](#functions-written-in-c). |
+
+## Globals
+
+| Function | What it does |
+| --- | --- |
+| `NoxType nox_get_global(NoxVM *vm, const char *name)` | Pushes a global (nil if there is none) and returns its type. |
+| `void nox_set_global(NoxVM *vm, const char *name)` | Pops a value into a global. |
+| `void nox_set_constant(NoxVM *vm, const char *name)` | Makes a global a constant for scripts, as the library's functions are. |
+
+## Handles
+
+| Function | What it does |
+| --- | --- |
+| `NoxHandle *nox_ref(NoxVM *vm, int index)` | Keeps a value alive and reachable from C. |
+| `void nox_push_ref(NoxVM *vm, NoxHandle *handle)` | Pushes the value of a handle. |
+| `void nox_unref(NoxVM *vm, NoxHandle *handle)` | Lets it go. |
+
+## Debugging
+
+Only scripts compiled in debug mode report events; the others run exactly as they do without a hook.
+
+| Function | What it does |
+| --- | --- |
+| `void nox_set_debug(NoxVM *vm, bool on)` | Debug mode: scripts compiled while it is on carry the marks the hook is called at. |
+| `void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask)` | Has a function called for `NOX_HOOK_CALL`, `NOX_HOOK_LINE` and `NOX_HOOK_RETURN`; `NULL` or 0 removes it. |
+| `bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame)` | Describes a running function; level 0 is the innermost. |
+| `const char *nox_get_local(NoxVM *vm, int level, int index)` | Pushes a local variable of it and returns its name; `NULL` when there are no more. |
+| `bool nox_set_local(NoxVM *vm, int level, int index)` | Pops a value into a local variable. |
+
+## The garbage collector
+
+| Function | What it does |
+| --- | --- |
+| `void nox_gc_collect(NoxVM *vm)` | A full collection. |
+| `bool nox_gc_step(NoxVM *vm, int kilobytes)` | A slice of collection; true when it finished a cycle. |
+| `void nox_gc_stop(NoxVM *vm)` | Turns automatic collection off. |
+| `void nox_gc_start(NoxVM *vm)` | Turns it on again. |
+| `size_t nox_gc_bytes(NoxVM *vm)` | The bytes the VM's objects use now. |
+| `void nox_gc_tune(NoxVM *vm, int pause, int stepMultiplier)` | How large the heap may grow before a cycle and how fast the collector works, in percent; 0 keeps a setting. |

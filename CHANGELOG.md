@@ -1,0 +1,208 @@
+# Changelog
+
+What changed in each version of Nox, newest first. A version is the one in
+`include/nox.h`; what its three numbers mean is in
+[CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
+the version adds its line here.
+
+## 0.53.0 (2026-12-08)
+
+- Add nox_set_hook and nox_set_debug for debuggers
+
+## 0.52.0 (2026-12-08)
+
+- Add nox_yield to suspend a fiber from a C function
+
+## 0.51.0 (2026-12-08)
+
+- Add paths and other names to import
+
+## 0.50.0 (2026-12-08)
+
+- Add formats to string interpolation
+
+## 0.49.1 (2026-12-08)
+
+- Add a fuzz target and fix the trace of a frame that has not run
+
+## 0.49.0 (2026-12-08)
+
+- Make the limits of the VM build options
+
+## 0.48.0 (2026-12-08)
+
+- Add a line editor to the REPL
+
+## 0.47.0 (2026-12-08)
+
+- Show C functions in stack traces
+
+## 0.46.0 (2026-12-08)
+
+- Let libraries be written on the public API
+
+## 0.45.0 (2026-12-08)
+
+- Split the library by module and drop list.contains and map.has
+
+## 0.44.0 (2026-12-08)
+
+- Close built-in modules and add the in operator
+
+## 0.43.1 (2026-12-08)
+
+- Make error messages say more and add pattern examples
+
+## 0.43.0 (2026-12-08)
+
+- Count native arguments and refuse repeated declarations
+
+## 0.42.1 (2026-12-08)
+
+- Remember methods and fields at each call site
+
+## 0.42.0 (2026-12-08)
+
+- Remove the str function of classes
+
+## 0.41.0 (2026-12-08)
+
+- Make underscore members of classes private
+
+## 0.40.0 (2026-12-07)
+
+- Let classes define operators and str
+
+## 0.39.0 (2026-12-07)
+
+- Give strings, lists, numbers and maps methods
+
+## 0.38.0 (2026-12-07)
+
+- Add classes
+
+## 0.37.0 (2026-12-07)
+
+- Give maps a parent to read missing keys from
+
+## 0.36.0 (2026-12-07)
+
+- Add method calls with a colon
+
+## 0.35.0 (2026-12-07)
+
+- Give userdata types fields and accessors
+
+## 0.34.0 (2026-12-07)
+
+- Allow keywords as field names and name the module in traces
+
+## 0.33.1 (2026-12-07)
+
+- Mark only the part of the stack that has run
+
+## 0.33.0 (2026-12-07)
+
+- Compare strings, add escapes and make concatenation strict
+
+## 0.32.1 (2026-12-07)
+
+- Mark every long object in pieces, one way
+
+## 0.32.0 (2026-12-07)
+
+- Survive running out of memory
+
+## 0.31.1 (2026-12-07)
+
+- Mark large maps in pieces
+
+## 0.30.0 (2026-12-07)
+
+- Leave the heap size and collection API to the collector
+
+## 0.29.1 (2026-12-07)
+
+- Mark long lists in pieces and add the gc module
+
+## 0.29.0 (2026-12-07)
+
+- Make the garbage collector incremental
+
+## 0.28.0 (2026-12-07)
+
+- Let for expressions take a condition and break
+- Let the host read errors and stop runaway scripts
+
+## 0.27.0 (2026-12-07)
+
+- Add for as an expression
+
+## 0.26.0 (2026-12-07)
+
+- Add chained comparison, integer division and slices
+- Add an error type with kind, message, value, line and trace
+
+## 0.25.0 (2026-12-07)
+
+- Add if and match as expressions
+
+## 0.24.0 (2026-12-07)
+
+- Add multiple declaration and assignment with unpacking
+
+## 0.23.0 (2026-12-07)
+
+- Add constants with def
+
+## 0.22.1 (2026-12-07)
+
+- Fix crash when `..` makes a string longer than the limit
+
+## 0.22.0 (2026-12-07)
+
+- Name variables in runtime errors and disassembly
+
+## 0.21.0 (2026-12-07)
+
+- Make the REPL multi-line and echo expressions
+
+## 0.20.0 (2026-12-07)
+
+- Add string interpolation
+
+## 0.19.0 (2026-12-07)
+
+- Add bitwise operators
+
+## 0.18.0 (2026-12-07)
+
+- Add the built-in range function
+
+## 0.17.0 (2026-12-07)
+
+- Add number literal forms and math.nan, math.inf
+
+## 0.16.9 (2026-12-07)
+
+- Store short strings in one allocation and speed up split/join
+
+## 0.16.8 (2026-12-07)
+
+- Fuse common instruction pairs into superinstructions
+
+## 0.16.7 (2026-12-07)
+
+- Keep small map entries inside the map object
+
+## 0.16.6 (2026-12-07)
+
+- Speed up map access and short concatenations
+
+## 0.16.5 (2026-12-07)
+
+- Fix stale stack pointers in run() and limit nesting
+
+## Earlier
+
+Versions before 0.16.5 are described by the commits of the git history.
