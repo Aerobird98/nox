@@ -309,6 +309,9 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_FIELDS_END: {
             return simpleInstruction(vm, "OP_FIELDS_END", offset);
         }
+        case OP_HOOK: {
+            return byteInstruction(vm, "OP_HOOK", chunk, offset);
+        }
         case OP_IS: {
             return simpleInstruction(vm, "OP_IS", offset);
         }

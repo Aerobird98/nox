@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  52
+#define NOX_VERSION_MINOR  53
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.52.0"
+#define NOX_VERSION_STRING "0.53.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -420,6 +420,58 @@ int nox_raise_kind(NoxVM *vm, const char *kind);
    the call fails with an error of kind "fiber". An error reported by the
    same native comes first. Always returns 1. */
 int nox_yield(NoxVM *vm);
+
+/* Debugging.
+ *
+ * nox_set_debug turns debug mode on or off: scripts compiled while it is
+ * on carry marks, an instruction each, where a function has been entered,
+ * where a statement starts or a loop goes around, and where a function is
+ * about to return. They make those scripts a little larger and slower;
+ * scripts compiled without it have none and run exactly as ever. Turn it
+ * on before loading what is to be debugged.
+ *
+ * nox_set_hook has [hook] called at those marks, for the events in [mask]:
+ * NOX_HOOK_CALL (the arguments are in place), NOX_HOOK_LINE and
+ * NOX_HOOK_RETURN (the variables are still there). [line] is the line of
+ * the function's head, of the statement, or of the return. A NULL hook or
+ * a mask of 0 removes it; it may be set and removed at any time, also from
+ * inside the hook or by a C function a script calls. Code compiled without
+ * debug mode reports nothing, and neither do functions written in C.
+ *
+ * The hook may look around with the functions below and with the rest of
+ * the API, on a stack window of its own, but it must not run scripts
+ * (nox_call, nox_eval). To stop the script, call nox_interrupt. An error
+ * that unwinds functions does not report their returns, and a fiber that
+ * yields reports none either.
+ *
+ * nox_get_frame describes a function that is running: [level] 0 is the
+ * innermost, 1 the one that called it, and so on through the fiber or the
+ * main script that is running. It returns false when there is no such level.
+ * The strings stay valid while the function is on the stack.
+ *
+ * nox_get_local pushes the value of a local variable of that function and
+ * returns its name: [index] counts from 0 through the variables in scope at
+ * the line being run, parameters first. It returns NULL and pushes nothing
+ * when there are no more. nox_set_local pops a value into that variable
+ * and returns false if there is none.
+ */
+#define NOX_HOOK_CALL   1
+#define NOX_HOOK_RETURN 2
+#define NOX_HOOK_LINE   4
+
+typedef void (*NoxHookFn)(NoxVM *vm, int event, int line);
+
+typedef struct NoxFrame {
+    const char *function; /* Its name; the script's or module's for top-level code. */
+    const char *module;   /* The script or module it was written in. */
+    int line;             /* The line it is at. */
+} NoxFrame;
+
+void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask);
+void nox_set_debug(NoxVM *vm, bool on);
+bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame);
+const char *nox_get_local(NoxVM *vm, int level, int index);
+bool nox_set_local(NoxVM *vm, int level, int index);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with

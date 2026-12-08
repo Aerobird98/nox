@@ -792,6 +792,7 @@ static void concatError(VM *vm) {
 static NoxResult run(VM *vm, int baseFrame);
 static NoxResult runLoop(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
+static void runHook(VM *vm, int event);
 static bool construct(VM *vm, ObjClass *klass, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
 
@@ -1268,6 +1269,10 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->stackCapacity = 0;
     vm->frames = NULL;
     vm->frameCapacity = 0;
+    vm->hook = NULL;
+    vm->hookMask = 0;
+    vm->inHook = false;
+    vm->debugMarks = false;
     resetStack(vm);
 
     noxInitTable(&vm->globals);
@@ -1731,6 +1736,27 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wpedantic"
 #endif
+
+// Reports [event] to the hook of nox_set_hook, with the line the innermost
+// function is at: its ip has just been noted.
+static void runHook(VM *vm, int event) {
+    if (vm->inHook) {
+        return;
+    }
+    CallFrame *frame = &vm->frames[vm->frameCount - 1];
+    Chunk *chunk = &frame->closure->function->chunk;
+    int line = chunk->lines.values[frame->ip - chunk->code.values - 1];
+
+    // The hook gets an empty window above everything the script has.
+    int top = (int)(vm->stackTop - vm->stack);
+    int savedApiStart = vm->apiStart;
+    vm->apiStart = top;
+    vm->inHook = true;
+    vm->hook(vm, event, line);
+    vm->inHook = false;
+    vm->stackTop = vm->stack + top;
+    vm->apiStart = savedApiStart;
+}
 
 static NoxResult runLoop(VM *vm, int baseFrame) {
 #define PUSH(value)     (*vm->stackTop++ = value)
@@ -3015,6 +3041,18 @@ dispatch:
                 DROP();
                 DISPATCH();
             }
+            CASE(OP_HOOK) {
+                // Only in scripts compiled under nox_set_debug: a function
+                // was entered, a statement starts or a function is about
+                // to return.
+                uint8_t event = READ_BYTE();
+                if (vm->hookMask & event) {
+                    SYNC_IP();
+                    runHook(vm, event);
+                    LOAD_FRAME();
+                }
+                DISPATCH();
+            }
             CASE(OP_FIELDS_END) {
                 // The end of a field initializer: like a return, but it
                 // leaves nothing, so what was set up under it (see
@@ -3342,4 +3380,85 @@ NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
     }
 
     return result;
+}
+
+/* Debugging */
+
+void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask) {
+    mask &= NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE;
+    if (hook == NULL || mask == 0) {
+        hook = NULL;
+        mask = 0;
+    }
+    vm->hook = hook;
+    vm->hookMask = mask;
+}
+
+void nox_set_debug(NoxVM *vm, bool on) {
+    vm->debugMarks = on;
+}
+
+// The frame [level] calls up from the innermost one, or NULL.
+static CallFrame *frameAt(VM *vm, int level) {
+    if (level < 0 || level >= vm->frameCount) {
+        return NULL;
+    }
+    return &vm->frames[vm->frameCount - 1 - level];
+}
+
+// Where in its code a frame is: at the instruction being run.
+static int frameOffset(CallFrame *frame) {
+    int offset = (int)(frame->ip - frame->closure->function->chunk.code.values);
+    return offset > 0 ? offset - 1 : 0;
+}
+
+bool nox_get_frame(NoxVM *vm, int level, NoxFrame *out) {
+    CallFrame *frame = frameAt(vm, level);
+    if (frame == NULL) {
+        return false;
+    }
+    ObjFunction *function = frame->closure->function;
+    out->function = function->identifier != NULL ? function->identifier->chars : "?";
+    out->module = function->module != NULL ? function->module->chars : out->function;
+    out->line = function->chunk.lines.values[frameOffset(frame)];
+    return true;
+}
+
+// The [index]th local variable in scope where [frame] is, or NULL.
+static LocalInfo *localAt(CallFrame *frame, int index) {
+    Chunk *chunk = &frame->closure->function->chunk;
+    int offset = frameOffset(frame);
+    for (int i = 0; i < chunk->localCount; i++) {
+        LocalInfo *local = &chunk->locals[i];
+        if (local->start <= offset && offset < local->end && index-- == 0) {
+            return local;
+        }
+    }
+    return NULL;
+}
+
+const char *nox_get_local(NoxVM *vm, int level, int index) {
+    CallFrame *frame = frameAt(vm, level);
+    LocalInfo *local = frame != NULL && index >= 0 ? localAt(frame, index) : NULL;
+    if (local == NULL || !noxEnsureStack(vm, 1)) {
+        return NULL;
+    }
+    // Growing the stack moves it: read the frame again.
+    frame = frameAt(vm, level);
+    *vm->stackTop++ = frame->slots[local->slot];
+    return local->name->chars;
+}
+
+bool nox_set_local(NoxVM *vm, int level, int index) {
+    if (vm->stackTop - vm->stack <= vm->apiStart) {
+        return false;
+    }
+    CallFrame *frame = frameAt(vm, level);
+    LocalInfo *local = frame != NULL && index >= 0 ? localAt(frame, index) : NULL;
+    Value value = *--vm->stackTop;
+    if (local == NULL) {
+        return false;
+    }
+    frame->slots[local->slot] = value;
+    return true;
 }
