@@ -1419,6 +1419,135 @@ static void testFibers(void) {
     nox_free(vm);
 }
 
+// wait(seconds): yields what it waits for; the host resumes the fiber later.
+static int waitNative(NoxVM *vm, int argc) {
+    nox_check_number(vm, 1);
+    nox_push_value(vm, 1);
+    return nox_yield(vm);
+}
+
+// Reports an error and asks to yield: the error wins.
+static int yieldAndFail(NoxVM *vm, int argc) {
+    nox_push_number(vm, 1);
+    nox_yield(vm);
+    return nox_error(vm, "failed first");
+}
+
+// Calls its argument, which may be a native that yields.
+static int callIt(NoxVM *vm, int argc) {
+    nox_push_value(vm, 1);
+    if (nox_call(vm, 0) != NOX_OK) return 0;
+    return 1;
+}
+
+static int yieldNothing(NoxVM *vm, int argc) {
+    nox_push_nil(vm);
+    return nox_yield(vm);
+}
+
+static void testNativeYield(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+    nox_register(vm, "wait", waitNative);
+    nox_register(vm, "yieldAndFail", yieldAndFail);
+    nox_register(vm, "callIt", callIt);
+    nox_register(vm, "pause", yieldNothing);
+
+    // The fiber stops at the call; the value it is resumed with is the
+    // result of the call.
+    CHECK(nox_eval(vm, "t",
+                   "var log = [];"
+                   "fun script() {"
+                   "  var a = wait(2);"
+                   "  log->push(a);"
+                   "  var b = wait(5) + wait(7);"
+                   "  log->push(b);"
+                   "  return \"end\";"
+                   "}") == NOX_OK);
+    CHECK(nox_get_global(vm, "script") == NOX_TYPE_FUNCTION);
+    CHECK(nox_new_fiber(vm, -1));
+
+    nox_push_value(vm, -1);
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 2);
+    CHECK(!nox_fiber_done(vm, -2));
+    nox_pop(vm, 1);
+
+    nox_push_value(vm, -1);
+    nox_push_string(vm, "first");
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 5);
+    nox_pop(vm, 1);
+
+    nox_push_value(vm, -1);
+    nox_push_number(vm, 10);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 7);
+    nox_pop(vm, 1);
+
+    nox_push_value(vm, -1);
+    nox_push_number(vm, 20);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "end") == 0);
+    CHECK(nox_fiber_done(vm, -2));
+    nox_set_top(vm, 0);
+
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "print(log);") == NOX_OK);
+    CHECK(strcmp(output, "[\"first\", 30]\n") == 0);
+
+    // From scripts it is a yield like any other: in loops, as a generator,
+    // inside try blocks and deep in the calls of the fiber.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "fun deep(n) { if n == 0 { return wait(1); } return deep(n - 1) + 1; }"
+                   "var f = fiber(fun() { try { print(deep(3)); wait(2); error(\"x\"); } else e { print(wait(3)); } });"
+                   "print(f(), f(10), f(), f(\"caught\"), done(f));"
+                   "for seconds in fiber(fun() { wait(1); wait(2); }) { print(seconds); }"
+                   "var arrow = fiber(fun() { return [w = wait].w(4); });"
+                   "print(arrow(), arrow(5));") == NOX_OK);
+    CHECK(strcmp(output, "13\ncaught\n1 2 3 nil true\n1\n2\n4 5\n") == 0);
+
+    // Outside of a fiber there is nothing to suspend.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t", "wait(1);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Cannot yield outside of a fiber.") != NULL);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "try { wait(1); } else e { print(e.kind); }") == NOX_OK);
+    CHECK(strcmp(output, "fiber\n") == 0);
+    nox_get_global(vm, "wait");
+    nox_push_number(vm, 1);
+    CHECK(nox_call(vm, 1) == NOX_RUNTIME_ERROR);
+    CHECK(nox_get_top(vm) == 0);
+
+    // A native called by another native cannot suspend the one in between.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "var g = fiber(fun() { try { callIt(pause); } else e { print(e.message); } return 1; });"
+                   "print(g(), done(g));"
+                   "import list;"
+                   "var h = fiber(fun() { list.sort([2, 1], fun(a, b) { pause(); return a < b; }); });"
+                   "try { h(); } else e { print(e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "Cannot yield across a native call\n1 true\nCannot yield across a native call\n") == 0);
+
+    // An error reported by the same native comes first, and no yield is
+    // left behind for the next native.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "var k = fiber(fun() { try { yieldAndFail(); } else e { print(e.message); } print(type(1)); return 2; });"
+                   "print(k(), done(k));") == NOX_OK);
+    CHECK(strcmp(output, "failed first\nnumber\n2 true\n") == 0);
+
+    // A fiber suspended by a native is collected like any other.
+    CHECK(nox_eval(vm, "t", "var kept = fiber(fun() { var l = [1, 2]; return wait(1) + l[1]; }); kept();") == NOX_OK);
+    nox_gc_collect(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "print(kept(40));") == NOX_OK);
+    CHECK(strcmp(output, "42\n") == 0);
+
+    nox_free(vm);
+}
+
 static void testStringViews(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -1661,6 +1790,7 @@ int main(void) {
     testLoad();
     testRanges();
     testFibers();
+    testNativeYield();
     testStringViews();
     testCollector();
     testHostProtection();

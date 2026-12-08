@@ -761,6 +761,11 @@ int nox_raise(NoxVM *vm) {
     return nox_raise_kind(vm, "error");
 }
 
+int nox_yield(NoxVM *vm) {
+    vm->yieldPending = true;
+    return 1;
+}
+
 static void argumentError(VM *vm, int arg, const char *expected) {
     const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
     nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, nox_type_name(nox_type(vm, arg)));

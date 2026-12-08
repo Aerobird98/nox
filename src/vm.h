@@ -238,6 +238,12 @@ struct NoxVM {
     bool heapExceeded;         // The heap grew past config.maxHeap.
     bool memoryFailed;         // The allocator failed; the reserve was used.
     bool uncatchable;          // The error being raised stops the script.
+    // nox_yield: the running native asked for its fiber to be suspended when
+    // it returns (yieldPending), and callNative agreed and handed the value
+    // to the interpreter loop by failing the call (yielding).
+    bool yieldPending;
+    bool yielding;
+    int fiberDepth;            // nativeDepth right inside the running fiber.
     long stepLimit;            // Loop iterations and calls per host call; 0: no limit.
     long stepsLeft;
     int poll;

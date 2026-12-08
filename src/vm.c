@@ -427,6 +427,9 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     vm->native = savedNative;
     vm->apiStart = savedApiStart;
 
+    if (vm->errorState != ERROR_NONE) {
+        vm->yieldPending = false;  // The error comes first.
+    }
     if (vm->errorState == ERROR_PENDING) {
         if (vm->errorHasValue) {
             vm->errorHasValue = false;
@@ -443,6 +446,26 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
 
     Value result = results > 0 && vm->stackTop > vm->stack + calleeSlot + 1 ? vm->stackTop[-1] : NIL_VAL;
     vm->stackTop = vm->stack + calleeSlot;
+
+    if (vm->yieldPending) {
+        // nox_yield: the result is what the fiber yields, and the value it
+        // is resumed with will take its place as the result of this call.
+        // Only the interpreter loop that runs the fiber can suspend it, so
+        // the native must have been called straight from there.
+        vm->yieldPending = false;
+        if (vm->fiber == NULL) {
+            runtimeError(vm, "fiber", "Cannot yield outside of a fiber");
+            return false;
+        }
+        if (vm->nativeDepth != vm->fiberDepth) {
+            runtimeError(vm, "fiber", "Cannot yield across a native call");
+            return false;
+        }
+        *vm->stackTop++ = result;
+        vm->yielding = true;
+        return false;  // Not an error: see handleError.
+    }
+
     *vm->stackTop++ = result;
     return true;
 }
@@ -818,6 +841,8 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     vm->fiber = fiber;
     loadState(vm, &fiber->state);
     vm->nativeDepth++;  // Resuming nests a run() on the C stack.
+    int savedFiberDepth = vm->fiberDepth;
+    vm->fiberDepth = vm->nativeDepth;
 
     bool started = true;
     if (fiber->state.frameCount == 0) {
@@ -852,6 +877,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     }
 
     vm->nativeDepth--;
+    vm->fiberDepth = savedFiberDepth;
     saveState(vm, &fiber->state);
     fiber->scanned = 0;
     noxRegray(vm, (Obj *)fiber);
@@ -1225,6 +1251,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->randomState = 0x9e3779b97f4a7c15ULL;
     vm->lastError = NIL_VAL;
     vm->uncatchable = false;
+    vm->yieldPending = false;
+    vm->yielding = false;
+    vm->fiberDepth = 0;
     vm->interrupted = 0;
     vm->heapExceeded = false;
     vm->memoryFailed = false;
@@ -3136,6 +3165,16 @@ returnStop:
     goto returnResume;
 
 handleError:
+    // A native that called nox_yield "fails" to get here from wherever it
+    // was called. It was called from this loop and this loop runs the fiber
+    // (callNative checked), the frame's ip is past the call, and what the
+    // fiber yields is on top of the stack, where the value it is resumed
+    // with will be: just as OP_YIELD leaves things.
+    if (vm->yielding) {
+        vm->yielding = false;
+        return RUN_YIELD;
+    }
+
     // Resume at the innermost try block, if it was entered by this run: one
     // further out belongs to an outer run, reached once the natives between
     // them return.

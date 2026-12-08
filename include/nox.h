@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  51
+#define NOX_VERSION_MINOR  52
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.51.0"
+#define NOX_VERSION_STRING "0.52.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -406,6 +406,20 @@ int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...);
    form. Always returns 0. */
 int nox_raise(NoxVM *vm);
 int nox_raise_kind(NoxVM *vm, const char *kind);
+
+/* Suspend the fiber the native was called in, like `yield` in a script:
+   `return nox_yield(vm);` yields the value on top of the stack to whoever
+   resumed the fiber, and the fiber stops at the call of this native. The
+   value it is resumed with becomes the result of that call; the native
+   itself is not entered again. This is how a host writes functions that
+   wait, such as wait(seconds): the native yields what it is waiting for and
+   the host resumes the fiber when it has happened.
+   It takes effect when the native returns (there is no longjmp), and only
+   in a native that a script running in a fiber called directly: outside of
+   any fiber, or in a function reached through nox_call from another native,
+   the call fails with an error of kind "fiber". An error reported by the
+   same native comes first. Always returns 1. */
+int nox_yield(NoxVM *vm);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with
