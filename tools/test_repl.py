@@ -137,7 +137,7 @@ TERMINAL_CASES = [
     ("ctrl+c stops a script", [["for {}", ENTER, CTRL_C, "6", ENTER]], ["(interrupt)", line("6")], [], False),
     ("tab completes a name", [["pri", TAB, "(4);", ENTER]], [line("4")], [], False),
     ("tab completes a module and a member", [["import mat", TAB, ";", ENTER, "math.fl", TAB, "(2.5)", ENTER]], [line("2")], ["Error"], False),
-    ("tab lists what fits", [["import math;", ENTER, "math.s", TAB, "qrt(9)", ENTER]], [line("seed  sin  sqrt"), line("3")], [], False),
+    ("tab lists what fits", [["import math;", ENTER, "math.s", TAB, "qrt(9)", ENTER]], [line("seed  sign  sin  sqrt"), line("3")], [], False),
     ("tab completes a name typed before", [["var counter = 7;", ENTER, "cou", TAB, ENTER]], [line("7")], [], False),
     ("tab indents at the start of a line", [[TAB, "8", ENTER]], ["x>     8", line("8")], [], False),
     ("long line wraps", [['#"' + "a" * 150 + '"', CTRL_A, "1 + ", ENTER]], [line("151")], [], False),

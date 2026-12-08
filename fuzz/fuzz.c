@@ -72,12 +72,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     nox_init_config(&config);
     config.write = discardOutput;
     config.error = discardError;
-    config.maxHeap = 64 * 1024 * 1024;
+    // Small limits: a loop that makes an ever longer string copies it on
+    // every turn, and with room for long ones a single input ran past the
+    // fuzzer's own timeout under the sanitizers.
+    config.maxHeap = 8 * 1024 * 1024;
 
     NoxVM *vm = nox_new(&config);
     if (vm != NULL) {
         nox_open_libs(vm);
-        nox_set_step_limit(vm, 200000);
+        nox_set_step_limit(vm, 20000);
         // Half of the scripts are compiled for debugging and report
         // everything to a hook.
         if (size % 2 == 1) {

@@ -270,6 +270,10 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
     map->live++;
 }
 
+void noxMapClear(VM *vm, ObjMap *map) {
+    noxFreeMapEntries(vm, map);
+}
+
 bool noxMapDelete(ObjMap *map, Value key) {
     if (map->live == 0 || !noxIsValidMapKey(key)) {
         return false;

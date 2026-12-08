@@ -1,0 +1,48 @@
+import list;
+import map;
+import math;
+import string;
+
+// list.clear empties the list itself and returns it.
+var items = [1, 2, 3];
+var same = items;
+print(list.clear(items), #same, items->clear() == same); // Expect: [] 0 true
+items->push(4);
+print(same); // Expect: [4]
+var long = [];
+for i in range(5000) { long->push("item %(i)"); }
+long->clear();
+long->push(1);
+print(long); // Expect: [1]
+
+// map.clear does the same for a plain map.
+var m = [a = 1, b = 2, c = 3, d = 4, e = 5, f = 6];
+var alias = m;
+print(map.clear(m), #alias, "a" in m); // Expect: [=] 0 false
+m.x = 1;
+print(alias); // Expect: ["x" = 1]
+print(m->clear() == alias, alias); // Expect: true [=]
+var big = [=];
+for i in range(5000) { big[i] = i; }
+big->clear();
+big.only = true;
+print(#big, big->keys()); // Expect: 1 ["only"]
+
+class Point { var x = 1; }
+try { map.clear(Point()); } else e { print(e.kind, e.message); } // Expect: argument Bad argument #1 to 'map.clear' (the fields of an object and the functions of a class stay)
+try { map.clear(math); } else e { print(e.kind, e.message); } // Expect: argument Bad argument #1 to 'map.clear' (a module cannot be changed)
+
+// math.sign and math.trunc.
+print(math.sign(-2.5), math.sign(0), math.sign(7), 3->sign()); // Expect: -1 0 1 1
+print(math.sign(math.nan) != math.sign(math.nan), math.sign(-math.inf)); // Expect: true -1
+print(math.trunc(2.7), math.trunc(-2.7), math.trunc(5), -0.5->trunc() == 0); // Expect: 2 -2 5 true
+print(math.trunc(math.inf), math.trunc(1e300) == 1e300); // Expect: inf true
+
+// string.pad: in front, or after for a negative width.
+print("[" .. string.pad("7", 3) .. "]", "[" .. string.pad("7", -3) .. "]"); // Expect: [  7] [7  ]
+print("7"->pad(3, "0"), "ab"->pad(-6, "."), "abc"->pad(2), "abc"->pad(0), "abc"->pad(-3)); // Expect: 007 ab.... abc abc abc
+print("x"->pad(6, "ab"), "x"->pad(-4, "ab"), "x"->pad(2, "abc")); // Expect: ababx xab x
+print("é"->pad(4, "-"), #""->pad(5)); // Expect: --é 5
+try { "a"->pad(5, ""); } else e { print(e.kind, e.message); } // Expect: argument Bad argument #3 to 'string.pad' (empty string)
+try { "a"->pad("5"); } else e { print(e.kind); } // Expect: argument
+try { "a"->pad(2000000000); } else e { print(e.kind, e.message); } // Expect: overflow Resulting string too large

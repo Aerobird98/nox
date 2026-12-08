@@ -58,6 +58,23 @@ static int mapRemove(NoxVM *vm, int argc) {
     return 1;
 }
 
+// clear(map) takes every key out of a plain map and returns the map.
+static int mapClear(NoxVM *vm, int argc) {
+    ObjMap *map = noxLibCheckMap(vm, 1);
+    if (map == NULL) {
+        return 0;
+    }
+    if (map->kind == MAP_MODULE) {
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.clear' (a module cannot be changed)");
+    }
+    if (map->kind != MAP_PLAIN) {
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.clear' (the fields of an object and the functions of a class stay)");
+    }
+    noxMapClear(vm, map);
+    nox_push_value(vm, 1);
+    return 1;
+}
+
 static int mapCopy(NoxVM *vm, int argc) {
     ObjMap *map = noxLibCheckMap(vm, 1);
     if (map == NULL) {
@@ -81,6 +98,7 @@ static const NoxFunction mapFunctions[] = {
     {"values", mapValues, 1, 1},
     {"remove", mapRemove, 2, 2},
     {"copy", mapCopy, 1, 1},
+    {"clear", mapClear, 1, 1},
     {NULL, NULL, 0, 0},
 };
 

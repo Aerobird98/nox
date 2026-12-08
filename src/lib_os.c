@@ -46,9 +46,9 @@ static int osExecute(NoxVM *vm, int argc) {
     if (command == NULL) {
         return 0;
     }
-    if (system(NULL) == 0) {
-        return nox_error_kind(vm, "io", "There is no command interpreter");
-    }
+    // Not asked first with system(NULL): some C libraries (Android's)
+    // refuse a null argument at compile time. Without a command
+    // interpreter the call itself fails.
     int status = system(command);
     if (status == -1) {
         return nox_error_kind(vm, "io", "Cannot run the command");
