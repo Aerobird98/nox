@@ -95,6 +95,9 @@ Example:
 - `make test` must pass. `make sanitize` (ASan and UBSan) and `make stress`
   (a collection on every allocation) must pass for changes to the VM, the
   compiler or the garbage collector.
+- The sources are C99 that is also valid C++98: `make cxx` must pass. No
+  designated initializers, no compound literals, and every `void *`
+  conversion is written out.
 - The collector is incremental, so code that stores a reference into an
   object that already exists (not one it has just allocated) calls
   `noxBarrier` or `noxBarrierObject` from `src/memory.h` for the value it
