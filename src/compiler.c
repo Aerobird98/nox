@@ -60,7 +60,9 @@ struct sCompiler {
     struct sCompiler *enclosing;
     Loop *loop;
     int lastSet;     // Offset of the last assignment instruction, or -1.
+    int lastConstant;  // Offset of the last OP_CONSTANT emitConstant wrote, or -1.
     int jumpTarget;  // The latest offset some jump lands on, or -1.
+    int lastReturn;  // Where the code ended after the last return, or -1.
     int tryDepth;  // How many try blocks enclose the code being compiled.
 
     VM *vm;
@@ -324,6 +326,7 @@ static void emitLine(Compiler *compiler, int line) {
 static void emitReturnOp(Compiler *compiler) {
     emitHook(compiler, NOX_HOOK_RETURN, compiler->parser->previous.line);
     emitOp(compiler, OP_RETURN);
+    compiler->lastReturn = compiler->function->chunk.code.count;
 }
 
 static void emitShort(Compiler *compiler, uint16_t value) {
@@ -363,6 +366,7 @@ static void emitConstant(Compiler *compiler, Value value) {
     // Add the constant before emitting: until it is in the chunk, nothing
     // keeps a freshly created object alive, and emitting may collect.
     uint16_t constant = makeConstant(compiler, value);
+    compiler->lastConstant = compiler->function->chunk.code.count;
     emitOp(compiler, OP_CONSTANT);
     emitShort(compiler, constant);
 }
@@ -388,6 +392,76 @@ static void patchJump(Compiler *compiler, int offset) {
     // The next instruction is a jump target: it cannot be fused into the
     // one before it.
     compiler->jumpTarget = compiler->function->chunk.code.count;
+}
+
+// Whether the code so far ends with an OP_CONSTANT of a number that starts at
+// [offset], and nothing jumps to after it: the value on top of the stack is
+// then that constant whichever way the code got there.
+static bool endsWithNumber(Compiler *compiler, int offset, Number *number) {
+    Chunk *chunk = &compiler->function->chunk;
+    // The instruction may have been made into another since (OP_ADD_CONST).
+    if (offset < 0 || offset != compiler->lastConstant || chunk->code.count != offset + 3 ||
+        chunk->code.values[offset] != OP_CONSTANT || compiler->jumpTarget == chunk->code.count) {
+        return false;
+    }
+    int constant = (chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2];
+    if (!IS_NUMBER(chunk->constants.values[constant])) {
+        return false;
+    }
+    *number = AS_NUMBER(chunk->constants.values[constant]);
+    return true;
+}
+
+// Takes back the code from [offset] on, [pushed] constants and nothing else,
+// and emits the constant [number] in its place: what that code and the
+// operator after it would have computed.
+static void foldInto(Compiler *compiler, int offset, int pushed, Number number, int line) {
+    Chunk *chunk = &compiler->function->chunk;
+
+    // The code is [pushed] OP_CONSTANTs. Their constants go too, when they
+    // are the last of the chunk (they are, unless one was a name before).
+    for (int i = pushed - 1; i >= 0; i--) {
+        int constant = (chunk->code.values[offset + i * 3 + 1] << 8) | chunk->code.values[offset + i * 3 + 2];
+        if (constant == chunk->constants.count - 1) {
+            chunk->constants.count--;
+        }
+    }
+    chunk->code.count = offset;
+    chunk->lines.count = offset;
+    adjustSlots(compiler, -pushed);
+
+    uint16_t constant = makeConstant(compiler, NUMBER_VAL(number));
+    compiler->lastConstant = chunk->code.count;
+    emitOpAtLine(compiler, OP_CONSTANT, line);
+    emitByteAtLine(compiler, (constant >> 8) & 0xff, line);
+    emitByteAtLine(compiler, constant & 0xff, line);
+}
+
+// `1 + 2`, with both operands number constants ([leftStart] is where the
+// left one starts, or -1 if it is not one), becomes the constant 3. Only
+// for + - * and /, which are the arithmetic of C on any two numbers and
+// cannot fail; a result that is not a finite number is left to the VM.
+static bool foldBinary(Compiler *compiler, OpCode op, int line, int leftStart, int rightStart) {
+    Chunk *chunk = &compiler->function->chunk;
+    Number left, right, result;
+    if (leftStart < 0 || rightStart != leftStart + 3 || !endsWithNumber(compiler, rightStart, &right)) {
+        return false;
+    }
+    left = AS_NUMBER(chunk->constants.values[(chunk->code.values[leftStart + 1] << 8) | chunk->code.values[leftStart + 2]]);
+
+    switch (op) {
+        case OP_ADD:      result = left + right; break;
+        case OP_SUBTRACT: result = left - right; break;
+        case OP_MULTIPLY: result = left * right; break;
+        case OP_DIVIDE:   result = left / right; break;
+        default:          return false;
+    }
+    if (result != result || result - result != 0) {
+        return false;
+    }
+
+    foldInto(compiler, leftStart, 2, result, line);
+    return true;
 }
 
 // Emits a binary operator whose right operand was compiled from [rightStart]
@@ -483,7 +557,9 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->stored = false;
     compiler->loop = NULL;
     compiler->lastSet = -1;
+    compiler->lastConstant = -1;
     compiler->jumpTarget = -1;
+    compiler->lastReturn = -1;
     compiler->tryDepth = 0;
     compiler->isInit = false;
 
@@ -508,8 +584,14 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
 }
 
 static ObjFunction *closeCompiler(Compiler *compiler) {
-    emitReturn(compiler);
     ObjFunction *function = compiler->function;
+
+    // Returning nil, unless the function ends with a return of its own
+    // that nothing jumps past.
+    int end = function->chunk.code.count;
+    if (compiler->lastReturn != end || compiler->jumpTarget == end) {
+        emitReturn(compiler);
+    }
 
     // The variables still in scope live to the end of the function.
     for (int i = 0; i < compiler->localCount; i++) {
@@ -1247,7 +1329,15 @@ static void unary(Compiler *compiler, bool canAssign) {
     int operatorLine = compiler->parser->previous.line;
 
     // Compile the operand.
+    int operandStart = compiler->function->chunk.code.count;
     parsePrecedence(compiler, PREC_UNARY);
+
+    // A negated number constant is a constant: -1.
+    Number number;
+    if (operatorType == TOKEN_MINUS && endsWithNumber(compiler, operandStart, &number) && number == number) {
+        foldInto(compiler, operandStart, 1, -number, operatorLine);
+        return;
+    }
 
     // Emit the operator instruction.
     switch (operatorType) {
@@ -1389,6 +1479,9 @@ static void binary(Compiler *compiler, bool canAssign) {
     // than unary minus on its left, but accepts one on its right: -2 ** -1.
     ParseRule *rule = getRule(operatorType);
     int rightStart = compiler->function->chunk.code.count;
+    // Where the left operand starts if it is a number constant, or -1.
+    Number leftNumber;
+    int leftStart = endsWithNumber(compiler, rightStart - 3, &leftNumber) ? rightStart - 3 : -1;
     if (operatorType == TOKEN_STAR_STAR) {
         parsePrecedence(compiler, PREC_UNARY);
     } else {
@@ -1398,6 +1491,17 @@ static void binary(Compiler *compiler, bool canAssign) {
     if (rule->precedence == PREC_COMPARISON && isComparison(compiler->parser->current.type)) {
         comparisonChain(compiler, operatorType, operatorLine);
         return;
+    }
+
+    if (leftStart >= 0) {
+        OpCode op = operatorType == TOKEN_PLUS    ? OP_ADD
+                    : operatorType == TOKEN_MINUS ? OP_SUBTRACT
+                    : operatorType == TOKEN_STAR  ? OP_MULTIPLY
+                    : operatorType == TOKEN_SLASH ? OP_DIVIDE
+                                                  : OP_COUNT;
+        if (foldBinary(compiler, op, operatorLine, leftStart, rightStart)) {
+            return;
+        }
     }
 
     // Emit the operator instruction.
@@ -2252,17 +2356,21 @@ static void ifStmt(Compiler *compiler) {
 
     blockStmt(compiler);
 
+    // Without an else there is nothing for the then branch to jump over.
+    if (!match(compiler->parser, TOKEN_ELSE)) {
+        patchJump(compiler, thenJump);
+        return;
+    }
+
     int elseJump = emitJump(compiler, OP_JUMP);
 
     patchJump(compiler, thenJump);
 
-    if (match(compiler->parser, TOKEN_ELSE)) {
-        if (match(compiler->parser, TOKEN_IF)) {
-            ifStmt(compiler);
-        } else {
-            consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
-            blockStmt(compiler);
-        }
+    if (match(compiler->parser, TOKEN_IF)) {
+        ifStmt(compiler);
+    } else {
+        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+        blockStmt(compiler);
     }
 
     patchJump(compiler, elseJump);
@@ -3066,7 +3174,8 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
-    closeScope(&functionCompiler);
+    // The scope of the parameters and the body is not closed: returning
+    // drops the variables and closes the captured ones.
 
     if (isInit && functionCompiler.function->arity == 0) {
         syntaxError(functionCompiler.parser, "'init' needs a parameter for the object it sets up");

@@ -197,8 +197,8 @@ static void testBytecode(void) {
             "0006 NIL; "
             "0007 RETURN");
 
-    // A number constant on the right of + - * and the comparisons is folded
-    // into the instruction; anything else is not.
+    // A number constant on the right of + - * and the comparisons becomes
+    // the operand of the instruction; anything else does not.
     CODE("var a = 1; a + 2; a - 2; a * 2;",
             "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST POP GET_GLOBAL SUBTRACT_CONST POP GET_GLOBAL "
             "MULTIPLY_CONST POP NIL RETURN");
@@ -227,6 +227,55 @@ static void testBytecode(void) {
             "CONSTANT DEFINE_GLOBAL GET_GLOBAL NEGATE POP GET_GLOBAL NOT POP GET_GLOBAL BIT_NOT POP "
             "GET_GLOBAL LENGTH POP GET_GLOBAL CONSTANT CONCAT POP NIL RETURN");
 
+    // Arithmetic on number constants is done by the compiler, as long as
+    // the result is a finite number.
+    LISTING("1 + 2;",
+            "0000 CONSTANT 0 '3'; "
+            "0003 POP; "
+            "0004 NIL; "
+            "0005 RETURN");
+    LISTING("var x = -1; var y = 1 - 2;",
+            "0000 CONSTANT 0 '-1'; "
+            "0003 DEFINE_GLOBAL 0 'x'; "
+            "0006 CONSTANT 1 '-1'; "
+            "0009 DEFINE_GLOBAL 1 'y'; "
+            "0012 NIL; "
+            "0013 RETURN");
+    LISTING("var a = 1; a + 2 * 3; 2 * 3 + a; a + -1;",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 ADD_CONST 1 '6'; "
+            "0012 POP; "
+            "0013 CONSTANT 2 '6'; "
+            "0016 GET_GLOBAL 0 'a'; "
+            "0019 ADD; "
+            "0020 POP; "
+            "0021 GET_GLOBAL 0 'a'; "
+            "0024 ADD_CONST 3 '-1'; "
+            "0027 POP; "
+            "0028 NIL; "
+            "0029 RETURN");
+    LISTING("1 / 4; (1 + 2) * 3; - -1;",
+            "0000 CONSTANT 0 '0.25'; "
+            "0003 POP; "
+            "0004 CONSTANT 1 '9'; "
+            "0007 POP; "
+            "0008 CONSTANT 2 '1'; "
+            "0011 POP; "
+            "0012 NIL; "
+            "0013 RETURN");
+    CODE("1 / 0; 0 / 0; 1e308 * 10;",
+            "CONSTANT CONSTANT DIVIDE POP CONSTANT CONSTANT DIVIDE POP CONSTANT MULTIPLY_CONST POP NIL "
+            "RETURN");
+    CODE("1 + \"a\"; -\"a\"; 2 ** 3; 7 % 2; 1 < 2;",
+            "CONSTANT CONSTANT ADD POP CONSTANT NEGATE POP CONSTANT CONSTANT POWER POP CONSTANT CONSTANT "
+            "MODULO POP CONSTANT LESS_CONST POP NIL RETURN");
+    CODE("var a = 1; a + 1 + 2; (a or 1) + 2; -(a or 1); (if a { 1 } else { 2 }) + 3;",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST ADD_CONST POP GET_GLOBAL OR POP CONSTANT "
+            "ADD_CONST POP GET_GLOBAL OR POP CONSTANT NEGATE POP GET_GLOBAL JUMP_IF_FALSE CONSTANT JUMP "
+            "CONSTANT ADD_CONST POP NIL RETURN");
+
     // An assignment whose value is not used pops it in the same instruction.
     CODE("var a = 1; a = 2;",
             "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL_POP NIL RETURN");
@@ -245,7 +294,7 @@ static void testBytecode(void) {
     CODE_IN("fun f() { var x = 1; fun g() { x = 2; } }", "g",
             "CONSTANT SET_UPVALUE_POP NIL RETURN");
     CODE_IN("fun f() { var x = 1; fun g() { var y = x = 2; } }", "g",
-            "CONSTANT SET_UPVALUE POP NIL RETURN");
+            "CONSTANT SET_UPVALUE NIL RETURN");
     CODE("var a = 1; a += 2;",
             "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST SET_GLOBAL_POP NIL RETURN");
     LISTING("{ var i = 0; i = i + 1; i += 1; }",
@@ -282,12 +331,11 @@ static void testBytecode(void) {
             "0000 CONSTANT 0 '1'; "
             "0003 DEFINE_GLOBAL 0 'a'; "
             "0006 GET_GLOBAL 0 'a'; "
-            "0009 JUMP_IF_FALSE 9 -> 21; "
+            "0009 JUMP_IF_FALSE 9 -> 18; "
             "0012 CONSTANT 1 '2'; "
             "0015 SET_GLOBAL_POP 0 'a'; "
-            "0018 JUMP 18 -> 21; "
-            "0021 NIL; "
-            "0022 RETURN");
+            "0018 NIL; "
+            "0019 RETURN");
     LISTING("var a = 1; if a { a = 2; } else { a = 3; }",
             "0000 CONSTANT 0 '1'; "
             "0003 DEFINE_GLOBAL 0 'a'; "
@@ -305,12 +353,11 @@ static void testBytecode(void) {
             "0003 DEFINE_GLOBAL 0 'a'; "
             "0006 GET_GLOBAL 0 'a'; "
             "0009 LESS_CONST 1 '2'; "
-            "0012 JUMP_IF_FALSE 12 -> 24; "
+            "0012 JUMP_IF_FALSE 12 -> 21; "
             "0015 CONSTANT 2 '2'; "
             "0018 SET_GLOBAL_POP 0 'a'; "
-            "0021 JUMP 21 -> 24; "
-            "0024 NIL; "
-            "0025 RETURN");
+            "0021 NIL; "
+            "0022 RETURN");
     LISTING("var b = if true { 2 } else { 3 };",
             "0000 TRUE; "
             "0001 JUMP_IF_FALSE 1 -> 10; "
@@ -400,7 +447,8 @@ static void testBytecode(void) {
             "0034 NIL; "
             "0035 RETURN");
 
-    // Blocks pop their variables; a captured one is closed instead.
+    // Blocks pop their variables; a captured one is closed instead. The end
+    // of a function does neither: returning does it.
     CODE("{ var a = 1; { var b = 2; } }",
             "CONSTANT CONSTANT POP POP NIL RETURN");
     LISTING("{ var a = 1; var f = fun() { return a; }; }",
@@ -451,18 +499,35 @@ static void testBytecode(void) {
             "0001 RETURN");
     LISTING_IN("fun f() { return; }", "f",
             "0000 NIL; "
-            "0001 RETURN; "
-            "0002 NIL; "
-            "0003 RETURN");
+            "0001 RETURN");
+    LISTING_IN("fun f(a) { if a { return 1; } return 2; }", "f",
+            "0000 GET_LOCAL 1 'a'; "
+            "0002 JUMP_IF_FALSE 2 -> 9; "
+            "0005 CONSTANT 0 '1'; "
+            "0008 RETURN; "
+            "0009 CONSTANT 1 '2'; "
+            "0012 RETURN");
+    LISTING_IN("fun f(a) { if a { return 1; } else { return 2; } }", "f",
+            "0000 GET_LOCAL 1 'a'; "
+            "0002 JUMP_IF_FALSE 2 -> 12; "
+            "0005 CONSTANT 0 '1'; "
+            "0008 RETURN; "
+            "0009 JUMP 9 -> 16; "
+            "0012 CONSTANT 1 '2'; "
+            "0015 RETURN; "
+            "0016 NIL; "
+            "0017 RETURN");
+    LISTING_IN("fun f(a) { var b = a; { var c = b; } }", "f",
+            "0000 GET_LOCAL 1 'a'; "
+            "0002 GET_LOCAL 2 'b'; "
+            "0004 POP; "
+            "0005 NIL; "
+            "0006 RETURN");
     LISTING_IN("fun f(a, b) { return a + b; }", "f",
             "0000 GET_LOCAL 1 'a'; "
             "0002 GET_LOCAL 2 'b'; "
             "0004 ADD; "
-            "0005 RETURN; "
-            "0006 POP; "
-            "0007 POP; "
-            "0008 NIL; "
-            "0009 RETURN");
+            "0005 RETURN");
     LISTING("var f = fun(a) { return a; };",
             "0000 CLOSURE 0 '<fun anonymous>'; "
             "0003 DEFINE_GLOBAL 0 'f'; "
@@ -473,27 +538,18 @@ static void testBytecode(void) {
             "0003 CLOSURE 1 '<fun g>'; "
             "0006 1 local; "
             "0008 GET_LOCAL 2 'g'; "
-            "0010 RETURN; "
-            "0011 POP; "
-            "0012 CLOSE_UPVALUE; "
-            "0013 NIL; "
-            "0014 RETURN");
+            "0010 RETURN");
     LISTING_IN("fun f() { var x = 1; fun g() { return x; } return g; }", "g",
             "0000 GET_UPVALUE 0 'x'; "
-            "0002 RETURN; "
-            "0003 NIL; "
-            "0004 RETURN");
+            "0002 RETURN");
     LISTING_IN("fun f() { var x = 1; fun g() { fun h() { return x; } } }", "g",
             "0000 CLOSURE 0 '<fun h>'; "
             "0003 0 upvalue; "
-            "0005 POP; "
-            "0006 NIL; "
-            "0007 RETURN");
+            "0005 NIL; "
+            "0006 RETURN");
     LISTING_IN("fun f() { var x = 1; fun g() { fun h() { return x; } } }", "h",
             "0000 GET_UPVALUE 0 'x'; "
-            "0002 RETURN; "
-            "0003 NIL; "
-            "0004 RETURN");
+            "0002 RETURN");
     CODE_IN("fun f() { yield 1; }", "f",
             "CONSTANT YIELD POP NIL RETURN");
 
@@ -655,9 +711,8 @@ static void testBytecode(void) {
             "0011 CONSTANT 7 '3'; "
             "0014 SET_FIELD 4 '_p'; "
             "0017 POP; "
-            "0018 POP; "
-            "0019 GET_LOCAL 1; "
-            "0021 RETURN");
+            "0018 GET_LOCAL 1 'self'; "
+            "0020 RETURN");
 
     // A syntax error compiles to nothing.
     CODE("var;",
@@ -1358,6 +1413,36 @@ static void testMap(void) {
     CHECK(noxMapLookup(chain[NOX_MAX_PARENTS], NUMBER_VAL(1), &value) && AS_NUMBER(value) == 1);
     CHECK(!noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS]) && chain[0]->parent == NULL);
     CHECK(noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS - 1]));
+
+    // The same built from the other end, a new map on top each time, and
+    // from the middle: two chains that are each short enough do not join
+    // into one that is too long.
+    sound = true;
+    for (int i = 0; i <= NOX_MAX_PARENTS; i++) {
+        chain[i] = noxNewMap(vm);
+    }
+    for (int i = 1; i < NOX_MAX_PARENTS; i++) {
+        sound = noxMapSetParent(vm, chain[i - 1], chain[i]) && sound;
+    }
+    CHECK(sound);
+    CHECK(!noxMapSetParent(vm, chain[NOX_MAX_PARENTS - 1], chain[NOX_MAX_PARENTS]));
+    CHECK(chain[NOX_MAX_PARENTS - 1]->parent == NULL);
+    ObjMap *upper[40];
+    ObjMap *lower[40];
+    sound = true;
+    for (int i = 0; i < 40; i++) {
+        upper[i] = noxNewMap(vm);
+        lower[i] = noxNewMap(vm);
+        if (i > 0) {
+            sound = noxMapSetParent(vm, upper[i - 1], upper[i]) && noxMapSetParent(vm, lower[i - 1], lower[i]) && sound;
+        }
+    }
+    CHECK(sound);
+    CHECK(!noxMapSetParent(vm, lower[39], upper[0]) && lower[39]->parent == NULL);
+    CHECK(!noxMapSetParent(vm, lower[39], upper[15]) && lower[39]->parent == NULL);
+    CHECK(noxMapSetParent(vm, lower[39], upper[16]) && lower[39]->parent == upper[16]);
+    // A short chain goes under any map of a long one that it fits under.
+    CHECK(noxMapSetParent(vm, noxNewMap(vm), upper[0]));
 
     nox_free(vm);
 }

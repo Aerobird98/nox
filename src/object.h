@@ -151,6 +151,9 @@ struct sObjMap {
     int live;           // Entries, which is what `#` reports.
     int scanned;        // Entries the collector has marked so far (as in ObjList).
     int kind;           // A MapKind.
+    // The longest chain of maps that has had this one at its top through
+    // noxMapSetParent, itself included (see NOX_MAX_PARENTS).
+    int height;
     // Where a read goes on when this map does not have the key; may be
     // NULL. Never part of a cycle (see noxMapSetParent).
     struct sObjMap *parent;

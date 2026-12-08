@@ -187,7 +187,8 @@ bool noxMapLookup(ObjMap *map, Value key, Value *value) {
 }
 
 bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent) {
-    int length = 1;
+    // The chain through [map] would be what is above it and what is below.
+    int length = map->height;
     for (ObjMap *ancestor = parent; ancestor != NULL; ancestor = ancestor->parent) {
         if (ancestor == map || ++length > NOX_MAX_PARENTS) {
             return false;
@@ -197,6 +198,15 @@ bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent) {
     map->parent = parent;
     if (parent != NULL) {
         noxBarrierObject(vm, parent);
+    }
+    // The maps above now have that much below them.
+    int height = map->height;
+    for (ObjMap *ancestor = parent; ancestor != NULL; ancestor = ancestor->parent) {
+        height++;
+        if (ancestor->height >= height) {
+            break;  // And so do the ones above it already.
+        }
+        ancestor->height = height;
     }
     return true;
 }
