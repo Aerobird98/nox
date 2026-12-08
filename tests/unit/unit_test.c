@@ -1132,6 +1132,38 @@ static void testTable(void) {
     CHECK(!noxTableGet(&table, keys[0], &value));
     noxFreeTable(vm, &table);
 
+    // Shrinking: only a table that is nearly empty, and what is in it stays.
+    for (int i = 0; i < 1000; i++) {
+        noxTableSet(vm, &table, keys[i], NUMBER_VAL(i));
+    }
+    capacity = table.capacity;
+    for (int i = 300; i < 1000; i++) {
+        noxTableDel(&table, keys[i]);
+    }
+    noxTableShrink(vm, &table);
+    CHECK(table.capacity == capacity);
+    for (int i = 20; i < 300; i++) {
+        noxTableDel(&table, keys[i]);
+    }
+    noxTableShrink(vm, &table);
+    CHECK(table.capacity < capacity && table.capacity == 64 && table.count == 20);
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        bool found = noxTableGet(&table, keys[i], &value);
+        sound = found == (i < 20) && (!found || AS_NUMBER(value) == i) && sound;
+    }
+    CHECK(sound);
+    capacity = table.capacity;
+    noxTableShrink(vm, &table);
+    CHECK(table.capacity == capacity);
+    for (int i = 0; i < 20; i++) {
+        noxTableDel(&table, keys[i]);
+    }
+    noxTableShrink(vm, &table);
+    CHECK(table.capacity == ARRAY_MAX_CAPACITY && table.count == 0);
+    CHECK(noxTableSet(vm, &table, keys[0], NIL_VAL) && noxTableGet(&table, keys[0], &value));
+    noxFreeTable(vm, &table);
+
     nox_free(vm);
 }
 
@@ -1359,6 +1391,36 @@ static void testMap(void) {
     CHECK(!noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS]) && chain[0]->parent == NULL);
     CHECK(noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS - 1]));
 
+    // The same built from the other end, a new map on top each time, and
+    // from the middle: two chains that are each short enough do not join
+    // into one that is too long.
+    sound = true;
+    for (int i = 0; i <= NOX_MAX_PARENTS; i++) {
+        chain[i] = noxNewMap(vm);
+    }
+    for (int i = 1; i < NOX_MAX_PARENTS; i++) {
+        sound = noxMapSetParent(vm, chain[i - 1], chain[i]) && sound;
+    }
+    CHECK(sound);
+    CHECK(!noxMapSetParent(vm, chain[NOX_MAX_PARENTS - 1], chain[NOX_MAX_PARENTS]));
+    CHECK(chain[NOX_MAX_PARENTS - 1]->parent == NULL);
+    ObjMap *upper[40];
+    ObjMap *lower[40];
+    sound = true;
+    for (int i = 0; i < 40; i++) {
+        upper[i] = noxNewMap(vm);
+        lower[i] = noxNewMap(vm);
+        if (i > 0) {
+            sound = noxMapSetParent(vm, upper[i - 1], upper[i]) && noxMapSetParent(vm, lower[i - 1], lower[i]) && sound;
+        }
+    }
+    CHECK(sound);
+    CHECK(!noxMapSetParent(vm, lower[39], upper[0]) && lower[39]->parent == NULL);
+    CHECK(!noxMapSetParent(vm, lower[39], upper[15]) && lower[39]->parent == NULL);
+    CHECK(noxMapSetParent(vm, lower[39], upper[16]) && lower[39]->parent == upper[16]);
+    // A short chain goes under any map of a long one that it fits under.
+    CHECK(noxMapSetParent(vm, noxNewMap(vm), upper[0]));
+
     nox_free(vm);
 }
 
@@ -1439,6 +1501,19 @@ static void testCollector(void) {
     CHECK(!isAlive(vm, gone));
     CHECK(noxTableFindString(&vm->strings, "a string nothing uses", 21, noxHashChars("a string nothing uses", 21)) == NULL);
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // The table itself, grown for strings that are gone, is small again.
+    int capacity = vm->strings.capacity;
+    for (int i = 0; i < 5000; i++) {
+        numbered(vm, "a passing string ", i);
+    }
+    CHECK(vm->strings.capacity >= 5000 && vm->strings.capacity > capacity);
+    noxCollectGarbage(vm);
+    CHECK(vm->strings.capacity <= capacity);
+    CHECK(vm->bytesAllocated <= bytes + (size_t)vm->strings.capacity * sizeof(Field));
+    CHECK(noxTableFindString(&vm->strings, "kept", 4, noxHashChars("kept", 4)) == NULL);
+    CHECK(str(vm, "a string made after the table shrank") == str(vm, "a string made after the table shrank"));
+    noxCollectGarbage(vm);
 
     // What the stack refers to stays, with everything it refers to in
     // turn: through a list, a map (key and value), a parent, a closure.

@@ -640,6 +640,7 @@ ObjMap *noxNewMap(VM *vm) {
     noxInitMapEntries(map);
     map->parent = NULL;
     map->kind = MAP_PLAIN;
+    map->height = 1;
     return map;
 }
 
@@ -648,6 +649,7 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     noxInitMapEntries(&klass->map);
     klass->map.parent = NULL;
     klass->map.kind = MAP_CLASS;
+    klass->map.height = 1;
     klass->name = name;
     klass->fields = NULL;
     klass->init = NULL;
