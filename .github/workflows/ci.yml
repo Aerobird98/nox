@@ -63,6 +63,40 @@ jobs:
       - name: Build and test
         run: make NM=nox.exe test
 
+  # Android: its C library (Bionic) is stricter than the others about some
+  # things, and Termux, which builds Nox on the phone itself, uses it.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The compiler of the NDK that the runner has, for a phone and for
+      # an emulator: nothing can run here, but everything must compile.
+      - name: Build for Android with the NDK
+        run: |
+          tools="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for target in aarch64-linux-android24 x86_64-linux-android24; do
+            make clean && make CC="$tools/$target-clang" AR="$tools/llvm-ar"
+          done
+
+  termux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Termux itself, in the container its project publishes: the build
+      # and the tests as they run on a phone. The sources are copied in,
+      # since the container's user cannot write to the runner's folder.
+      - name: Build and test in Termux
+        run: |
+          docker run --rm -v "$PWD":/source:ro termux/termux-docker:x86_64 bash -c '
+            set -e
+            pkg update -y >/dev/null
+            pkg install -y clang make python >/dev/null
+            cp -r /source "$HOME/nox"
+            cd "$HOME/nox"
+            make clean
+            make CC=clang test
+          '
+
   fuzz:
     runs-on: ubuntu-latest
     steps:
