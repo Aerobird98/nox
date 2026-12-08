@@ -47,6 +47,9 @@ struct sObjString {
     char *chars;
     uint32_t hash;
     bool hashed;
+    // Starts with an underscore: as a member of a class, private to the code
+    // written inside classes (see OP_GET_GUARDED).
+    bool isPrivate;
     // Appending in place: a long string made by `..` gets a buffer with room
     // to spare. Concatenating onto it again writes into that room, and the
     // new string takes the buffer over: the old one becomes a view of its

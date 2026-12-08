@@ -1,0 +1,15 @@
+class Parser {
+  var text = "";
+  fun init(self, text) { self.text = text; }
+  fun parse(self) { return self->_trim() .. Parser._suffix(); }
+  fun _trim(self) { return string.trim(self.text); }
+  fun _suffix() { return "!"; }
+}
+import string;
+
+var parser = Parser("  hi  ");
+print(parser->parse()); // Expect: hi!
+try { parser->_trim(); } else e { print(e.kind, e.message); } // Expect: name '_trim' is private to Parser
+try { Parser._trim(parser); } else e { print(e.message); } // Expect: '_trim' is private to Parser
+try { Parser["_suffix"](); } else e { print(e.message); } // Expect: '_suffix' is private to Parser
+try { parser->_nothing(); } else e { print(e.message); } // Expect: '_nothing' is private to Parser

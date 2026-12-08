@@ -1,0 +1,16 @@
+// Long names and names put together at run time are private too.
+class Wide {
+  var _a_very_long_private_field_name_that_goes_past_forty_bytes = 1;
+  fun get(self) { return self._a_very_long_private_field_name_that_goes_past_forty_bytes; }
+}
+var w = Wide();
+print(w->get()); // Expect: 1
+try { print(w._a_very_long_private_field_name_that_goes_past_forty_bytes); } else e { print(e.kind); } // Expect: name
+var name = "_a_very_long_private_field_name";
+name ..= "_that_goes_past_forty_bytes";
+try { print(w[name]); } else e { print(e.kind); } // Expect: name
+var empty = "";
+try { print(w[empty .. name]); } else e { print(e.kind); } // Expect: name
+try { print(w[string.lower("_A_VERY_LONG_PRIVATE_FIELD_NAME_THAT_GOES_PAST_FORTY_BYTES")]); } else e { print(e.kind); } // Expect: name
+try { print(w[string.slice("x_a_very_long_private_field_name_that_goes_past_forty_bytes", 1, 99)]); } else e { print(e.kind); } // Expect: name
+import string;

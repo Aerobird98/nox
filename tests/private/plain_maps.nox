@@ -1,0 +1,14 @@
+// Plain maps have no private keys.
+var config = [_hidden = 1];
+config._other = 2;
+config["_third"] = 3;
+print(config._hidden, config["_other"], config._third, config); // Expect: 1 2 3 ["_hidden" = 1, "_other" = 2, "_third" = 3]
+
+var object = [_n = 5, get = fun(self) { return self._n; }];
+print(object->get()); // Expect: 5
+
+// Printing an object and the map module show everything it holds.
+class Box { var _secret = 42; var label = "box"; }
+import map;
+print(Box()); // Expect: Box [_secret = 42, label = "box"]
+print(map.keys(Box()), map.copy(Box())._secret); // Expect: ["_secret", "label"] 42
