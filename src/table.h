@@ -15,11 +15,29 @@ typedef struct sTable {
     Field *fields;
 } Table;
 
+// The set of interned strings: open addressing over bare pointers. A string
+// carries its own hash, and nothing is stored with it, so an entry is half
+// the size of a Field and the set is not rehashed through string contents.
+typedef struct sStringSet {
+    int count;       // Live strings.
+    int tombstones;  // Entries left behind by removed strings.
+    int capacity;
+    ObjString **entries;
+} StringSet;
+
+void noxInitStringSet(StringSet *set);
+void noxFreeStringSet(VM *vm, StringSet *set);
+// The interned string with these bytes, or NULL.
+ObjString *noxStringSetFind(StringSet *set, const char *chars, int length, uint32_t hash);
+// Adds a hashed string that noxStringSetFind did not find. It must be
+// reachable: growing the set allocates.
+void noxStringSetAdd(VM *vm, StringSet *set, ObjString *string);
+void noxStringSetRemove(StringSet *set, ObjString *string);
+
 void noxInitTable(Table *table);
 void noxFreeTable(VM *vm, Table *table);
 bool noxTableGet(Table *table, ObjString *key, Value *value);
 bool noxTableSet(VM *vm, Table *table, ObjString *key, Value value);
 bool noxTableDel(Table *table, ObjString *key);
-ObjString *noxTableFindString(Table *table, const char *key, int length, uint32_t hash);
 
 #endif

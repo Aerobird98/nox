@@ -60,7 +60,7 @@ static ObjString *allocateShortString(VM *vm, const char *chars, int length, uin
     string->exposed = false;
 
     noxPush(vm, OBJ_VAL(string));
-    noxTableSet(vm, &vm->strings, string, NIL_VAL);
+    noxStringSetAdd(vm, &vm->strings, string);
     noxPop(vm);
 
     return string;
@@ -98,7 +98,7 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
     // A short string keeps its bytes in the object: copy them and let the
     // buffer go. Nothing below reads [chars] after an allocation.
     uint32_t hash = noxHashChars(chars, length);
-    ObjString *string = noxTableFindString(&vm->strings, chars, length, hash);
+    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
     if (string == NULL) {
         string = allocateShortString(vm, chars, length, hash);
     } else {
@@ -116,7 +116,7 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     }
     if (length <= NOX_SHORT_STRING) {
         uint32_t hash = noxHashChars(chars, length);
-        ObjString *interned = noxTableFindString(&vm->strings, chars, length, hash);
+        ObjString *interned = noxStringSetFind(&vm->strings, chars, length, hash);
         if (interned != NULL) {
             noxResurrect(vm, (Obj *)interned);
             return interned;
@@ -516,6 +516,12 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
         return AS_STRING(value);
     }
 
+    if (IS_NUMBER(value)) {
+        char number[32];
+        int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
+        return noxCopyString(vm, number, length);
+    }
+
     // The value must stay reachable (on the stack, say) while this runs: the
     // buffer grows through the collector.
     Buffer buffer;
@@ -745,7 +751,7 @@ void noxFreeObject(VM *vm, Obj *object) {
             ObjString *string = (ObjString *)object;
             if (IS_INLINE_STRING(string)) {
                 // Interned: the string table must not find it any more.
-                noxTableDel(&vm->strings, string);
+                noxStringSetRemove(&vm->strings, string);
             } else if (string->owner == NULL) {
                 FREE_ARRAY(vm, char, string->chars, string->capacity);
             }

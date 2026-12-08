@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.2 (2026-12-08)
+
+- Make short strings cheaper: str() of a number no longer goes through a heap buffer, and interned strings live in a set of their own that is half the size, shrinks again and survives a failed growth
+
 ## 0.58.0 (2026-12-08)
 
 - Give the nox command script arguments (os.args), -e/--eval, -v/--version, -h/--help and an exit code from the script's top-level return; add nox_get_module to the C API

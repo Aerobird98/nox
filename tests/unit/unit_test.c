@@ -994,8 +994,8 @@ static void testStrings(void) {
     CHECK(noxCopyString(vm, "hello world", 5) == a);
     CHECK(str(vm, "hellO") != a);
     CHECK(str(vm, "") == str(vm, "") && str(vm, "")->length == 0);
-    CHECK(noxTableFindString(&vm->strings, "hello", 5, noxHashChars("hello", 5)) == a);
-    CHECK(noxTableFindString(&vm->strings, "hellp", 5, noxHashChars("hellp", 5)) == NULL);
+    CHECK(noxStringSetFind(&vm->strings, "hello", 5, noxHashChars("hello", 5)) == a);
+    CHECK(noxStringSetFind(&vm->strings, "hellp", 5, noxHashChars("hellp", 5)) == NULL);
     CHECK(noxStringHash(a) == noxHashChars("hello", 5));
     CHECK(noxConcatStrings(vm, str(vm, "hel"), str(vm, "lo")) == a);
 
@@ -1051,7 +1051,6 @@ static void testTable(void) {
     CHECK(table.count == 0 && table.capacity == 0);
     CHECK(!noxTableGet(&table, a, &value));
     CHECK(!noxTableDel(&table, a));
-    CHECK(noxTableFindString(&table, "a", 1, noxHashChars("a", 1)) == NULL);
 
     // Set says whether the key is new; setting again replaces the value.
     CHECK(noxTableSet(vm, &table, a, NUMBER_VAL(1)));
@@ -1086,7 +1085,6 @@ static void testTable(void) {
     sound = true;
     for (int i = 0; i < 1000; i++) {
         sound = noxTableGet(&table, keys[i], &value) && AS_NUMBER(value) == i && sound;
-        sound = noxTableFindString(&table, keys[i]->chars, keys[i]->length, noxStringHash(keys[i])) == keys[i] && sound;
     }
     CHECK(sound);
     CHECK(!noxTableGet(&table, missing, &value));
@@ -1101,8 +1099,6 @@ static void testTable(void) {
     for (int i = 0; i < 1000; i++) {
         bool found = noxTableGet(&table, keys[i], &value);
         sound = found == (i % 2 == 1) && (!found || AS_NUMBER(value) == i) && sound;
-        sound = (noxTableFindString(&table, keys[i]->chars, keys[i]->length, noxStringHash(keys[i])) != NULL) == found &&
-                sound;
     }
     CHECK(sound);
     int count = table.count;
@@ -1393,10 +1389,10 @@ static void countFinalizer(void *data) {
     finalized++;
 }
 
-// The bytes in use, without the table of interned strings: that one keeps
-// the size it grew to after the strings are gone.
+// The bytes in use, without the set of interned strings: that one keeps
+// the size it grew to until a later string makes it rehash.
 static size_t heapBytes(NoxVM *vm) {
-    return vm->bytesAllocated - (size_t)vm->strings.capacity * sizeof(Field);
+    return vm->bytesAllocated - (size_t)vm->strings.capacity * sizeof(ObjString *);
 }
 
 static void testCollector(void) {
@@ -1434,10 +1430,26 @@ static void testCollector(void) {
     // The table of interned strings does not keep a string alive, and does
     // not keep a freed one either.
     ObjString *gone = str(vm, "a string nothing uses");
-    CHECK(noxTableFindString(&vm->strings, gone->chars, gone->length, noxStringHash(gone)) == gone);
+    CHECK(noxStringSetFind(&vm->strings, gone->chars, gone->length, noxStringHash(gone)) == gone);
     noxCollectGarbage(vm);
     CHECK(!isAlive(vm, gone));
-    CHECK(noxTableFindString(&vm->strings, "a string nothing uses", 21, noxHashChars("a string nothing uses", 21)) == NULL);
+    CHECK(noxStringSetFind(&vm->strings, "a string nothing uses", 21, noxHashChars("a string nothing uses", 21)) == NULL);
+    CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // The set grows for a burst of strings, and is small again once they
+    // are gone and later strings have made it rehash.
+    for (int i = 0; i < 20000; i++) {
+        numbered(vm, "burst", i);
+    }
+    noxCollectGarbage(vm);
+    for (int round = 0; round < 40; round++) {
+        for (int i = 0; i < 1000; i++) {
+            numbered(vm, "later", round * 1000 + i);
+        }
+        noxCollectGarbage(vm);
+    }
+    CHECK(vm->strings.capacity <= 4096);
+    CHECK(vm->strings.count + vm->strings.tombstones < vm->strings.capacity);
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
 
     // What the stack refers to stays, with everything it refers to in
