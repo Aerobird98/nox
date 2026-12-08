@@ -1,0 +1,37 @@
+import io;
+import string;
+
+var path = "build/nox_test_io.txt";
+var other = "build/nox_test_io_2.txt";
+
+// Writing and reading back, byte for byte.
+io.write(path, "one\ntwo\n");
+print(io.exists(path)); // Expect: true
+print(io.read(path) == "one\ntwo\n"); // Expect: true
+io.write(path, "a\x00b\r\n\xff");
+var bytes = io.read(path);
+print(#bytes, bytes == "a\x00b\r\n\xff"); // Expect: 6 true
+
+// Writing again replaces; appending adds.
+io.write(path, "first");
+io.append(path, "\nsecond\r\n");
+io.append(path, "\nlast");
+print(io.lines(path)); // Expect: ["first", "second", "", "last"]
+io.write(path, "");
+print(io.lines(path), "[" .. io.read(path) .. "]"); // Expect: [] []
+io.write(path, "\n");
+print(io.lines(path)); // Expect: [""]
+
+// A file longer than one piece of reading.
+var parts = [];
+for i in range(3000) { parts->push("line %(i)"); }
+io.write(path, string.join(parts, "\n"));
+var lines = io.lines(path);
+print(#lines, lines[0], lines[2999], #io.read(path)); // Expect: 3000 line 0 line 2999 28889
+
+// Another name, and gone.
+if io.exists(other) { io.remove(other); }
+io.rename(path, other);
+print(io.exists(path), io.exists(other)); // Expect: false true
+io.remove(other);
+print(io.exists(other)); // Expect: false

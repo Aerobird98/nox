@@ -1,0 +1,17 @@
+import io;
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kind, e.message[0:20]); }
+}
+
+var missing = "build/nox_no_such_file.txt";
+attempt(fun() { io.read(missing); }); // Expect: io Cannot open 'build/n
+attempt(fun() { io.lines(missing); }); // Expect: io Cannot open 'build/n
+attempt(fun() { io.remove(missing); }); // Expect: io Cannot remove 'build
+attempt(fun() { io.rename(missing, "build/nox_other.txt"); }); // Expect: io Cannot rename 'build
+attempt(fun() { io.write("build/nox_no_such_folder/a.txt", "x"); }); // Expect: io Cannot open 'build/n
+attempt(fun() { io.read("a\x00b"); }); // Expect: value A path cannot contai
+attempt(fun() { io.read(1); }); // Expect: argument Bad argument #1 to '
+attempt(fun() { io.write("build/x.txt", 5); }); // Expect: argument Bad argument #2 to '
+attempt(fun() { io.read(); }); // Expect: arity Expect 1 argument to
+print(io.exists(missing)); // Expect: false

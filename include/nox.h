@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  54
+#define NOX_VERSION_MINOR  55
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.54.0"
+#define NOX_VERSION_STRING "0.55.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -151,6 +151,12 @@ void nox_open_list(NoxVM *vm);
 void nox_open_map(NoxVM *vm);
 void nox_open_gc(NoxVM *vm);
 void nox_open_time(NoxVM *vm);
+/* Two modules nox_open_libs leaves out, because they reach outside the VM:
+   io reads, writes, removes and renames files by name, and os reads the
+   environment and runs commands. A host that trusts its scripts with that
+   opens them itself, as the `nox` command does. */
+void nox_open_io(NoxVM *vm);
+void nox_open_os(NoxVM *vm);
 /* One function of a library: its name, the C function and how many
    arguments it takes (see nox_set_arity; a max of -1 is any number). */
 typedef struct NoxFunction {
