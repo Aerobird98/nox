@@ -4,100 +4,109 @@
 #include "common.h"
 #include "value.h"
 
-typedef enum eOpCode {
-    OP_CONSTANT,
-    OP_NIL,
-    OP_TRUE,
-    OP_FALSE,
-    OP_POP,
-    OP_GET_LOCAL,
-    OP_SET_LOCAL,
-    OP_GET_UPVALUE,
-    OP_SET_UPVALUE,
-    OP_CLOSE_UPVALUE,
-    OP_GET_GLOBAL,
-    OP_DEFINE_GLOBAL,
-    OP_SET_GLOBAL,
-    OP_EQUAL,
-    OP_NOT_EQUAL,
-    OP_GREATER,
-    OP_GREATER_EQUAL,
-    OP_LESS,
-    OP_LESS_EQUAL,
-    OP_ADD,
-    OP_SUBTRACT,
-    OP_MULTIPLY,
-    OP_DIVIDE,
-    OP_MODULO,
-    OP_INT_DIVIDE,
-    OP_POWER,
-    OP_BIT_AND,
-    OP_BIT_OR,
-    OP_BIT_XOR,
-    OP_SHIFT_LEFT,
-    OP_SHIFT_RIGHT,
-    OP_BIT_NOT,
-    OP_NEW_LIST,
-    OP_LIST_APPEND,
-    OP_NEW_MAP,
-    OP_MAP_INSERT,
-    OP_GET_INDEX,
-    OP_SLICE,
-    OP_SET_INDEX,
-    OP_DUP2,
-    OP_DUP,
-    OP_UNPACK,
-    OP_FOR_ITER,
-    OP_IMPORT,
-    OP_TRY,
-    OP_END_TRY,
-    OP_YIELD,
-    OP_NOT,
-    OP_NEGATE,
-    OP_CONCAT,
-    OP_STRINGIFY,
-    OP_LENGTH,
-    OP_JUMP,
-    OP_AND,
-    OP_OR,
-    OP_LOOP,
-    OP_CALL,
-    OP_METHOD,
-    // The same as OP_GET_INDEX, OP_SET_INDEX and OP_METHOD, for code written
-    // outside the classes: a private member of an object or a class is an
-    // error. The compiler uses them only where the key could be one.
-    OP_GET_GUARDED,
-    OP_SET_GUARDED,
-    OP_METHOD_GUARDED,
-    // `x.name` and `x.name = value` with the name as an operand: OP_CONSTANT
-    // and OP_GET_INDEX or OP_SET_INDEX in one. Like OP_METHOD, they remember
-    // in the two constants after the name where an object of the last class
-    // seen keeps the field.
-    OP_GET_FIELD,
-    OP_SET_FIELD,
-    OP_CLASS,
-    OP_INHERIT,
-    OP_CLASS_METHOD,
-    OP_CLASS_FIELD,
-    OP_CLASS_INITIALIZER,
-    OP_FIELDS_END,
-    OP_IS,
-    OP_IN,
-    OP_CLOSURE,
-    OP_RETURN,
+// Every instruction, with how many values it pushes (positive) or pops
+// (negative). OP_CALL's effect depends on its argument count and is applied
+// separately. The enum, the compiler's table of stack effects and the VM's
+// dispatch table are all made from this one list, so they cannot disagree.
+#define NOX_OPCODES(X) \
+    X(OP_CONSTANT, 1)                                                                 \
+    X(OP_NIL, 1)                                                                      \
+    X(OP_TRUE, 1)                                                                     \
+    X(OP_FALSE, 1)                                                                    \
+    X(OP_POP, -1)                                                                     \
+    X(OP_GET_LOCAL, 1)                                                                \
+    X(OP_SET_LOCAL, 0)                                                                \
+    X(OP_GET_UPVALUE, 1)                                                              \
+    X(OP_SET_UPVALUE, 0)                                                              \
+    X(OP_CLOSE_UPVALUE, -1)                                                           \
+    X(OP_GET_GLOBAL, 1)                                                               \
+    X(OP_DEFINE_GLOBAL, -1)                                                           \
+    X(OP_SET_GLOBAL, 0)                                                               \
+    X(OP_EQUAL, -1)                                                                   \
+    X(OP_NOT_EQUAL, -1)                                                               \
+    X(OP_GREATER, -1)                                                                 \
+    X(OP_GREATER_EQUAL, -1)                                                           \
+    X(OP_LESS, -1)                                                                    \
+    X(OP_LESS_EQUAL, -1)                                                              \
+    X(OP_ADD, -1)                                                                     \
+    X(OP_SUBTRACT, -1)                                                                \
+    X(OP_MULTIPLY, -1)                                                                \
+    X(OP_DIVIDE, -1)                                                                  \
+    X(OP_MODULO, -1)                                                                  \
+    X(OP_INT_DIVIDE, -1)                                                              \
+    X(OP_POWER, -1)                                                                   \
+    X(OP_BIT_AND, -1)                                                                 \
+    X(OP_BIT_OR, -1)                                                                  \
+    X(OP_BIT_XOR, -1)                                                                 \
+    X(OP_SHIFT_LEFT, -1)                                                              \
+    X(OP_SHIFT_RIGHT, -1)                                                             \
+    X(OP_BIT_NOT, 0)                                                                  \
+    X(OP_NEW_LIST, 1)                                                                 \
+    X(OP_LIST_APPEND, -1)                                                             \
+    X(OP_NEW_MAP, 1)                                                                  \
+    X(OP_MAP_INSERT, -2)                                                              \
+    X(OP_GET_INDEX, -1)                                                               \
+    X(OP_SLICE, -2)                                                                   \
+    X(OP_SET_INDEX, -2)                                                               \
+    X(OP_DUP2, 2)                                                                     \
+    X(OP_DUP, 1)                                                                      \
+    X(OP_UNPACK, 0)                                                                   \
+    X(OP_FOR_ITER, 0)                                                                 \
+    X(OP_IMPORT, 1)                                                                   \
+    X(OP_TRY, 0)                                                                      \
+    X(OP_END_TRY, 0)                                                                  \
+    X(OP_YIELD, 0)                                                                    \
+    X(OP_NOT, 0)                                                                      \
+    X(OP_NEGATE, 0)                                                                   \
+    X(OP_CONCAT, -1)                                                                  \
+    X(OP_STRINGIFY, 0)                                                                \
+    X(OP_LENGTH, 0)                                                                   \
+    X(OP_JUMP, 0)                                                                     \
+    X(OP_AND, 0)                                                                      \
+    X(OP_OR, 0)                                                                       \
+    X(OP_LOOP, 0)                                                                     \
+    X(OP_CALL, 0)                                                                     \
+    X(OP_METHOD, 1)                                                                   \
+    /* The same as OP_GET_INDEX, OP_SET_INDEX and OP_METHOD, for code written         \
+       outside the classes: a private member of an object or a class is an            \
+       error. The compiler uses them only where the key could be one. */              \
+    X(OP_GET_GUARDED, -1)                                                             \
+    X(OP_SET_GUARDED, -2)                                                             \
+    X(OP_METHOD_GUARDED, 1)                                                           \
+    /* `x.name` and `x.name = value` with the name as an operand: OP_CONSTANT         \
+       and OP_GET_INDEX or OP_SET_INDEX in one. Like OP_METHOD, they remember         \
+       in the two constants after the name where an object of the last class          \
+       seen keeps the field. */                                                       \
+    X(OP_GET_FIELD, 0)                                                                \
+    X(OP_SET_FIELD, -1)                                                               \
+    X(OP_CLASS, 1)                                                                    \
+    X(OP_INHERIT, -1)                                                                 \
+    X(OP_CLASS_METHOD, -1)                                                            \
+    X(OP_CLASS_FIELD, -1)                                                             \
+    X(OP_CLASS_INITIALIZER, -1)                                                       \
+    X(OP_FIELDS_END, 0)                                                               \
+    X(OP_IS, -1)                                                                      \
+    X(OP_IN, -1)                                                                      \
+    X(OP_CLOSURE, 1)                                                                  \
+    X(OP_RETURN, -1)                                                                  \
+    /* Superinstructions: common pairs the compiler fuses into one. */                \
+    X(OP_ADD_CONST, 0)              /* OP_CONSTANT + OP_ADD (a number constant) */    \
+    X(OP_SUBTRACT_CONST, 0)                                                           \
+    X(OP_MULTIPLY_CONST, 0)                                                           \
+    X(OP_LESS_CONST, 0)                                                               \
+    X(OP_LESS_EQUAL_CONST, 0)                                                         \
+    X(OP_GREATER_CONST, 0)                                                            \
+    X(OP_GREATER_EQUAL_CONST, 0)                                                      \
+    X(OP_SET_LOCAL_POP, -1)         /* OP_SET_LOCAL + OP_POP */                       \
+    X(OP_SET_UPVALUE_POP, -1)                                                         \
+    X(OP_SET_GLOBAL_POP, -1)                                                          \
+    X(OP_JUMP_IF_FALSE, -1)         /* Pops the condition; jumps if it was falsey. */
 
-    // Superinstructions: common pairs the compiler fuses into one.
-    OP_ADD_CONST,            // OP_CONSTANT + OP_ADD (a number constant)
-    OP_SUBTRACT_CONST,
-    OP_MULTIPLY_CONST,
-    OP_LESS_CONST,
-    OP_LESS_EQUAL_CONST,
-    OP_GREATER_CONST,
-    OP_GREATER_EQUAL_CONST,
-    OP_SET_LOCAL_POP,        // OP_SET_LOCAL + OP_POP
-    OP_SET_UPVALUE_POP,
-    OP_SET_GLOBAL_POP,
-    OP_JUMP_IF_FALSE,        // Pops the condition; jumps if it was falsey.
+typedef enum eOpCode {
+#define X(name, effect) name,
+    NOX_OPCODES(X)
+#undef X
+    OP_COUNT
 } OpCode;
 
 typedef struct sByteArray {
