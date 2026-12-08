@@ -5,9 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
-## 0.58.2 (2026-12-08)
+## 0.58.2 (2026-12-09)
 
 - Make short strings cheaper: str() of a number no longer goes through a heap buffer, and interned strings live in a set of their own that is half the size, shrinks again and survives a failed growth
+
+## 0.58.1 (2026-12-09)
+
+- Compute arithmetic on number constants at compile time; no jump at the end of an `if` without an `else`; no second return or cleanup at the end of a function; hold parent chains to 64 however they are built
 
 ## 0.58.0 (2026-12-08)
 

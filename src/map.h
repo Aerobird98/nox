@@ -31,7 +31,9 @@ bool noxMapGet(ObjMap *map, Value key, Value *value);
 // Like noxMapGet, but goes on to the map's parents when it lacks the key.
 bool noxMapLookup(ObjMap *map, Value key, Value *value);
 // Makes [parent] (or none, for NULL) where reads of [map] go on. False, and
-// nothing changes, if that would close a cycle or make the chain too long.
+// nothing changes, if that would close a cycle or make a chain too long:
+// the maps above [map] and the longest chain that has hung below it, since
+// a map does not know when a map below it leaves.
 bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent);
 // Stores a value under a valid key. Storing nil removes the key.
 void noxMapSet(VM *vm, ObjMap *map, Value key, Value value);

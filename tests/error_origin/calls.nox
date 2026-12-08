@@ -11,4 +11,4 @@ report(fun () { 5(); });                                // Expect: Can only call
 
 // With an argument that is more than a variable or a literal, the callee is
 // not looked for.
-report(fun () { var f = 3; f(1 + 1); });                // Expect: Can only call functions and fibers (got a number)
+report(fun () { var f = 3; f(!g); });                   // Expect: Can only call functions and fibers (got a number)
