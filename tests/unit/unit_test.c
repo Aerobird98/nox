@@ -3,9 +3,10 @@
  * scripts in tests/ cannot see. Built against the headers of src/ and run
  * by `make test`.
  *
- * The bytecode tests pin down what the compiler emits. They are meant to
- * break when the compiler changes what it emits for a piece of code: look
- * at the new listing, and if it is what was intended, update the test.
+ * The lexer and bytecode tests pin down the tokens a piece of source is cut
+ * into and what the compiler emits for it. They are meant to break when
+ * that changes: look at the new listing, and if it is what was intended,
+ * update the test.
  */
 
 #include <stdio.h>
@@ -16,6 +17,7 @@
 
 #include "chunk.h"
 #include "debug.h"
+#include "lexer.h"
 #include "object.h"
 #include "vm.h"
 
@@ -658,6 +660,180 @@ static void testBytecode(void) {
             "error");
 }
 
+/* The lexer: the tokens a piece of source is cut into. */
+
+// In the order of TokenType.
+static const char *const tokenNames[] = {
+    "LEFT_PAREN", "RIGHT_PAREN", "LEFT_BRACE", "RIGHT_BRACE", "LEFT_BRACKET", "RIGHT_BRACKET",
+    "COMMA", "DOT", "DOT_DOT", "HASHTAG", "MINUS", "PLUS", "SEMICOLON", "COLON", "ARROW", "TILDE",
+    "SLASH", "STAR", "BANG", "NOT", "BANG_EQUAL", "EQUAL", "EQUAL_EQUAL", "GREATER",
+    "GREATER_EQUAL", "LESS", "LESS_EQUAL", "AMP", "AMP_AMP", "PIPE", "PIPE_PIPE", "PERCENT",
+    "STAR_STAR", "PLUS_EQUAL", "MINUS_EQUAL", "STAR_EQUAL", "SLASH_EQUAL", "PERCENT_EQUAL",
+    "STAR_STAR_EQUAL", "DOT_DOT_EQUAL", "CARET", "LESS_LESS", "GREATER_GREATER", "AMP_EQUAL",
+    "PIPE_EQUAL", "CARET_EQUAL", "LESS_LESS_EQUAL", "GREATER_GREATER_EQUAL", "BACKSLASH",
+    "BACKSLASH_EQUAL", "IDENTIFIER", "STRING", "INTERPOLATION", "NUMBER", "AND", "ELSE", "FALSE",
+    "FOR", "FUN", "IF", "NIL", "OR", "RETURN", "TRUE", "VAR", "DEF", "BREAK", "CONTINUE", "MATCH",
+    "IN", "TRY", "IMPORT", "CLASS", "IS", "YIELD", "ERROR", "EOF",
+};
+
+static char lexed[4096];
+
+// The tokens of [source] by name, up to and without the end of file. The
+// tokens whose text matters (names, numbers, strings, errors) are followed
+// by it in parentheses; with [lines] every token is followed by ":line".
+static const char *lex(const char *source, bool lines) {
+    Lexer lexer;
+    size_t used = 0;
+    noxInitLexer(&lexer, source);
+    lexed[0] = '\0';
+
+    for (int count = 0; count < 200; count++) {
+        Token token = noxLexToken(&lexer);
+        if (token.type == TOKEN_EOF) {
+            break;
+        }
+        if (used > 0) {
+            used += (size_t)snprintf(lexed + used, sizeof(lexed) - used, " ");
+        }
+        used += (size_t)snprintf(lexed + used, sizeof(lexed) - used, "%s", tokenNames[token.type]);
+        if (token.type == TOKEN_IDENTIFIER || token.type == TOKEN_NUMBER || token.type == TOKEN_STRING ||
+            token.type == TOKEN_INTERPOLATION || token.type == TOKEN_ERROR) {
+            used += (size_t)snprintf(lexed + used, sizeof(lexed) - used, "(%.*s)", token.length, token.chars);
+        }
+        if (lines) {
+            used += (size_t)snprintf(lexed + used, sizeof(lexed) - used, ":%d", token.line);
+        }
+        if (token.type == TOKEN_ERROR && strcmp(token.chars, "Unexpected character.") != 0) {
+            // The other errors leave the lexer nowhere useful.
+            break;
+        }
+        if (used >= sizeof(lexed) - 1) {
+            break;
+        }
+    }
+    return lexed;
+}
+
+static void checkTokens(const char *file, int line, const char *source, bool lines, const char *expected) {
+    const char *actual = lex(source, lines);
+    checks++;
+    if (strcmp(actual, expected) != 0) {
+        failures++;
+        fprintf(stderr, "%s:%d: tokens of `%s` differ\n  expected: %s\n  actual:   %s\n", file, line, source, expected,
+                actual);
+    }
+}
+
+#define TOKENS(source, expected) checkTokens(__FILE__, __LINE__, source, false, expected)
+// The same with the line of each token.
+#define TOKEN_LINES(source, expected) checkTokens(__FILE__, __LINE__, source, true, expected)
+
+static void testLexer(void) {
+    CHECK(sizeof(tokenNames) / sizeof(tokenNames[0]) == TOKEN_EOF + 1);
+
+// Punctuation: the longest operator wins.
+    TOKENS("( ) { } [ ] , ; : ~ #",
+            "LEFT_PAREN RIGHT_PAREN LEFT_BRACE RIGHT_BRACE LEFT_BRACKET RIGHT_BRACKET COMMA SEMICOLON COLON "
+            "TILDE HASHTAG");
+    TOKENS(". .. ..= ->", "DOT DOT_DOT DOT_DOT_EQUAL ARROW");
+    TOKENS("+ += - -= * *= ** **= / /= % %= \\ \\=",
+            "PLUS PLUS_EQUAL MINUS MINUS_EQUAL STAR STAR_EQUAL STAR_STAR STAR_STAR_EQUAL SLASH SLASH_EQUAL "
+            "PERCENT PERCENT_EQUAL BACKSLASH BACKSLASH_EQUAL");
+    TOKENS("! != = == < <= << <<= > >= >> >>=",
+            "BANG BANG_EQUAL EQUAL EQUAL_EQUAL LESS LESS_EQUAL LESS_LESS LESS_LESS_EQUAL GREATER "
+            "GREATER_EQUAL GREATER_GREATER GREATER_GREATER_EQUAL");
+    TOKENS("& && &= | || |= ^ ^=", "AMP AMP_AMP AMP_EQUAL PIPE PIPE_PIPE PIPE_EQUAL CARET CARET_EQUAL");
+    TOKENS("a+=-1", "IDENTIFIER(a) PLUS_EQUAL MINUS NUMBER(1)");
+    TOKENS("a...b", "IDENTIFIER(a) DOT_DOT DOT IDENTIFIER(b)");
+    TOKENS("a<<<b", "IDENTIFIER(a) LESS_LESS LESS IDENTIFIER(b)");
+    TOKENS("a**=*b", "IDENTIFIER(a) STAR_STAR_EQUAL STAR IDENTIFIER(b)");
+    TOKENS("[=] [:]", "LEFT_BRACKET EQUAL RIGHT_BRACKET LEFT_BRACKET COLON RIGHT_BRACKET");
+
+    // Keywords, and names that only start like one.
+    TOKENS("and or not is in", "AND OR NOT IS IN");
+    TOKENS("if else for match break continue return yield", "IF ELSE FOR MATCH BREAK CONTINUE RETURN YIELD");
+    TOKENS("var def fun class import try", "VAR DEF FUN CLASS IMPORT TRY");
+    TOKENS("nil true false", "NIL TRUE FALSE");
+    TOKENS("And nils iff fork _ _a a1 a_b classy format",
+            "IDENTIFIER(And) IDENTIFIER(nils) IDENTIFIER(iff) IDENTIFIER(fork) IDENTIFIER(_) IDENTIFIER(_a) "
+            "IDENTIFIER(a1) IDENTIFIER(a_b) IDENTIFIER(classy) IDENTIFIER(format)");
+    TOKENS("self init error print", "IDENTIFIER(self) IDENTIFIER(init) IDENTIFIER(error) IDENTIFIER(print)");
+
+    // Numbers.
+    TOKENS("0 12 1.5 0.25 1_000 1_0.0_1",
+            "NUMBER(0) NUMBER(12) NUMBER(1.5) NUMBER(0.25) NUMBER(1_000) NUMBER(1_0.0_1)");
+    TOKENS("1e3 1E3 2.5e-4 1e+2", "NUMBER(1e3) NUMBER(1E3) NUMBER(2.5e-4) NUMBER(1e+2)");
+    TOKENS("0xff 0XFF 0xdead_beef 0b1010 0B1 0b1_0",
+            "NUMBER(0xff) NUMBER(0XFF) NUMBER(0xdead_beef) NUMBER(0b1010) NUMBER(0B1) NUMBER(0b1_0)");
+    TOKENS("1. .5 1.e3", "NUMBER(1) DOT DOT NUMBER(5) NUMBER(1) DOT IDENTIFIER(e3)");
+    TOKENS("1.x 1..2", "NUMBER(1) DOT IDENTIFIER(x) NUMBER(1) DOT_DOT NUMBER(2)");
+    TOKENS("1e", "ERROR(Malformed number.)");
+    TOKENS("1e+", "ERROR(Malformed number.)");
+    TOKENS("1e+x", "ERROR(Malformed number.)");
+    TOKENS("12abc", "ERROR(Malformed number.)");
+    TOKENS("0b12", "ERROR(Malformed number.)");
+    TOKENS("0xfg", "ERROR(Malformed number.)");
+    TOKENS("0x", "ERROR(Malformed number.)");
+    TOKENS("1__0", "ERROR(Malformed number.)");
+    TOKENS("1_", "ERROR(Malformed number.)");
+    TOKENS("1.5.2", "NUMBER(1.5) DOT NUMBER(2)");
+
+    // Strings; an escaped quote or percent sign does not end or split one.
+    TOKENS("\"\" \"a\" \"a b\"", "STRING(\"\") STRING(\"a\") STRING(\"a b\")");
+    TOKENS("\"a\\\"b\" \"a\\\\\" \"\\%(x)\" \"100%\" \"%\"",
+            "STRING(\"a\\\"b\") STRING(\"a\\\\\") STRING(\"\\%(x)\") STRING(\"100%\") STRING(\"%\")");
+    TOKENS("\"a", "ERROR(Unterminated string.)");
+    TOKENS("\"a\\\"", "ERROR(Unterminated string.)");
+    TOKENS("\"\\", "ERROR(Unterminated string.)");
+
+    // A string with values in it comes out in pieces around their tokens.
+    TOKENS("\"a %(b) c\"", "INTERPOLATION(\"a %() IDENTIFIER(b) STRING() c\")");
+    TOKENS("\"%(1)%(2)\"", "INTERPOLATION(\"%() NUMBER(1) INTERPOLATION()%() NUMBER(2) STRING()\")");
+    TOKENS("\"a %(f(1, (2))) c\"",
+            "INTERPOLATION(\"a %() IDENTIFIER(f) LEFT_PAREN NUMBER(1) COMMA LEFT_PAREN NUMBER(2) RIGHT_PAREN "
+            "RIGHT_PAREN STRING() c\")");
+    TOKENS("\"a %(\"b %(c) d\") e\"",
+            "INTERPOLATION(\"a %() INTERPOLATION(\"b %() IDENTIFIER(c) STRING() d\") STRING() e\")");
+    TOKENS("\"a %(b", "INTERPOLATION(\"a %() IDENTIFIER(b)");
+    TOKENS("\"a %(b:8.2) c\"", "INTERPOLATION(\"a %() IDENTIFIER(b) COLON NUMBER(8.2) STRING() c\")");
+    TOKENS("\"%({ x })\"", "INTERPOLATION(\"%() LEFT_BRACE IDENTIFIER(x) RIGHT_BRACE STRING()\")");
+    TOKENS("\"%(\"%(\"%(\"%(\"%(\"%(\"%(\"%(\"%(1)\")\")\")\")\")\")\")\")\"",
+            "INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() "
+            "INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() ERROR(Too many nested string "
+            "interpolations.)");
+    TOKENS("\"%(\"%(\"%(\"%(\"%(\"%(\"%(\"%(1)\")\")\")\")\")\")\")\"",
+            "INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() "
+            "INTERPOLATION(\"%() INTERPOLATION(\"%() INTERPOLATION(\"%() NUMBER(1) STRING()\") STRING()\") "
+            "STRING()\") STRING()\") STRING()\") STRING()\") STRING()\") STRING()\")");
+
+    // Comments and blank space are skipped.
+    TOKENS("a // b\nc", "IDENTIFIER(a) IDENTIFIER(c)");
+    TOKENS("a /* b */ c", "IDENTIFIER(a) IDENTIFIER(c)");
+    TOKENS("a /* b /* c */ d */ e", "IDENTIFIER(a) IDENTIFIER(e)");
+    TOKENS("a /* b", "IDENTIFIER(a) ERROR(Unterminated block comment.)");
+    TOKENS("a /* b /* c */", "IDENTIFIER(a) ERROR(Unterminated block comment.)");
+    TOKENS("a / b", "IDENTIFIER(a) SLASH IDENTIFIER(b)");
+    TOKENS("//", "");
+    TOKENS("/**/", "");
+    TOKENS(" \t\r\n", "");
+    TOKENS("", "");
+
+    // What no token starts with.
+    TOKENS("@", "ERROR(Unexpected character.)");
+    TOKENS("a $ b", "IDENTIFIER(a) ERROR(Unexpected character.) IDENTIFIER(b)");
+    TOKENS("a ? b", "IDENTIFIER(a) ERROR(Unexpected character.) IDENTIFIER(b)");
+    TOKENS("'a'", "ERROR(Unexpected character.) IDENTIFIER(a) ERROR(Unexpected character.)");
+    TOKENS("`", "ERROR(Unexpected character.)");
+
+    // Lines. A string that spans lines carries the line it ends on.
+    TOKEN_LINES("a\nb\n\nc", "IDENTIFIER(a):1 IDENTIFIER(b):2 IDENTIFIER(c):4");
+    TOKEN_LINES("a /* \n\n */ b", "IDENTIFIER(a):1 IDENTIFIER(b):3");
+    TOKEN_LINES("\"a\nb\" c", "STRING(\"a\nb\"):2 IDENTIFIER(c):2");
+    TOKEN_LINES("\"a %(\nb\n) c\" d", "INTERPOLATION(\"a %():1 IDENTIFIER(b):2 STRING() c\"):3 IDENTIFIER(d):3");
+    TOKEN_LINES("a // x\n// y\nb", "IDENTIFIER(a):1 IDENTIFIER(b):3");
+    TOKEN_LINES("\"a\\\nb\" c", "STRING(\"a\\\nb\"):2 IDENTIFIER(c):2");
+}
+
 /* What must hold for any bytecode, checked on every script given. */
 
 static char *readFile(const char *path) {
@@ -777,6 +953,7 @@ static void testScripts(int count, char **paths) {
 
 // unit_test [script...]
 int main(int argc, char **argv) {
+    testLexer();
     testBytecode();
     testScripts(argc - 1, argv + 1);
 
