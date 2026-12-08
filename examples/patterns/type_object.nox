@@ -1,0 +1,70 @@
+// Type Object: the kinds of a thing are objects made at run time, not
+// classes written in the code, so a designer can add one without a
+// programmer. After "Game Programming Patterns" by Robert Nystrom.
+//
+// One class, Breed, describes every kind of monster; one class, Monster,
+// is every monster. A monster has a breed where the first idea would have
+// been a class per breed.
+
+class Breed {
+  var name, health, attack;
+  var _parent;
+
+  // What a breed leaves out (nil) it takes from its parent.
+  fun init(self, name, parent, health, attack) {
+    self.name = name;
+    self._parent = parent;
+    self.health = if health == nil and parent != nil { parent.health } else { health };
+    self.attack = if attack == nil and parent != nil { parent.attack } else { attack };
+  }
+
+  // The breed makes its monsters, so it can decide how.
+  fun spawn(self) { return Monster(self); }
+
+  fun kind(self, other) {
+    var breed = self;
+    for breed != nil {
+      if breed == other { return true; }
+      breed = breed._parent;
+    }
+    return false;
+  }
+}
+
+class Monster {
+  var breed, health;
+
+  fun init(self, breed) {
+    self.breed = breed;
+    self.health = breed.health;
+  }
+
+  fun attack(self) { return "The %(self.breed.name) %(self.breed.attack)"; }
+}
+
+// In a game this table comes from a data file.
+var data = [
+  ["troll", nil, 25, "hits you"],
+  ["troll archer", "troll", nil, "fires an arrow"],
+  ["troll wizard", "troll", 15, "casts a spell"],
+  ["dragon", nil, 230, "breathes fire"]
+];
+
+var breeds = [=];
+for row in data {
+  var name, parent, health, attack = row;
+  var base = if parent == nil { nil } else { breeds[parent] };
+  breeds[name] = Breed(name, base, health, attack);
+}
+
+var archer = breeds["troll archer"]->spawn();
+print(archer->attack(), archer.health);              // Expect: The troll archer fires an arrow 25
+
+var wizard = breeds["troll wizard"]->spawn();
+print(wizard.health);                                // Expect: 15
+print(wizard.breed->kind(breeds.troll));             // Expect: true
+print(wizard.breed->kind(breeds.dragon));            // Expect: false
+
+// A class says what a thing is to the language; a breed says what it is to
+// the game. Both questions have an answer.
+print(wizard is Monster, wizard.breed is Breed);     // Expect: true true

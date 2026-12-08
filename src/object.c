@@ -451,17 +451,23 @@ static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
         }
         case OBJ_NATIVE: {
             ObjString *identifier = AS_NATIVE(value)->identifier;
+            bufferAppendString(buffer, "<fun ");
             bufferAppend(buffer, identifier->chars, identifier->length);
+            bufferAppendString(buffer, ">");
             return;
         }
         case OBJ_FUNCTION: {
             ObjString *identifier = AS_FUNCTION(value)->identifier;
+            bufferAppendString(buffer, "<fun ");
             bufferAppend(buffer, identifier->chars, identifier->length);
+            bufferAppendString(buffer, ">");
             return;
         }
         case OBJ_CLOSURE: {
             ObjString *identifier = AS_CLOSURE(value)->function->identifier;
+            bufferAppendString(buffer, "<fun ");
             bufferAppend(buffer, identifier->chars, identifier->length);
+            bufferAppendString(buffer, ">");
             return;
         }
         case OBJ_UPVALUE: {

@@ -14,23 +14,33 @@ static char *tryReadFile(const char *path) {
         return NULL;
     }
 
-    fseek(file, 0L, SEEK_END);
-    size_t fileSize = ftell(file);
-    rewind(file);
-
-    char *buffer = (char *)malloc(fileSize + 1);
+    // Read in pieces and grow: the size of a pipe or a device cannot be
+    // asked for in advance.
+    size_t capacity = 4096;
+    size_t length = 0;
+    char *buffer = (char *)malloc(capacity);
+    while (buffer != NULL) {
+        length += fread(buffer + length, sizeof(char), capacity - length - 1, file);
+        if (length < capacity - 1) {
+            break;
+        }
+        capacity *= 2;
+        char *grown = (char *)realloc(buffer, capacity);
+        if (grown == NULL) {
+            free(buffer);
+        }
+        buffer = grown;
+    }
     if (buffer == NULL) {
         fprintf(stderr, "Not enough memory to read file '%s'.\n", path);
         exit(74);  // EX_IOERR
     }
-
-    size_t bytesRead = fread(buffer, sizeof(char), fileSize, file);
-    if (bytesRead < fileSize) {
+    if (ferror(file)) {
         fprintf(stderr, "Could not read file '%s'.\n", path);
         exit(74);  // EX_IOERR
     }
 
-    buffer[bytesRead] = '\0';
+    buffer[length] = '\0';
 
     fclose(file);
     return buffer;

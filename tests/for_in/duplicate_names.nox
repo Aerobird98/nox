@@ -1,2 +1,2 @@
-for a, a in [1] { // Expect syntax error: Variable with this name already declared in this scope.
+for a, a in [1] { // Expect syntax error: A name is declared twice in this loop.
 }

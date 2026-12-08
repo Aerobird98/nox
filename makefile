@@ -124,6 +124,7 @@ clean:
 .PHONY: test
 test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/oom_test
@@ -139,6 +140,7 @@ STRESS_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=a
 stress: clean
 	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/oom_test 400
@@ -146,6 +148,7 @@ stress: clean
 	@ $(MAKE) clean
 	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/oom_test 400
@@ -156,6 +159,7 @@ stress: clean
 sanitize: clean
 	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/oom_test 10

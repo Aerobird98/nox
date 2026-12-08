@@ -193,7 +193,8 @@ static void reportError(VM *vm, ObjError *error) {
     buffer[length] = '.';
     buffer[length + 1] = '\0';
 
-    vm->config.error(vm, NOX_ERROR_RUNTIME, NULL, -1, buffer);
+    // The kind travels where a syntax error has the name of its script.
+    vm->config.error(vm, NOX_ERROR_RUNTIME, error->kind != NULL ? error->kind->chars : NULL, -1, buffer);
 
     for (int i = 0; i < error->frameCount; i++) {
         ErrorFrame *frame = &error->frames[i];
@@ -627,6 +628,10 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
     }
 
     int producer = START(depth + 1);
+    if (code[producer] == OP_DUP && count >= depth + 3) {
+        // `m.a += 1` copies the receiver: what made the original made this.
+        producer = START(depth + 2);
+    }
     if (lastTarget > producer) {
         return false;
     }
@@ -1025,12 +1030,22 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 ObjClosure *closure = AS_CLOSURE(callee);
 
                 if (argCount != closure->function->arity) {
-                    runtimeError(vm, "arity", "Expect %d argument%s but got %d", closure->function->arity, closure->function->arity == 1 ? "" : "s", argCount);
+                    // A function of a class called with a dot is one short:
+                    // say what the arrow is for.
+                    ObjFunction *function = closure->function;
+                    ObjString *first = function->arity > 0 ? noxLocalName(&function->chunk, 1, 0) : NULL;
+                    bool selfMissing = argCount == function->arity - 1 && first != NULL && strcmp(first->chars, "self") == 0;
+                    const char *hint = selfMissing ? " ('self' is one of them: '->' passes it)" : "";
+                    if (strcmp(function->identifier->chars, "anonymous") == 0) {
+                        runtimeError(vm, "arity", "Expect %d argument%s but got %d%s", function->arity, function->arity == 1 ? "" : "s", argCount, hint);
+                    } else {
+                        runtimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d%s", function->arity, function->arity == 1 ? "" : "s", function->identifier->chars, argCount, hint);
+                    }
                     return false;
                 }
 
                 if (vm->frameCount == FRAMES_MAX) {
-                    runtimeError(vm, "overflow", "Too many callframes");
+                    runtimeError(vm, "overflow", "Too many nested calls");
                     return false;
                 }
 
@@ -1253,9 +1268,8 @@ void noxFreeVM(VM *vm) {
 // Turns an index into a position in [0, count), or [0, count] when allowEnd is
 // set (assigning one past the end of a list appends). Negative indexes count
 // from the end.
-static const char *toPosition(Value key, int count, bool allowEnd, bool isString, int *position) {
+static const char *toPosition(VM *vm, Value key, int count, bool allowEnd, bool isString, int *position) {
     static const char *const notInteger[] = {"List index must be an integer", "String index must be an integer"};
-    static const char *const outOfBounds[] = {"List index out of bounds", "String index out of bounds"};
     int kind = isString ? 1 : 0;
 
     if (!IS_NUMBER(key)) {
@@ -1266,11 +1280,15 @@ static const char *toPosition(Value key, int count, bool allowEnd, bool isString
     if (number != floor(number)) {
         return notInteger[kind];
     }
+    Number given = number;
     if (number < 0) {
         number += count;
     }
     if (number < 0 || number > count || (number == count && !allowEnd)) {
-        return outOfBounds[kind];
+        // The message names the index and the length; it is read before
+        // anything else can write here.
+        snprintf(vm->indexMessage, sizeof(vm->indexMessage), "%s index %.14g out of bounds (length %d)", isString ? "String" : "List", given, count);
+        return vm->indexMessage;
     }
 
     *position = (int)number;
@@ -1472,7 +1490,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
         int position;
-        const char *error = toPosition(key, list->items.count, false, false, &position);
+        const char *error = toPosition(vm, key, list->items.count, false, false, &position);
         if (error != NULL) {
             return error;
         }
@@ -1493,7 +1511,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     if (IS_STRING(object)) {
         ObjString *string = AS_STRING(object);
         int position;
-        const char *error = toPosition(key, string->length, false, true, &position);
+        const char *error = toPosition(vm, key, string->length, false, true, &position);
         if (error != NULL) {
             return error;
         }
@@ -1581,7 +1599,7 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
         int position;
-        const char *error = toPosition(key, list->items.count, true, false, &position);
+        const char *error = toPosition(vm, key, list->items.count, true, false, &position);
         if (error != NULL) {
             return error;
         }

@@ -882,7 +882,7 @@ try {
 An error nothing catches is reported with the calls that led to it. Each line names the function and the script or module it is in, so the line number can be found in the right file:
 
 ```
-Operands must be numbers (local 'x' is nil).
+Error (type): Operands must be numbers (local 'x' is nil).
 line 1 in 'twice' of 'helper'
 line 2 in 'run' of 'main'
 line 4 in 'main'
@@ -939,7 +939,7 @@ It’s an error to have two variables with the same identifier in the same scope
 ```
 {
   var a = 1;
-  var a = 1; // Error: Variable is already in scope near 'a'.
+  var a = 1; // Error: 'a' is already declared in this scope near 'a'.
 }
 ```
 

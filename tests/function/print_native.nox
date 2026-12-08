@@ -1,0 +1,2 @@
+import string;
+print(print, string.upper, [f = fun() {}]); // Expect: <fun print> <fun string.upper> ["f" = <fun anonymous>]

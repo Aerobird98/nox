@@ -6,5 +6,5 @@ try {
 try {
   [1][5];
 } else e {
-  print(e); // Expect: List index out of bounds
+  print(e); // Expect: List index 5 out of bounds (length 1)
 }

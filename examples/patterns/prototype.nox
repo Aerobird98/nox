@@ -1,0 +1,67 @@
+// Prototype: new things are made by copying one that exists, so a new kind
+// of monster is data, not a new class. After "Game Programming Patterns" by
+// Robert Nystrom.
+//
+// The book ends up doing this with data: a kind names another kind as its
+// prototype and only says what differs. Plain maps do that directly.
+
+import map;
+
+// Each breed says what is special about it and which breed it starts from.
+var breeds = [
+  goblin = [health = 20, attack = "claws", resists = ["cold"]],
+  wizard = [prototype = "goblin", attack = "fire bolt", spells = ["heal"]],
+  archer = [prototype = "goblin", attack = "arrows"],
+  chief  = [prototype = "archer", health = 45]
+];
+
+// Looks a breed up, filling in what it leaves out from its prototypes.
+fun breed(name) {
+  var own = breeds[name];
+  assert(own != nil, "No breed named '%(name)'");
+  if own.prototype == nil { return map.copy(own); }
+
+  var whole = breed(own.prototype);
+  for key, value in own {
+    if key != "prototype" { whole[key] = value; }
+  }
+  return whole;
+}
+
+class Monster {
+  var breed, health, attack;
+
+  fun init(self, name) {
+    var traits = breed(name);
+    self.breed = name;
+    self.health = traits.health;
+    self.attack = traits.attack;
+  }
+
+  // A monster is its own prototype as well: a clone starts where it is now.
+  fun clone(self) {
+    var twin = Monster(self.breed);
+    twin.health = self.health;
+    return twin;
+  }
+}
+
+print(breed("wizard"));
+// Expect: ["health" = 20, "attack" = "fire bolt", "resists" = ["cold"], "spells" = ["heal"]]
+
+var chief = Monster("chief");
+print(chief.health, chief.attack);   // Expect: 45 arrows
+
+chief.health -= 30;
+var twin = chief->clone();
+twin.health -= 5;
+print(chief.health, twin.health);    // Expect: 15 10
+
+// A spawner makes more of whatever it was given.
+fun spawner(prototype) {
+  return fun() { return prototype->clone(); };
+}
+
+var spawn = spawner(Monster("goblin"));
+var horde = for i in range(3) { spawn() };
+print(#horde, horde[2].attack);      // Expect: 3 claws

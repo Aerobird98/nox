@@ -69,6 +69,7 @@ On Windows use `make.bat` with MinGW. The other targets and build options are in
 - [Embedding](docs/embedding.md) – using Nox from C or C++ through `include/nox.h`.
 - [Building and running](docs/building.md) – make targets, build options, the source tree, the REPL.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
+- [Examples](examples/patterns) – eight of the patterns from *Game Programming Patterns* as they come out in Nox: Command, Observer, State, Update Method, Prototype, Flyweight, Event Queue, Type Object.
 
 ## Embedding
 

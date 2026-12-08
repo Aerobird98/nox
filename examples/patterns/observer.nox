@@ -1,0 +1,60 @@
+// Observer: something happens and whoever asked to be told is told, without
+// the one it happens to knowing who they are. After "Game Programming
+// Patterns" by Robert Nystrom.
+//
+// With first-class functions an observer needs no class of its own: it is
+// a function, and what it remembers it closes over.
+
+class Subject {
+  var _observers = [];
+
+  // Returns the function that takes the observer off again.
+  fun watch(self, observer) {
+    self._observers->push(observer);
+    return fun() {
+      var at = self._observers->index(observer);
+      if at != nil { self._observers->remove(at); }
+    };
+  }
+
+  fun notify(self, event, value) {
+    // A copy, so an observer may stop watching while it is being told.
+    for observer in self._observers->copy() {
+      observer(event, value);
+    }
+  }
+}
+
+class Player {
+  var events = Subject();
+  var _falls = 0;
+
+  fun fall(self) {
+    self._falls += 1;
+    self.events->notify("fell", self._falls);
+  }
+}
+
+// Achievements know about players; players do not know about achievements.
+fun achievements(player) {
+  var stop;
+  stop = player.events->watch(fun(event, count) {
+    if event == "fell" and count == 3 {
+      print("Unlocked: Gravity Always Wins");
+      stop();   // Unlocked once, so stop listening.
+    }
+  });
+}
+
+var heard = [];
+var player = Player();
+achievements(player);
+var mute = player.events->watch(fun(event, count) { heard->push("%(event) %(count)"); });
+
+player->fall();
+player->fall();
+player->fall();   // Expect: Unlocked: Gravity Always Wins
+mute();
+player->fall();
+player->fall();
+print(heard);     // Expect: ["fell 1", "fell 2", "fell 3"]

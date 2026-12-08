@@ -1689,6 +1689,7 @@ static void dot(Compiler *compiler, bool canAssign) {
     emitShort(compiler, name);
 }
 
+static bool isClassOperator(TokenType type);
 static void funLiteral(Compiler *compiler, bool canAssign);
 static void addHiddenLocal(Compiler *compiler);
 
@@ -1697,7 +1698,7 @@ static void addHiddenLocal(Compiler *compiler);
 static void yield(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     if (compiler->enclosing == NULL) {
-        syntaxError(compiler->parser, "Can't yield from top-level code");
+        syntaxError(compiler->parser, "Cannot yield from top-level code");
     }
 
     switch (compiler->parser->current.type) {
@@ -2042,7 +2043,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
         openScope(compiler);
         adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
         if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
-            syntaxError(parser, "Variable with this name already declared in this scope");
+            syntaxError(parser, "A name is declared twice in this loop");
         }
         for (int i = 0; i < nameCount; i++) {
             addLocal(compiler, names[i]);
@@ -2482,7 +2483,7 @@ static void forInStmt(Compiler *compiler, Token first) {
     for (int i = 0; i < nameCount; i++) {
         for (int j = 0; j < i; j++) {
             if (names[j].length == names[i].length && memcmp(names[j].chars, names[i].chars, names[i].length) == 0) {
-                syntaxError(parser, "Variable with this name already declared in this scope");
+                syntaxError(parser, "A name is declared twice in this loop");
             }
         }
         addLocal(compiler, names[i]);
@@ -2679,7 +2680,7 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         }
 
         if (identifiersEqual(identifier, &local->identifier)) {
-            syntaxError(compiler->parser, "Variable is already in scope");
+            syntaxError(compiler->parser, "'%.*s' is already declared in this scope", identifier->length, identifier->chars);
         }
     }
 
@@ -3015,6 +3016,10 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
 
 // An anonymous function expression: `fun (params) { body }`.
 static void funLiteral(Compiler *compiler, bool canAssign) {
+    if (isClassOperator(compiler->parser->current.type)) {
+        syntaxErrorAtCurrent(compiler->parser, "An operator can only be declared in a class");
+        advance(compiler->parser);
+    }
     function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
 }
 

@@ -20,6 +20,7 @@ The source is split into a small library and a command line interpreter:
 - `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`print`, `read`, `error`) and the standard library (`lib_std.c`). Internal names are prefixed with `nox`, public ones with `nox_`.
 - `cli/` – the `nox` executable, built only on top of `nox.h`.
 - `examples/embed.c` – an embedding example (`make example`).
+- `examples/patterns/` – programs written in Nox after the patterns of Robert Nystrom's *Game Programming Patterns*: Command (with undo and redo), Observer, State, Update Method, Prototype, Flyweight, Event Queue and Type Object. Each prints what its comments expect and `make test` runs them all.
 - `tests/api/api_test.c` – tests for the C API, run by `make test`.
 
 ## Running scripts and the REPL

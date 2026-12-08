@@ -1,1 +1,1 @@
-print("abc"[3]); // Expect runtime error: String index out of bounds.
+print("abc"[3]); // Expect runtime error: String index 3 out of bounds (length 3).
