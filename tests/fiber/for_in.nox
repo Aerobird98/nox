@@ -1,4 +1,4 @@
-fun range(n) {
+fun count(n) {
   return fiber(fun() {
     var i = 0;
     for i < n {
@@ -8,23 +8,23 @@ fun range(n) {
     return "not a loop value";
   });
 }
-for x in range(3) {
+for x in count(3) {
   print(x);
 }
 // Expect: 0
 // Expect: 1
 // Expect: 2
-for i, x in range(2) {
+for i, x in count(2) {
   print(i, x * 10);
 }
 // Expect: 0 0
 // Expect: 1 10
-for x in range(0) {
+for x in count(0) {
   print("never");
 } else {
   print("empty"); // Expect: empty
 }
-var r = range(5);
+var r = count(5);
 for x in r {
   if x == 1 { break; }
 }

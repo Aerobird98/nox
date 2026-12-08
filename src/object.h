@@ -139,6 +139,8 @@ typedef enum {
     MAP_PLAIN,
     MAP_CLASS,   // An ObjClass; its entries are its functions.
     MAP_OBJECT,  // Its parent is its class; its entries are its fields.
+    MAP_MODULE,  // A registered module: a map nothing can be added to,
+                 // changed in or read a missing key from.
 } MapKind;
 
 struct sObjMap {

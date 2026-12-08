@@ -358,6 +358,7 @@ static const int stackEffects[] = {
     [OP_CLASS_INITIALIZER] = -1,
     [OP_FIELDS_END] = 0,
     [OP_IS] = -1,
+    [OP_IN] = -1,
     [OP_CLOSURE] = 1,
     [OP_RETURN] = -1,
     [OP_ADD_CONST] = 0,
@@ -874,7 +875,9 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
     // An assignment to a constant is caught here, before anything runs.
     if (canAssign &&
         (isStoreTarget(compiler) || check(compiler->parser, TOKEN_EQUAL) || isCompoundAssign(compiler->parser))) {
-        if (isConstant) {
+        if (isConstant && isGlobal && compiler->vm->globalConstants.values[arg] < 0) {
+            syntaxError(compiler->parser, "Cannot assign to '%.*s': it is built in", name.length, name.chars);
+        } else if (isConstant) {
             syntaxError(compiler->parser, "Cannot assign to constant '%.*s'", name.length, name.chars);
         } else if (isGlobal) {
             compiler->vm->globalAssigned.values[arg] = 1;
@@ -1353,6 +1356,23 @@ static void isOperator(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
     emitOp(compiler, OP_IS);
+}
+
+// `value in container`: whether a list has an equal item, a map the key, a
+// string the piece or a range the number. `value not in container` is the
+// opposite, since `not value in container` would negate the value.
+static void inOperator(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    Parser *parser = compiler->parser;
+    bool negated = parser->previous.type == TOKEN_NOT;
+    if (negated) {
+        consume(parser, TOKEN_IN, "Expect 'in' after 'not'");
+    }
+    parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
+    emitOp(compiler, OP_IN);
+    if (negated) {
+        emitOp(compiler, OP_NOT);
+    }
 }
 
 static void binary(Compiler *compiler, bool canAssign) {
@@ -2122,7 +2142,7 @@ static ParseRule rules[] = {
     {NULL, binary, PREC_FACTOR},         // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR},         // TOKEN_STAR
     {unary, NULL, PREC_NONE},            // TOKEN_BANG
-    {unary, NULL, PREC_NONE},            // TOKEN_NOT
+    {unary, inOperator, PREC_COMPARISON}, // TOKEN_NOT
     {NULL, binary, PREC_EQUALITY},       // TOKEN_BANG_EQUAL
     {NULL, NULL, PREC_NONE},             // TOKEN_EQUAL
     {NULL, binary, PREC_EQUALITY},       // TOKEN_EQUAL_EQUAL
@@ -2172,7 +2192,7 @@ static ParseRule rules[] = {
     {NULL, NULL, PREC_NONE},             // TOKEN_BREAK
     {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
     {matchExpr, NULL, PREC_NONE},        // TOKEN_MATCH
-    {NULL, NULL, PREC_NONE},             // TOKEN_IN
+    {NULL, inOperator, PREC_COMPARISON}, // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
     {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
     {NULL, NULL, PREC_NONE},             // TOKEN_CLASS
@@ -2663,7 +2683,11 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         // its value. (One whose script never ran can.)
         if (slot < vm->globalConstants.count && vm->globalConstants.values[slot] != 0 &&
             (vm->globalConstants.values[slot] == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
-            syntaxError(compiler->parser, "Constant '%.*s' is already defined", identifier->length, identifier->chars);
+            if (vm->globalConstants.values[slot] < 0) {
+                syntaxError(compiler->parser, "'%.*s' is built in and cannot be declared again", identifier->length, identifier->chars);
+            } else {
+                syntaxError(compiler->parser, "Constant '%.*s' is already defined", identifier->length, identifier->chars);
+            }
         } else if (vm->globalDeclared.values[slot] == vm->compilations) {
             // Twice in one script is a mistake; a later script (or a line
             // typed into the REPL) may declare the name again.

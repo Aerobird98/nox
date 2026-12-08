@@ -59,7 +59,7 @@ shift          -> term ( ( "<<" | ">>" ) term )* ;
 Bitwise_and    -> shift ( "&" shift )* ;
 Bitwise_xor    -> Bitwise_and ( "^" Bitwise_and )* ;
 Bitwise_or     -> Bitwise_xor ( "|" Bitwise_xor )* ;
-comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" ) Bitwise_or )* ;
+comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" | "in" | "not" "in" ) Bitwise_or )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;

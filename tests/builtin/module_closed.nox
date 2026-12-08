@@ -1,0 +1,25 @@
+// The built-in modules are shared by every script, so none can change them.
+import math;
+import string;
+import map;
+
+try { math.pi = 3; } else e { print(e.kind, e.message); }          // Expect: type A module cannot be changed (math)
+try { math["tau"] = 6.28; } else e { print(e.message); }           // Expect: A module cannot be changed (math)
+try { string.upper = nil; } else e { print(e.message); }           // Expect: A module cannot be changed (string)
+try { math.pi += 1; } else e { print(e.message); }                 // Expect: A module cannot be changed (math)
+try { map.remove(math, "pi"); } else e { print(e.message); }       // Expect: Bad argument #1 to 'map.remove' (a module cannot be changed)
+print(math.pi > 3.14, "a"->upper());                               // Expect: true A
+
+// A name a module does not have is an error, not a nil to trip over later.
+try { string.uper("a"); } else e { print(e.kind, e.message); }     // Expect: name Module 'string' has no 'uper'
+try { string->uper("a"); } else e { print(e.message); }            // Expect: Module 'string' has no 'uper'
+try { print(math["tau"]); } else e { print(e.message); }           // Expect: Module 'math' has no 'tau'
+
+// It is still a map to read, to walk and to copy; the copy is plain.
+print(type(math), "pi" in math, "tau" in math);                    // Expect: module true false
+var mine = map.copy(math);
+mine.pi = 3;
+mine.tau = 6;
+print(type(mine), mine.pi, math.pi > 3.14);                        // Expect: map 3 true
+var names = for name, value in string { if name == "upper" { name } };
+print(names);                                                      // Expect: ["upper"]

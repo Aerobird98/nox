@@ -118,7 +118,7 @@ static int typeNative(NoxVM *vm, int argc) {
     // host both are maps (NOX_TYPE_MAP).
     Value value = argument(vm, 1);
     if (IS_MAP(value) && AS_MAP(value)->kind != MAP_PLAIN) {
-        nox_push_string(vm, AS_MAP(value)->kind == MAP_CLASS ? "class" : "object");
+        nox_push_string(vm, AS_MAP(value)->kind == MAP_CLASS ? "class" : AS_MAP(value)->kind == MAP_OBJECT ? "object" : "module");
         return 1;
     }
     nox_push_string(vm, nox_type_name(nox_type(vm, 1) == NOX_TYPE_NONE ? NOX_TYPE_NIL : nox_type(vm, 1)));
@@ -374,20 +374,6 @@ static ObjString *checkString(NoxVM *vm, int arg) {
 
 static void pushChars(NoxVM *vm, const char *chars, int length) {
     nox_push_lstring(vm, chars, (size_t)length);
-}
-
-// sub(s, start, end): the characters from start up to (not including) end.
-// Negative positions count from the end; end defaults to the length.
-static int stringSub(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    int start, end;
-    if (s == NULL || !checkInteger(vm, 2, &start) || !optInteger(vm, 3, s->length, &end)) {
-        return 0;
-    }
-    start = clampPosition(start, s->length);
-    end = clampPosition(end, s->length);
-    pushChars(vm, s->chars + start, end > start ? end - start : 0);
-    return 1;
 }
 
 // find(s, part, start): the position of the first `part` at or after start,
@@ -726,7 +712,6 @@ static int stringChar(NoxVM *vm, int argc) {
 }
 
 static const LibFunction stringFunctions[] = {
-    {"sub", stringSub, 2, 3},
     {"find", stringFind, 2, 3},
     {"upper", stringUpper, 1, 1},
     {"lower", stringLower, 1, 1},
@@ -823,28 +808,6 @@ static int listRemove(NoxVM *vm, int argc) {
     memmove(values + position, values + position + 1, sizeof(Value) * (count - position - 1));
     list->items.count--;
     noxListReordered(list);
-    return 1;
-}
-
-// slice(list, start, end): a new list of the items from start up to (not
-// including) end, like string.sub.
-static int listSlice(NoxVM *vm, int argc) {
-    ObjList *list = checkList(vm, 1);
-    int start, end;
-    if (list == NULL || !optInteger(vm, 2, 0, &start) || !optInteger(vm, 3, list->items.count, &end)) {
-        return 0;
-    }
-    start = clampPosition(start, list->items.count);
-    end = clampPosition(end, list->items.count);
-
-    nox_new_list(vm);
-    ObjList *result = AS_LIST(vm->stackTop[-1]);
-    if (end > start && !listRoom(vm, result, end - start)) {
-        return 0;
-    }
-    for (int i = start; i < end && i < list->items.count; i++) {
-        noxWriteValueArray(vm, &result->items, list->items.values[i]);
-    }
     return 1;
 }
 
@@ -1044,7 +1007,6 @@ static const LibFunction listFunctions[] = {
     {"pop", listPop, 1, 1},
     {"insert", listInsert, 3, 3},
     {"remove", listRemove, 2, 2},
-    {"slice", listSlice, 1, 3},
     {"concat", listConcat, 2, 2},
     {"reverse", listReverse, 1, 1},
     {"index", listIndex, 2, 2},
@@ -1103,8 +1065,11 @@ static int mapRemove(NoxVM *vm, int argc) {
     if (!noxMapGet(map, key, &value)) {
         value = NIL_VAL;
     }
+    if (map->kind == MAP_MODULE) {
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.remove' (a module cannot be changed)");
+    }
     if (map->kind != MAP_PLAIN) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'remove' (the fields of an object and the functions of a class stay)");
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.remove' (the fields of an object and the functions of a class stay)");
     }
     pushValue(vm, value);
     noxMapDelete(map, key);
@@ -1203,13 +1168,24 @@ void nox_open_libs(NoxVM *vm) {
         nox_push_cfunction(vm, f->function, f->name);
         nox_set_arity(vm, -1, f->min, f->max);
         nox_set_global(vm, f->name);
+        nox_set_constant(vm, f->name);
     }
+
+    // What a fiber answers to with an arrow: `f->done()`.
+    static const LibFunction fiberMethods[] = {{"done", doneNative, 1, 1}, {NULL, NULL, 0, 0}};
+    nox_new_map(vm);
+    for (const LibFunction *f = fiberMethods; f->name != NULL; f++) {
+        nox_push_cfunction(vm, f->function, f->name);
+        nox_set_arity(vm, -1, f->min, f->max);
+        nox_set_field(vm, -2, f->name);
+    }
+    AS_MAP(vm->stackTop[-1])->kind = MAP_MODULE;
+    vm->typeMethods[METHODS_FIBER] = AS_MAP(vm->stackTop[-1]);
+    nox_pop(vm, 1);
 
     newModule(vm, "math", mathFunctions);
     nox_push_number(vm, 3.14159265358979323846);
     nox_set_field(vm, -2, "pi");
-    nox_push_number(vm, HUGE_VAL);
-    nox_set_field(vm, -2, "huge");
     nox_push_number(vm, HUGE_VAL);
     nox_set_field(vm, -2, "inf");
     nox_push_number(vm, NAN);

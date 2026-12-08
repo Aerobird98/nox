@@ -1,0 +1,1 @@
+print = 5; // Expect syntax error: Cannot assign to 'print': it is built in near 'print'.

@@ -99,7 +99,9 @@ typedef struct {
     ObjNative *set;  // Called to assign a field; may be NULL.
 } UserdataType;
 
-enum { METHODS_STRING, METHODS_LIST, METHODS_MAP, METHODS_NUMBER, NOX_TYPE_METHODS };
+// The first four are filled when a module of the type's name is registered;
+// the methods of fibers belong to no module.
+enum { METHODS_STRING, METHODS_LIST, METHODS_MAP, METHODS_NUMBER, METHODS_FIBER, NOX_TYPE_METHODS };
 
 struct NoxVM {
     NoxConfig config;

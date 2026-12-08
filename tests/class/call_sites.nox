@@ -52,11 +52,11 @@ for w in [Wide(), Wider(), Wide(), Wider()] { w.j += 1; w.a = w.i; total += w->t
 print(total); // Expect: 100
 
 // Missing members are still errors at a place that has seen good ones.
-fun read(o) { return o.y; }
+fun peek(o) { return o.y; }
 fun call(o) { return o->get(); }
 class E { var x = 0; }
-read(A()); call(A());
-try { read(E()); } else e { print(e.message); } // Expect: E has no field 'y'
+peek(A()); call(A());
+try { peek(E()); } else e { print(e.message); } // Expect: E has no field 'y'
 try { call(E()); } else e { print(e.message); } // Expect: E has no method 'get'
-try { read(nil); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'o' is nil)
-print(read(A()), call(B()), read([y = "map"]), read([=])); // Expect: 2 10 map nil
+try { peek(nil); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'o' is nil)
+print(peek(A()), call(B()), peek([y = "map"]), peek([=])); // Expect: 2 10 map nil

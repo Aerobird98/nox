@@ -90,4 +90,9 @@ void nox_open_base(NoxVM *vm) {
     nox_push_cfunction(vm, rangeNative, "range");
     nox_set_arity(vm, -1, 1, 3);
     nox_set_global(vm, "range");
+
+    static const char *const names[] = {"print", "read", "error", "range"};
+    for (int i = 0; i < 4; i++) {
+        nox_set_constant(vm, names[i]);
+    }
 }

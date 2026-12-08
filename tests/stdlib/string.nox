@@ -1,5 +1,4 @@
 import string;
-print(string.sub("hello", 1, 3), string.sub("hello", -3), string.sub("hello", 3, 99)); // Expect: el llo lo
 print(string.find("hello", "l"), string.find("hello", "l", 3), string.find("hello", "z")); // Expect: 2 3 nil
 print(string.upper("abC1"), string.lower("ÁbC")); // Expect: ABC1 Ábc
 print("[" .. string.trim("  hi \n") .. "]"); // Expect: [hi]

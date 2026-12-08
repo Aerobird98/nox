@@ -1,0 +1,3 @@
+fun sabotage() {
+  type = nil; // Expect syntax error: Cannot assign to 'type': it is built in near 'type'.
+}

@@ -18,12 +18,12 @@ var right = base .. "RIGHT";
 print(#base, #left, #right); // Expect: 70 74 75
 print(left == base .. "LEFT", right == base .. "RIGHT", left == right); // Expect: true true false
 import string;
-print(string.sub(left, -4), string.sub(right, -5), string.sub(base, -3)); // Expect: LEFT RIGHT hij
+print(left[-4:], right[-5:], base[-3:]); // Expect: LEFT RIGHT hij
 print(string.ends(base, "abcdefghij"), string.find(base, "LEFT")); // Expect: true nil
 
 // A string appended to itself, and views as map keys and numbers.
 var twice = base .. base;
-print(#twice, string.sub(twice, 65, 75)); // Expect: 140 fghij01234
+print(#twice, twice[65:75]); // Expect: 140 fghij01234
 var m = [(base) = "base", (left) = "left"];
 print(m[history[2]], m[base .. "LEFT"], #m); // Expect: base left 2
 // A view handed to C code (num parses a C string) ends where it should.

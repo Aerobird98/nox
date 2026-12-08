@@ -1,0 +1,5 @@
+print(2 not in [1, 2], 9 not in [1, 2], "z" not in "abc"); // Expect: false true true
+
+// `not` alone binds to the value, which is rarely what is meant.
+print(not 2 in [false], not (2 in [false])); // Expect: true true
+print(not 2 in [2], 2 not in [2]);           // Expect: false false

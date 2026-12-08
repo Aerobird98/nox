@@ -1,0 +1,1 @@
+print(1 in "abc"); // Expect runtime error: Only a string can be looked for in a string (left operand is a number).

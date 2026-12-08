@@ -1,0 +1,2 @@
+var count = 5;
+print(1 in count); // Expect runtime error: Can only look in lists, maps, strings and ranges (global 'count' is a number).
