@@ -234,6 +234,15 @@ int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
         case OP_STRINGIFY: {
             return simpleInstruction(vm, "OP_STRINGIFY", offset);
         }
+        case OP_FORMAT: {
+            uint8_t flags = chunk->code.values[offset + 1];
+            printf("%-16s %s%s%d", "OP_FORMAT", (flags & NOX_FORMAT_LEFT) ? "-" : "", (flags & NOX_FORMAT_ZERO) ? "0" : "", chunk->code.values[offset + 2]);
+            if (flags & NOX_FORMAT_PRECISION) {
+                printf(".%d", chunk->code.values[offset + 3]);
+            }
+            printf("\n");
+            return offset + 4;
+        }
         case OP_LENGTH: {
             return simpleInstruction(vm, "OP_LENGTH", offset);
         }

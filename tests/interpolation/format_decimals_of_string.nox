@@ -1,0 +1,2 @@
+var name = "nox";
+print("%(name:.2)"); // Expect runtime error: Only a number can be given decimals (global 'name' is a string).

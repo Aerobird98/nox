@@ -1,0 +1,1 @@
+print("%(1:256)"); // Expect syntax error: The width of a format can be at most 255 near '256'.

@@ -263,6 +263,21 @@ var name = "Nox";
 "%(#name) letters, 100\%(ish)"; // 3 letters, 100%(ish)
 ```
 
+An interpolated _value_ can be given a **format** after a colon: a width, a dot with a number of decimals, or both. The width is the least number of characters the _value_ takes; a shorter one is padded with spaces in front, or after it when the width starts with a minus, and a longer one is never cut. A width that starts with a zero pads a number with zeros instead:
+
+```
+var price = 3.14159;
+var count = 42;
+"%(price:.2)";        // 3.14
+"[%(count:5)]";       // [   42]
+"[%(count:-5)]";      // [42   ]
+"[%(count:05)]";      // [00042]
+"[%(price:8.2)]";     // [    3.14]
+"[%("nox":6)]";       // [   nox]
+```
+
+Any _value_ can have a width, but only a number can have decimals or zeros: on anything else they are an error. The width can be at most 255 and the decimals at most 99.
+
 A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
 
 ```

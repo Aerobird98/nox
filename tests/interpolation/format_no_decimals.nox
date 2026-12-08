@@ -1,0 +1,1 @@
+print("%(1:5.)"); // Expect syntax error: A format is a width, a '.' with a number of decimals, or both, like "%(value:8.2)" near '.'.

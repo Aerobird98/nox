@@ -54,7 +54,7 @@
 - [x] Consider support for real *function literal*s like `fun () {}` or maybe `() => {}`.
   - Handle anonymus functions gracefully. (Trade complexity for consistency since functions are first-class)
 - [x] Consider support for string interpolation like `"%(expression)"` or `"%expression"` instead or alongside of the dots `..` concatenation operator. (Trade complexity for usability)
-  - **Status:** Done as `"%(expression)"`, without formatting.
+  - **Status:** Done as `"%(expression)"`, with an optional format: `"%(price:8.2)"`.
   - Allow formating in string interpolation.
 - [x] Consider support for allowing `return;` at the top-level.
   - It would give us a natural way to terminate a script early. We could maybe even use a returned number to indicate the process’s exit code.

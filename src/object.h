@@ -267,6 +267,18 @@ static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
    for a string or for the memory there is. */
 ObjString *noxStringifyValue(VM *vm, Value value);
 
+// The format of an interpolated value, "%(value:-08.3)": what OP_FORMAT
+// carries in its first operand, before the width and the precision.
+#define NOX_FORMAT_LEFT      1  // Padding goes after the text, not before.
+#define NOX_FORMAT_ZERO      2  // A number is padded with zeros after its sign.
+#define NOX_FORMAT_PRECISION 4  // A number gets that many decimals.
+#define NOX_FORMAT_MAX_WIDTH     255
+#define NOX_FORMAT_MAX_PRECISION 99
+
+// The string form of [value], which is a number if [flags] has a precision,
+// at least [width] bytes wide. NULL if memory ran out.
+ObjString *noxFormatValue(VM *vm, Value value, int flags, int width, int precision);
+
 ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier, int upvalueCount);
 ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer);
 ObjFunction *noxNewFunction(VM *vm, ObjString *identifier);

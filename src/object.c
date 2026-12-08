@@ -535,6 +535,54 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
     return string;
 }
 
+ObjString *noxFormatValue(VM *vm, Value value, int flags, int width, int precision) {
+    // The longest number is the largest double with every decimal asked for:
+    // 309 digits, the point, NOX_FORMAT_MAX_PRECISION decimals and a sign.
+    char text[512];
+    const char *chars;
+    int length;
+    bool isFinite = false;
+
+    if (IS_NUMBER(value)) {
+        double number = AS_NUMBER(value);
+        isFinite = number - number == 0;
+        if ((flags & NOX_FORMAT_PRECISION) && isFinite) {
+            length = snprintf(text, sizeof(text), "%.*f", precision, number);
+        } else {
+            length = formatNumber(text, sizeof(text), number);
+        }
+        chars = text;
+    } else {
+        ObjString *string = noxStringifyValue(vm, value);
+        if (string == NULL || string->length >= width) {
+            return string;
+        }
+        chars = string->chars;
+        length = string->length;
+    }
+
+    if (length >= width) {
+        return noxCopyString(vm, chars, length);
+    }
+
+    // Short of the width, which is at most NOX_FORMAT_MAX_WIDTH.
+    char padded[NOX_FORMAT_MAX_WIDTH + 1];
+    int padding = width - length;
+    if (flags & NOX_FORMAT_LEFT) {
+        memcpy(padded, chars, (size_t)length);
+        memset(padded + length, ' ', (size_t)padding);
+    } else if ((flags & NOX_FORMAT_ZERO) && isFinite) {
+        int sign = chars[0] == '-' ? 1 : 0;
+        memcpy(padded, chars, (size_t)sign);
+        memset(padded + sign, '0', (size_t)padding);
+        memcpy(padded + sign + padding, chars + sign, (size_t)(length - sign));
+    } else {
+        memset(padded, ' ', (size_t)padding);
+        memcpy(padded + padding, chars, (size_t)length);
+    }
+    return noxCopyString(vm, padded, width);
+}
+
 ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
     ObjUserdata *userdata = (ObjUserdata *)noxAllocateObject(vm, sizeof(ObjUserdata) + size, OBJ_USERDATA);
     userdata->tag = tag;

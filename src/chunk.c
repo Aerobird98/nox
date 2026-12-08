@@ -159,6 +159,8 @@ int noxNextInstruction(Chunk *chunk, int offset) {
         case OP_GREATER_CONST:
         case OP_GREATER_EQUAL_CONST:
             return offset + 3;
+        case OP_FORMAT:
+            return offset + 4;
         case OP_FOR_ITER:
             return offset + 5;
         case OP_CLOSURE: {

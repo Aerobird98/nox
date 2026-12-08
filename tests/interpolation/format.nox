@@ -1,0 +1,56 @@
+import math;
+
+var price = 3.14159;
+var count = 42;
+var name = "nox";
+
+// Decimals.
+print("[%(price:.2)]");      // Expect: [3.14]
+print("[%(price:.0)]");      // Expect: [3]
+print("[%(count:.1)]");      // Expect: [42.0]
+print("[%(1 / 3:.10)]");     // Expect: [0.3333333333]
+print("[%(-0.005:.1)]");     // Expect: [-0.0]
+
+// Width: padded on the left, or on the right with a minus.
+print("[%(count:5)]");       // Expect: [   42]
+print("[%(count:-5)]");      // Expect: [42   ]
+print("[%(name:6)]");        // Expect: [   nox]
+print("[%(name:-6)]");       // Expect: [nox   ]
+print("[%(price:8.2)]");     // Expect: [    3.14]
+print("[%(price:-8.2)]");    // Expect: [3.14    ]
+
+// Nothing is cut to fit.
+print("[%(name:2)]");        // Expect: [nox]
+print("[%(123456:3)]");      // Expect: [123456]
+
+// Zeros go after the sign.
+print("[%(count:05)]");      // Expect: [00042]
+print("[%(-count:05)]");     // Expect: [-0042]
+print("[%(price:08.2)]");    // Expect: [00003.14]
+print("[%(-price:08.2)]");   // Expect: [-0003.14]
+print("[%(count:0)]");       // Expect: [42]
+
+// Infinity and NaN are padded with spaces, whatever the format.
+print("[%(math.inf:8.2)]");  // Expect: [     inf]
+print("[%(-math.inf:08)]");  // Expect: [    -inf]
+print("[%(math.nan:05.1)]"); // Expect: [  nan]
+
+// Any value can be given a width.
+print("[%(nil:5)]");         // Expect: [  nil]
+print("[%(true:-6)]");       // Expect: [true  ]
+print("[%([1, 2]:8)]");      // Expect: [  [1, 2]]
+
+// The colon of a slice is not a format, and spaces around one do not count.
+var items = [1, 2, 3];
+print("[%(items[1:]:8)|%(items[:1])]"); // Expect: [  [2, 3]|[1]]
+print("[%(count : 5 )]");    // Expect: [   42]
+
+// Any expression, nested strings included.
+print("[%(count > 1 and count or 0:4)]");               // Expect: [  42]
+print("%(if count > 1 { "yes" } else { "no" }:-5)|");   // Expect: yes  |
+print("a %("b %(count:4) c":12) d");                    // Expect: a     b   42 c d
+
+// The limits.
+print(#"%(1:255)");          // Expect: 255
+print(#"%(1e308:.99)");      // Expect: 409
+print(#"%(-1e308:.99)");     // Expect: 410
