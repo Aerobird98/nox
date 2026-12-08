@@ -1,0 +1,3 @@
+// Module in a folder.
+fun area(side) { return side * side; }
+return [area = area];

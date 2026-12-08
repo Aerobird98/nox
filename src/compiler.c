@@ -1017,6 +1017,70 @@ static void stringLiteral(Compiler *compiler, bool canAssign) {
     emitConstant(compiler, OBJ_VAL(stringPart(compiler, compiler->parser->previous)));
 }
 
+// The format after the colon of an interpolated value, "%(price:8.2)":
+//
+//     format -> "-"? "0"? width? ( "." precision )? ;
+//
+// The value is padded with spaces to the width, before it or with "-" after
+// it; "0" pads a number with zeros instead, and the precision is the number
+// of decimals a number is written with. The lexer has cut the format into
+// ordinary tokens (a minus, a number, a dot), so it is read from the source
+// between the colon and the paren that ends the interpolation.
+static void format(Compiler *compiler, int line) {
+    Parser *parser = compiler->parser;
+    const char *start = parser->previous.chars + parser->previous.length;
+
+    while (!check(parser, TOKEN_EOF) && !check(parser, TOKEN_SEMICOLON) &&
+           !((check(parser, TOKEN_STRING) || check(parser, TOKEN_INTERPOLATION)) && parser->current.chars[0] == ')')) {
+        advance(parser);
+    }
+    const char *end = parser->current.chars;
+
+    while (start < end && (*start == ' ' || *start == '\t')) start++;
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t')) end--;
+
+    int flags = 0;
+    int width = 0;
+    int precision = 0;
+    const char *c = start;
+    if (c < end && *c == '-') {
+        flags |= NOX_FORMAT_LEFT;
+        c++;
+    }
+    if (c + 1 < end && *c == '0' && c[1] >= '0' && c[1] <= '9') {
+        flags |= NOX_FORMAT_ZERO;
+        c++;
+    }
+    while (c < end && *c >= '0' && *c <= '9' && width <= NOX_FORMAT_MAX_WIDTH) {
+        width = width * 10 + (*c++ - '0');
+    }
+    if (c < end && *c == '.') {
+        const char *digits = ++c;
+        flags |= NOX_FORMAT_PRECISION;
+        while (c < end && *c >= '0' && *c <= '9' && precision <= NOX_FORMAT_MAX_PRECISION) {
+            precision = precision * 10 + (*c++ - '0');
+        }
+        if (c == digits) {
+            c = NULL;  // A dot with no number after it.
+        }
+    }
+
+    if (start == end) {
+        syntaxError(parser, "Expect a format after ':', like \"%%(value:8.2)\"");
+    } else if (c != end || ((flags & NOX_FORMAT_LEFT) && (flags & NOX_FORMAT_ZERO))) {
+        syntaxError(parser, "A format is a width, a '.' with a number of decimals, or both, like \"%%(value:8.2)\"");
+    } else if (width > NOX_FORMAT_MAX_WIDTH) {
+        syntaxError(parser, "The width of a format can be at most %d", NOX_FORMAT_MAX_WIDTH);
+    } else if (precision > NOX_FORMAT_MAX_PRECISION) {
+        syntaxError(parser, "A format can ask for at most %d decimals", NOX_FORMAT_MAX_PRECISION);
+    }
+
+    emitOpAtLine(compiler, OP_FORMAT, line);
+    emitByteAtLine(compiler, (uint8_t)flags, line);
+    emitByteAtLine(compiler, (uint8_t)width, line);
+    emitByteAtLine(compiler, (uint8_t)precision, line);
+}
+
 // A string with interpolated expressions, "a %(b) c", compiles to the
 // concatenation "a " .. str(b) .. " c": unlike `..` itself, interpolation
 // takes any value. Starting from the first piece of text, even an empty one,
@@ -1034,7 +1098,11 @@ static void interpolation(Compiler *compiler, bool canAssign) {
         int line = parser->previous.line;
 
         expression(compiler);
-        emitOpAtLine(compiler, OP_STRINGIFY, line);
+        if (match(parser, TOKEN_COLON)) {
+            format(compiler, line);
+        } else {
+            emitOpAtLine(compiler, OP_STRINGIFY, line);
+        }
         emitOpAtLine(compiler, OP_CONCAT, line);
 
         // The lexer turns the closing paren into the rest of the string.
@@ -2651,18 +2719,47 @@ static void defineVariable(Compiler *compiler, uint16_t global) {
 }
 
 // import name;
+// import folder.name;
+// import folder.name as other;
 //
-// Runs the module `name` (found by the host's loader) once and binds what it
-// returned to a variable of the same name.
+// Runs the module (found by the host's loader under its whole dotted name)
+// once and binds what it returned to a variable named after the last part
+// of the path, or after `as` if that is given. `as` is a word only here.
 static void importStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect module name after 'import'");
-    Token name = compiler->parser->previous;
-    uint16_t module = makeIdentifierConstant(compiler, &name);
+    Parser *parser = compiler->parser;
+    char path[NOX_MAX_MODULE_NAME + 1];
+    int length = 0;
+    Token name;
+
+    do {
+        consume(parser, TOKEN_IDENTIFIER, length == 0 ? "Expect module name after 'import'" : "Expect module name after '.'");
+        name = parser->previous;
+        if (name.type != TOKEN_IDENTIFIER) {
+            break;
+        }
+        if (length + name.length + 1 > NOX_MAX_MODULE_NAME) {
+            syntaxError(parser, "The name of a module can be at most %d characters", NOX_MAX_MODULE_NAME);
+            break;
+        }
+        if (length > 0) {
+            path[length++] = '.';
+        }
+        memcpy(path + length, name.chars, (size_t)name.length);
+        length += name.length;
+    } while (match(parser, TOKEN_DOT));
+
+    if (check(parser, TOKEN_IDENTIFIER) && parser->current.length == 2 && memcmp(parser->current.chars, "as", 2) == 0) {
+        advance(parser);
+        consume(parser, TOKEN_IDENTIFIER, "Expect variable name after 'as'");
+        name = parser->previous;
+    }
+
+    uint16_t module = makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, path, length)));
     uint16_t global = declareVariable(compiler, &name);
 
     emitOp(compiler, OP_IMPORT);
     emitShort(compiler, module);
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after module name");
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after module name");
 
     defineVariable(compiler, global);
 }

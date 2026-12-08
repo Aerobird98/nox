@@ -2153,6 +2153,23 @@ dispatch:
                 }
                 DISPATCH();
             }
+            CASE(OP_FORMAT) {
+                // An interpolated value with a format: "%(value:8.2)".
+                int flags = READ_BYTE();
+                int width = READ_BYTE();
+                int precision = READ_BYTE();
+                if ((flags & (NOX_FORMAT_PRECISION | NOX_FORMAT_ZERO)) && !IS_NUMBER(PEEK1())) {
+                    SYNC_IP(), operandError(vm, (flags & NOX_FORMAT_PRECISION) ? "Only a number can be given decimals" : "Only a number can be padded with zeros", PEEK1(), 0, NULL);
+                    goto handleError;
+                }
+                ObjString *text = noxFormatValue(vm, PEEK1(), flags, width, precision);
+                if (text == NULL) {
+                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    goto handleError;
+                }
+                vm->stackTop[-1] = OBJ_VAL(text);
+                DISPATCH();
+            }
             CASE(OP_LENGTH) {
                 Value a = PEEK1();
                 int length;

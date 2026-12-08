@@ -60,6 +60,7 @@
     X(OP_NEGATE, 0)                                                                   \
     X(OP_CONCAT, -1)                                                                  \
     X(OP_STRINGIFY, 0)                                                                \
+    X(OP_FORMAT, 0)                                                                   \
     X(OP_LENGTH, 0)                                                                   \
     X(OP_JUMP, 0)                                                                     \
     X(OP_AND, 0)                                                                      \

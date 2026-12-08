@@ -1,0 +1,15 @@
+import mathx as m; // Expect: loading mathx
+print(m.cube(2)); // Expect: 8
+
+// `as` is a word only after a module name.
+var as = 1;
+print(as); // Expect: 1
+
+fun local() {
+  import shapes.square as sq;
+  return sq.area(4);
+}
+print(local()); // Expect: 16
+
+import math as numbers;
+print(numbers.floor(2.5)); // Expect: 2

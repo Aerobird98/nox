@@ -1,0 +1,10 @@
+// A dotted name is a path of folders; the variable is its last part.
+import shapes.square;
+print(square.area(3)); // Expect: 9
+
+import shapes.solid.cube;
+print(cube.volume(2)); // Expect: 8
+
+// The same module under another path is still run once.
+import shapes.square as again;
+print(again == square); // Expect: true

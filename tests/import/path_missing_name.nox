@@ -1,0 +1,1 @@
+import shapes.; // Expect syntax error: Expect module name after '.' near ';'.

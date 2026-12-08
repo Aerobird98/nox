@@ -1,0 +1,6 @@
+try {
+  print("%(nil:.2)");
+} else e {
+  print(e.kind); // Expect: type
+  print(e.line); // Expect: 2
+}

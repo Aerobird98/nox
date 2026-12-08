@@ -58,7 +58,8 @@ static char *readFile(const char *path) {
 }
 
 // Modules are looked up next to the main script (or in the current directory
-// for the REPL): `import name;` loads `name.nox` from there.
+// for the REPL): `import name;` loads `name.nox` from there, and
+// `import folder.name;` loads `folder/name.nox`.
 static char moduleDirectory[4096] = "";
 
 static void setModuleDirectory(const char *scriptPath) {
@@ -77,8 +78,15 @@ static void setModuleDirectory(const char *scriptPath) {
 }
 
 static bool loadModule(NoxVM *vm, const char *name) {
-    char path[4096 + 256];
-    snprintf(path, sizeof(path), "%s%s.nox", moduleDirectory, name);
+    char path[4096 + 256 + 8];
+    size_t start = strlen(moduleDirectory);
+    snprintf(path, sizeof(path), "%s%.256s.nox", moduleDirectory, name);
+    // The dots of the name are folders; the one of ".nox" is not.
+    for (size_t i = start; path[i + 4] != '\0'; i++) {
+        if (path[i] == '.') {
+            path[i] = '/';
+        }
+    }
 
     char *source = tryReadFile(path);
     if (source == NULL) {

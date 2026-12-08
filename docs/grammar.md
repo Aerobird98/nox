@@ -24,7 +24,8 @@ IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
 KEYWORD        -> "and" | "break" | "class" | "continue" | "def" | "else" | "false" | "for" | "fun" | "if" | "import" | "in" | "is" | "match" | "nil" | "not" | "or" | "return" | "true" | "try" | "var" | "yield" ;
 NAME           -> IDENTIFIER | KEYWORD ;
 
-STRING         -> "\"" ( <any char except "\""> | "%(" expression ")" )* "\"" ;
+STRING         -> "\"" ( <any char except "\""> | "%(" expression ( ":" FORMAT )? ")" )* "\"" ;
+FORMAT         -> "-"? DIGIT* ( "." DIGIT+ )? ;
 NUMBER         -> DIGITS ( "." DIGITS )? ( ( "e" | "E" ) ( "+" | "-" )? DIGITS )?
                 | "0" ( "x" | "X" ) HEX ( "_"? HEX )*
                 | "0" ( "b" | "B" ) BIT ( "_"? BIT )* ;
@@ -87,7 +88,7 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
-importStmt     -> "import" IDENTIFIER ";" ;
+importStmt     -> "import" IDENTIFIER ( "." IDENTIFIER )* ( "as" IDENTIFIER )? ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;

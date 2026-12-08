@@ -263,6 +263,21 @@ var name = "Nox";
 "%(#name) letters, 100\%(ish)"; // 3 letters, 100%(ish)
 ```
 
+An interpolated _value_ can be given a **format** after a colon: a width, a dot with a number of decimals, or both. The width is the least number of characters the _value_ takes; a shorter one is padded with spaces in front, or after it when the width starts with a minus, and a longer one is never cut. A width that starts with a zero pads a number with zeros instead:
+
+```
+var price = 3.14159;
+var count = 42;
+"%(price:.2)";        // 3.14
+"[%(count:5)]";       // [   42]
+"[%(count:-5)]";      // [42   ]
+"[%(count:05)]";      // [00042]
+"[%(price:8.2)]";     // [    3.14]
+"[%("nox":6)]";       // [   nox]
+```
+
+Any _value_ can have a width, but only a number can have decimals or zeros: on anything else they are an error. The width can be at most 255 and the decimals at most 99.
+
 A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
 
 ```
@@ -916,6 +931,16 @@ return [area = area];
 import shapes;
 print(shapes.area(2, 3)); // 6
 ```
+
+A module can live in a folder: the name is then a path with dots, and the variable is named after its last part. `as` gives the variable another name, which also helps when two modules end the same way:
+
+```
+import shapes.square;          // shapes/square.nox, bound to square
+import shapes.solid.cube as c; // shapes/solid/cube.nox, bound to c
+print(square.area(3), c.volume(2));
+```
+
+A path always starts from the same place, wherever the `import` is written (for the `nox` command, the folder of the script it runs), so a module is known by one name and runs once however many scripts import it.
 
 The built-in modules (`math`, `string` and the rest) and the modules an application registers are shared by every script, so they are closed: assigning to `math.pi` is an error (`A module cannot be changed (math)`), and so is reading a name the module does not have (`Module 'string' has no 'uper'`), where a plain map would give `nil`. The built-in functions are constants for the same reason: a script can neither assign to `print` nor declare a `print` of its own at the top level, though a parameter or a local variable may still be called `type`.
 

@@ -1,0 +1,1 @@
+import mathx as; // Expect syntax error: Expect variable name after 'as' near ';'.

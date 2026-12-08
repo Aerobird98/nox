@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  49
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.49.1"
+#define NOX_VERSION_MINOR  51
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.51.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -98,7 +98,10 @@ typedef void (*NoxErrorFn)(NoxVM *vm, NoxErrorType type, const char *chunk, int 
 
 /* Finds the source of a module for `import name;`. Push the source as a
    string and return true, or return false if there is no such module. A
-   module runs once; later imports reuse the value it returned. */
+   module runs once; later imports reuse the value it returned. For
+   `import folder.name;` [name] is the whole path, "folder.name", at most 255
+   characters of letters, digits, underscores and dots: what the dots mean
+   (folders, usually) is up to the loader. */
 typedef bool (*NoxLoadFn)(NoxVM *vm, const char *name);
 
 /* Called when the VM cannot go on: the allocator has no memory left and the
