@@ -6,7 +6,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 - Run `make GG=1` to build in verbose _debug_.
 - Run `make clean` to clean built files.
 - Run `make test` to build and run the test suite (needs Python 3).
-- Run `make cxx` to build everything as C++98 (`CXX=clang++` picks the compiler) and run the tests. CI does this with both `g++` and `clang++`, and builds with Visual C++ as well.
+- Run `make cxx` to build everything as C++98 (`CXX=clang++` picks the compiler) and run the tests. CI does this with both `g++` and `clang++`, and builds with Visual C++ as well. It also builds for Android with the NDK and runs the tests in Termux.
 - Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
 - Run `make stress` to run the tests with the sanitizers and the garbage collector at its most disruptive: first a full collection on every allocation, then a sliver of an incremental cycle on every allocation with the collector’s invariant checked at the end of every cycle. Changes to the VM, the compiler or the collector must pass it.
 - Run `make fuzz` to run 100,000 scripts made by damaging the ones in `tests/` and `examples/` at random, with the sanitizers on: whatever a script contains, Nox must not crash, read memory it should not, or hang. `FUZZ_COUNT` and `FUZZ_SEED` change how many and which; a script that breaks something is left in `fuzz-last.nox`. `make libfuzzer` does the same with Clang's libFuzzer for `FUZZ_TIME` seconds. CI runs both. A script found this way goes into `tests/fuzz/` with the fix.
