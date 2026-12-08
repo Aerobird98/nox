@@ -95,6 +95,9 @@ Example:
 - `make test` must pass. `make sanitize` (ASan and UBSan) and `make stress`
   (a collection on every allocation) must pass for changes to the VM, the
   compiler or the garbage collector.
+- `make fuzz` must pass for changes to the lexer, the compiler or the VM. A
+  script it finds goes into `tests/fuzz/`, cut down to what matters, in the
+  commit that fixes it.
 - The sources are C99 that is also valid C++98: `make cxx` must pass. No
   designated initializers, no compound literals, and every `void *`
   conversion is written out.

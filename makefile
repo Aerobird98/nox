@@ -165,6 +165,30 @@ sanitize: clean
 	@ ./$(OBJDIR)/oom_test 10
 	@ ./$(OBJDIR)/embed
 
+# Fuzz the compiler and the VM (fuzz/fuzz.c): run FUZZ_COUNT scripts made by
+# damaging the ones in tests/ and examples/ at random, with the sanitizers
+# on. A script that breaks Nox is left in fuzz-last.nox. FUZZ_SEED picks
+# another series of scripts.
+FUZZ_COUNT ?= 100000
+FUZZ_SEED ?= 1
+FUZZ_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fno-omit-frame-pointer -fno-sanitize-recover=undefined $(NOX_FLAGS) -Iinclude
+FUZZ_CORPUS = $(shell find tests examples -name '*.nox' | sort)
+.PHONY: fuzz
+fuzz:
+	@ $(MKDIR) $(OBJDIR)
+	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined -DNOX_FUZZ_STANDALONE $(LIB_SOURCES) fuzz/fuzz.c $(LDLIBS) -o $(OBJDIR)/fuzz
+	@ ./$(OBJDIR)/fuzz -n $(FUZZ_COUNT) -s $(FUZZ_SEED) $(FUZZ_CORPUS)
+
+# The same target driven by libFuzzer, which looks at what each script made
+# the code do and keeps the ones that got somewhere new. Needs Clang.
+# FUZZ_TIME is in seconds; what it finds is left in a crash-* file.
+FUZZ_TIME ?= 60
+.PHONY: libfuzzer
+libfuzzer:
+	@ $(MKDIR) $(OBJDIR)/corpus
+	@ clang $(FUZZ_CFLAGS) -fsanitize=fuzzer,address,undefined $(LIB_SOURCES) fuzz/fuzz.c $(LDLIBS) -o $(OBJDIR)/libfuzzer
+	@ ./$(OBJDIR)/libfuzzer -max_total_time=$(FUZZ_TIME) -max_len=16384 -timeout=20 -rss_limit_mb=2048 -print_final_stats=1 $(OBJDIR)/corpus tests examples
+
 # Build the library, the interpreter and the API tests as C++98 and run the
 # tests: an application written in C++ may compile Nox with its own compiler.
 CXX ?= g++
