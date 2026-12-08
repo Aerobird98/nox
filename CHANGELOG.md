@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.1 (2026-12-09)
+
+- Compute arithmetic on number constants at compile time; no jump at the end of an `if` without an `else`; no second return or cleanup at the end of a function; hold parent chains to 64 however they are built; shrink the table of interned strings after a collection
+
 ## 0.58.0 (2026-12-08)
 
 - Give the nox command script arguments (os.args), -e/--eval, -v/--version, -h/--help and an exit code from the script's top-level return; add nox_get_module to the C API
