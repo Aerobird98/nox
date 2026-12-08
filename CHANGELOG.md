@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.54.0 (2026-12-08)
+
+- Add the time module: now, clock, date, utc, at and format
+
 ## 0.53.0 (2026-12-08)
 
 - Add nox_set_hook and nox_set_debug for debuggers

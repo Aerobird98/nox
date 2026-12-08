@@ -1,0 +1,17 @@
+import time;
+import math;
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+
+attempt(fun() { time.format("%Q"); }); // Expect: value Unknown time format '%Q'
+attempt(fun() { time.format("%F"); }); // Expect: value Unknown time format '%F'
+attempt(fun() { time.format("abc%"); }); // Expect: value The pattern ends in the middle of '%'
+attempt(fun() { time.format(1); }); // Expect: argument Bad argument #1 to 'time.format' (string expected, got number)
+attempt(fun() { time.date("x"); }); // Expect: argument Bad argument #1 to 'time.date' (number expected, got string)
+attempt(fun() { time.utc(1e300); }); // Expect: value Time out of range
+attempt(fun() { time.utc(math.nan); }); // Expect: value Time out of range
+attempt(fun() { time.at(2024, 1); }); // Expect: arity Expect 3 to 6 arguments to 'time.at' but got 2
+attempt(fun() { time.at(123456789, 1, 1); }); // Expect: value Time out of range
+attempt(fun() { time.now = 1; }); // Expect: type A module cannot be changed (time)

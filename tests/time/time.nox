@@ -1,0 +1,39 @@
+import time;
+
+// The time of day: seconds since 1970, later than when this was written.
+var now = time.now();
+print(type(now), now > 1700000000); // Expect: number true
+
+// A clock for measuring never goes back.
+var a = time.clock();
+var total = 0;
+for i in range(1000) { total += i; }
+var b = time.clock();
+print(b >= a, b - a < 60); // Expect: true true
+
+// The calendar, in UTC.
+var d = time.utc(0);
+print(d.year, d.month, d.day, d.hour, d.minute, d.second); // Expect: 1970 1 1 0 0 0
+print(d.weekday, d.yearday); // Expect: 4 1
+d = time.utc(1709210096.75);
+print(d.year, d.month, d.day, d.hour, d.minute, d.second); // Expect: 2024 2 29 12 34 56
+print(d.weekday, d.yearday); // Expect: 4 60
+d = time.utc(-0.5);
+print(d.year, d.month, d.day, d.second); // Expect: 1969 12 31 59
+
+// Local time: there and back.
+var t = time.at(2024, 2, 29, 12, 34, 56);
+d = time.date(t);
+print(d.year, d.month, d.day, d.hour, d.minute, d.second); // Expect: 2024 2 29 12 34 56
+d = time.date(time.at(2023, 3, 0));
+print(d.month, d.day, d.hour); // Expect: 2 28 0
+print(time.date().year >= 2024, time.date().year == time.date(time.now()).year); // Expect: true true
+
+// Formatting.
+print(time.format("%Y-%m-%d %H:%M:%S", t)); // Expect: 2024-02-29 12:34:56
+print(time.format("[%d/%m] 100%%", t)); // Expect: [29/02] 100%
+print("[" .. time.format("", t) .. "]"); // Expect: []
+print(#time.format("%Y") == 4); // Expect: true
+
+// As methods there are none: a time is a number.
+print(type(time)); // Expect: module

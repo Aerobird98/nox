@@ -177,4 +177,5 @@ void nox_open_libs(NoxVM *vm) {
     nox_open_list(vm);
     nox_open_map(vm);
     nox_open_gc(vm);
+    nox_open_time(vm);
 }
