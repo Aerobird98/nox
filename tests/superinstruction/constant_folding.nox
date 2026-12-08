@@ -1,0 +1,60 @@
+// Arithmetic on number constants is done by the compiler; the results are
+// the ones the VM would get.
+print(1 + 2, 2 - 5, 4 * 0.5, 1 / 4);     // Expect: 3 -3 2 0.25
+print(1 + 2 * 3, (1 + 2) * 3, 10 - 4 - 3); // Expect: 7 9 3
+print(-1, - -1, -(1), 1 - -1, -1 + 1);   // Expect: -1 1 -1 2 0
+print(0.1 + 0.2 == 0.30000000000000004); // Expect: true
+print(2 * 3 .. "", "a" .. (1 + 1));      // Expect: 6 a2
+print(-2 ** 2, 2 ** 3 * 2, 7 % 4 + 1, 7 \ 2 * 2); // Expect: -4 16 4 6
+
+// Next to a variable, as much as is constant.
+var a = 10;
+print(a + 1 + 2, 1 + 2 + a, a * (2 + 3), a - -1, 2 * 3 < a); // Expect: 13 13 50 11 true
+print(-a, - -a, a + -1 * 2);             // Expect: -10 10 8
+
+// Infinity, NaN and the negative zero come out as they would at run time.
+print(1 / 0, -1 / 0, 1e308 * 10, -1e308 * 10); // Expect: inf -inf inf -inf
+print(0 / 0 == 0 / 0, 1 / -0, 1 / (0 * -1)); // Expect: false -inf -inf
+
+// A value that only may be a constant is not one.
+var t = true;
+var n = nil;
+print((if t { 1 } else { 2 }) + 3, (if n { 1 } else { 2 }) + 3); // Expect: 4 5
+print((n or 1) + 2, (t and 1) + 2, -(n or 1), -(if t { 1 } else { 2 })); // Expect: 3 3 -1 -1
+
+// What is not a number is still an error where it is used.
+try { print(1 + "a"); } else e { print(e.message); } // Expect: Operands must be numbers (right operand is a string)
+try { print("a" * 2); } else e { print(e.message); } // Expect: Operands must be numbers (left operand is a string)
+try { print(-"a"); } else e { print(e.message); }    // Expect: Operand must be a number (got a string)
+try { print(-nil); } else e { print(e.message); }    // Expect: Operand must be a number (got nil)
+
+// The line of an error after folded code is still its own.
+fun f() {
+  var x = 1 +
+    2;
+  return x + nil;
+}
+try { f(); } else e { print(e.line, e.message); }    // Expect: 35 Operands must be numbers (right operand is nil)
+
+// A function that ends with a return, an if without an else, and both.
+fun sign(x) {
+  if x < 0 { return -1; }
+  if x > 0 { return 1; }
+  return 0;
+}
+fun last(x) {
+  if x { return "yes"; }
+}
+fun both(x) {
+  if x { return "then"; } else { return "else"; }
+}
+fun captured() {
+  var count = 0;
+  fun next() { count += 1; return count; }
+  if count == 0 { return next; }
+}
+print(sign(-5), sign(5), sign(0));       // Expect: -1 1 0
+print(last(true), last(false));          // Expect: yes nil
+print(both(true), both(false));          // Expect: then else
+var next = captured();
+print(next(), next());                   // Expect: 1 2
