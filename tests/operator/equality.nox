@@ -1,0 +1,44 @@
+class Vec {
+  var x = 0;
+  var y = 0;
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun ==(self, other) { return other is Vec and self.x == other.x and self.y == other.y; }
+}
+class Other { var x = 0; var y = 0; }
+class Plain { var x = 0; }
+
+var a = Vec(1, 2);
+print(a == Vec(1, 2), a != Vec(1, 2)); // Expect: true false
+print(a == Vec(1, 3), a != Vec(1, 3)); // Expect: false true
+print(a == a, a != a); // Expect: true false
+print(a == Other(), a != Other()); // Expect: false true
+
+// Only another object is ever handed to the function.
+print(a == nil, a != nil, a == 1, a == "x", a == [x = 1, y = 2]); // Expect: false true false false false
+print(nil == a, 1 != a); // Expect: false true
+
+// Without the function, an object equals only itself.
+var p = Plain();
+print(p == Plain(), p != Plain(), p == p, p != p); // Expect: false true true false
+
+// `!=` is always the opposite, whatever `==` returns.
+class Odd {
+  fun ==(self, other) { return "yes"; }
+}
+print(Odd() == Odd(), Odd() != Odd()); // Expect: yes false
+
+// In a condition and a loop.
+var count = 0;
+for v in [Vec(1, 2), Vec(0, 0), Vec(1, 2)] {
+  if v == a { count += 1; }
+  if v != a { count += 10; }
+}
+print(count); // Expect: 12
+
+// An error inside `==` reaches the caller from both operators.
+class Broken {
+  fun ==(self, other) { return self.nothing; }
+}
+try { print(Broken() == Broken()); } else e { print(e.message); } // Expect: Broken has no field 'nothing'
+try { print(Broken() != Broken()); } else e { print(e.message); } // Expect: Broken has no field 'nothing'
+print("after"); // Expect: after

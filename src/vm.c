@@ -878,6 +878,127 @@ static void memberError(VM *vm, ObjMap *map, Value key, const char *what) {
     }
 }
 
+// The functions a class may define for operators, by the names they are
+// stored under in the class.
+typedef enum {
+    OPERATOR_ADD,
+    OPERATOR_SUBTRACT,
+    OPERATOR_MULTIPLY,
+    OPERATOR_DIVIDE,
+    OPERATOR_NEGATE,
+    OPERATOR_EQUAL,
+    OPERATOR_LESS,
+    OPERATOR_LESS_EQUAL,
+    OPERATOR_STR
+} Operator;
+
+static const char *const operatorNames[] = {"+", "-", "*", "/", NOX_UNARY_MINUS, "==", "<", "<=", "str"};
+
+// Looks for the function an object's class gives [op], with the operands on
+// top of the stack (or the left one there and the right one in [constant]).
+// The class asked is that of the left operand; of the right one if [swapped],
+// which is how `a > b` becomes `b < a`. When found, the function is put
+// below its arguments, ready to be called, and the result is 1. The result
+// is 0 if the operand is not an object (or has no `==` or `str`, which have
+// a meaning without one), and -1 after raising an error.
+static int prepareOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
+    Value receiver = constant != NULL || swapped ? vm->stackTop[-1] : vm->stackTop[-argCount];
+    if (!IS_MAP(receiver) || AS_MAP(receiver)->kind != MAP_OBJECT) {
+        return 0;
+    }
+
+    // An equality function is only asked about another object.
+    if (op == OPERATOR_EQUAL && (!IS_MAP(vm->stackTop[-1]) || AS_MAP(vm->stackTop[-1])->kind != MAP_OBJECT)) {
+        return 0;
+    }
+
+    // A name no class uses is not among the interned strings at all.
+    ObjClass *klass = noxClassOf(AS_MAP(receiver));
+    const char *name = operatorNames[op];
+    int length = (int)strlen(name);
+    ObjString *key = noxTableFindString(&vm->strings, name, length, noxHashChars(name, length));
+    Value function;
+    if (key == NULL || !noxMapLookup(&klass->map, OBJ_VAL(key), &function)) {
+        if (op == OPERATOR_EQUAL || op == OPERATOR_STR) {
+            return 0;
+        }
+        if (op == OPERATOR_NEGATE) {
+            runtimeError(vm, "type", "%s has no operator '-' of one operand", klass->name->chars);
+        } else {
+            runtimeError(vm, "type", "%s has no operator '%s'", klass->name->chars, name);
+        }
+        return -1;
+    }
+
+    if (!noxEnsureStack(vm, 2)) {
+        return -1;
+    }
+    if (constant != NULL) {
+        *vm->stackTop++ = *constant;
+    } else if (swapped) {
+        Value right = vm->stackTop[-1];
+        vm->stackTop[-1] = vm->stackTop[-2];
+        vm->stackTop[-2] = right;
+    }
+    Value *first = vm->stackTop - argCount;
+    memmove(first + 1, first, sizeof(Value) * (size_t)argCount);
+    *first = function;
+    vm->stackTop++;
+    return 1;
+}
+
+// Calls the operator function of an object's class, if there is one, as a
+// frame for the running loop to go on with: its result takes the place of
+// the operands. The result is that of prepareOperator.
+static int callOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
+    int found = prepareOperator(vm, op, argCount, constant, swapped);
+    if (found > 0 && !callValue(vm, vm->stackTop[-argCount - 1], argCount)) {
+        return -1;
+    }
+    return found;
+}
+
+// Like callOperator, but the function has returned when this does, so its
+// result can be looked at. [running] says the caller is the running loop
+// rather than a native function or the host: the call then nests like a
+// native one.
+static int runOperator(VM *vm, Operator op, int argCount, bool running) {
+    if (running && vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
+        Value receiver = vm->stackTop[-argCount];
+        if (IS_MAP(receiver) && AS_MAP(receiver)->kind == MAP_OBJECT) {
+            runtimeError(vm, "overflow", "Too many nested native calls");
+            return -1;
+        }
+        return 0;
+    }
+    int found = prepareOperator(vm, op, argCount, NULL, false);
+    if (found > 0) {
+        vm->nativeDepth += running ? 1 : 0;
+        NoxResult result = noxCall(vm, argCount);
+        vm->nativeDepth -= running ? 1 : 0;
+        if (result != NOX_OK) {
+            return -1;
+        }
+    }
+    return found;
+}
+
+int noxObjectString(VM *vm, bool running) {
+    int found = runOperator(vm, OPERATOR_STR, 1, running);
+    if (found > 0 && !IS_STRING(vm->stackTop[-1])) {
+        // Whatever it returned, as text.
+        ObjString *text = noxStringifyValue(vm, vm->stackTop[-1]);
+        if (text == NULL) {
+            if (running) {
+                runtimeError(vm, "memory", "%s", noxOutOfMemory);
+            }
+            return -1;
+        }
+        vm->stackTop[-1] = OBJ_VAL(text);
+    }
+    return found;
+}
+
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
@@ -1606,6 +1727,21 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
 // trace, a call, a fiber switch. Reload both whenever the frame changes or
 // the stack may have moved (calls can grow it).
 #define SYNC_IP()    (frame->ip = ip)
+
+// Hands a failed operator to the class of its operand, if that is an object
+// whose class defines it. Falls through when it is not one.
+#define OPERATOR(op, argCount, constant, swapped)                              \
+    {                                                                          \
+        SYNC_IP();                                                             \
+        int found = callOperator(vm, op, argCount, constant, swapped);         \
+        if (found > 0) {                                                       \
+            LOAD_FRAME();                                                      \
+            DISPATCH();                                                        \
+        }                                                                      \
+        if (found < 0) {                                                       \
+            goto handleError;                                                  \
+        }                                                                      \
+    }
 #define LOAD_FRAME()                                \
     do {                                            \
         frame = &vm->frames[vm->frameCount - 1];    \
@@ -1696,15 +1832,37 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_EQUAL) {
-                Value b = POP();
-                Value a = POP();
-                PUSH(BOOL_VAL(noxValuesEqual(a, b)));
+                Value b = PEEK1();
+                Value a = PEEK2();
+                bool equal = noxValuesEqual(a, b);
+                if (!equal && IS_MAP(a) && AS_MAP(a)->kind == MAP_OBJECT) {
+                    // Two different objects: equal if their class says so.
+                    OPERATOR(OPERATOR_EQUAL, 2, NULL, false);
+                }
+                DROP();
+                vm->stackTop[-1] = BOOL_VAL(equal);
                 DISPATCH();
             }
             CASE(OP_NOT_EQUAL) {
-                Value b = POP();
-                Value a = POP();
-                PUSH(BOOL_VAL(!noxValuesEqual(a, b)));
+                Value b = PEEK1();
+                Value a = PEEK2();
+                bool equal = noxValuesEqual(a, b);
+                if (!equal && IS_MAP(a) && AS_MAP(a)->kind == MAP_OBJECT) {
+                    // The opposite of what `==` of the class answers, so
+                    // that has to return first.
+                    SYNC_IP();
+                    int found = runOperator(vm, OPERATOR_EQUAL, 2, true);
+                    if (found < 0) {
+                        goto handleError;
+                    }
+                    LOAD_FRAME();
+                    if (found > 0) {
+                        vm->stackTop[-1] = BOOL_VAL(noxValueFalsey(PEEK1()));
+                        DISPATCH();
+                    }
+                }
+                DROP();
+                vm->stackTop[-1] = BOOL_VAL(!equal);
                 DISPATCH();
             }
             CASE(OP_GREATER) {
@@ -1715,6 +1873,7 @@ dispatch:
                         vm->stackTop[-1] = BOOL_VAL(order > 0);
                         DISPATCH();
                     }
+                    OPERATOR(OPERATOR_LESS, 2, NULL, true);
                     SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
@@ -1731,6 +1890,7 @@ dispatch:
                         vm->stackTop[-1] = BOOL_VAL(order >= 0);
                         DISPATCH();
                     }
+                    OPERATOR(OPERATOR_LESS_EQUAL, 2, NULL, true);
                     SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
@@ -1747,6 +1907,7 @@ dispatch:
                         vm->stackTop[-1] = BOOL_VAL(order < 0);
                         DISPATCH();
                     }
+                    OPERATOR(OPERATOR_LESS, 2, NULL, false);
                     SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
@@ -1763,6 +1924,7 @@ dispatch:
                         vm->stackTop[-1] = BOOL_VAL(order <= 0);
                         DISPATCH();
                     }
+                    OPERATOR(OPERATOR_LESS_EQUAL, 2, NULL, false);
                     SYNC_IP(), comparisonError(vm);
                     goto handleError;
                 }
@@ -1773,6 +1935,7 @@ dispatch:
             }
             CASE(OP_ADD) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    OPERATOR(OPERATOR_ADD, 2, NULL, false);
                     SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
@@ -1783,6 +1946,7 @@ dispatch:
             }
             CASE(OP_SUBTRACT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    OPERATOR(OPERATOR_SUBTRACT, 2, NULL, false);
                     SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
@@ -1793,6 +1957,7 @@ dispatch:
             }
             CASE(OP_MULTIPLY) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    OPERATOR(OPERATOR_MULTIPLY, 2, NULL, false);
                     SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
@@ -1803,6 +1968,7 @@ dispatch:
             }
             CASE(OP_DIVIDE) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
+                    OPERATOR(OPERATOR_DIVIDE, 2, NULL, false);
                     SYNC_IP(), numberOperandsError(vm);
                     goto handleError;
                 }
@@ -1913,6 +2079,7 @@ dispatch:
             }
             CASE(OP_NEGATE) {
                 if (!IS_NUMBER(PEEK1())) {
+                    OPERATOR(OPERATOR_NEGATE, 1, NULL, false);
                     SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
@@ -1963,6 +2130,18 @@ dispatch:
             CASE(OP_STRINGIFY) {
                 // An interpolated value: anything, as str() shows it.
                 if (!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) {
+                    if (IS_MAP(PEEK1()) && AS_MAP(PEEK1())->kind == MAP_OBJECT) {
+                        // An object may have a `str` function for this.
+                        SYNC_IP();
+                        int found = noxObjectString(vm, true);
+                        if (found < 0) {
+                            goto handleError;
+                        }
+                        LOAD_FRAME();
+                        if (found > 0) {
+                            DISPATCH();
+                        }
+                    }
                     ObjString *text = noxStringifyValue(vm, PEEK1());
                     if (text == NULL) {
                         SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
@@ -2363,6 +2542,7 @@ dispatch:
             CASE(OP_ADD_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
+                    OPERATOR(OPERATOR_ADD, 2, &constant, false);
                     SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
@@ -2372,6 +2552,7 @@ dispatch:
             CASE(OP_SUBTRACT_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
+                    OPERATOR(OPERATOR_SUBTRACT, 2, &constant, false);
                     SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
@@ -2381,6 +2562,7 @@ dispatch:
             CASE(OP_MULTIPLY_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
+                    OPERATOR(OPERATOR_MULTIPLY, 2, &constant, false);
                     SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
@@ -2390,6 +2572,7 @@ dispatch:
             CASE(OP_LESS_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
+                    OPERATOR(OPERATOR_LESS, 2, &constant, false);
                     SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
@@ -2399,6 +2582,7 @@ dispatch:
             CASE(OP_LESS_EQUAL_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
+                    OPERATOR(OPERATOR_LESS_EQUAL, 2, &constant, false);
                     SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }

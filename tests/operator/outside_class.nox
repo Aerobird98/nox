@@ -1,0 +1,1 @@
+fun +(a, b) { return a; } // Expect syntax error: Expect left paren '(' after identifier near '+'.

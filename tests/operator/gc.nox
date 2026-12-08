@@ -1,0 +1,22 @@
+// Operands and results stay alive while operator functions allocate.
+class Big {
+  var items;
+  fun init(self, items) { self.items = items; }
+  fun +(self, other) {
+    var all = for x in self.items { x };
+    for x in other.items { list.push(all, "%(x)!"); }
+    return Big(all);
+  }
+  fun ==(self, other) { return #self.items == #other.items; }
+  fun str(self) { return string.join(for x in self.items { "%(x)" }, ","); }
+}
+import list;
+import string;
+
+var total = Big([]);
+for i in range(200) {
+  total = total + Big(["item " .. i]);
+  if total != total + Big([]) { print("wrong"); }
+}
+print(#total.items, #str(total) > 1000); // Expect: 200 true
+print(Big([1, 2])); // Expect: 1,2

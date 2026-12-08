@@ -1,0 +1,25 @@
+// Number constants on the right take a shorter path in the VM.
+class Num {
+  var n = 0;
+  fun init(self, n) { self.n = n; }
+  fun +(self, k) { return Num(self.n + k); }
+  fun -(self, k) { return Num(self.n - k); }
+  fun *(self, k) { return Num(self.n * k); }
+  fun <(self, k) { return self.n < k; }
+  fun <=(self, k) { return self.n <= k; }
+}
+
+var a = Num(10);
+print((a + 1).n, (a - 1).n, (a * 2).n, a < 11, a <= 9); // Expect: 11 9 20 true false
+fun local() {
+  var b = Num(1);
+  b += 1;
+  b *= 10;
+  b -= 5;
+  return b;
+}
+print(local().n); // Expect: 15
+
+class None {}
+try { print(None() + 1); } else e { print(e.message); } // Expect: None has no operator '+'
+try { print(None() < 1); } else e { print(e.message); } // Expect: None has no operator '<'

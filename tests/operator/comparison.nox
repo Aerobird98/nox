@@ -1,0 +1,37 @@
+class Version {
+  var major = 0;
+  var minor = 0;
+  fun init(self, major, minor) { self.major = major; self.minor = minor; }
+  fun <(self, other) {
+    if self.major != other.major { return self.major < other.major; }
+    return self.minor < other.minor;
+  }
+  fun <=(self, other) { return not (other < self); }
+}
+
+var old = Version(1, 9);
+var new = Version(2, 0);
+print(old < new, new < old, old < old); // Expect: true false false
+print(old <= new, new <= old, old <= old); // Expect: true false true
+
+// `a > b` is `b < a`, and `a >= b` is `b <= a`.
+print(old > new, new > old, old > old); // Expect: false true false
+print(old >= new, new >= old, old >= old); // Expect: false true true
+
+// Chains evaluate every operand once.
+var calls = 0;
+fun mid() { calls += 1; return Version(1, 10); }
+print(old < mid() < new, old < mid() <= old, calls); // Expect: true false 2
+
+// A constant on the right goes to the function too; on the left it does not.
+class Level {
+  var n = 0;
+  fun init(self, n) { self.n = n; }
+  fun <(self, other) { return self.n < (if other is Level { other.n } else { other }); }
+  fun <=(self, other) { return self.n <= (if other is Level { other.n } else { other }); }
+}
+var level = Level(3);
+print(level < 5, level < 3, level <= 3, level <= 2); // Expect: true false true false
+try { print(level > 2); } else e { print(e.message); } // Expect: Operands must be two numbers or two strings (global 'level' is an object)
+try { print(2 < level); } else e { print(e.message); } // Expect: Operands must be two numbers or two strings (global 'level' is an object)
+print(Level(1) > level, 2 > 1, "b" > "a"); // Expect: false true true
