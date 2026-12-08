@@ -129,6 +129,7 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/oom_test
 	@ ./$(OBJDIR)/embed
+	@ python3 tools/check_api_docs.py
 
 # Like sanitize, with the collector at its most disruptive. Twice: first a
 # full collection on every allocation, which frees at once anything that is

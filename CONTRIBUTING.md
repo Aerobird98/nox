@@ -33,6 +33,24 @@ the new version in parentheses:
 
 A commit that does nothing but change the version is `Bump version to 0.10.0`.
 
+What the numbers of `major.minor.patch` mean:
+
+- While the major number is 0, the language and the C API may still change.
+  The **minor** number goes up with every change a script or a host can
+  see: something added, changed or removed in the language, the library,
+  the command or `include/nox.h`. The **patch** number goes up for fixes
+  and for work that changes nothing but speed or memory.
+- From 1.0.0 on, the **major** number goes up only when a script or a host
+  that worked may stop working; additions raise the minor number and fixes
+  the patch number.
+- Changes to documentation, tests and tools alone leave the version as it
+  is.
+
+A commit that changes the version also adds a line to `CHANGELOG.md`, under
+a heading of the new version: what changed, said for someone who uses Nox.
+A change to `include/nox.h` is described in `docs/api.md` too; `make test`
+checks that every name of the header is there.
+
 ### Body
 
 The body is optional for small, self-explanatory changes. When present:
