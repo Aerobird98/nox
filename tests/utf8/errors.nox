@@ -1,0 +1,17 @@
+import utf8;
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+
+attempt(fun() { utf8.len("ab\xff"); }); // Expect: value Not UTF-8 at byte 2
+attempt(fun() { utf8.chars("é\xc3"); }); // Expect: value Not UTF-8 at byte 2
+attempt(fun() { utf8.codes("\x80"); }); // Expect: value Not UTF-8 at byte 0
+attempt(fun() { utf8.sub("a\xe2\x82", 0); }); // Expect: value Not UTF-8 at byte 1
+attempt(fun() { utf8.char(-1); }); // Expect: value Argument 1 is not the number of a character
+attempt(fun() { utf8.char(65, 0x110000); }); // Expect: value Argument 2 is not the number of a character
+attempt(fun() { utf8.char(0xD800); }); // Expect: value Argument 1 is not the number of a character
+attempt(fun() { utf8.char(65.5); }); // Expect: value Argument 1 is not the number of a character
+attempt(fun() { utf8.char("a"); }); // Expect: argument Bad argument #1 to 'utf8.char' (number expected, got string)
+attempt(fun() { utf8.len(5); }); // Expect: argument Bad argument #1 to 'utf8.len' (string expected, got number)
+attempt(fun() { utf8.sub("abc"); }); // Expect: arity Expect 2 to 3 arguments to 'utf8.sub' but got 1

@@ -419,7 +419,7 @@ static struct {
     size_t capacity;
 } replNames;
 
-static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", "time", "io", "os", NULL};
+static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", "time", "utf8", "io", "os", NULL};
 static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", "done", NULL};
 
 static void rememberName(const char *name, size_t length) {

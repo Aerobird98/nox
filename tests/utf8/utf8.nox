@@ -1,0 +1,30 @@
+import utf8;
+
+var s = "árvíztűrő 日本 😀";
+print(#s, utf8.len(s)); // Expect: 25 14
+print(utf8.len(""), utf8.len("abc")); // Expect: 0 3
+print(utf8.chars("aé日😀")); // Expect: ["a", "é", "日", "😀"]
+print(utf8.codes("aé日😀")); // Expect: [97, 233, 26085, 128512]
+print(utf8.chars(""), utf8.codes("")); // Expect: [] []
+
+// From numbers, and back.
+print(utf8.char(97, 233, 26085, 128512)); // Expect: aé日😀
+print("[" .. utf8.char() .. "]", #utf8.char(0)); // Expect: [] 1
+print(utf8.codes(utf8.char(0x7F, 0x80, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF))); // Expect: [127, 128, 2047, 2048, 65535, 65536, 1114111]
+var many = [];
+for i in range(40) { many->push(0x1F600); }
+print(utf8.len(utf8.char(many[0], many[1], many[2], many[3], many[4], many[5], many[6], many[7], many[8], many[9], many[10], many[11], many[12], many[13], many[14], many[15], many[16], many[17], many[18], many[19]))); // Expect: 20
+
+// Parts, by character.
+print(utf8.sub(s, 0, 9)); // Expect: árvíztűrő
+print(utf8.sub(s, 10, 12), utf8.sub(s, -1), utf8.sub(s, -4, -2)); // Expect: 日本 😀 日本
+print("[" .. utf8.sub(s, 5, 2) .. "]", "[" .. utf8.sub(s, 99) .. "]", utf8.sub("héj", -99, 99)); // Expect: [] [] héj
+print(utf8.sub("héj", 1), utf8.sub("héj", 0, 0) == ""); // Expect: éj true
+
+// What is and what is not UTF-8.
+print(utf8.valid(s), utf8.valid(""), utf8.valid("a\x00b")); // Expect: true true true
+print(utf8.valid("\xff"), utf8.valid("a\xc3"), utf8.valid("\x80")); // Expect: false false false
+print(utf8.valid("\xc0\x80"), utf8.valid("\xe0\x80\x80"), utf8.valid("\xed\xa0\x80"), utf8.valid("\xf4\x90\x80\x80")); // Expect: false false false false
+
+// As methods of strings there are none: the module is asked by name.
+print(utf8.len(s[0:2])); // Expect: 1
