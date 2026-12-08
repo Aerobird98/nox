@@ -3140,7 +3140,6 @@ static void classStmt(Compiler *compiler) {
             }
             Token function = parser->previous;
             bool isInit = function.length == 4 && memcmp(function.chars, "init", 4) == 0;
-            bool isStr = function.length == 3 && memcmp(function.chars, "str", 3) == 0;
             int arity = functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);
 
             // An operator takes its operands and nothing else.
@@ -3153,8 +3152,6 @@ static void classStmt(Compiler *compiler) {
                 } else {
                     syntaxError(parser, "An operator takes two parameters");
                 }
-            } else if (isStr && arity != 1 && arity >= 0) {
-                syntaxError(parser, "'str' takes one parameter, the object it shows");
             }
             emitOp(compiler, OP_CLASS_METHOD);
             emitShort(compiler, makeIdentifierConstant(compiler, &function));

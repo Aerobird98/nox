@@ -7,22 +7,12 @@
 
 // Prints its arguments separated by spaces, then a newline.
 static int printNative(NoxVM *vm, int argc) {
-    // Everything is turned into text first, so that a `str` function that
-    // fails leaves nothing half printed. The texts stay on the stack.
-    if (!nox_check_stack(vm, argc + 1)) {
-        return nox_error_kind(vm, "overflow", "Too many arguments to print");
-    }
-    for (int i = 1; i <= argc; i++) {
-        if (nox_stringify(vm, i, NULL) == NULL) {
-            return 0;
-        }
-    }
     for (int i = 1; i <= argc; i++) {
         if (i > 1) {
             nox_print(vm, " ");
         }
         // Go through the configured output so embedders can capture it.
-        nox_print(vm, nox_to_string(vm, argc + i, NULL));
+        nox_print(vm, nox_stringify(vm, i, NULL));
     }
     nox_print(vm, "\n");
 

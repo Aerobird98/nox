@@ -1,3 +1,0 @@
-class Bad {
-  fun str(self, width) { return ""; } // Expect syntax error: 'str' takes one parameter, the object it shows near '}'.
-}
