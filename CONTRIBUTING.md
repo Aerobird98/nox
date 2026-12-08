@@ -145,5 +145,6 @@ Example:
 
 A change to the language or the C API updates the matching file in `docs/`
 in the same pull request: `language.md` and `grammar.md` for syntax and
-semantics, `stdlib.md` for built-in functions and modules, `embedding.md` for
-the C API. `README.md` stays a short overview that links to them.
+semantics, `stdlib.md` for built-in functions and modules, `api.md` for every
+name of `include/nox.h` and `embedding.md` for how they are used
+together. `README.md` stays a short overview that links to them.

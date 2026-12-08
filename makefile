@@ -31,7 +31,7 @@ LDFLAGS :=
 # Libraries to link against (the math library for `**` and `%`).
 LDLIBS := -lm
 
-# Append addiional compiler flags based on DEBUG level.
+# Append additional compiler flags based on DEBUG level.
 ifneq ($(GG),0)
 	CFLAGS += -Og -g3 -DDEBUG=$(GG)
 else

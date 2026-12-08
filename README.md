@@ -132,10 +132,10 @@ It is distributed under the [MIT license][], a short and simple permissive licen
 
 [github]: https://github.com/Aerobird98/nox
 [bob nystrom]: https://github.com/munificent
-[crafting interpreters]: http://www.craftinginterpreters.com
-[lox]: http://craftinginterpreters.com/the-lox-language.html
+[crafting interpreters]: https://craftinginterpreters.com
+[lox]: https://craftinginterpreters.com/the-lox-language.html
 [wren]: https://wren.io
 [go]: https://golang.org
 [scheme]: https://www.scheme.com/tspl4/
-[lua]: http://www.lua.org
+[lua]: https://www.lua.org
 [mit license]: LICENSE.txt
