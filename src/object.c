@@ -609,8 +609,19 @@ ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
     ObjMap *object = noxNewMap(vm);
     object->kind = MAP_OBJECT;
     object->parent = &klass->map;
+
+    ObjMap *fields = klass->fields;
+    if (fields->entryCount <= MAP_INLINE_ENTRIES && fields->index == NULL) {
+        // The usual, small object: its fields fit in the object itself, so
+        // nothing more is allocated.
+        memcpy(object->entries, fields->entries, sizeof(MapEntry) * (size_t)fields->entryCount);
+        object->entryCount = fields->entryCount;
+        object->live = fields->live;
+        return object;
+    }
+
     noxPush(vm, OBJ_VAL(object));
-    noxMapCopyEntries(vm, object, klass->fields);
+    noxMapCopyEntries(vm, object, fields);
     noxPop(vm);
     return object;
 }

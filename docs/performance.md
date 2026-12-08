@@ -25,14 +25,14 @@ The programs in `bench/` exercise one part of the interpreter each, and every on
 | map       | 0.027      | 0.324      |
 | objects   | 0.038      | 0.103      |
 
-Two more programs are about objects: classes with fields and methods in every language (metatables in Lua). On the same Linux machine, with Nox 0.42.0 and the official `wren_cli` 0.4.0 release for Linux:
+Two more programs are about objects: classes with fields and methods in every language (metatables in Lua). On the same Linux machine, with Nox 0.42.1 and the official `wren_cli` 0.4.0 release for Linux:
 
-| benchmark | what it stresses                         | Nox 0.42.0 | Wren 0.4.0 | Lua 5.4.6 | Python 3.13 |
+| benchmark | what it stresses                         | Nox 0.42.1 | Wren 0.4.0 | Lua 5.4.6 | Python 3.13 |
 | --------- | ---------------------------------------- | ---------- | ---------- | --------- | ----------- |
-| method    | method calls on two long-lived objects   | 0.126      | 0.110      | 0.168     | 0.229       |
-| instances | short-lived objects with three methods   | 0.106      | 0.097      | 0.133     | 0.131       |
+| method    | method calls on two long-lived objects   | 0.103      | 0.116      | 0.174     | 0.238       |
+| instances | short-lived objects with three methods   | 0.084      | 0.110      | 0.142     | 0.133       |
 
-This is the one place where Wren is ahead, by a tenth or so: its classes are a type of their own, a field is a numbered slot and a method is found by a number the compiler worked out. A Nox object is a map whose class is its parent, so a field and a method are looked up by name, a short walk through a few entries that every call pays for.
+Wren is the hard one to match here: its classes are a type of their own, a field is a numbered slot and a method is found by a number the compiler worked out. A Nox object is a map whose class is its parent, and up to 0.42.0 every call and field access looked its name up, which left Nox about a tenth behind. Now each `object->name(...)` and `object.name` in the code remembers the class of the last object it saw and what it found for it, the function or the place of the field, and uses that again while the class stays the same. The two interpreters run nearly the same number of machine instructions on these programs.
 
 There is no Wren version of the string benchmark: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
 

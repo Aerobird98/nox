@@ -45,6 +45,7 @@ typedef enum eOpCode {
     OP_SLICE,
     OP_SET_INDEX,
     OP_DUP2,
+    OP_DUP,
     OP_UNPACK,
     OP_FOR_ITER,
     OP_IMPORT,
@@ -68,6 +69,12 @@ typedef enum eOpCode {
     OP_GET_GUARDED,
     OP_SET_GUARDED,
     OP_METHOD_GUARDED,
+    // `x.name` and `x.name = value` with the name as an operand: OP_CONSTANT
+    // and OP_GET_INDEX or OP_SET_INDEX in one. Like OP_METHOD, they remember
+    // in the two constants after the name where an object of the last class
+    // seen keeps the field.
+    OP_GET_FIELD,
+    OP_SET_FIELD,
     OP_CLASS,
     OP_INHERIT,
     OP_CLASS_METHOD,
