@@ -419,7 +419,7 @@ static struct {
     size_t capacity;
 } replNames;
 
-static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", "time", NULL};
+static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", "time", "io", "os", NULL};
 static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", "done", NULL};
 
 static void rememberName(const char *name, size_t length) {
@@ -783,6 +783,8 @@ int main(int argc, const char *argv[]) {
     }
 
     nox_open_libs(vm);
+    nox_open_io(vm);  // The command is the user's own: scripts get files and commands.
+    nox_open_os(vm);
 
     NoxResult result = NOX_OK;
 

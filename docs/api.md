@@ -83,6 +83,8 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `void nox_open_map(NoxVM *vm)` | The `map` module. |
 | `void nox_open_gc(NoxVM *vm)` | The `gc` module. |
 | `void nox_open_time(NoxVM *vm)` | The `time` module. |
+| `void nox_open_io(NoxVM *vm)` | The `io` module (files). Not opened by `nox_open_libs`. |
+| `void nox_open_os(NoxVM *vm)` | The `os` module (environment, commands). Not opened by `nox_open_libs`. |
 | `void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions)` | Pushes a map of the functions in a table that ends with a `NULL` name. |
 | `void nox_register_module(NoxVM *vm, const char *name)` | Pops a value and makes it what `import name;` gives. A map registered so is closed to scripts. The modules `string`, `list`, `map` and `math` also hold the methods of those types. |
 

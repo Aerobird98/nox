@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.55.0 (2026-12-08)
+
+- Add the io and os modules, which a host opens by choice: files by name, the environment and commands
+
 ## 0.54.0 (2026-12-08)
 
 - Add the time module: now, clock, date, utc, at and format
