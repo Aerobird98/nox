@@ -9,6 +9,23 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 - Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
 - Run `make stress` to run the tests with the sanitizers and the garbage collector at its most disruptive: first a full collection on every allocation, then a sliver of an incremental cycle on every allocation with the collector’s invariant checked at the end of every cycle. Changes to the VM, the compiler or the collector must pass it.
 - `make NOX_FLAGS=-DNOX_GC_TRACE` builds a `nox` that reports on exit how the collector did: the number of cycles and steps, the longest step (the longest the script was held up), the total time and the peak heap. The programs in `bench/gc/` are made for it.
+- The limits and starting sizes of the VM are build options too, for a host with little memory or one that wants more room: `make NOX_FLAGS="-DNOX_STACK_MAX=4096 -DNOX_FRAMES_MAX=256"`. A value the VM cannot work with is refused when compiling. The test suite expects the defaults.
+
+  | Option | Default | What it is |
+  | --- | --- | --- |
+  | `NOX_STACK_INITIAL` | 256 | Values the stack starts with (at least 64). |
+  | `NOX_STACK_MAX` | 1 << 20 | Values the stack may grow to; past it is a "Stack overflow". |
+  | `NOX_FRAMES_INITIAL` | 16 | Nested calls there is room for at first (a power of two). |
+  | `NOX_FRAMES_MAX` | 1 << 16 | Nested calls allowed (a power of two); past it is "Too many nested calls". |
+  | `NOX_MAX_NATIVE_DEPTH` | 200 | How deeply C functions and scripts may call each other. |
+  | `NOX_MAX_TRY` | 256 | `try` blocks open at once. |
+  | `NOX_MAX_STRING` | 1 << 30 | Bytes in a string (no more than the default). |
+  | `NOX_MAX_PRINT_DEPTH` | 64 | Nested collections printed before `[...]`. |
+  | `NOX_MEMORY_RESERVE` | 64 KB | The block kept back for running out of memory (at least 16 KB). |
+  | `NOX_GC_MIN_HEAP` | 1 MB | The heap size under which the collector does not start. |
+  | `NOX_GC_PAUSE` | 200 | Where `nox_gc_tune`'s pause starts, in percent. |
+  | `NOX_GC_STEP_MULTIPLIER` | 400 | Where `nox_gc_tune`'s step multiplier starts, in percent. |
+
 - The REPL has three build options of its own: `-DNOX_REPL_COLORS=0` builds it without colors, `-DNOX_REPL_HISTORY=N` sets how many inputs its history keeps (1000) and `-DNOX_REPL_INDENT=N` how many spaces it indents by (4).
 - Values are NaN-boxed (8 bytes) and the interpreter dispatches with computed gotos on GCC and Clang. `make NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0"` builds the portable configuration (a tagged union and a plain `switch`), for platforms where pointers don't fit in 48 bits.
 - Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--lua` / `--wren` / `--python` time idiomatic versions of the same programs in Lua, Wren and Python as reference points (`--lua-bin` and `--wren-bin` name the interpreters; Wren's is `wren_cli`).

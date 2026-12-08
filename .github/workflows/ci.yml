@@ -24,6 +24,8 @@ jobs:
         run: make CC=${{ matrix.cc }} test
       - name: Test the portable configuration (no NaN boxing, no computed goto)
         run: make clean && make CC=${{ matrix.cc }} NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0" test
+      - name: Build with small limits and run the examples
+        run: make clean && make CC=${{ matrix.cc }} NOX_FLAGS="-DNOX_STACK_MAX=4096 -DNOX_FRAMES_MAX=256 -DNOX_GC_MIN_HEAP=65536 -DNOX_MAX_STRING=65536 -DNOX_MEMORY_RESERVE=16384 -DNOX_MAX_TRY=8 -DNOX_MAX_NATIVE_DEPTH=16 -DNOX_MAX_PRINT_DEPTH=4" && python3 tools/test.py ./nox examples
       - name: Build the debug configuration
         run: make clean && make CC=${{ matrix.cc }} GG=1
 

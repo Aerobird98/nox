@@ -17,13 +17,9 @@
 // grows, and so never moves, the stack under a running frame.
 #define NOX_FRAME_SLACK 4
 
-// How deeply C and the VM may call each other (native -> nox_call -> ...).
-#define NOX_MAX_NATIVE_DEPTH 200
-
 // The name a class stores its `-` of one operand under.
 #define NOX_UNARY_MINUS "unary -"
-#define NOX_MAX_TRY          256
-#define NOX_ERROR_ROOTS      6
+#define NOX_ERROR_ROOTS 6
 
 struct NoxHandle {
     Value value;
@@ -155,8 +151,8 @@ struct NoxVM {
     size_t gcDebt;        // Bytes allocated since the last step of a cycle.
     size_t gcWork;        // Work done so far in the step that is running.
     size_t gcLive;        // Bytes that survived marking, less what the sweep freed.
-    int gcPause;          // Tuning, in percent: see GC_PAUSE_PERCENT
-    int gcStepMultiplier; // and GC_STEP_MULTIPLIER.
+    int gcPause;          // Tuning, in percent: see NOX_GC_PAUSE
+    int gcStepMultiplier; // and NOX_GC_STEP_MULTIPLIER.
     bool gcStopped;       // The host turned automatic collection off.
     bool gcRunning;       // Inside the collector: no step starts another.
     // The running stack is the one root that can be long. Its frames below
