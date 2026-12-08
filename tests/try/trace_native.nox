@@ -1,0 +1,46 @@
+// A function written in C that is waiting for a function it called has a
+// line of its own in the trace: here the comparison fails inside list.sort.
+import list;
+
+fun byName(a, b) {
+  return a.name < b.name;
+}
+
+fun arrange(items) {
+  list.sort(items, byName);
+}
+
+try {
+  arrange([1, 2]);
+} else e {
+  print(e.line); // Expect: 6
+  for frame in e.trace {
+    if frame.native {
+      print(frame.name, "native");
+    } else {
+      print(frame.name, frame.line);
+    }
+  }
+}
+// Expect: byName 6
+// Expect: list.sort native
+// Expect: arrange 10
+// Expect: trace_native 14
+
+// Inside a fiber too, and the trace goes on with whoever resumed it.
+var worker = fiber(fun () {
+  arrange(["a", 2]);
+});
+
+try {
+  worker();
+} else e {
+  for frame in e.trace {
+    print(frame.name);
+  }
+}
+// Expect: byName
+// Expect: list.sort
+// Expect: arrange
+// Expect: anonymous
+// Expect: trace_native

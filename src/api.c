@@ -39,6 +39,9 @@ static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int li
         case NOX_ERROR_TRACE: {
             if (line < 0) {
                 fprintf(stderr, "%s\n", message);
+            } else if (line == 0) {
+                // A C function has no line.
+                fprintf(stderr, "in '%s'\n", chunk);
             } else if (strcmp(chunk, message) == 0) {
                 // Top-level code: the script or module is its own name.
                 fprintf(stderr, "line %d in '%s'\n", line, chunk);

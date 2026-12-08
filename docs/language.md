@@ -835,7 +835,7 @@ Whatever went wrong, the `else` block always receives the same kind of _value_, 
 - `message` – the text an uncaught error is reported with. Printing an error, or putting it in a string, gives its message.
 - `value` – what was given to `error`, or `nil` for an error raised by Nox itself.
 - `line` – the line the error happened on.
-- `trace` – the calls that led there, innermost first, as a list of `[name = function, module = script or module, line = number]`. A very deep trace keeps its first and last ten calls with a `[skipped = count]` entry between them.
+- `trace` – the calls that led there, innermost first, as a list of `[name = function, module = script or module, line = number]`. A built-in function that was waiting for a function it called, such as `list.sort` for its comparison, is there as `[name = function, native = true]`: it has no line. A very deep trace keeps its first and last ten calls with a `[skipped = count]` entry between them.
 
 ```
 try {

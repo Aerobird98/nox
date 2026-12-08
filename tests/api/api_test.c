@@ -277,6 +277,8 @@ static void testReentrancy(void) {
                    "apply(outer, \"s\");") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] Operand must be a number (local 'x' is a string).") != NULL);
     CHECK(strstr(strstr(errors, "[runtime]") + 1, "[runtime]") == NULL);
+    // The trace has the C functions between the script ones, as line 0.
+    CHECK(strstr(errors, "[trace bad:1]\n[trace apply:0]\n[trace outer:2]\n[trace apply:0]\n[trace script:3]\n") != NULL);
 
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "print(apply(double, 21));") == NOX_OK);

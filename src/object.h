@@ -186,10 +186,12 @@ typedef struct sObjRange {
     double step;  // Never zero.
 } ObjRange;
 
-// One line of an error's stack trace: a function and the line it was at, or
-// with a NULL function a note that [line] frames were left out.
+// One line of an error's stack trace: a function and the line it was at, a
+// C function ([native], which has no line), or with both NULL a note that
+// [line] frames were left out.
 typedef struct sErrorFrame {
     ObjFunction *function;
+    struct sObjNative *native;
     int line;
 } ErrorFrame;
 
