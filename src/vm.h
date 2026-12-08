@@ -245,12 +245,6 @@ bool noxEnsureStack(VM *vm, int needed);
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
 
-// With a value on top of the stack: if it is an object whose class has a
-// `str` function, replaces it with the text that returns and gives 1. Gives
-// 0 for anything else, and -1 if the function failed. [running] is true only
-// when asked from inside the running loop.
-int noxObjectString(VM *vm, bool running);
-
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.
 int noxGlobalSlot(VM *vm, ObjString *name);

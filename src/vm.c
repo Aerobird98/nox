@@ -889,19 +889,18 @@ typedef enum {
     OPERATOR_NEGATE,
     OPERATOR_EQUAL,
     OPERATOR_LESS,
-    OPERATOR_LESS_EQUAL,
-    OPERATOR_STR
+    OPERATOR_LESS_EQUAL
 } Operator;
 
-static const char *const operatorNames[] = {"+", "-", "*", "/", NOX_UNARY_MINUS, "==", "<", "<=", "str"};
+static const char *const operatorNames[] = {"+", "-", "*", "/", NOX_UNARY_MINUS, "==", "<", "<="};
 
 // Looks for the function an object's class gives [op], with the operands on
 // top of the stack (or the left one there and the right one in [constant]).
 // The class asked is that of the left operand; of the right one if [swapped],
 // which is how `a > b` becomes `b < a`. When found, the function is put
 // below its arguments, ready to be called, and the result is 1. The result
-// is 0 if the operand is not an object (or has no `==` or `str`, which have
-// a meaning without one), and -1 after raising an error.
+// is 0 if the operand is not an object (or has no `==`, which has a meaning
+// without one), and -1 after raising an error.
 static int prepareOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
     Value receiver = constant != NULL || swapped ? vm->stackTop[-1] : vm->stackTop[-argCount];
     if (!IS_MAP(receiver) || AS_MAP(receiver)->kind != MAP_OBJECT) {
@@ -920,7 +919,7 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
     ObjString *key = noxTableFindString(&vm->strings, name, length, noxHashChars(name, length));
     Value function;
     if (key == NULL || !noxMapLookup(&klass->map, OBJ_VAL(key), &function)) {
-        if (op == OPERATOR_EQUAL || op == OPERATOR_STR) {
+        if (op == OPERATOR_EQUAL) {
             return 0;
         }
         if (op == OPERATOR_NEGATE) {
@@ -960,42 +959,21 @@ static int callOperator(VM *vm, Operator op, int argCount, const Value *constant
 }
 
 // Like callOperator, but the function has returned when this does, so its
-// result can be looked at. [running] says the caller is the running loop
-// rather than a native function or the host: the call then nests like a
-// native one.
-static int runOperator(VM *vm, Operator op, int argCount, bool running) {
-    if (running && vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
-        Value receiver = vm->stackTop[-argCount];
-        if (IS_MAP(receiver) && AS_MAP(receiver)->kind == MAP_OBJECT) {
-            runtimeError(vm, "overflow", "Too many nested native calls");
-            return -1;
-        }
-        return 0;
+// result can be looked at. Asked from the running loop, the call nests like
+// a native one.
+static int runOperator(VM *vm, Operator op, int argCount) {
+    if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
+        runtimeError(vm, "overflow", "Too many nested native calls");
+        return -1;
     }
     int found = prepareOperator(vm, op, argCount, NULL, false);
     if (found > 0) {
-        vm->nativeDepth += running ? 1 : 0;
+        vm->nativeDepth++;
         NoxResult result = noxCall(vm, argCount);
-        vm->nativeDepth -= running ? 1 : 0;
+        vm->nativeDepth--;
         if (result != NOX_OK) {
             return -1;
         }
-    }
-    return found;
-}
-
-int noxObjectString(VM *vm, bool running) {
-    int found = runOperator(vm, OPERATOR_STR, 1, running);
-    if (found > 0 && !IS_STRING(vm->stackTop[-1])) {
-        // Whatever it returned, as text.
-        ObjString *text = noxStringifyValue(vm, vm->stackTop[-1]);
-        if (text == NULL) {
-            if (running) {
-                runtimeError(vm, "memory", "%s", noxOutOfMemory);
-            }
-            return -1;
-        }
-        vm->stackTop[-1] = OBJ_VAL(text);
     }
     return found;
 }
@@ -1863,7 +1841,7 @@ dispatch:
                     // The opposite of what `==` of the class answers, so
                     // that has to return first.
                     SYNC_IP();
-                    int found = runOperator(vm, OPERATOR_EQUAL, 2, true);
+                    int found = runOperator(vm, OPERATOR_EQUAL, 2);
                     if (found < 0) {
                         goto handleError;
                     }
@@ -2142,18 +2120,6 @@ dispatch:
             CASE(OP_STRINGIFY) {
                 // An interpolated value: anything, as str() shows it.
                 if (!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) {
-                    if (IS_MAP(PEEK1()) && AS_MAP(PEEK1())->kind == MAP_OBJECT) {
-                        // An object may have a `str` function for this.
-                        SYNC_IP();
-                        int found = noxObjectString(vm, true);
-                        if (found < 0) {
-                            goto handleError;
-                        }
-                        LOAD_FRAME();
-                        if (found > 0) {
-                            DISPATCH();
-                        }
-                    }
                     ObjString *text = noxStringifyValue(vm, PEEK1());
                     if (text == NULL) {
                         SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);

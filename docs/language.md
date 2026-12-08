@@ -784,11 +784,10 @@ class Vec {
   fun *(self, k)     { return Vec(self.x * k, self.y * k); }
   fun -(self)        { return Vec(-self.x, -self.y); }
   fun ==(self, other) { return other is Vec and self.x == other.x and self.y == other.y; }
-  fun str(self)      { return "(%(self.x), %(self.y))"; }
 }
 
 var v = Vec(1, 2) + Vec(3, 4) * 2;
-print(v, -v);            // (7, 10) (-7, -10)
+print(v, -v);            // Vec [x = 7, y = 10] Vec [x = -7, y = -10]
 print(v == Vec(7, 10));  // true
 ```
 
@@ -800,9 +799,7 @@ The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function w
 - `a > b` is `b < a`, and `a >= b` is `b <= a`, so here the class of `b` decides.
 - `x += y` and the other compound assignments use the same functions.
 
-Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.
-
-**str.** A function named `str` that takes only the object says how the object is shown: `print`, `str(value)`, an interpolation and `string.join` all use the text it returns (anything else it returns is shown as text itself). An object inside a list or a map is still shown field by field, the way strings there are shown in quotes.
+Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.
 
 `type` gives `"class"` for a class and `"object"` for an object. Plain maps are not affected by any of this: they keep taking any key, give `nil` for a missing one, and work with `->` as before.
 

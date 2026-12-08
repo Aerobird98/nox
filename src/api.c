@@ -405,28 +405,7 @@ void *nox_to_userdata(NoxVM *vm, int index) {
 
 const char *nox_stringify(NoxVM *vm, int index, size_t *length) {
     Value *slot = noxApiSlot(vm, index);
-    Value value = slot != NULL ? *slot : NIL_VAL;
-    if (IS_MAP(value) && AS_MAP(value)->kind == MAP_OBJECT) {
-        // The class of an object may say how it is shown.
-        noxPush(vm, value);
-        int found = noxObjectString(vm, false);
-        if (found != 0) {
-            if (found < 0) {
-                // The error is on its way; there is no text.
-                noxPush(vm, OBJ_VAL(noxCopyString(vm, "", 0)));
-                if (length != NULL) {
-                    *length = 0;
-                }
-                return NULL;
-            }
-            if (length != NULL) {
-                *length = (size_t)AS_STRING(vm->stackTop[-1])->length;
-            }
-            return noxCString(vm, AS_STRING(vm->stackTop[-1]));
-        }
-        vm->stackTop--;
-    }
-    ObjString *string = noxStringifyValue(vm, value);
+    ObjString *string = noxStringifyValue(vm, slot != NULL ? *slot : NIL_VAL);
     if (string == NULL) {
         // No room for the text: an empty string, and an error for the script.
         nox_error_kind(vm, "memory", "Out of memory");
