@@ -1,42 +1,32 @@
 # Performance
 
-The programs in `bench/` exercise one part of the interpreter each, and every one has an idiomatic Lua and Python version next to it. Timed with `python3 tools/bench.py --runs 10 --lua --python` (the best of ten runs of the whole process, in seconds) on Linux x86-64 with GCC 13 at `-O3`:
+Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin. The best of ten runs of the whole process, in seconds, measured on 2026-12-08 on Linux x86-64 with GCC 13 at `-O3`:
 
-| benchmark | what it stresses           | Nox 0.16.9 | Lua 5.4.6 | Python 3.13 |
-| --------- | -------------------------- | ---------- | --------- | ----------- |
-| closure   | closure calls and upvalues | 0.029      | 0.032     | 0.127       |
-| fib       | recursive function calls   | 0.053      | 0.056     | 0.114       |
-| fiber     | fiber switches             | 0.036      | 0.129     | 0.096       |
-| list      | list append, read, write   | 0.045      | 0.166     | 0.168       |
-| loop      | arithmetic in nested loops | 0.080      | 0.092     | 0.323       |
-| map       | maps with many string keys | 0.045      | 0.061     | 0.107       |
-| objects   | maps used as records       | 0.039      | 0.046     | 0.105       |
-| string    | split, join and appending  | 0.049      | 0.064     | 0.043       |
+| benchmark | what it stresses                        | Nox 0.58.0 | Lua 5.4.6 | Wren 0.4.0 | Python 3.13 |
+| --------- | --------------------------------------- | ---------- | --------- | ---------- | ----------- |
+| closure   | closure calls and upvalues              | 0.023      | 0.024     | 0.043      | 0.093       |
+| fib       | recursive function calls                | 0.039      | 0.042     | 0.076      | 0.082       |
+| fiber     | fiber switches                          | 0.031      | 0.110     | 0.050      | 0.072       |
+| instances | short-lived objects with three methods  | 0.067      | 0.099     | 0.079      | 0.102       |
+| list      | list append, read, write                | 0.039      | 0.113     | 0.543      | 0.117       |
+| loop      | arithmetic in nested loops              | 0.059      | 0.073     | 0.122      | 0.248       |
+| map       | maps with many string keys              | 0.034      | 0.044     | 0.364      | 0.081       |
+| method    | method calls on two long-lived objects  | 0.080      | 0.144     | 0.085      | 0.185       |
+| objects   | maps used as records                    | 0.026      | 0.032     | 0.102      | 0.074       |
+| string    | split, join and appending               | 0.040      | 0.054     | –          | 0.033       |
 
-[Wren][] is the closest relative of Nox, so it is a reference point too (`--wren`). The same programs on Windows x86-64, Nox built with MinGW-w64 GCC 16 at `-O3` against the official `wren_cli` 0.4.0 release:
+Wren has no string number: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
 
-| benchmark | Nox 0.16.9 | Wren 0.4.0 |
-| --------- | ---------- | ---------- |
-| closure   | 0.017      | 0.041      |
-| fib       | 0.027      | 0.067      |
-| fiber     | 0.024      | 0.045      |
-| list      | 0.028      | 0.463      |
-| loop      | 0.051      | 0.098      |
-| map       | 0.027      | 0.324      |
-| objects   | 0.038      | 0.103      |
+Classes are where Wren is hardest to match. Its fields are numbered slots and its methods are found by a number the compiler worked out, while a Nox object is a map whose parent is its class. Nox makes up for it by having each `object->name(...)` and `object.name` remember the class it saw last and what it found there.
 
-Two more programs are about objects: classes with fields and methods in every language (metatables in Lua). On the same Linux machine, with Nox 0.42.1 and the official `wren_cli` 0.4.0 release for Linux:
+These are small programs, and the numbers move with the machine and the compiler: read them as an order of magnitude. To measure on your own machine:
 
-| benchmark | what it stresses                         | Nox 0.42.1 | Wren 0.4.0 | Lua 5.4.6 | Python 3.13 |
-| --------- | ---------------------------------------- | ---------- | ---------- | --------- | ----------- |
-| method    | method calls on two long-lived objects   | 0.103      | 0.116      | 0.174     | 0.238       |
-| instances | short-lived objects with three methods   | 0.084      | 0.110      | 0.142     | 0.133       |
-
-Wren is the hard one to match here: its classes are a type of their own, a field is a numbered slot and a method is found by a number the compiler worked out. A Nox object is a map whose class is its parent, and up to 0.42.0 every call and field access looked its name up, which left Nox about a tenth behind. Now each `object->name(...)` and `object.name` in the code remembers the class of the last object it saw and what it found for it, the function or the place of the field, and uses that again while the class stays the same. The two interpreters run nearly the same number of machine instructions on these programs.
-
-There is no Wren version of the string benchmark: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
-
-These are small programs and the numbers move with the machine and the compiler, so read them as an order of magnitude: Nox runs in the same class as the reference Lua interpreter. Run `make bench` to measure on your own machine.
+```
+make bench                                    # Nox alone
+python3 tools/bench.py --lua --wren --python  # with the others (--lua-bin, --wren-bin name them)
+python3 tools/bench.py --save before.json     # then, after a change:
+python3 tools/bench.py --compare before.json
+```
 
 ## Garbage collection pauses
 

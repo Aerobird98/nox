@@ -35,7 +35,7 @@ Three rules hold everywhere:
 | Name | Meaning |
 | --- | --- |
 | `NOX_VERSION_MAJOR`, `NOX_VERSION_MINOR`, `NOX_VERSION_PATCH` | The three numbers of the version. |
-| `NOX_VERSION_STRING` | The same as text, such as `"0.53.0"`. |
+| `NOX_VERSION_STRING` | The same as text, such as `"1.2.3"`. |
 
 What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#version-numbers); what changed in each version is in [CHANGELOG.md](../CHANGELOG.md).
 

@@ -2,8 +2,8 @@
 
 Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3. On Windows `make.bat` drives the same makefile with MinGW, with or without a Unix shell on the `PATH`.
 
-- Run `make` or `make GG=0` to build like _normal_.
-- Run `make GG=1` to build in verbose _debug_.
+- Run `make` to build with optimizations.
+- Run `make GG=1` for a debug build: no optimizations, debug symbols, and `DEBUG` defined, which prints the bytecode of every function, the stack and each instruction as it runs, and every allocation.
 - Run `make clean` to clean built files.
 - Run `make test` to build and run the test suite (needs Python 3).
 - Run `make cxx` to build everything as C++98 (`CXX=clang++` picks the compiler) and run the tests. CI does this with both `g++` and `clang++`, and builds with Visual C++ as well. It also builds for Android with the NDK and runs the tests in Termux.
@@ -37,7 +37,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 The source is split into a small library and a command line interpreter:
 
 - `include/nox.h` – the public C API, the only header an embedding application needs.
-- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`lib_base.c`: `print`, `read`, `error`, `range`), the functions every script has (`lib_std.c`) and one file per built-in module (`lib_math.c`, `lib_string.c`, `lib_list.c`, `lib_map.c`, `lib_gc.c`; modules use the public header wherever that costs no speed, see CONTRIBUTING.md). Internal names are prefixed with `nox`, public ones with `nox_`.
+- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`lib_base.c`: `print`, `read`, `error`, `range`), the functions every script has (`lib_std.c`) and one file per built-in module (`lib_math.c`, `lib_string.c`, `lib_list.c`, `lib_map.c`, `lib_gc.c`, `lib_time.c`, `lib_utf8.c`, `lib_io.c`, `lib_os.c`; modules use the public header wherever that costs no speed, see CONTRIBUTING.md). Internal names are prefixed with `nox`, public ones with `nox_`.
 - `cli/` – the `nox` executable, built only on top of `nox.h`: `main.c` runs scripts and the REPL, `line.c` is the REPL's line editor.
 - `examples/embed.c` – an embedding example (`make example`).
 - `examples/patterns/` – programs written in Nox after the patterns of Robert Nystrom's *Game Programming Patterns*: Command (with undo and redo), Observer, State, Update Method, Prototype, Flyweight, Event Queue and Type Object. Each prints what its comments expect and `make test` runs them all.

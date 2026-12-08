@@ -1,56 +1,46 @@
 # Nox
 
-Nox is a small and compact dynamically-typed high-level “scripting” language.
+Nox is a small, fast scripting language made to live inside other programs.
 
-- **It’s simple but not simplistic.** – It has a clean, familiar and powerful syntax. The semantics are consistent and intuitive with advanced features like closures and lots of finely tuned details.
+- **It’s simple but not simplistic.** – A clean, familiar syntax with closures, classes, fibers and lots of finely tuned details. The semantics are consistent and hold no surprises.
 
-- **It’s small, but not dense.** – The VM implementation is rather compact, readable and logical. You can skim the whole thing with ease.
+- **It’s small, but not dense.** – The VM is compact, readable and logical. You can skim the whole thing with ease.
 
-- **It’s fast and efficient.** – A fast single-pass compiler to tight stack-based bytecode, and a compact _value_ representation makes it well suited for a wide range of use-cases. Memory use is strictly contained. The core uses zero static data and it does not leak memory.
+- **It’s fast and efficient.** – A single-pass compiler to tight bytecode and NaN-boxed values put it ahead of Lua 5.4 and Wren 0.4.0 on its own benchmarks. Memory use is strictly contained: the core has no static data and does not leak.
 
-- **It’s concurrent.** – Lightweight _fibers_ are core to the execution model and let you organize your scripts into a flock of communicating coroutines.
+- **It’s built around fibers.** – Lightweight coroutines are core to the execution model and let you organize your scripts into a flock of cooperating tasks.
 
-- **It’s flexible and sustainable.** – It’s an extendable scripting language intended for embedding in applications. It has no dependencies besides a handful of ANSI C library functions and offers an easy-to-use, flexible C API. It compiles cleanly as C99, C++98 or anything later.
+- **It’s made to be embedded.** – One header, no dependencies beyond the C standard library, and a C API where errors never `longjmp` through your code. It compiles cleanly as C99, C++98 or anything later.
 
 ## A taste
 
 ```
-import string;
+class Ship {
+  var name;
+  var speed = 0;
 
-// Functions are values, and they close over the variables around them.
-fun counter(step) {
-    var total = 0;
-    return fun() { total += step; return total; };
+  fun init(self, name) { self.name = name; }
+  fun boost(self, by) { self.speed += by; return self; }
 }
 
-def next = counter(5);
-print(next(), next());             // 5 10
+var fleet = for name in ["Nova", "Lumen", "Vesper"] { Ship(name) };
+fleet[1]->boost(3)->boost(4);
 
-// Lists, slices, several values at once, and for as an expression.
-var words = string.split("the quick brown fox", " ");
-var first, rest = words[0], words[1:];
-var long = for word in rest { if #word > 3 { string.upper(word) } };
-print(first, long);                // the ["QUICK", "BROWN"]
-
-// if and match are expressions too.
-fun describe(n) {
-    def size = if 0 <= n < 10 { "small" } else { "large" };
-    return "%(n) is %(size) and " .. match n % 2 { 0 { "even" } } else { "odd" };
+for ship in fleet {
+  def pace = if ship.speed > 5 { "cruising" } else { "docked" };
+  print("%(ship.name:-7) %(pace)");
 }
-print(describe(7));                // 7 is small and odd
 
-// Fibers are coroutines: a function that can pause and carry on later.
-var squares = fiber(fun() {
-    for i in range(1, 4) { yield i * i; }
+var countdown = fiber(fun() {
+  for n in range(3, 0, -1) { yield n; }
 });
-for square in squares {
-    print(square);                 // 1, 4, 9
-}
+
+for n in countdown { print(n); }
 ```
 
 ## Getting started
 
-Nox lives on [Github][]. It needs nothing but a C99 compiler and `make`:
+Nox lives on [GitHub][]. It needs nothing but a C99 compiler and `make`:
 
 ```
 make            # builds ./nox and build/libnox.a
@@ -73,7 +63,7 @@ On Windows use `make.bat` with MinGW. The other targets and build options are in
 - [Building and running](docs/building.md) – make targets, build options, the source tree, the REPL.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
 - [Changelog](CHANGELOG.md) – what changed in each version.
-- [Examples](examples/patterns) – eight of the patterns from *Game Programming Patterns* as they come out in Nox: Command, Observer, State, Update Method, Prototype, Flyweight, Event Queue, Type Object.
+- [Examples](examples/patterns) – eight patterns from *Game Programming Patterns*, written in Nox.
 
 ## Embedding
 
@@ -112,30 +102,44 @@ More in [Embedding](docs/embedding.md).
 
 ## Performance
 
-Nox runs in the same class as the reference Lua 5.4 interpreter, and ahead of it on the benchmarks in `bench/`. The numbers and how to reproduce them are in [Performance](docs/performance.md).
+The best of ten runs, in seconds, of the programs in `bench/` (Linux x86-64, GCC 13 at `-O3`; Nox 0.58.0, Lua 5.4.6, Wren 0.4.0, Python 3.13):
 
-## Background
+| benchmark | Nox   | Lua   | Wren  | Python |
+| --------- | ----- | ----- | ----- | ------ |
+| closure   | 0.023 | 0.024 | 0.043 | 0.093  |
+| fib       | 0.039 | 0.042 | 0.076 | 0.082  |
+| fiber     | 0.031 | 0.110 | 0.050 | 0.072  |
+| instances | 0.067 | 0.099 | 0.079 | 0.102  |
+| list      | 0.039 | 0.113 | 0.543 | 0.117  |
+| loop      | 0.059 | 0.073 | 0.122 | 0.248  |
+| map       | 0.034 | 0.044 | 0.364 | 0.081  |
+| method    | 0.080 | 0.144 | 0.085 | 0.185  |
+| objects   | 0.026 | 0.032 | 0.102 | 0.074  |
+| string    | 0.040 | 0.054 | –     | 0.033  |
 
-Nox’s based upon [Bob Nystrom][]’s [Lox][] and [Wren][] languages; the former is described in his awesome book: [Crafting Interpreters][]. Nox looks most like JavaScript, mainly because most C-like languages do with some semantics borrowed from [Go][] while its approach to scoping hews closely to [Scheme][]. Written in ANSI C heavily indebted to [Lua][]’s clean and efficient implementation with a **hand-written** lexer and parser. It has **NO** dependencies other than the C standard library.
+What each one measures, and how to run them yourself, is in [Performance](docs/performance.md).
+
+## Origin
+
+Nox started in 2020 as a weekend fork of [Lox][] from [Crafting Interpreters][]. It grew slowly for a few years, then suddenly got serious: today it is a small, embeddable language that beats Lua 5.4 and even Wren 0.4.0 on its own benchmarks.
+
+It owes the most to [Bob Nystrom][]: Lox gave it its bones and [Wren][] its fibers and much of its spirit. Its C API and its collector follow [Lua][]’s lead.
 
 ## Contributing
 
-**Every help is appreciated**. I’m not a language designer nor a full-time developer (heck, not even a programmer!) so if you like this lil’ language and want to improve upon things here, please don’t hesitate to **file an issue** or **open a pull-request**. Ideas — reasonable ones, regarding the language’s semantics are also **welcome**.
-
-I would be glad if this could be useful for someone.
-
-The commit message, code style and testing conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome, and so are ideas about the language. How commits, code and tests are written is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-It is distributed under the [MIT license][], a short and simple permissive license with conditions _only_ requiring **preservation of copyright and license notices**. Licensed works, modifications, and larger works may be distributed under different terms and without source code.
+Nox is distributed under the [MIT license][].
+
+Not to be confused with [nox][nox-python], the Python test automation tool.
 
 [github]: https://github.com/Aerobird98/nox
 [bob nystrom]: https://github.com/munificent
-[crafting interpreters]: http://www.craftinginterpreters.com
-[lox]: http://craftinginterpreters.com/the-lox-language.html
+[crafting interpreters]: https://craftinginterpreters.com
+[lox]: https://craftinginterpreters.com/the-lox-language.html
 [wren]: https://wren.io
-[go]: https://golang.org
-[scheme]: https://www.scheme.com/tspl4/
-[lua]: http://www.lua.org
+[lua]: https://www.lua.org
+[nox-python]: https://nox.thea.codes
 [mit license]: LICENSE.txt

@@ -14,7 +14,7 @@ static void resetStack(VM *vm) {
     vm->stackTop = vm->stack;
     vm->frameCount = 0;
     vm->handlerCount = 0;
-    // Keep track of open upvalues (the ones that still on the stack)
+    // Keep track of open upvalues (the ones that are still on the stack).
     vm->upvalues = NULL;
 }
 
