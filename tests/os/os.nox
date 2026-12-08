@@ -8,3 +8,6 @@ print(os.execute("exit 0"), os.execute("exit 3")); // Expect: 0 3
 try { os.getenv(1); } else e { print(e.kind); } // Expect: argument
 try { os.execute("a\x00b"); } else e { print(e.kind, e.message); } // Expect: value Argument 1 cannot contain a zero byte
 try { os.name = "x"; } else e { print(e.kind); } // Expect: type
+
+// The arguments of the program: none for a test.
+print(os.args, type(os.args)); // Expect: [] list

@@ -832,6 +832,16 @@ void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
 
 /* Globals */
 
+NoxType nox_get_module(NoxVM *vm, const char *name) {
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    Value value = NIL_VAL;
+    if (!noxTableGet(&vm->modules, identifier, &value)) {
+        value = NIL_VAL;
+    }
+    noxPush(vm, value);
+    return nox_type(vm, -1);
+}
+
 NoxType nox_get_global(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
 

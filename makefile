@@ -126,6 +126,7 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
+	@ python3 tools/test_cli.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/oom_test
 	@ ./$(OBJDIR)/embed

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  57
+#define NOX_VERSION_MINOR  58
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.57.0"
+#define NOX_VERSION_STRING "0.58.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -155,7 +155,9 @@ void nox_open_utf8(NoxVM *vm);
 /* Two modules nox_open_libs leaves out, because they reach outside the VM:
    io reads, writes, removes and renames files by name, and os reads the
    environment and runs commands. A host that trusts its scripts with that
-   opens them itself, as the `nox` command does. */
+   opens them itself, as the `nox` command does. os.args is an empty list
+   for the host to fill with the arguments the program was given:
+   nox_get_module(vm, "os"), nox_get_field(vm, -1, "args"), nox_append. */
 void nox_open_io(NoxVM *vm);
 void nox_open_os(NoxVM *vm);
 /* One function of a library: its name, the C function and how many
@@ -179,6 +181,11 @@ void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions);
    it, so nothing can be assigned to it (nox_set_field included) and
    reading a key it does not have is an error. */
 void nox_register_module(NoxVM *vm, const char *name);
+/* Push the module [name] and return its type: what was registered under the
+   name or what a script that imported it got. Pushes nil, without asking
+   the loader, for a module that is neither. For the host to call a
+   module's functions or read what it holds. */
+NoxType nox_get_module(NoxVM *vm, const char *name);
 
 /*
  * Compile and run [source]. [name] identifies the chunk in error messages.

@@ -119,14 +119,49 @@ static void scriptName(const char *path, char *name, size_t size) {
     name[length] = '\0';
 }
 
-static NoxResult runFile(NoxVM *vm, const char *path) {
+// What the command ends with after the script [source] has run: the
+// script's own answer if it returned a number from its top level (`return
+// 3;`), otherwise 0, or the code of the kind of failure.
+static int runSource(NoxVM *vm, const char *name, const char *source) {
+    NoxResult result = nox_load(vm, name, source);
+    if (result == NOX_OK) {
+        result = nox_call(vm, 0);
+    }
+    switch (result) {
+        case NOX_SYNTAX_ERROR:
+            return 65;  // EX_DATAERR
+        case NOX_RUNTIME_ERROR:
+            return 70;  // EX_SOFTWARE
+        default:
+            break;
+    }
+    int code = 0;
+    if (nox_is_number(vm, -1)) {
+        double number = nox_to_number(vm, -1);
+        code = number >= 0 && number <= 255 ? (int)number : 1;
+    }
+    nox_pop(vm, 1);
+    return code;
+}
+
+static int runFile(NoxVM *vm, const char *path) {
     char *source = readFile(path);
     char name[256];
     scriptName(path, name, sizeof(name));
-    NoxResult result = nox_eval(vm, name, source);
+    int code = runSource(vm, name, source);
     free(source);
+    return code;
+}
 
-    return result;
+// Puts what follows the script on the command line into os.args.
+static void setArguments(NoxVM *vm, int count, const char *arguments[]) {
+    nox_get_module(vm, "os");
+    nox_get_field(vm, -1, "args");
+    for (int i = 0; i < count; i++) {
+        nox_push_string(vm, arguments[i]);
+        nox_append(vm, -2);
+    }
+    nox_pop(vm, 2);
 }
 
 /* The REPL */
@@ -762,16 +797,62 @@ static NoxResult repl(NoxVM *vm) {
     return NOX_OK;
 }
 
+static void printUsage(FILE *file, const char *program) {
+    fprintf(file,
+            "Usage: %s [option] [script [arguments]]\n"
+            "\n"
+            "  %s                       start the interactive prompt\n"
+            "  %s script [arguments]    run a script file\n"
+            "  %s -e code [arguments]   run the code given (also --eval)\n"
+            "  %s -v                    print the version (also --version)\n"
+            "  %s -h                    print this (also --help)\n"
+            "\n"
+            "A script finds its arguments in os.args. The command ends with the\n"
+            "number the script returns from its top level, 0 without one, 65 for\n"
+            "a syntax error and 70 for an error while running.\n",
+            program, program, program, program, program, program);
+}
+
 int main(int argc, const char *argv[]) {
-    if (argc > 2) {
-        fprintf(stderr, "Usage: %s [script]\n", argv[0]);
-        return 64;  // EX_USAGE
+    const char *script = NULL;  // The file to run,
+    const char *code = NULL;    // or the code itself;
+    int rest = argc;            // its arguments start here.
+
+    if (argc > 1) {
+        const char *first = argv[1];
+        if (strcmp(first, "-v") == 0 || strcmp(first, "--version") == 0) {
+            printf("nox %s\n", NOX_VERSION_STRING);
+            return 0;
+        }
+        if (strcmp(first, "-h") == 0 || strcmp(first, "--help") == 0) {
+            printUsage(stdout, argv[0]);
+            return 0;
+        }
+        if (strcmp(first, "-e") == 0 || strcmp(first, "--eval") == 0) {
+            if (argc < 3) {
+                fprintf(stderr, "%s: %s needs the code to run.\n", argv[0], first);
+                return 64;  // EX_USAGE
+            }
+            code = argv[2];
+            rest = 3;
+        } else if (strcmp(first, "--") == 0 && argc > 2) {
+            script = argv[2];  // A script whose name starts with a dash.
+            rest = 3;
+        } else if (first[0] == '-' && first[1] != '\0') {
+            fprintf(stderr, "%s: unknown option '%s'.\n", argv[0], first);
+            printUsage(stderr, argv[0]);
+            return 64;  // EX_USAGE
+        } else {
+            script = first;
+            rest = 2;
+        }
     }
+    bool interactive = script == NULL && code == NULL;
 
     NoxConfig config;
     nox_init_config(&config);
     config.load = loadModule;
-    if (argc == 1) {
+    if (interactive) {
         replErrors.report = config.error;
         config.error = replError;
     }
@@ -785,25 +866,20 @@ int main(int argc, const char *argv[]) {
     nox_open_libs(vm);
     nox_open_io(vm);  // The command is the user's own: scripts get files and commands.
     nox_open_os(vm);
+    setArguments(vm, argc - rest, argv + rest);
 
-    NoxResult result = NOX_OK;
-
-    if (argc == 1) {
+    int status = 0;
+    if (interactive) {
         printf("%s %s Copyright (c) 2020-2026 Aerobird98\n", argv[0], NOX_VERSION_STRING);
-        result = repl(vm);
+        NoxResult result = repl(vm);
+        status = result == NOX_SYNTAX_ERROR ? 65 : (result == NOX_RUNTIME_ERROR ? 70 : 0);
+    } else if (code != NULL) {
+        status = runSource(vm, "eval", code);
     } else {
-        setModuleDirectory(argv[1]);
-        result = runFile(vm, argv[1]);
+        setModuleDirectory(script);
+        status = runFile(vm, script);
     }
 
     nox_free(vm);
-
-    switch (result) {
-        case NOX_SYNTAX_ERROR:
-            return 65;  // EX_DATAERR
-        case NOX_RUNTIME_ERROR:
-            return 70;  // EX_SOFTWARE
-        default:
-            return 0;  // EX_OK
-    }
+    return status;
 }
