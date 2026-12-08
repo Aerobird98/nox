@@ -768,6 +768,13 @@ void nox_set_global(NoxVM *vm, const char *name) {
     vm->stackTop--;
 }
 
+void nox_set_constant(NoxVM *vm, const char *name) {
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    int slot = noxGlobalSlot(vm, identifier);
+    // No compilation has this number, so no script counts as its owner.
+    vm->globalConstants.values[slot] = -1;
+}
+
 void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {
     nox_push_cfunction(vm, function, name);
     nox_set_global(vm, name);
@@ -783,10 +790,15 @@ void nox_register_module(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
     noxTableSet(vm, &vm->modules, identifier, vm->stackTop[-2]);
+    // What every script shares, no script may change: from here on the
+    // map is closed, to scripts and to the host alike.
+    if (IS_MAP(vm->stackTop[-2]) && AS_MAP(vm->stackTop[-2])->kind == MAP_PLAIN) {
+        AS_MAP(vm->stackTop[-2])->kind = MAP_MODULE;
+    }
 
     // Four modules also hold the methods of the built-in types.
-    static const char *const typeModules[NOX_TYPE_METHODS] = {"string", "list", "map", "math"};
-    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
+    static const char *const typeModules[] = {"string", "list", "map", "math"};
+    for (int i = 0; i < (int)(sizeof(typeModules) / sizeof(typeModules[0])); i++) {
         if (strcmp(name, typeModules[i]) == 0) {
             vm->typeMethods[i] = IS_MAP(vm->stackTop[-2]) ? AS_MAP(vm->stackTop[-2]) : NULL;
         }

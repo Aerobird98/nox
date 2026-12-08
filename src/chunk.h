@@ -82,6 +82,7 @@ typedef enum eOpCode {
     OP_CLASS_INITIALIZER,
     OP_FIELDS_END,
     OP_IS,
+    OP_IN,
     OP_CLOSURE,
     OP_RETURN,
 

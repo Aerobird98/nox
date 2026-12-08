@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  43
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.43.1"
+#define NOX_VERSION_MINOR  44
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.44.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -138,7 +138,10 @@ void nox_open_libs(NoxVM *vm);
 /* Pop a value and make it importable as module [name]: `import name;`
    then gives it without asking the loader. The modules named string, list,
    map and math also hold the methods of those types (math: of numbers):
-   `"abc"->upper()` calls the `upper` of the module registered as string. */
+   `"abc"->upper()` calls the `upper` of the module registered as string.
+   A map registered this way is closed from then on: every script shares
+   it, so nothing can be assigned to it (nox_set_field included) and
+   reading a key it does not have is an error. */
 void nox_register_module(NoxVM *vm, const char *name);
 
 /*
@@ -387,6 +390,11 @@ void nox_gc_tune(NoxVM *vm, int pause, int stepMultiplier);
    type; nox_set_global pops the top value into the global. */
 NoxType nox_get_global(NoxVM *vm, const char *name);
 void nox_set_global(NoxVM *vm, const char *name);
+/* Make the global [name] a constant, as if declared with `def`: a script
+   that assigns to it or declares it again does not compile. The host can
+   still replace it with nox_set_global. The functions of the libraries are
+   constants, so no script can take `print` away from the next one. */
+void nox_set_constant(NoxVM *vm, const char *name);
 /* Shorthand for nox_push_cfunction + nox_set_global. */
 void nox_register(NoxVM *vm, const char *name, NoxCFunction function);
 

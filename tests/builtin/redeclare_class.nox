@@ -1,0 +1,1 @@
+class error { } // Expect syntax error: 'error' is built in and cannot be declared again near 'error'.

@@ -464,8 +464,8 @@ static void testUserdata(void) {
 
     // Errors from get and set are ordinary errors, where the script is.
     output[0] = '\0';
-    CHECK(nox_eval(vm, "script", "fun read(point) { return point.z; }\ntry { read(q); } else e { print(e.kind, e.message, e.line, e.trace[0].name); }\ntry { q.x = \"wide\"; } else e { print(e.kind); }\ntry { q.z = 1; } else e { print(e.message); }") == NOX_OK);
-    CHECK(strcmp(output, "name A point has no field 'z' 1 read\nargument\nA point has no such field to set\n") == 0);
+    CHECK(nox_eval(vm, "script", "fun peek(point) { return point.z; }\ntry { peek(q); } else e { print(e.kind, e.message, e.line, e.trace[0].name); }\ntry { q.x = \"wide\"; } else e { print(e.kind); }\ntry { q.z = 1; } else e { print(e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "name A point has no field 'z' 1 peek\nargument\nA point has no such field to set\n") == 0);
     errors[0] = '\0';
     CHECK(nox_eval(vm, "script", "q.z;") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] A point has no field 'z'.\n[trace script:1]\n") != NULL);
@@ -840,6 +840,54 @@ static void testRedeclare(void) {
     CHECK(nox_eval(vm, "script", "var b = 1; var b = 2;") == NOX_SYNTAX_ERROR);
     CHECK(nox_eval(vm, "script", "var b = 3; print(b);") == NOX_OK);
     CHECK(strcmp(output, "2 2\n3\n") == 0);
+    nox_free(vm);
+}
+
+static void testClosedModules(void) {
+    NoxVM *vm = newTestVM();
+
+    // A registered map is closed to scripts and to the host.
+    nox_new_map(vm);
+    nox_push_number(vm, 60);
+    nox_set_field(vm, -2, "fps");
+    nox_push_value(vm, -1);
+    nox_register_module(vm, "game");
+    nox_push_number(vm, 30);
+    CHECK(!nox_set_field(vm, -2, "fps"));
+    CHECK(nox_get_field(vm, -1, "fps"));
+    CHECK(nox_to_number(vm, -1) == 60);
+    nox_set_top(vm, 0);
+
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import game; game.fps = 30;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "A module cannot be changed (game)") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import game; print(game.speed);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Module 'game' has no 'speed'") != NULL);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import game; print(game.fps, \"fps\" in game);") == NOX_OK);
+    CHECK(strcmp(output, "60 true\n") == 0);
+
+    // A constant global: scripts read it, the host may still replace it.
+    nox_push_number(vm, 1);
+    nox_set_global(vm, "level");
+    nox_set_constant(vm, "level");
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "level = 2;") == NOX_SYNTAX_ERROR);
+    CHECK(strstr(errors, "Cannot assign to 'level': it is built in") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var level = 2;") == NOX_SYNTAX_ERROR);
+    CHECK(strstr(errors, "'level' is built in and cannot be declared again") != NULL);
+    nox_push_number(vm, 3);
+    nox_set_global(vm, "level");
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(level);") == NOX_OK);
+    CHECK(strcmp(output, "3\n") == 0);
+
+    // The base functions are constants as soon as they are opened.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print = nil;") == NOX_SYNTAX_ERROR);
+    CHECK(strstr(errors, "Cannot assign to 'print': it is built in") != NULL);
     nox_free(vm);
 }
 
@@ -1475,6 +1523,7 @@ int main(void) {
     testClasses();
     testTypeMethods();
     testOperators();
+    testClosedModules();
     testNativeClosures();
     testNativeArity();
     testRedeclare();

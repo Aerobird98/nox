@@ -1,0 +1,18 @@
+// A list has an equal item.
+print(2 in [1, 2, 3], 5 in [1, 2, 3], "b" in ["a", "b"], nil in [nil], [1] in [[1]]);
+// Expect: true false true true false
+
+// A map has the key; the values are not looked at.
+var ages = [ann = 31, bob = nil];
+print("ann" in ages, 31 in ages, "bob" in ages, nil in ages); // Expect: true false false false
+
+// A string has the piece.
+print("ell" in "hello", "lo" in "hello", "low" in "hello", "" in "hello", "" in ""); // Expect: true true false true true
+
+// A range has the number, if a step lands on it.
+print(4 in range(0, 10, 2), 5 in range(0, 10, 2), 10 in range(10), 0 in range(10)); // Expect: true false false true
+print(3 in range(5, 0, -1), 0 in range(5, 0, -1), 1.5 in range(3), "a" in range(3)); // Expect: true false false false
+
+// An object has the field, whatever its value; a class has the function.
+class Point { var x = 0; var y; fun move(self) {} }
+print("y" in Point(), "z" in Point(), "move" in Point, "move" in Point()); // Expect: true false true false

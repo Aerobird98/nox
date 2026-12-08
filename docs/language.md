@@ -183,6 +183,18 @@ Even different types. *Value*s of different types are _never_ equivalent. Nox di
 
 The arithmetic, ordering and equality operators can be given a meaning for the objects of a [class](#classes).
 
+The `in` operator asks whether something is in a container, and `not in` whether it is missing. It is the same word a `for` loop uses to walk a container, and it looks at the same things the loop would give: the items of a list, the keys of a map (the fields of an object), the numbers of a range. In a string it looks for a piece of any length:
+
+```
+2 in [1, 2, 3];          // true
+"name" in [name = "Nox"]; // true: maps are asked for a key.
+"ox" in "Nox";           // true
+4 in range(0, 10, 2);    // true
+5 not in [1, 2, 3];      // true
+```
+
+Write `x not in list` and not `not x in list`: `not` on its own belongs to `x`. A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
+
 ### Logical
 
 The `not` logical operator or a prefix bang `!` returns `false` if its operand is `true`, and vice versa:
@@ -314,6 +326,7 @@ All of these operators have the same precedence and associativity that you’d e
 | 6     | `\|`                                                                 | Bitwise or                               | Left       |
 | 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Chained    |
 | 5     | `is`                                                                 | Object of a class                        | Left       |
+| 5     | `in` `not in`                                                        | In a container                           | Left       |
 | 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
 | 3     | `&&` `and`                                                           | Logical and                              | Left       |
 | 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
@@ -903,6 +916,8 @@ return [area = area];
 import shapes;
 print(shapes.area(2, 3)); // 6
 ```
+
+The built-in modules (`math`, `string` and the rest) and the modules an application registers are shared by every script, so they are closed: assigning to `math.pi` is an error (`A module cannot be changed (math)`), and so is reading a name the module does not have (`Module 'string' has no 'uper'`), where a plain map would give `nil`. The built-in functions are constants for the same reason: a script can neither assign to `print` nor declare a `print` of its own at the top level, though a parameter or a local variable may still be called `type`.
 
 ## Scope
 

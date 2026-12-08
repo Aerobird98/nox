@@ -1,0 +1,4 @@
+var f = fiber(fun() { yield 1; });
+print(f->done(), f(), f(), f->done(), done(f)); // Expect: false 1 nil true true
+try { f->cancel(); } else e { print(e.kind, e.message); } // Expect: name No method 'cancel' on a fiber
+try { f->done(1); } else e { print(e.message); } // Expect: Expect 1 argument to 'done' but got 2

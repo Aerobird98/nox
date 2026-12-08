@@ -15,8 +15,8 @@ class Counter {
 var c = Counter();
 c.next();
 c.next();
-var read = c->reader();
-print(read(), c->same(Counter()), c->dynamic("step"), c->double()); // Expect: 4 false 2 4
+var reader = c->reader();
+print(reader(), c->same(Counter()), c->dynamic("step"), c->double()); // Expect: 4 false 2 4
 
 // A subclass is inside too, and so is any other class.
 class Fast is Counter {

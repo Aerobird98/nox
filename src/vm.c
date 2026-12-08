@@ -531,7 +531,7 @@ static const char *describeType(Value value) {
         case OBJ_LIST:
             return "a list";
         case OBJ_MAP:
-            return AS_MAP(value)->kind == MAP_CLASS ? "a class" : AS_MAP(value)->kind == MAP_OBJECT ? "an object" : "a map";
+            return AS_MAP(value)->kind == MAP_CLASS ? "a class" : AS_MAP(value)->kind == MAP_OBJECT ? "an object" : AS_MAP(value)->kind == MAP_MODULE ? "a module" : "a map";
         case OBJ_FIBER:
             return "a fiber";
         case OBJ_RANGE:
@@ -899,9 +899,30 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
     return true;
 }
 
-// The error of reading or calling something an object or a class does not
-// have.
+// The name a module was registered under. Only for error messages: it
+// looks through every module.
+static const char *moduleName(VM *vm, ObjMap *map) {
+    for (int i = 0; i < vm->modules.capacity; i++) {
+        Field *field = &vm->modules.fields[i];
+        if (field->key != NULL && IS_MAP(field->value) && AS_MAP(field->value) == map) {
+            return field->key->chars;
+        }
+    }
+    return "?";
+}
+
+// The error of reading or calling something an object, a class or a module
+// does not have.
 static void memberError(VM *vm, ObjMap *map, Value key, const char *what) {
+    if (map->kind == MAP_MODULE) {
+        const char *module = moduleName(vm, map);
+        if (IS_STRING(key)) {
+            runtimeError(vm, "name", "Module '%s' has no '%s'", module, AS_STRING(key)->chars);
+        } else {
+            runtimeError(vm, "name", "Module '%s' has no such key", module);
+        }
+        return;
+    }
     const char *name = noxClassOf(map)->name->chars;
     if (map->kind == MAP_CLASS) {
         what = "function";
@@ -1626,6 +1647,9 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
         if (map->kind == MAP_CLASS) {
             return "A class cannot be changed";
         }
+        if (map->kind == MAP_MODULE) {
+            return "A module cannot be changed";
+        }
         if (map->kind == MAP_OBJECT) {
             // An object has the fields of its class, no more and no fewer.
             return noxMapReplace(vm, map, key, value) ? NULL : "No such field";
@@ -1740,6 +1764,7 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
         [OP_CLASS_INITIALIZER] = &&op_OP_CLASS_INITIALIZER,
         [OP_FIELDS_END] = &&op_OP_FIELDS_END,
         [OP_IS] = &&op_OP_IS,
+        [OP_IN] = &&op_OP_IN,
         [OP_CLOSURE] = &&op_OP_CLOSURE,
         [OP_YIELD] = &&op_OP_YIELD,
         [OP_RETURN] = &&op_OP_RETURN,
@@ -1769,7 +1794,7 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
 #define SYNC_IP()    (frame->ip = ip)
 
 // Whether [key] names a private member of [map], an object or a class.
-#define IS_HIDDEN(map, key) ((map)->kind != MAP_PLAIN && IS_STRING(key) && AS_STRING(key)->isPrivate)
+#define IS_HIDDEN(map, key) (((map)->kind == MAP_CLASS || (map)->kind == MAP_OBJECT) && IS_STRING(key) && AS_STRING(key)->isPrivate)
 
 // Hands a failed operator to the class of its operand, if that is an object
 // whose class defines it. Falls through when it is not one.
@@ -2421,6 +2446,10 @@ dispatch:
                         SYNC_IP(), runtimeError(vm, "type", "A class cannot be changed (%s)", noxClassOf(map)->name->chars);
                         goto handleError;
                     }
+                    if (map->kind == MAP_MODULE) {
+                        SYNC_IP(), runtimeError(vm, "type", "A module cannot be changed (%s)", moduleName(vm, map));
+                        goto handleError;
+                    }
                     MapEntry *entry = smallMapFind(map, PEEK2());
                     if (entry != NULL) {
                         noxBarrier(vm, PEEK1());
@@ -2851,6 +2880,8 @@ dispatch:
                     methods = vm->typeMethods[METHODS_LIST];
                 } else if (IS_NUMBER(receiver)) {
                     methods = vm->typeMethods[METHODS_NUMBER];
+                } else if (IS_FIBER(receiver)) {
+                    methods = vm->typeMethods[METHODS_FIBER];
                 }
                 if (IS_NIL(function) && methods != NULL) {
                     noxMapGet(methods, name, &function);
@@ -3024,6 +3055,46 @@ dispatch:
                 }
                 DROP();
                 vm->stackTop[-1] = BOOL_VAL(is);
+                DISPATCH();
+            }
+            CASE(OP_IN) {
+                Value value = PEEK2();
+                Value container = PEEK1();
+                bool found = false;
+                if (IS_LIST(container)) {
+                    ValueArray *items = &AS_LIST(container)->items;
+                    for (int i = 0; i < items->count && !found; i++) {
+                        found = noxValuesEqual(items->values[i], value);
+                    }
+                } else if (IS_MAP(container)) {
+                    Value ignored;
+                    found = !IS_NIL(value) && noxIsValidMapKey(value) && noxMapGet(AS_MAP(container), value, &ignored);
+                } else if (IS_STRING(container)) {
+                    if (!IS_STRING(value)) {
+                        SYNC_IP(), operandError(vm, "Only a string can be looked for in a string", value, 1, "left operand");
+                        goto handleError;
+                    }
+                    ObjString *whole = AS_STRING(container);
+                    ObjString *piece = AS_STRING(value);
+                    found = piece->length == 0;
+                    for (int i = 0; !found && i + piece->length <= whole->length; i++) {
+                        found = memcmp(whole->chars + i, piece->chars, (size_t)piece->length) == 0;
+                    }
+                } else if (IS_RANGE(container)) {
+                    ObjRange *range = AS_RANGE(container);
+                    if (IS_NUMBER(value)) {
+                        double number = AS_NUMBER(value);
+                        double steps = (number - range->start) / range->step;
+                        bool inside = range->step > 0 ? (number >= range->start && number < range->end)
+                                                      : (number <= range->start && number > range->end);
+                        found = inside && steps == floor(steps);
+                    }
+                } else {
+                    SYNC_IP(), operandError(vm, "Can only look in lists, maps, strings and ranges", container, 0, "right operand");
+                    goto handleError;
+                }
+                DROP();
+                vm->stackTop[-1] = BOOL_VAL(found);
                 DISPATCH();
             }
             CASE(OP_CLOSURE) {

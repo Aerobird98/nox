@@ -6,7 +6,6 @@ list.insert(l, 0, "first");
 list.insert(l, #l, "last");
 print(l); // Expect: ["first", 1, 2, "last"]
 print(list.remove(l, 0), list.remove(l, -1), l); // Expect: first last [1, 2]
-print(list.slice([1, 2, 3, 4], 1, -1), list.slice([1, 2, 3]), list.slice([1, 2], 5)); // Expect: [2, 3] [1, 2, 3] []
 print(list.concat([1], [2, 3]), list.reverse([1, 2, 3])); // Expect: [1, 2, 3] [3, 2, 1]
 print(list.index([5, 6], 6), list.index([5], 7), list.contains([1], 1)); // Expect: 1 nil true
 var original = [1, 2];

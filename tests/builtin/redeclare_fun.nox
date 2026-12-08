@@ -1,0 +1,1 @@
+fun range(n) { return n; } // Expect syntax error: 'range' is built in and cannot be declared again near 'range'.
