@@ -1,4 +1,9 @@
-/* The list module: adding, removing, finding and sorting the items of lists. Also the methods of lists (`items->push(1)`). */
+/* The list module: adding, removing, finding and sorting the items of
+   lists; also the methods of lists (`items->push(1)`).
+
+   Uses the inside of the VM (lib.h): sorting and copying work on the
+   items in place, where the public API would move each one through the
+   stack. */
 
 #include <limits.h>
 #include <math.h>
@@ -270,7 +275,7 @@ static int listSort(NoxVM *vm, int argc) {
     return 1;
 }
 
-static const LibFunction listFunctions[] = {
+static const NoxFunction listFunctions[] = {
     {"push", listPush, 1, -1},
     {"pop", listPop, 1, 1},
     {"insert", listInsert, 3, 3},
@@ -284,6 +289,6 @@ static const LibFunction listFunctions[] = {
 };
 
 void nox_open_list(NoxVM *vm) {
-    noxLibNewModule(vm, "list", listFunctions);
+    nox_new_library(vm, "list", listFunctions);
     nox_register_module(vm, "list");
 }

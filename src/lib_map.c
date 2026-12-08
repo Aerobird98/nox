@@ -1,4 +1,8 @@
-/* The map module: the keys and values of maps. Also the methods of plain maps (`ages->keys()`). */
+/* The map module: the keys and values of maps; also the methods of plain
+   maps (`ages->keys()`).
+
+   Uses the inside of the VM (lib.h): it walks and copies entries in
+   place and has to tell plain maps from objects, classes and modules. */
 
 #include <limits.h>
 #include <math.h>
@@ -72,7 +76,7 @@ static int mapCopy(NoxVM *vm, int argc) {
     return 1;
 }
 
-static const LibFunction mapFunctions[] = {
+static const NoxFunction mapFunctions[] = {
     {"keys", mapKeys, 1, 1},
     {"values", mapValues, 1, 1},
     {"remove", mapRemove, 2, 2},
@@ -81,6 +85,6 @@ static const LibFunction mapFunctions[] = {
 };
 
 void nox_open_map(NoxVM *vm) {
-    noxLibNewModule(vm, "map", mapFunctions);
+    nox_new_library(vm, "map", mapFunctions);
     nox_register_module(vm, "map");
 }

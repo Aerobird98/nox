@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  45
+#define NOX_VERSION_MINOR  46
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.45.0"
+#define NOX_VERSION_STRING "0.46.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -145,6 +145,19 @@ void nox_open_string(NoxVM *vm);
 void nox_open_list(NoxVM *vm);
 void nox_open_map(NoxVM *vm);
 void nox_open_gc(NoxVM *vm);
+/* One function of a library: its name, the C function and how many
+   arguments it takes (see nox_set_arity; a max of -1 is any number). */
+typedef struct NoxFunction {
+    const char *name;
+    NoxCFunction function;
+    int min;
+    int max;
+} NoxFunction;
+/* Push a new map holding [functions], a table ended by an entry whose name
+   is NULL. Errors name each function "name.function". Add anything else
+   the module has (constants, say) and hand it to nox_register_module: this
+   is how the built-in modules are made (src/lib_math.c is a short one). */
+void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions);
 /* Pop a value and make it importable as module [name]: `import name;`
    then gives it without asking the loader. The modules named string, list,
    map and math also hold the methods of those types (math: of numbers):
@@ -333,6 +346,15 @@ bool nox_set_field(NoxVM *vm, int index, const char *name);
 /* Pop a value and append it to a list. False if it is not a list, or there
    is no memory for it to grow. */
 bool nox_append(NoxVM *vm, int index);
+/* Pop a value and put it into a list at [position], moving what was there
+   and after it one place on. A negative position counts from the end and
+   the length itself appends. False, with the value still popped, for a
+   position outside the list or a value that is not a list. */
+bool nox_insert(NoxVM *vm, int index, int position);
+/* Take the item at [position] out of a list and push it; the items after
+   it move one place back. Pushes nil and returns false if there is no such
+   item. */
+bool nox_remove(NoxVM *vm, int index, int position);
 /* Iterate a list (by index) or a map (in insertion order): pop a key (start
    with nil) and push the next key and value. Returns false, pushing nothing,
    at the end. Do not add or remove map keys while iterating. */
@@ -353,6 +375,15 @@ bool nox_fiber_done(NoxVM *vm, int index); /* Finished: returned or failed. */
 /* Argument checks for native functions: on a mismatch they report an error
    (raised when the native returns) and return a zero value. */
 double nox_check_number(NoxVM *vm, int arg);
+/* A number without a fraction that fits an int; 0 on a mismatch. */
+int nox_check_integer(NoxVM *vm, int arg);
+/* The same for an argument that may be left out or nil: [fallback] then. */
+double nox_opt_number(NoxVM *vm, int arg, double fallback);
+int nox_opt_integer(NoxVM *vm, int arg, int fallback);
+/* Whether an error is waiting to be raised when the native returns: a check
+   has failed or nox_error was called. For a native that would rather not
+   go on with the zero values the checks gave it. */
+bool nox_has_error(NoxVM *vm);
 const char *nox_check_string(NoxVM *vm, int arg, size_t *length);
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
 
