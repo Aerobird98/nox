@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  44
+#define NOX_VERSION_MINOR  45
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.44.0"
+#define NOX_VERSION_STRING "0.45.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -135,6 +135,16 @@ void nox_open_base(NoxVM *vm);
 /* The base library plus type, str, num and assert, and the modules math,
    string, list and map (scripts load them with `import math;` etc.). */
 void nox_open_libs(NoxVM *vm);
+/* The parts nox_open_libs is made of, for a host that wants only some:
+   nox_open_core opens the base functions and type, str, num, assert, fiber
+   and done; each of the others registers one module. A script that imports
+   a module the host left out gets the error of a module that is not there. */
+void nox_open_core(NoxVM *vm);
+void nox_open_math(NoxVM *vm);
+void nox_open_string(NoxVM *vm);
+void nox_open_list(NoxVM *vm);
+void nox_open_map(NoxVM *vm);
+void nox_open_gc(NoxVM *vm);
 /* Pop a value and make it importable as module [name]: `import name;`
    then gives it without asking the loader. The modules named string, list,
    map and math also hold the methods of those types (math: of numbers):

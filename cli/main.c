@@ -310,7 +310,7 @@ int main(int argc, const char *argv[]) {
     NoxResult result = NOX_OK;
 
     if (argc == 1) {
-        printf("%s %s Copyright (c) 2020-2023 Aerobird98\n", argv[0], NOX_VERSION_STRING);
+        printf("%s %s Copyright (c) 2020-2026 Aerobird98\n", argv[0], NOX_VERSION_STRING);
         result = repl(vm);
     } else {
         setModuleDirectory(argv[1]);

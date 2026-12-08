@@ -891,6 +891,30 @@ static void testClosedModules(void) {
     nox_free(vm);
 }
 
+static void testChosenLibraries(void) {
+    // A host opens only the modules it wants its scripts to have.
+    NoxVM *vm = newTestVM();
+    nox_open_core(vm);
+    nox_open_string(vm);
+
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import string; print(string.upper(\"a\"), \"b\"->upper(), type(1));") == NOX_OK);
+    CHECK(strcmp(output, "A B number\n") == 0);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import math;") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "math") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "[1]->push(2);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "This value has no methods (got a list)") != NULL);
+
+    // One more can be opened later.
+    nox_open_list(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var l = [1]; l->push(2); print(l);") == NOX_OK);
+    CHECK(strcmp(output, "[1, 2]\n") == 0);
+    nox_free(vm);
+}
+
 static void testOperators(void) {
     // Operator functions run for values the host hands over as well.
     NoxVM *vm = newTestVM();
@@ -1523,6 +1547,7 @@ int main(void) {
     testClasses();
     testTypeMethods();
     testOperators();
+    testChosenLibraries();
     testClosedModules();
     testNativeClosures();
     testNativeArity();

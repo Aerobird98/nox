@@ -16,7 +16,7 @@ try { enemy(); } else error { print(error.message); } // Expect: Can only call f
 try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is' must be a class (got a number)
 
 // The map module reads an object like a map, and a copy is a plain map.
-print(map.keys(enemy), map.has(enemy, "hp")); // Expect: ["hp"] true
+print(map.keys(enemy), "hp" in enemy); // Expect: ["hp"] true
 var copy = map.copy(enemy);
 copy.speed = 1;
 print(type(copy), copy); // Expect: map ["hp" = 10, "speed" = 1]
