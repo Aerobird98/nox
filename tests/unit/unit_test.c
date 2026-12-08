@@ -1,0 +1,790 @@
+/*
+ * Tests for the inside of Nox: what the public API (tests/api) and the
+ * scripts in tests/ cannot see. Built against the headers of src/ and run
+ * by `make test`.
+ *
+ * The bytecode tests pin down what the compiler emits. They are meant to
+ * break when the compiler changes what it emits for a piece of code: look
+ * at the new listing, and if it is what was intended, update the test.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "nox.h"
+
+#include "chunk.h"
+#include "debug.h"
+#include "object.h"
+#include "vm.h"
+
+static int failures = 0;
+static int checks = 0;
+
+#define CHECK(condition)                                                     \
+    do {                                                                     \
+        checks++;                                                            \
+        if (!(condition)) {                                                  \
+            failures++;                                                      \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #condition);                                             \
+        }                                                                    \
+    } while (0)
+
+/* Compiling a piece of source and listing its bytecode. */
+
+static char errors[1024];
+
+static void captureError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    size_t used = strlen(errors);
+    snprintf(errors + used, sizeof(errors) - used, "%d: %s\n", line, message);
+}
+
+static void ignoreWrite(NoxVM *vm, const char *text) {
+}
+
+static NoxVM *openVM(void) {
+    NoxConfig config;
+    nox_init_config(&config);
+    config.write = ignoreWrite;
+    config.error = captureError;
+    errors[0] = '\0';
+    // No libraries: the globals of a test then number from zero.
+    return nox_new(&config);
+}
+
+// The function called [name] among the constants of [function], however
+// deep; NULL when there is none. An empty name is [function] itself.
+static ObjFunction *findFunction(ObjFunction *function, const char *name) {
+    if (name[0] == '\0') {
+        return function;
+    }
+    for (int i = 0; i < function->chunk.constants.count; i++) {
+        Value constant = function->chunk.constants.values[i];
+        if (!IS_FUNCTION(constant)) {
+            continue;
+        }
+        ObjFunction *inner = AS_FUNCTION(constant);
+        if (inner->identifier != NULL && strcmp(inner->identifier->chars, name) == 0) {
+            return inner;
+        }
+        inner = findFunction(inner, name);
+        if (inner != NULL) {
+            return inner;
+        }
+    }
+    return NULL;
+}
+
+// The disassembler's listing made easy to write down in a test: the line
+// number column and the "OP_" prefix dropped, runs of spaces made one, and
+// instructions separated by "; " instead of new lines. With [operands]
+// false only the names of the instructions are left.
+static void tidyListing(const char *listing, bool operands, char *out, size_t size) {
+    size_t used = 0;
+    out[0] = '\0';
+
+    while (*listing != '\0') {
+        const char *end = strchr(listing, '\n');
+        size_t length = (end != NULL) ? (size_t)(end - listing) : strlen(listing);
+        char line[512];
+        snprintf(line, sizeof(line), "%.*s", (int)length, listing);
+        listing += length + ((end != NULL) ? 1 : 0);
+
+        // "0004    | OP_ADD_CONST     1 '2'": offset, line, name, operands.
+        // The upvalue lines of OP_CLOSURE have "|" for a line and no name.
+        char *name = strstr(line, "OP_");
+        if (name == NULL) {
+            if (!operands) {
+                continue;
+            }
+            name = strchr(line, '|');
+            name = (name != NULL) ? name + 1 : line;
+        } else {
+            name += 3;
+        }
+
+        if (used > 0) {
+            used += (size_t)snprintf(out + used, size - used, operands ? "; " : " ");
+        }
+        if (operands) {
+            used += (size_t)snprintf(out + used, size - used, "%.4s", line);
+        }
+        bool space = operands;
+        for (char *c = name; *c != '\0' && used < size - 2; c++) {
+            if (*c == ' ') {
+                if (!operands) {
+                    break;
+                }
+                space = true;
+                continue;
+            }
+            if (space) {
+                out[used++] = ' ';
+                space = false;
+            }
+            out[used++] = *c;
+        }
+        out[used] = '\0';
+    }
+}
+
+static char listed[8192];
+
+// Compile [source] and list the function called [name] in it ("" for the
+// top level) into [listed]. A syntax error lists as "error".
+static const char *list(const char *source, const char *name, bool operands) {
+    static char raw[8192];
+    NoxVM *vm = openVM();
+
+    snprintf(listed, sizeof(listed), "error");
+    if (nox_load(vm, "unit", source) == NOX_OK) {
+        ObjFunction *function = findFunction(AS_CLOSURE(vm->stackTop[-1])->function, name);
+        if (function != NULL) {
+            noxListChunk(vm, &function->chunk, raw, sizeof(raw));
+            tidyListing(raw, operands, listed, sizeof(listed));
+        } else {
+            snprintf(listed, sizeof(listed), "no function '%s'", name);
+        }
+    }
+
+    nox_free(vm);
+    return listed;
+}
+
+static void checkListing(const char *file, int line, const char *source, const char *name, bool operands, const char *expected) {
+    const char *actual = list(source, name, operands);
+    checks++;
+    if (strcmp(actual, expected) != 0) {
+        failures++;
+        fprintf(stderr, "%s:%d: bytecode of `%s`%s%s differs\n  expected: %s\n  actual:   %s\n", file, line, source,
+                name[0] != '\0' ? " in " : "", name, expected, actual);
+        if (errors[0] != '\0') {
+            fprintf(stderr, "  %s", errors);
+        }
+    }
+}
+
+// The names of the instructions [source] compiles to at the top level.
+#define CODE(source, expected) checkListing(__FILE__, __LINE__, source, "", false, expected)
+// The same for the function called [name] in [source].
+#define CODE_IN(source, name, expected) checkListing(__FILE__, __LINE__, source, name, false, expected)
+// The whole listing: offsets and operands too.
+#define LISTING(source, expected) checkListing(__FILE__, __LINE__, source, "", true, expected)
+#define LISTING_IN(source, name, expected) checkListing(__FILE__, __LINE__, source, name, true, expected)
+
+static void testBytecode(void) {
+    // Literals and expression statements.
+    LISTING("1;",
+            "0000 CONSTANT 0 '1'; "
+            "0003 POP; "
+            "0004 NIL; "
+            "0005 RETURN");
+    CODE("nil; true; false;",
+            "NIL POP TRUE POP FALSE POP NIL RETURN");
+    LISTING("var s = \"a\";",
+            "0000 CONSTANT 0 'a'; "
+            "0003 DEFINE_GLOBAL 0 's'; "
+            "0006 NIL; "
+            "0007 RETURN");
+
+    // A number constant on the right of + - * and the comparisons is folded
+    // into the instruction; anything else is not.
+    CODE("var a = 1; a + 2; a - 2; a * 2;",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST POP GET_GLOBAL SUBTRACT_CONST POP GET_GLOBAL "
+            "MULTIPLY_CONST POP NIL RETURN");
+    CODE("var a = 1; a < 2; a <= 2; a > 2; a >= 2;",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL LESS_CONST POP GET_GLOBAL LESS_EQUAL_CONST POP GET_GLOBAL "
+            "GREATER_CONST POP GET_GLOBAL GREATER_EQUAL_CONST POP NIL RETURN");
+    CODE("var a = 1; a / 2; a == 2; a != 2;",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL CONSTANT DIVIDE POP GET_GLOBAL CONSTANT EQUAL POP "
+            "GET_GLOBAL CONSTANT NOT_EQUAL POP NIL RETURN");
+    CODE("var a = 1; 2 + a; a + \"s\"; a < \"s\"; a + a;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT GET_GLOBAL ADD POP GET_GLOBAL CONSTANT ADD POP GET_GLOBAL "
+            "CONSTANT LESS POP GET_GLOBAL GET_GLOBAL ADD POP NIL RETURN");
+    LISTING("var a = 1; a + 2;",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 ADD_CONST 1 '2'; "
+            "0012 POP; "
+            "0013 NIL; "
+            "0014 RETURN");
+    CODE("var a = 1; a & 1; a | 1; a ^ 1; a << 1; a >> 1;",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL CONSTANT BIT_AND POP GET_GLOBAL CONSTANT BIT_OR POP "
+            "GET_GLOBAL CONSTANT BIT_XOR POP GET_GLOBAL CONSTANT SHIFT_LEFT POP GET_GLOBAL CONSTANT "
+            "SHIFT_RIGHT POP NIL RETURN");
+    CODE("var a = 1; -a; !a; ~a; #a; a .. \"s\";",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL NEGATE POP GET_GLOBAL NOT POP GET_GLOBAL BIT_NOT POP "
+            "GET_GLOBAL LENGTH POP GET_GLOBAL CONSTANT CONCAT POP NIL RETURN");
+
+    // An assignment whose value is not used pops it in the same instruction.
+    CODE("var a = 1; a = 2;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL_POP NIL RETURN");
+    CODE("var a = 1; var b = a = 2;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL DEFINE_GLOBAL NIL RETURN");
+    LISTING("{ var a = 1; a = 2; var b = a = 3; }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 CONSTANT 1 '2'; "
+            "0006 SET_LOCAL_POP 1 'a'; "
+            "0008 CONSTANT 2 '3'; "
+            "0011 SET_LOCAL 1 'a'; "
+            "0013 POP; "
+            "0014 POP; "
+            "0015 NIL; "
+            "0016 RETURN");
+    CODE_IN("fun f() { var x = 1; fun g() { x = 2; } }", "g",
+            "CONSTANT SET_UPVALUE_POP NIL RETURN");
+    CODE_IN("fun f() { var x = 1; fun g() { var y = x = 2; } }", "g",
+            "CONSTANT SET_UPVALUE POP NIL RETURN");
+    CODE("var a = 1; a += 2;",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST SET_GLOBAL_POP NIL RETURN");
+    LISTING("{ var i = 0; i = i + 1; i += 1; }",
+            "0000 CONSTANT 0 '0'; "
+            "0003 GET_LOCAL 1 'i'; "
+            "0005 ADD_CONST 1 '1'; "
+            "0008 SET_LOCAL_POP 1 'i'; "
+            "0010 GET_LOCAL 1 'i'; "
+            "0012 ADD_CONST 2 '1'; "
+            "0015 SET_LOCAL_POP 1 'i'; "
+            "0017 POP; "
+            "0018 NIL; "
+            "0019 RETURN");
+
+    // Short circuits leave the deciding value and jump over the other side.
+    LISTING("var a = 1; var b = a and 2; var c = a or 2;",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 AND 9 -> 16; "
+            "0012 POP; "
+            "0013 CONSTANT 1 '2'; "
+            "0016 DEFINE_GLOBAL 1 'b'; "
+            "0019 GET_GLOBAL 0 'a'; "
+            "0022 OR 22 -> 29; "
+            "0025 POP; "
+            "0026 CONSTANT 2 '2'; "
+            "0029 DEFINE_GLOBAL 2 'c'; "
+            "0032 NIL; "
+            "0033 RETURN");
+
+    // Conditions pop their value as they jump.
+    LISTING("var a = 1; if a { a = 2; }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 JUMP_IF_FALSE 9 -> 21; "
+            "0012 CONSTANT 1 '2'; "
+            "0015 SET_GLOBAL_POP 0 'a'; "
+            "0018 JUMP 18 -> 21; "
+            "0021 NIL; "
+            "0022 RETURN");
+    LISTING("var a = 1; if a { a = 2; } else { a = 3; }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 JUMP_IF_FALSE 9 -> 21; "
+            "0012 CONSTANT 1 '2'; "
+            "0015 SET_GLOBAL_POP 0 'a'; "
+            "0018 JUMP 18 -> 27; "
+            "0021 CONSTANT 2 '3'; "
+            "0024 SET_GLOBAL_POP 0 'a'; "
+            "0027 NIL; "
+            "0028 RETURN");
+    LISTING("var a = 1; if a < 2 { a = 2; }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 LESS_CONST 1 '2'; "
+            "0012 JUMP_IF_FALSE 12 -> 24; "
+            "0015 CONSTANT 2 '2'; "
+            "0018 SET_GLOBAL_POP 0 'a'; "
+            "0021 JUMP 21 -> 24; "
+            "0024 NIL; "
+            "0025 RETURN");
+    LISTING("var b = if true { 2 } else { 3 };",
+            "0000 TRUE; "
+            "0001 JUMP_IF_FALSE 1 -> 10; "
+            "0004 CONSTANT 0 '2'; "
+            "0007 JUMP 7 -> 13; "
+            "0010 CONSTANT 1 '3'; "
+            "0013 DEFINE_GLOBAL 0 'b'; "
+            "0016 NIL; "
+            "0017 RETURN");
+
+    // Loops: the condition, the body, and a jump back to the condition.
+    LISTING("var a = 0; for a < 3 { a = a + 1; }",
+            "0000 CONSTANT 0 '0'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 LESS_CONST 1 '3'; "
+            "0012 JUMP_IF_FALSE 12 -> 27; "
+            "0015 GET_GLOBAL 0 'a'; "
+            "0018 ADD_CONST 2 '1'; "
+            "0021 SET_GLOBAL_POP 0 'a'; "
+            "0024 LOOP 24 -> 6; "
+            "0027 NIL; "
+            "0028 RETURN");
+    LISTING("for { break; }",
+            "0000 TRUE; "
+            "0001 JUMP_IF_FALSE 1 -> 10; "
+            "0004 JUMP 4 -> 10; "
+            "0007 LOOP 7 -> 0; "
+            "0010 NIL; "
+            "0011 RETURN");
+    LISTING("var a = 0; for a { continue; }",
+            "0000 CONSTANT 0 '0'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 JUMP_IF_FALSE 9 -> 18; "
+            "0012 JUMP 12 -> 15; "
+            "0015 LOOP 15 -> 6; "
+            "0018 NIL; "
+            "0019 RETURN");
+    LISTING("var a = 0; for a < 3 { } else { 1; }",
+            "0000 CONSTANT 0 '0'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 LESS_CONST 1 '3'; "
+            "0012 JUMP_IF_FALSE 12 -> 30; "
+            "0015 GET_GLOBAL 0 'a'; "
+            "0018 LESS_CONST 1 '3'; "
+            "0021 JUMP_IF_FALSE 21 -> 27; "
+            "0024 LOOP 24 -> 15; "
+            "0027 JUMP 27 -> 34; "
+            "0030 CONSTANT 2 '1'; "
+            "0033 POP; "
+            "0034 NIL; "
+            "0035 RETURN");
+    LISTING("for x in [1, 2] { }",
+            "0000 NEW_LIST; "
+            "0001 CONSTANT 0 '1'; "
+            "0004 LIST_APPEND; "
+            "0005 CONSTANT 1 '2'; "
+            "0008 LIST_APPEND; "
+            "0009 CONSTANT 2 '0'; "
+            "0012 FOR_ITER 1 1 -> 26; "
+            "0017 POP; "
+            "0018 FOR_ITER 1 1 -> 26; "
+            "0023 LOOP 23 -> 17; "
+            "0026 POP; "
+            "0027 POP; "
+            "0028 NIL; "
+            "0029 RETURN");
+    LISTING("var l = for x in [1] { x };",
+            "0000 NEW_LIST; "
+            "0001 NEW_LIST; "
+            "0002 CONSTANT 0 '1'; "
+            "0005 LIST_APPEND; "
+            "0006 CONSTANT 1 '0'; "
+            "0009 FOR_ITER 2 1 -> 29; "
+            "0014 GET_LOCAL 1; "
+            "0016 GET_LOCAL 4 'x'; "
+            "0018 LIST_APPEND; "
+            "0019 POP; "
+            "0020 POP; "
+            "0021 FOR_ITER 2 1 -> 29; "
+            "0026 LOOP 26 -> 14; "
+            "0029 POP; "
+            "0030 POP; "
+            "0031 DEFINE_GLOBAL 0 'l'; "
+            "0034 NIL; "
+            "0035 RETURN");
+
+    // Blocks pop their variables; a captured one is closed instead.
+    CODE("{ var a = 1; { var b = 2; } }",
+            "CONSTANT CONSTANT POP POP NIL RETURN");
+    LISTING("{ var a = 1; var f = fun() { return a; }; }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 CLOSURE 1 '<fun anonymous>'; "
+            "0006 1 local; "
+            "0008 POP; "
+            "0009 CLOSE_UPVALUE; "
+            "0010 NIL; "
+            "0011 RETURN");
+    LISTING("{ var a = 1; { var b = 2; var f = fun() { return b; }; } }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 CONSTANT 1 '2'; "
+            "0006 CLOSURE 2 '<fun anonymous>'; "
+            "0009 2 local; "
+            "0011 POP; "
+            "0012 CLOSE_UPVALUE; "
+            "0013 POP; "
+            "0014 NIL; "
+            "0015 RETURN");
+    LISTING("for x in [1, 2] { fun g() { return x; } }",
+            "0000 NEW_LIST; "
+            "0001 CONSTANT 0 '1'; "
+            "0004 LIST_APPEND; "
+            "0005 CONSTANT 1 '2'; "
+            "0008 LIST_APPEND; "
+            "0009 CONSTANT 2 '0'; "
+            "0012 FOR_ITER 1 1 -> 32; "
+            "0017 CLOSURE 3 '<fun g>'; "
+            "0020 3 local; "
+            "0022 POP; "
+            "0023 CLOSE_UPVALUE; "
+            "0024 FOR_ITER 1 1 -> 32; "
+            "0029 LOOP 29 -> 17; "
+            "0032 POP; "
+            "0033 POP; "
+            "0034 NIL; "
+            "0035 RETURN");
+
+    // Functions and closures.
+    LISTING("fun f() { }",
+            "0000 CLOSURE 0 '<fun f>'; "
+            "0003 DEFINE_GLOBAL 0 'f'; "
+            "0006 NIL; "
+            "0007 RETURN");
+    LISTING_IN("fun f() { }", "f",
+            "0000 NIL; "
+            "0001 RETURN");
+    LISTING_IN("fun f() { return; }", "f",
+            "0000 NIL; "
+            "0001 RETURN; "
+            "0002 NIL; "
+            "0003 RETURN");
+    LISTING_IN("fun f(a, b) { return a + b; }", "f",
+            "0000 GET_LOCAL 1 'a'; "
+            "0002 GET_LOCAL 2 'b'; "
+            "0004 ADD; "
+            "0005 RETURN; "
+            "0006 POP; "
+            "0007 POP; "
+            "0008 NIL; "
+            "0009 RETURN");
+    LISTING("var f = fun(a) { return a; };",
+            "0000 CLOSURE 0 '<fun anonymous>'; "
+            "0003 DEFINE_GLOBAL 0 'f'; "
+            "0006 NIL; "
+            "0007 RETURN");
+    LISTING_IN("fun f() { var x = 1; fun g() { return x; } return g; }", "f",
+            "0000 CONSTANT 0 '1'; "
+            "0003 CLOSURE 1 '<fun g>'; "
+            "0006 1 local; "
+            "0008 GET_LOCAL 2 'g'; "
+            "0010 RETURN; "
+            "0011 POP; "
+            "0012 CLOSE_UPVALUE; "
+            "0013 NIL; "
+            "0014 RETURN");
+    LISTING_IN("fun f() { var x = 1; fun g() { return x; } return g; }", "g",
+            "0000 GET_UPVALUE 0 'x'; "
+            "0002 RETURN; "
+            "0003 NIL; "
+            "0004 RETURN");
+    LISTING_IN("fun f() { var x = 1; fun g() { fun h() { return x; } } }", "g",
+            "0000 CLOSURE 0 '<fun h>'; "
+            "0003 0 upvalue; "
+            "0005 POP; "
+            "0006 NIL; "
+            "0007 RETURN");
+    LISTING_IN("fun f() { var x = 1; fun g() { fun h() { return x; } } }", "h",
+            "0000 GET_UPVALUE 0 'x'; "
+            "0002 RETURN; "
+            "0003 NIL; "
+            "0004 RETURN");
+    CODE_IN("fun f() { yield 1; }", "f",
+            "CONSTANT YIELD POP NIL RETURN");
+
+    // Lists, maps, fields and calls.
+    CODE("var l = [1, 2]; l[0]; l[0] = 3; l[0:1];",
+            "NEW_LIST CONSTANT LIST_APPEND CONSTANT LIST_APPEND DEFINE_GLOBAL GET_GLOBAL CONSTANT "
+            "GET_GUARDED POP GET_GLOBAL CONSTANT CONSTANT SET_GUARDED POP GET_GLOBAL CONSTANT CONSTANT "
+            "SLICE POP NIL RETURN");
+    CODE("var m = [\"a\" = 1]; m.a; m.a = 2; m[\"a\"];",
+            "NEW_MAP CONSTANT CONSTANT MAP_INSERT DEFINE_GLOBAL GET_GLOBAL GET_FIELD POP GET_GLOBAL "
+            "CONSTANT SET_FIELD POP GET_GLOBAL CONSTANT GET_GUARDED POP NIL RETURN");
+    LISTING("var m = [=]; m.f(1); m->f(1);",
+            "0000 NEW_MAP; "
+            "0001 DEFINE_GLOBAL 0 'm'; "
+            "0004 GET_GLOBAL 0 'm'; "
+            "0007 GET_FIELD 0 'f'; "
+            "0010 CONSTANT 3 '1'; "
+            "0013 CALL 1; "
+            "0015 POP; "
+            "0016 GET_GLOBAL 0 'm'; "
+            "0019 METHOD 4 'f'; "
+            "0022 CONSTANT 7 '1'; "
+            "0025 CALL 2; "
+            "0027 POP; "
+            "0028 NIL; "
+            "0029 RETURN");
+    CODE("var l = [1]; l[0] += 1;",
+            "NEW_LIST CONSTANT LIST_APPEND DEFINE_GLOBAL GET_GLOBAL CONSTANT DUP2 GET_GUARDED ADD_CONST "
+            "SET_INDEX POP NIL RETURN");
+    CODE("var m = [=]; m.a += 1;",
+            "NEW_MAP DEFINE_GLOBAL GET_GLOBAL DUP GET_FIELD ADD_CONST SET_FIELD POP NIL RETURN");
+    LISTING("var a, b = [1, 2];",
+            "0000 NEW_LIST; "
+            "0001 CONSTANT 0 '1'; "
+            "0004 LIST_APPEND; "
+            "0005 CONSTANT 1 '2'; "
+            "0008 LIST_APPEND; "
+            "0009 UNPACK 2; "
+            "0011 DEFINE_GLOBAL 1 'b'; "
+            "0014 DEFINE_GLOBAL 0 'a'; "
+            "0017 NIL; "
+            "0018 RETURN");
+    CODE("var a = 1; a is 2; a in [1];",
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL CONSTANT IS POP GET_GLOBAL NEW_LIST CONSTANT LIST_APPEND "
+            "IN POP NIL RETURN");
+
+    // Strings with values in them.
+    LISTING("var s = \"a %(1) b\";",
+            "0000 CONSTANT 0 'a '; "
+            "0003 CONSTANT 1 '1'; "
+            "0006 STRINGIFY; "
+            "0007 CONCAT; "
+            "0008 CONSTANT 2 ' b'; "
+            "0011 CONCAT; "
+            "0012 DEFINE_GLOBAL 0 's'; "
+            "0015 NIL; "
+            "0016 RETURN");
+    LISTING("var s = \"%(1:8.2)\";",
+            "0000 CONSTANT 0 ''; "
+            "0003 CONSTANT 1 '1'; "
+            "0006 FORMAT 8.2; "
+            "0010 CONCAT; "
+            "0011 DEFINE_GLOBAL 0 's'; "
+            "0014 NIL; "
+            "0015 RETURN");
+
+    // Chained comparisons keep the middle operand for the next one.
+    CODE("var a = 1; var b = 1 < a < 3;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT GET_GLOBAL DUP2 LESS SET_LOCAL POP GET_LOCAL JUMP_IF_FALSE "
+            "CONSTANT LESS SET_LOCAL POP JUMP POP DEFINE_GLOBAL NIL RETURN");
+
+    // match is a chain of comparisons with the subject.
+    LISTING("var a = 1; match a { 1 { 2; } 3, 4 { 5; } } else { 6; }",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 GET_LOCAL 1; "
+            "0011 CONSTANT 1 '1'; "
+            "0014 EQUAL; "
+            "0015 AND 15 -> 26; "
+            "0018 POP; "
+            "0019 CONSTANT 2 '2'; "
+            "0022 POP; "
+            "0023 JUMP 23 -> 59; "
+            "0026 POP; "
+            "0027 GET_LOCAL 1; "
+            "0029 CONSTANT 3 '3'; "
+            "0032 EQUAL; "
+            "0033 OR 33 -> 46; "
+            "0036 POP; "
+            "0037 GET_LOCAL 1; "
+            "0039 CONSTANT 4 '4'; "
+            "0042 EQUAL; "
+            "0043 AND 43 -> 54; "
+            "0046 POP; "
+            "0047 CONSTANT 5 '5'; "
+            "0050 POP; "
+            "0051 JUMP 51 -> 59; "
+            "0054 POP; "
+            "0055 CONSTANT 6 '6'; "
+            "0058 POP; "
+            "0059 POP; "
+            "0060 NIL; "
+            "0061 RETURN");
+    LISTING("match { true { 1; } }",
+            "0000 TRUE; "
+            "0001 AND 1 -> 12; "
+            "0004 POP; "
+            "0005 CONSTANT 0 '1'; "
+            "0008 POP; "
+            "0009 JUMP 9 -> 13; "
+            "0012 POP; "
+            "0013 NIL; "
+            "0014 RETURN");
+
+    // try, import and classes.
+    LISTING("try { 1; } else e { 2; }",
+            "0000 TRY 0 -> 11; "
+            "0003 CONSTANT 0 '1'; "
+            "0006 POP; "
+            "0007 END_TRY; "
+            "0008 JUMP 8 -> 16; "
+            "0011 CONSTANT 1 '2'; "
+            "0014 POP; "
+            "0015 POP; "
+            "0016 NIL; "
+            "0017 RETURN");
+    LISTING("import math;",
+            "0000 IMPORT 0 'math'; "
+            "0003 DEFINE_GLOBAL 0 'math'; "
+            "0006 NIL; "
+            "0007 RETURN");
+    LISTING("class A { } class B is A { }",
+            "0000 CLASS 0 'A'; "
+            "0003 DEFINE_GLOBAL 0 'A'; "
+            "0006 CLASS 1 'B'; "
+            "0009 GET_GLOBAL 0 'A'; "
+            "0012 INHERIT; "
+            "0013 DEFINE_GLOBAL 1 'B'; "
+            "0016 NIL; "
+            "0017 RETURN");
+    LISTING("class A { var x = 1; var _p; fun init(self) { self.x = 2; self._p = 3; } }",
+            "0000 CLASS 0 'A'; "
+            "0003 CONSTANT 1 '1'; "
+            "0006 CLASS_FIELD 2 'x'; "
+            "0009 NIL; "
+            "0010 CLASS_FIELD 3 '_p'; "
+            "0013 CLOSURE 4 '<fun init>'; "
+            "0016 CLASS_METHOD 5 'init'; "
+            "0019 DEFINE_GLOBAL 0 'A'; "
+            "0022 NIL; "
+            "0023 RETURN");
+    LISTING_IN("class A { var x = 1; var _p; fun init(self) { self.x = 2; self._p = 3; } }", "init",
+            "0000 GET_LOCAL 1 'self'; "
+            "0002 CONSTANT 3 '2'; "
+            "0005 SET_FIELD 0 'x'; "
+            "0008 POP; "
+            "0009 GET_LOCAL 1 'self'; "
+            "0011 CONSTANT 7 '3'; "
+            "0014 SET_FIELD 4 '_p'; "
+            "0017 POP; "
+            "0018 POP; "
+            "0019 GET_LOCAL 1; "
+            "0021 RETURN");
+
+    // A syntax error compiles to nothing.
+    CODE("var;",
+            "error");
+    CODE("1 +;",
+            "error");
+}
+
+/* What must hold for any bytecode, checked on every script given. */
+
+static char *readFile(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return NULL;
+    }
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    rewind(file);
+    char *text = (char *)malloc((size_t)size + 1);
+    size_t read = fread(text, 1, (size_t)size, file);
+    text[read] = '\0';
+    fclose(file);
+    return text;
+}
+
+static int functionsChecked = 0;
+
+// Fails the test of [path] once, saying what is wrong with [function].
+#define SOUND(condition)                                                                            \
+    do {                                                                                            \
+        if (sound && !(condition)) {                                                                \
+            sound = false;                                                                          \
+            fprintf(stderr, "%s: function '%s': not true: %s\n", path,                              \
+                    function->identifier != NULL ? function->identifier->chars : "", #condition);   \
+        }                                                                                           \
+    } while (0)
+
+static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
+    Chunk *chunk = &function->chunk;
+    int count = chunk->code.count;
+    bool sound = true;
+    functionsChecked++;
+
+    // The listing takes some 60 characters an instruction at most.
+    size_t size = (size_t)count * 96 + 256;
+    char *listing = (char *)malloc(size);
+    bool *starts = (bool *)calloc((size_t)count + 1, sizeof(bool));
+    noxListChunk(vm, chunk, listing, size);
+
+    SOUND(count > 0);
+    SOUND(chunk->lines.count == count);
+    SOUND(strlen(listing) < size - 1);
+    SOUND(strstr(listing, "Unknown opcode") == NULL);
+    SOUND(function->arity >= 0 && function->maxSlots > function->arity);
+
+    // First where the instructions start, and that the last one returns.
+    const char *last = NULL;
+    for (const char *line = listing; sound && *line != '\0'; line = strchr(line, '\n') + 1) {
+        const char *end = strchr(line, '\n');
+        const char *name = strstr(line, "OP_");
+        if (name == NULL || name > end) {
+            continue;
+        }
+        long offset = strtol(line, NULL, 10);
+        SOUND(offset >= 0 && offset < count);
+        if (sound) {
+            starts[offset] = true;
+            last = name;
+        }
+    }
+    SOUND(last != NULL && strncmp(last, "OP_RETURN ", 10) == 0);
+
+    // Then that every jump lands on one of them, and every line number is
+    // one of the source.
+    for (const char *line = listing; sound && *line != '\0'; line = strchr(line, '\n') + 1) {
+        const char *end = strchr(line, '\n');
+        const char *arrow = strstr(line, "-> ");
+        if (arrow != NULL && arrow < end) {
+            long target = strtol(arrow + 3, NULL, 10);
+            SOUND(target >= 0 && target < count && starts[target]);
+        }
+    }
+    for (int i = 0; sound && i < count; i++) {
+        SOUND(chunk->lines.values[i] >= 1);
+    }
+
+    free(starts);
+    free(listing);
+
+    for (int i = 0; i < chunk->constants.count; i++) {
+        if (IS_FUNCTION(chunk->constants.values[i])) {
+            sound = checkFunction(vm, path, AS_FUNCTION(chunk->constants.values[i])) && sound;
+        }
+    }
+    return sound;
+}
+
+// Compile each script and check its functions. Scripts with a syntax error
+// in them (there are tests for those) compile to nothing and are skipped.
+static void testScripts(int count, char **paths) {
+    for (int i = 0; i < count; i++) {
+        char *source = readFile(paths[i]);
+        if (source == NULL) {
+            fprintf(stderr, "%s: cannot read\n", paths[i]);
+            failures++;
+            continue;
+        }
+
+        NoxVM *vm = openVM();
+        if (nox_load(vm, paths[i], source) == NOX_OK) {
+            checks++;
+            if (!checkFunction(vm, paths[i], AS_CLOSURE(vm->stackTop[-1])->function)) {
+                failures++;
+            }
+        }
+        nox_free(vm);
+        free(source);
+    }
+
+    if (count > 0) {
+        // Not much of a test if nearly nothing compiled.
+        CHECK(functionsChecked > count);
+    }
+}
+
+// unit_test [script...]
+int main(int argc, char **argv) {
+    testBytecode();
+    testScripts(argc - 1, argv + 1);
+
+    if (failures > 0) {
+        fprintf(stderr, "Unit tests: %d of %d checks failed\n", failures, checks);
+        return 1;
+    }
+
+    printf("Unit tests: %d checks passed\n", checks);
+    return 0;
+}

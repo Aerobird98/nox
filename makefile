@@ -88,6 +88,10 @@ $(OBJDIR)/api_test: tests/api/api_test.c include/nox.h $(LIB)
 $(OBJDIR)/oom_test: tests/api/oom_test.c include/nox.h $(LIB)
 	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) tests/api/oom_test.c $(LIB) $(LDLIBS) -o $@
 
+# Build the unit tests against the inside of the library (the headers of src/).
+$(OBJDIR)/unit_test: tests/unit/unit_test.c $(LIB_HEADERS) $(LIB)
+	@ $(CC) $(CFLAGS) -Iinclude -Isrc $(LDFLAGS) tests/unit/unit_test.c $(LIB) $(LDLIBS) -o $@
+
 # Build the embedding example against the public API.
 $(OBJDIR)/embed: examples/embed.c include/nox.h $(LIB)
 	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) examples/embed.c $(LIB) $(LDLIBS) -o $@
@@ -119,15 +123,18 @@ clean:
 	@ $(RM) -r $(OBJDIR)
 	@ $(RM) $(NM)
 
-# Run the end-to-end test suite. The out-of-memory tests try every point of
-# failure here, and every 10th or 400th in the slower builds below.
+# Run the test suite. The out-of-memory tests try every point of failure
+# here, and every 10th or 400th in the slower builds below. The unit tests
+# also check the bytecode of every script of TEST_SCRIPTS.
+TEST_SCRIPTS = $(shell find tests examples -name '*.nox' | sort)
 .PHONY: test
-test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
+test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ python3 tools/test_cli.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test
 	@ ./$(OBJDIR)/embed
 	@ python3 tools/check_api_docs.py
@@ -140,30 +147,33 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
 STRESS_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
 .PHONY: stress
 stress: clean
-	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
+	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test 400
 	@ ./$(OBJDIR)/embed
 	@ $(MAKE) clean
-	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
+	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test 400
 	@ ./$(OBJDIR)/embed
 
 # Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
 .PHONY: sanitize
 sanitize: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test 10
 	@ ./$(OBJDIR)/embed
 
@@ -174,7 +184,7 @@ sanitize: clean
 FUZZ_COUNT ?= 100000
 FUZZ_SEED ?= 1
 FUZZ_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fno-omit-frame-pointer -fno-sanitize-recover=undefined $(NOX_FLAGS) -Iinclude
-FUZZ_CORPUS = $(shell find tests examples -name '*.nox' | sort)
+FUZZ_CORPUS = $(TEST_SCRIPTS)
 .PHONY: fuzz
 fuzz:
 	@ $(MKDIR) $(OBJDIR)
@@ -200,8 +210,10 @@ cxx: clean
 	@ $(MAKE) CC="$(CXX)" CFLAGS="$(CXX_CFLAGS)" $(NM)
 	@ $(CXX) $(CXX_CFLAGS) -Iinclude tests/api/api_test.c -x none $(LIB) $(LDLIBS) -o $(OBJDIR)/api_test
 	@ python3 tools/test.py ./$(NM) tests
+	@ $(CXX) $(CXX_CFLAGS) -Iinclude -Isrc tests/unit/unit_test.c -x none $(LIB) $(LDLIBS) -o $(OBJDIR)/unit_test
 	@ python3 tools/test.py ./$(NM) examples
 	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ $(MAKE) clean
 
 # Join the library into one file: build/single/nox.c, with nox.h beside it
