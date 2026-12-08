@@ -65,7 +65,7 @@ On Windows use `make.bat` with MinGW. The other targets and build options are in
 
 - [The language](docs/language.md) – a tour of the syntax and semantics: values, expressions, statements, scope, fibers.
 - [Grammar](docs/grammar.md) – the complete formal grammar.
-- [Standard library](docs/stdlib.md) – the built-in functions and the `math`, `string`, `list`, `map` and `gc` modules.
+- [Standard library](docs/stdlib.md) – the built-in functions and the `math`, `string`, `list`, `map`, `gc` and `time` modules.
 - [Embedding](docs/embedding.md) – using Nox from C or C++ through `include/nox.h`.
 - [The C API](docs/api.md) – every function and type of `include/nox.h`, by subject.
 - [Building and running](docs/building.md) – make targets, build options, the source tree, the REPL.
