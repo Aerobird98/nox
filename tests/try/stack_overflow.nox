@@ -2,5 +2,5 @@ fun forever(n) { return forever(n + 1); }
 try {
   forever(0);
 } else e {
-  print(e); // Expect: Too many callframes
+  print(e); // Expect: Too many nested calls
 }

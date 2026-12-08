@@ -1,0 +1,112 @@
+// Command: a request turned into a value, so it can be stored, queued,
+// replayed and undone. After "Game Programming Patterns" by Robert Nystrom.
+//
+// Two flavours are shown. A command with an undo is an object of a class;
+// a command that is only ever run once is just a function.
+
+class Unit {
+  var name;
+  var x = 0;
+  var y = 0;
+
+  fun init(self, name) { self.name = name; }
+  fun place(self, x, y) { self.x = x; self.y = y; }
+  fun where(self) { return "%(self.name) at %(self.x),%(self.y)"; }
+}
+
+// Every command answers `run` and `undo`. Nothing declares that: whoever
+// holds a command calls them with an arrow and the object's class decides.
+class Move {
+  var unit, x, y;
+  var _fromX, _fromY;
+
+  fun init(self, unit, x, y) { self.unit = unit; self.x = x; self.y = y; }
+
+  fun run(self) {
+    self._fromX = self.unit.x;
+    self._fromY = self.unit.y;
+    self.unit->place(self.x, self.y);
+  }
+
+  fun undo(self) { self.unit->place(self._fromX, self._fromY); }
+}
+
+class Rename {
+  var unit, name;
+  var _old;
+
+  fun init(self, unit, name) { self.unit = unit; self.name = name; }
+  fun run(self) { self._old = self.unit.name; self.unit.name = self.name; }
+  fun undo(self) { self.unit.name = self._old; }
+}
+
+// The history keeps what was done and what was undone.
+class History {
+  var _done = [];
+  var _undone = [];
+
+  fun run(self, command) {
+    command->run();
+    self._done->push(command);
+    self._undone = [];
+  }
+
+  fun undo(self) {
+    if #self._done == 0 { return false; }
+    var command = self._done->pop();
+    command->undo();
+    self._undone->push(command);
+    return true;
+  }
+
+  fun redo(self) {
+    if #self._undone == 0 { return false; }
+    var command = self._undone->pop();
+    command->run();
+    self._done->push(command);
+    return true;
+  }
+}
+
+var knight = Unit("knight");
+var history = History();
+
+history->run(Move(knight, 2, 3));
+history->run(Move(knight, 5, 3));
+history->run(Rename(knight, "sir knight"));
+print(knight->where());   // Expect: sir knight at 5,3
+
+history->undo();
+history->undo();
+print(knight->where());   // Expect: knight at 2,3
+
+history->redo();
+print(knight->where());   // Expect: knight at 5,3
+
+// A new command forgets what was undone.
+history->run(Move(knight, 0, 0));
+print(history->redo());   // Expect: false
+
+for history->undo() {}
+print(knight->where());   // Expect: knight at 0,0
+
+// Input handling, the first use in the book: buttons are bound to
+// commands. Here nothing is undone, so a function is all a command is.
+var log = [];
+var buttons = [
+  a = fun(actor) { log->push("%(actor) jumps"); },
+  b = fun(actor) { log->push("%(actor) fires"); }
+];
+
+fun press(button, actor) {
+  var command = buttons[button];
+  if command == nil { return; }
+  command(actor);
+}
+
+press("a", "knight");
+press("x", "knight");
+press("b", "archer");
+buttons.a = buttons.b;      // Rebinding a button is an assignment.
+press("a", "knight");
+print(log);   // Expect: ["knight jumps", "archer fires", "knight fires"]

@@ -38,7 +38,7 @@ CASES = [
     (
         "runtime error",
         "1 + nil\n2\n",
-        "x> Operands must be numbers (right operand is nil).\nline 1 in 'repl'\nx> 2\nx> \n",
+        "x> Error (type): Operands must be numbers (right operand is nil).\nline 1 in 'repl'\nx> 2\nx> \n",
     ),
     ("empty lines", "\n  \n1\n", "x> x> x> 1\nx> \n"),
     ("long line", "#\"" + "a" * 5000 + "\"\n", "x> 5000\nx> \n"),

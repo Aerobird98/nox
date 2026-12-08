@@ -1,0 +1,17 @@
+// Calling a function of a class with a dot leaves `self` out: the error
+// says what the arrow is for.
+class Enemy {
+  var hp = 3;
+  fun hit(self, n) { self.hp -= n; }
+  fun reset() { return 0; }
+}
+
+var enemy = Enemy();
+try { enemy.hit(1); } else e { print(e.kind, e.message); }
+// Expect: arity Expect 2 arguments to 'hit' but got 1 ('self' is one of them: '->' passes it)
+
+// The note is true with an arrow too; it is left out when it cannot help.
+try { enemy->hit(); } else e { print(e.message); }      // Expect: Expect 2 arguments to 'hit' but got 1 ('self' is one of them: '->' passes it)
+try { enemy->hit(1, 2); } else e { print(e.message); }  // Expect: Expect 2 arguments to 'hit' but got 3
+try { Enemy.reset(1); } else e { print(e.message); }    // Expect: Expect 0 arguments to 'reset' but got 1
+try { fun(a) {}(); } else e { print(e.message); }       // Expect: Expect 1 argument but got 0

@@ -1,2 +1,2 @@
 var l = [1, 2];
-print(l[2]); // Expect runtime error: List index out of bounds.
+print(l[2]); // Expect runtime error: List index 2 out of bounds (length 2).

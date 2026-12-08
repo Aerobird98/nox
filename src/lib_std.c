@@ -782,11 +782,12 @@ static int listInsert(NoxVM *vm, int argc) {
         return 0;
     }
     int count = list->items.count;
+    int given = position;
     if (position < 0) {
         position += count;
     }
     if (position < 0 || position > count) {
-        return nox_error_kind(vm, "index", "List index out of bounds");
+        return nox_error_kind(vm, "index", "List index %d out of bounds (length %d)", given, count);
     }
 
     if (!listRoom(vm, list, 1)) {
@@ -809,11 +810,12 @@ static int listRemove(NoxVM *vm, int argc) {
         return 0;
     }
     int count = list->items.count;
+    int given = position;
     if (position < 0) {
         position += count;
     }
     if (position < 0 || position >= count) {
-        return nox_error_kind(vm, "index", "List index out of bounds");
+        return nox_error_kind(vm, "index", "List index %d out of bounds (length %d)", given, count);
     }
 
     Value *values = list->items.values;

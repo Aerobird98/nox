@@ -1,1 +1,1 @@
-print(fun() {}); // Expect: anonymous
+print(fun() {}); // Expect: <fun anonymous>

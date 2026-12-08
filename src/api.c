@@ -27,7 +27,13 @@ static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int li
             break;
         }
         case NOX_ERROR_RUNTIME: {
-            fprintf(stderr, "%s\n", message);
+            // Here [chunk] is the kind of the error; the plain kind that
+            // error() gives says nothing worth printing.
+            if (chunk != NULL && strcmp(chunk, "error") != 0) {
+                fprintf(stderr, "Error (%s): %s\n", chunk, message);
+            } else {
+                fprintf(stderr, "Error: %s\n", message);
+            }
             break;
         }
         case NOX_ERROR_TRACE: {

@@ -1,0 +1,63 @@
+// Update Method and Game Loop: every entity gets a turn each frame. After
+// "Game Programming Patterns" by Robert Nystrom.
+//
+// The book's entities keep "where was I" in fields and pick the thread up
+// again in every update. A fiber remembers that by itself: the behaviour
+// is written top to bottom and `yield` ends the frame.
+
+class Entity {
+  var name;
+  var x = 0;
+  var _behaviour;
+
+  // [behaviour] is a function of the entity; it runs as a fiber.
+  fun init(self, name, behaviour) {
+    self.name = name;
+    self._behaviour = fiber(fun() { behaviour(self); });
+  }
+
+  fun alive(self) { return not done(self._behaviour); }
+  fun update(self) { self._behaviour(); }
+}
+
+fun patrol(entity) {
+  for {
+    for step in range(2) { entity.x += 1; yield; }
+    for step in range(2) { entity.x -= 1; yield; }
+  }
+}
+
+fun fuse(entity) {
+  for frame in range(3) { yield; }
+  print("%(entity.name) explodes");
+}
+
+class World {
+  var _entities = [];
+  var frame = 0;
+
+  fun add(self, entity) { self._entities->push(entity); }
+
+  fun update(self) {
+    self.frame += 1;
+    for entity in self._entities { entity->update(); }
+    // Entities that finished leave after the frame, not in the middle.
+    self._entities = for entity in self._entities { if entity->alive() { entity } };
+  }
+
+  fun count(self) { return #self._entities; }
+}
+
+var world = World();
+var guard = Entity("guard", patrol);
+world->add(guard);
+world->add(Entity("bomb", fuse));
+
+var trail = [];
+for frame in range(6) {
+  world->update();
+  trail->push(guard.x);
+}
+// Expect: bomb explodes
+print(trail);            // Expect: [1, 2, 1, 0, 1, 2]
+print(world->count());   // Expect: 1

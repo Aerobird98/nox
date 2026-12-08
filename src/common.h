@@ -18,7 +18,7 @@ typedef struct NoxVM VM;
 #define STACK_INITIAL  256
 #define STACK_MAX      (1 << 20)  // Values; exceeding it is a "Stack overflow".
 #define FRAMES_INITIAL 16
-#define FRAMES_MAX     (1 << 16)  // Nested calls; exceeding it is "Too many callframes".
+#define FRAMES_MAX     (1 << 16)  // Nested calls; exceeding it is "Too many nested calls".
 
 #define ARRAY_MAX_CAPACITY 8
 #define ARRAY_GROW_FACTOR  2

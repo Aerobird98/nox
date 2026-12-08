@@ -1,0 +1,92 @@
+// State: an object that behaves differently depending on what it is doing,
+// without one function full of flags. After "Game Programming Patterns" by
+// Robert Nystrom.
+//
+// Each state is a class. Handling an input returns the next state, or nil
+// to stay. A state that needs data of its own (how long the hero has been
+// charging) keeps it in its own fields, where no other state can see it.
+
+class Standing {
+  fun enter(self, hero) { hero.pose = "stand"; }
+  fun handle(self, hero, input) {
+    return match input {
+      "down" { Ducking() }
+      "jump" { Jumping() }
+    } else { nil };
+  }
+  fun update(self, hero) { return nil; }
+}
+
+class Ducking {
+  var _charge = 0;
+
+  fun enter(self, hero) { hero.pose = "duck"; }
+  fun handle(self, hero, input) {
+    return if input == "release" { Standing() } else { nil };
+  }
+  fun update(self, hero) {
+    self._charge += 1;
+    if self._charge == 3 { hero->say("charged!"); }
+    return nil;
+  }
+}
+
+class Jumping {
+  var _height = 2;
+
+  fun enter(self, hero) { hero.pose = "jump"; }
+  fun handle(self, hero, input) {
+    return if input == "down" { Diving() } else { nil };
+  }
+  fun update(self, hero) {
+    self._height -= 1;
+    return if self._height == 0 { Standing() } else { nil };
+  }
+}
+
+class Diving {
+  fun enter(self, hero) { hero.pose = "dive"; }
+  fun handle(self, hero, input) { return nil; }
+  fun update(self, hero) { return Standing(); }
+}
+
+class Hero {
+  var pose;
+  var said = [];
+  var _state;
+
+  fun init(self) { self->_become(Standing()); }
+
+  fun _become(self, state) {
+    if state == nil { return; }
+    self._state = state;
+    state->enter(self);
+  }
+
+  fun say(self, text) { self.said->push(text); }
+  fun handle(self, input) { self->_become(self._state->handle(self, input)); }
+  fun update(self) { self->_become(self._state->update(self)); }
+}
+
+var hero = Hero();
+print(hero.pose);            // Expect: stand
+
+hero->handle("jump");
+hero->handle("jump");        // No double jump: Jumping ignores it.
+print(hero.pose);            // Expect: jump
+hero->handle("down");
+print(hero.pose);            // Expect: dive
+hero->update();
+print(hero.pose);            // Expect: stand
+
+hero->handle("down");
+hero->update();
+hero->update();
+hero->update();
+print(hero.pose, hero.said); // Expect: duck ["charged!"]
+hero->handle("release");
+
+// Ducking again starts a new charge: the old state is gone with its count.
+hero->handle("down");
+hero->update();
+print(hero.said);            // Expect: ["charged!"]

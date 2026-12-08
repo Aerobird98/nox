@@ -1,1 +1,1 @@
-fun +(a, b) { return a; } // Expect syntax error: Expect left paren '(' after identifier near '+'.
+fun +(a, b) { return a; } // Expect syntax error: An operator can only be declared in a class near '+'.

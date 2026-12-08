@@ -1,0 +1,74 @@
+// Event Queue: asking for something and doing it are pulled apart in time.
+// After "Game Programming Patterns" by Robert Nystrom.
+//
+// The book's example is sound: anything may ask for a sound in the middle
+// of a frame; the audio code plays them once per frame, and two requests
+// for the same sound in one frame become one, at the louder volume.
+
+class Audio {
+  var _pending = [];
+  var played = [];
+
+  // Called from anywhere. Only notes the request.
+  fun play(self, sound, volume) {
+    for request in self._pending {
+      if request.sound == sound {
+        if volume > request.volume { request.volume = volume; }
+        return;
+      }
+    }
+    self._pending->push([sound = sound, volume = volume]);
+  }
+
+  // Called once per frame. A request made while the queue is being worked
+  // through waits for the next frame, so a sound that triggers a sound
+  // cannot loop forever.
+  fun update(self) {
+    var requests = self._pending;
+    self._pending = [];
+    for request in requests {
+      self.played->push("%(request.sound)@%(request.volume)");
+      if request.sound == "explosion" { self->play("echo", request.volume \ 2); }
+    }
+  }
+
+  fun waiting(self) { return #self._pending; }
+}
+
+var audio = Audio();
+
+// Frame 1: three hits land together, and something blows up.
+audio->play("hit", 3);
+audio->play("hit", 7);
+audio->play("hit", 5);
+audio->play("explosion", 8);
+print(audio->waiting());   // Expect: 2
+audio->update();
+print(audio.played);       // Expect: ["hit@7", "explosion@8"]
+
+// Frame 2: the echo asked for during frame 1 is played now.
+print(audio->waiting());   // Expect: 1
+audio->update();
+print(audio.played[-1]);   // Expect: echo@4
+
+// A fiber makes a queue that the two sides share without either one
+// driving: the consumer asks for the next event and sleeps until there is one.
+var inbox = [];
+var worker = fiber(fun() {
+  for {
+    for #inbox == 0 { yield; }
+    var event = inbox->remove(0);
+    if event == "quit" { return; }
+    print("handling %(event)");
+  }
+});
+
+inbox->push("save");
+inbox->push("load");
+worker();
+// Expect: handling save
+// Expect: handling load
+worker();                  // Nothing to do: it goes back to sleep.
+inbox->push("quit");
+worker();
+print(done(worker));       // Expect: true

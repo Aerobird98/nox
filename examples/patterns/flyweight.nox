@@ -1,0 +1,63 @@
+// Flyweight: thousands of things share what is the same about them and each
+// keeps only what is its own. After "Game Programming Patterns" by Robert
+// Nystrom.
+//
+// The book's example is a tile map: every tile of grass is the same grass.
+// A terrain is made once and the grid holds references to it.
+
+class Terrain {
+  var name, cost, water;
+
+  fun init(self, name, cost, water) {
+    self.name = name;
+    self.cost = cost;
+    self.water = water;
+  }
+}
+
+class World {
+  var width, height;
+  var _tiles = [];
+  // One object per kind of terrain, however large the world is.
+  var _grass = Terrain("grass", 1, false);
+  var _hill = Terrain("hill", 3, false);
+  var _river = Terrain("river", 2, true);
+
+  fun init(self, width, height) {
+    self.width = width;
+    self.height = height;
+    for y in range(height) {
+      for x in range(width) {
+        var terrain = self._grass;
+        if x == 3 { terrain = self._river; }
+        if (x + y) % 5 == 0 and x != 3 { terrain = self._hill; }
+        self._tiles->push(terrain);
+      }
+    }
+  }
+
+  fun at(self, x, y) { return self._tiles[y * self.width + x]; }
+
+  // The cost of walking a path of [x, y] steps.
+  fun cost(self, path) {
+    var total = 0;
+    for step in path {
+      var x, y = step;
+      total += self->at(x, y).cost;
+    }
+    return total;
+  }
+}
+
+var world = World(8, 6);
+print(world->at(3, 2).name, world->at(3, 2).water);   // Expect: river true
+print(world->cost([[1, 1], [2, 1], [3, 1], [4, 1]]));  // Expect: 7
+
+// 48 tiles, three terrains: two tiles of grass are one and the same object.
+print(world->at(1, 1) == world->at(2, 2));             // Expect: true
+print(world->at(1, 1) == world->at(3, 0));             // Expect: false
+
+// Changing the shared part changes it everywhere, which is the point and
+// the thing to remember: mud after rain.
+world->at(1, 1).cost = 2;
+print(world->at(6, 3).cost);                           // Expect: 2
