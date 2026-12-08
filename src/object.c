@@ -601,6 +601,8 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
 
     noxPush(vm, OBJ_VAL(klass));
     klass->fields = noxNewMap(vm);
+    // Making the map may have had the collector look at the class already.
+    noxBarrierObject(vm, (Obj *)klass->fields);
     noxPop(vm);
     return klass;
 }

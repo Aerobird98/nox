@@ -249,6 +249,8 @@ void nox_push_cclosure(NoxVM *vm, NoxCFunction function, const char *name, int c
     noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while allocating.
     ObjNative *native = noxNewNative(vm, function, identifier, count);
     for (int i = 0; i < count; i++) {
+        // They leave the stack, so the collector must hear of them here.
+        noxBarrier(vm, vm->stackTop[-1 - count + i]);
         native->upvalues[i] = vm->stackTop[-1 - count + i];
     }
     vm->stackTop -= count;
