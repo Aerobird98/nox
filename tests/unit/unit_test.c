@@ -3,6 +3,9 @@
  * scripts in tests/ cannot see. Built against the headers of src/ and run
  * by `make test`.
  *
+ * The rest uses values, strings, tables, maps and the collector directly,
+ * and checks what the VM looks like after a run.
+ *
  * The lexer and bytecode tests pin down the tokens a piece of source is cut
  * into and what the compiler emits for it. They are meant to break when
  * that changes: look at the new listing, and if it is what was intended,
@@ -19,6 +22,7 @@
 #include "debug.h"
 #include "lexer.h"
 #include "map.h"
+#include "memory.h"
 #include "object.h"
 #include "table.h"
 #include "vm.h"
@@ -1344,6 +1348,334 @@ static void testMap(void) {
     nox_free(vm);
 }
 
+/* The collector: what it frees and what it must not. */
+
+static int countObjects(NoxVM *vm) {
+    int count = 0;
+    for (Obj *object = vm->objects; object != NULL; object = object->next) {
+        count++;
+    }
+    return count;
+}
+
+// Whether [object] is still one of the VM's: looked for by address, so it
+// can be asked about an object that was freed.
+static bool isAlive(NoxVM *vm, void *object) {
+    for (Obj *each = vm->objects; each != NULL; each = each->next) {
+        if ((void *)each == object) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void push(NoxVM *vm, Value value) {
+    *vm->stackTop++ = value;
+}
+
+static int finalized = 0;
+
+static void countFinalizer(void *data) {
+    finalized++;
+}
+
+// The bytes in use, without the table of interned strings: that one keeps
+// the size it grew to after the strings are gone.
+static size_t heapBytes(NoxVM *vm) {
+    return vm->bytesAllocated - (size_t)vm->strings.capacity * sizeof(Field);
+}
+
+static void testCollector(void) {
+    NoxVM *vm = openQuietVM();
+    Value value = NIL_VAL;
+
+    // A collection from rest ends at rest, and one right after it finds
+    // nothing more to free.
+    noxCollectGarbage(vm);
+    CHECK(vm->gcState == GC_PAUSE && vm->grayCount == 0);
+    int objects = countObjects(vm);
+    size_t bytes = heapBytes(vm);
+    noxCollectGarbage(vm);
+    CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // What nothing refers to is freed, and its memory given back: objects
+    // of every kind, long strings, and maps that refer to each other.
+    for (int i = 0; i < 100; i++) {
+        ObjMap *a = noxNewMap(vm);
+        ObjMap *b = noxNewMap(vm);
+        ObjList *list = noxNewList(vm);
+        for (int j = 0; j < 20; j++) {
+            noxMapSet(vm, a, NUMBER_VAL(j), OBJ_VAL(b));
+            noxMapSet(vm, b, OBJ_VAL(numbered(vm, "garbage", i * 100 + j)), OBJ_VAL(a));
+            noxWriteValueArray(vm, &list->items, OBJ_VAL(str(vm, LONG_TEXT)));
+        }
+        noxNewRange(vm, 0, 1, 1);
+        noxNewClosure(vm, noxNewFunction(vm, str(vm, "f")));
+    }
+    CHECK(countObjects(vm) > objects + 2000 && heapBytes(vm) > bytes);
+    noxCollectGarbage(vm);
+    CHECK(countObjects(vm) == objects);
+    CHECK(heapBytes(vm) == bytes);
+
+    // The table of interned strings does not keep a string alive, and does
+    // not keep a freed one either.
+    ObjString *gone = str(vm, "a string nothing uses");
+    CHECK(noxTableFindString(&vm->strings, gone->chars, gone->length, noxStringHash(gone)) == gone);
+    noxCollectGarbage(vm);
+    CHECK(!isAlive(vm, gone));
+    CHECK(noxTableFindString(&vm->strings, "a string nothing uses", 21, noxHashChars("a string nothing uses", 21)) == NULL);
+    CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // What the stack refers to stays, with everything it refers to in
+    // turn: through a list, a map (key and value), a parent, a closure.
+    ObjList *list = noxNewList(vm);
+    push(vm, OBJ_VAL(list));
+    ObjMap *map = noxNewMap(vm);
+    noxWriteValueArray(vm, &list->items, OBJ_VAL(map));
+    ObjString *key = str(vm, "a key only the map has");
+    ObjString *held = str(vm, LONG_TEXT " and held");
+    noxMapSet(vm, map, OBJ_VAL(key), OBJ_VAL(held));
+    ObjMap *parent = noxNewMap(vm);
+    noxMapSetParent(vm, map, parent);
+    ObjString *inherited = str(vm, "inherited");
+    noxMapSet(vm, parent, NUMBER_VAL(1), OBJ_VAL(inherited));
+    ObjFunction *function = noxNewFunction(vm, str(vm, "kept"));
+    ObjClosure *closure = noxNewClosure(vm, function);
+    noxWriteValueArray(vm, &list->items, OBJ_VAL(closure));
+    noxAddConstant(vm, &function->chunk, OBJ_VAL(str(vm, "a constant of the function")));
+    ObjString *loose = str(vm, "nothing refers to this one");
+
+    noxCollectGarbage(vm);
+    noxCollectGarbage(vm);
+    CHECK(isAlive(vm, list) && isAlive(vm, map) && isAlive(vm, key) && isAlive(vm, held));
+    CHECK(isAlive(vm, parent) && isAlive(vm, inherited) && isAlive(vm, closure) && isAlive(vm, function));
+    CHECK(isAlive(vm, function->identifier) && isAlive(vm, AS_OBJ(function->chunk.constants.values[0])));
+    CHECK(!isAlive(vm, loose));
+    CHECK(list->items.count == 2 && AS_MAP(list->items.values[0]) == map);
+    CHECK(noxMapGet(map, OBJ_VAL(str(vm, "a key only the map has")), &value) && AS_STRING(value) == held);
+    CHECK(memcmp(held->chars, LONG_TEXT " and held", (size_t)held->length) == 0);
+    CHECK(noxMapLookup(map, NUMBER_VAL(1), &value) && AS_STRING(value) == inherited);
+    CHECK(str(vm, "inherited") == inherited);
+    CHECK(strcmp(function->identifier->chars, "kept") == 0);
+
+    // Once the stack lets go, all of it is freed.
+    vm->stackTop--;
+    noxCollectGarbage(vm);
+    CHECK(!isAlive(vm, list) && !isAlive(vm, map) && !isAlive(vm, held) && !isAlive(vm, closure));
+    CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // A global keeps its value until it gets another.
+    nox_new_list(vm);
+    void *global = AS_OBJ(vm->stackTop[-1]);
+    nox_set_global(vm, "kept");
+    noxCollectGarbage(vm);
+    CHECK(isAlive(vm, global));
+    nox_push_nil(vm);
+    nox_set_global(vm, "kept");
+    noxCollectGarbage(vm);
+    CHECK(!isAlive(vm, global));
+    objects = countObjects(vm);  // The name of the global stays.
+    bytes = heapBytes(vm);
+
+    // A userdata's finalizer runs once, when it is freed.
+    finalized = 0;
+    nox_new_userdata(vm, 16, "unit", countFinalizer);
+    noxCollectGarbage(vm);
+    CHECK(finalized == 0);
+    nox_pop(vm, 1);
+    noxCollectGarbage(vm);
+    CHECK(finalized == 1);
+    noxCollectGarbage(vm);
+    CHECK(finalized == 1);
+
+    // Collecting a step at a time. The list is on the stack; once the
+    // collector has been through it (it is black), a new object stored in
+    // it with the write barrier must survive the cycle, and one made in the
+    // middle of the cycle that nothing refers to must not survive the next.
+    list = noxNewList(vm);
+    push(vm, OBJ_VAL(list));
+    ObjList *filler = noxNewList(vm);
+    push(vm, OBJ_VAL(filler));
+    for (int i = 0; i < 5000; i++) {
+        noxWriteValueArray(vm, &filler->items, OBJ_VAL(noxNewMap(vm)));
+    }
+    int steps = 0;
+    while (list->obj.mark != GC_BLACK && steps < 100000) {
+        noxCollectStep(vm, 1);
+        steps++;
+    }
+    CHECK(vm->gcState == GC_MARK && list->obj.mark == GC_BLACK);
+    ObjMap *late = noxNewMap(vm);
+    noxWriteValueArray(vm, &list->items, OBJ_VAL(late));
+    noxBarrier(vm, OBJ_VAL(late));
+    ObjString *lateKey = str(vm, "stored after the map was marked");
+    noxMapSet(vm, late, OBJ_VAL(lateKey), NUMBER_VAL(1));
+    ObjMap *lateLoose = noxNewMap(vm);
+    // Finish this cycle in steps.
+    steps = 0;
+    while (!noxCollectStep(vm, 64) && steps < 1000000) {
+        steps++;
+    }
+    CHECK(vm->gcState == GC_PAUSE);
+    CHECK(isAlive(vm, late) && isAlive(vm, lateKey) && isAlive(vm, list) && isAlive(vm, filler));
+    CHECK(isAlive(vm, AS_OBJ(filler->items.values[4999])));
+    CHECK(noxMapGet(late, OBJ_VAL(lateKey), &value) && AS_NUMBER(value) == 1);
+    noxCollectGarbage(vm);
+    CHECK(isAlive(vm, late) && isAlive(vm, lateKey) && !isAlive(vm, lateLoose));
+    // Every object that is left has the colour new objects get.
+    bool sound = true;
+    for (Obj *object = vm->objects; object != NULL; object = object->next) {
+        sound = object->mark == vm->gcWhite && sound;
+    }
+    CHECK(sound);
+    vm->stackTop -= 2;
+    noxCollectGarbage(vm);
+    CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // A cycle that the program outruns still ends: objects made faster
+    // than a step frees them.
+    list = noxNewList(vm);
+    push(vm, OBJ_VAL(list));
+    for (int i = 0; i < 20000; i++) {
+        noxNewMap(vm);
+        noxCollectStep(vm, 16);
+    }
+    noxCollectGarbage(vm);
+    CHECK(isAlive(vm, list));
+    vm->stackTop--;
+    noxCollectGarbage(vm);
+    CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
+
+    // The finalizers of what is left run when the VM is freed.
+    finalized = 0;
+    nox_new_userdata(vm, 16, "unit", countFinalizer);
+    nox_new_userdata(vm, 16, "unit", countFinalizer);
+    nox_free(vm);
+    CHECK(finalized == 2);
+}
+
+/* The VM: the state a run leaves behind. */
+
+// An allocator that counts what is out.
+static long blocksOut = 0;
+
+static void *countingReallocate(void *memory, size_t newSize, void *userData) {
+    if (memory == NULL && newSize > 0) {
+        blocksOut++;
+    } else if (memory != NULL && newSize == 0) {
+        blocksOut--;
+    }
+    if (newSize == 0) {
+        free(memory);
+        return NULL;
+    }
+    return realloc(memory, newSize);
+}
+
+static char written[1024];
+
+static void captureWrite(NoxVM *vm, const char *text) {
+    size_t used = strlen(written);
+    snprintf(written + used, sizeof(written) - used, "%s", text);
+}
+
+// Whether the VM is as a finished run must leave it.
+static bool atRest(NoxVM *vm) {
+    return vm->stackTop == vm->stack + vm->apiStart && vm->frameCount == 0 && vm->handlerCount == 0 &&
+           vm->upvalues == NULL && vm->fiber == NULL && vm->nativeDepth == 0 && vm->nativeCallCount == 0 &&
+           vm->compiler == NULL;
+}
+
+static void testRuns(void) {
+    // Scripts that end well, with an error of their own, with an error
+    // nothing catches, and with a syntax error: what each leaves behind.
+    static const struct {
+        const char *source;
+        NoxResult result;
+        const char *output;
+    } runs[] = {
+        {"print(1 + 2);", NOX_OK, "3\n"},
+        {"var a = [1, 2, 3]; var t = 0; for x in a { t += x; } print(t);", NOX_OK, "6\n"},
+        {"fun f(n) { if n < 2 { return n; } return f(n - 1) + f(n - 2); } print(f(15));", NOX_OK, "610\n"},
+        {"fun counter() { var c = 0; return fun() { c += 1; return c; }; } var n = counter(); n(); print(n());", NOX_OK,
+         "2\n"},
+        {"{ var a = 1; { var b = 2; var f = fun() { return a + b; }; print(f()); } }", NOX_OK, "3\n"},
+        {"try { error(\"x\"); } else e { print(e.message); }", NOX_OK, "x\n"},
+        {"try { try { nil(); } else e { error(e); } } else e { print(e.kind); }", NOX_OK, "type\n"},
+        {"for i in range(3) { try { if i == 1 { continue; } if i == 2 { break; } } else e { } } print(\"done\");", NOX_OK,
+         "done\n"},
+        {"fun f() { try { return 1; } else e { } } f(); f(); print(f());", NOX_OK, "1\n"},
+        {"fun g() { yield 1; yield 2; } var f = fiber(g); print(f(), f());", NOX_OK, "1 2\n"},
+        {"fun g() { yield 1; } var f = fiber(g); f(); print(\"left waiting\");", NOX_OK, "left waiting\n"},
+        {"class A { var x = 1; fun get(self) { return self.x; } } print(A()->get());", NOX_OK, "1\n"},
+        {"var a = 1; var b = a + nil;", NOX_RUNTIME_ERROR, ""},
+        {"fun f() { var x = [1]; fun g() { return x[5]; } return g(); } f();", NOX_RUNTIME_ERROR, ""},
+        {"fun f() { return f(); } f();", NOX_RUNTIME_ERROR, ""},
+        {"try { var c = fun() { nil(); }; { var held = 1; var k = fun() { return held; }; c(); } } else e { error(e); }",
+         NOX_RUNTIME_ERROR, ""},
+        {"fun g() { var a = 1; var k = fun() { return a; }; yield k; nil(); } var f = fiber(g); f(); f();",
+         NOX_RUNTIME_ERROR, ""},
+        {"[1, 2]->map(fun(x) { return x + nil; });", NOX_RUNTIME_ERROR, ""},
+        {"var a = ;", NOX_SYNTAX_ERROR, ""},
+        {"fun f() { fun g() { var; } }", NOX_SYNTAX_ERROR, ""},
+        {"print(\"still running\");", NOX_OK, "still running\n"},
+    };
+    int count = (int)(sizeof(runs) / sizeof(runs[0]));
+
+    blocksOut = 0;
+    NoxConfig config;
+    nox_init_config(&config);
+    config.write = captureWrite;
+    config.error = captureError;
+    config.reallocate = countingReallocate;
+    NoxVM *vm = nox_new(&config);
+    nox_open_libs(vm);
+    CHECK(atRest(vm) && blocksOut > 0);
+
+    // One VM for all of them: a run must not spoil the next.
+    for (int i = 0; i < count; i++) {
+        written[0] = '\0';
+        errors[0] = '\0';
+        NoxResult result = nox_eval(vm, "unit", runs[i].source);
+        checks++;
+        if (result != runs[i].result || strcmp(written, runs[i].output) != 0 || !atRest(vm) ||
+            (result == NOX_OK) != (errors[0] == '\0')) {
+            failures++;
+            fprintf(stderr, "%s:%d: run of `%s`: result %d, output \"%s\", errors \"%s\", %s\n", __FILE__, __LINE__,
+                    runs[i].source, (int)result, written, errors, atRest(vm) ? "at rest" : "NOT at rest");
+        }
+    }
+
+    // What the runs left can all be collected: twice the same heap.
+    noxCollectGarbage(vm);
+    int objects = countObjects(vm);
+    size_t bytes = heapBytes(vm);
+    for (int round = 0; round < 3; round++) {
+        for (int i = 0; i < count; i++) {
+            // The declarations are new each time around.
+            if (strstr(runs[i].source, "class A") == NULL) {
+                nox_eval(vm, "unit", runs[i].source);
+            }
+        }
+    }
+    noxCollectGarbage(vm);
+    CHECK(countObjects(vm) == objects);
+    CHECK(heapBytes(vm) == bytes);
+
+    // The same name is the same global, and its value is where the
+    // compiler said.
+    int slot = noxGlobalSlot(vm, str(vm, "counter"));
+    CHECK(noxGlobalSlot(vm, str(vm, "counter")) == slot);
+    CHECK(slot >= 0 && slot < vm->globalValues.count && IS_CLOSURE(vm->globalValues.values[slot]));
+    CHECK(AS_STRING(vm->globalNames.values[slot]) == str(vm, "counter"));
+    CHECK(noxGlobalSlot(vm, str(vm, "not declared yet")) != slot);
+    CHECK(atRest(vm));
+
+    // Every block the VM asked for it gives back.
+    nox_free(vm);
+    CHECK(blocksOut == 0);
+}
+
 /* What must hold for any bytecode, checked on every script given. */
 
 static char *readFile(const char *path) {
@@ -1467,6 +1799,8 @@ int main(int argc, char **argv) {
     testStrings();
     testTable();
     testMap();
+    testCollector();
+    testRuns();
     testLexer();
     testBytecode();
     testScripts(argc - 1, argv + 1);
