@@ -709,8 +709,8 @@ static void collectStep(VM *vm, size_t budget) {
         // What was alive when marking ended decides when the next cycle
         // starts, not what has been allocated since.
         vm->nextGC = vm->gcLive / 100 * vm->gcPause;
-        if (vm->nextGC < GC_MIN_HEAP) {
-            vm->nextGC = GC_MIN_HEAP;
+        if (vm->nextGC < NOX_GC_MIN_HEAP) {
+            vm->nextGC = NOX_GC_MIN_HEAP;
         }
         vm->gcState = GC_PAUSE;
     }

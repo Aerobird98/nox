@@ -343,7 +343,7 @@ bool noxEnsureStack(VM *vm, int needed) {
         return true;
     }
 
-    if (used + needed > STACK_MAX) {
+    if (used + needed > NOX_STACK_MAX) {
         runtimeError(vm, "overflow", "Stack overflow");
         return false;
     }
@@ -352,8 +352,8 @@ bool noxEnsureStack(VM *vm, int needed) {
     while (capacity < used + needed) {
         capacity *= 2;
     }
-    if (capacity > STACK_MAX) {
-        capacity = STACK_MAX;
+    if (capacity > NOX_STACK_MAX) {
+        capacity = NOX_STACK_MAX;
     }
 
     if (!stackRoom(vm, sizeof(Value) * (size_t)capacity)) {
@@ -1084,7 +1084,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                     return false;
                 }
 
-                if (vm->frameCount == FRAMES_MAX) {
+                if (vm->frameCount == NOX_FRAMES_MAX) {
                     runtimeError(vm, "overflow", "Too many nested calls");
                     return false;
                 }
@@ -1174,15 +1174,15 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->compiler = NULL;
     vm->objects = NULL;
     vm->bytesAllocated = 0;
-    vm->nextGC = GC_MIN_HEAP;
+    vm->nextGC = NOX_GC_MIN_HEAP;
     vm->gcState = GC_PAUSE;
     vm->gcWhite = GC_WHITE0;
     vm->sweepCursor = NULL;
     vm->gcDebt = 0;
     vm->gcWork = 0;
     vm->gcLive = 0;
-    vm->gcPause = GC_PAUSE_PERCENT;
-    vm->gcStepMultiplier = GC_STEP_MULTIPLIER;
+    vm->gcPause = NOX_GC_PAUSE;
+    vm->gcStepMultiplier = NOX_GC_STEP_MULTIPLIER;
     vm->gcStopped = false;
     vm->gcRunning = false;
     vm->gcVerifying = false;
@@ -1250,10 +1250,10 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
         vm->typeMethods[i] = NULL;
     }
 
-    vm->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * STACK_INITIAL);
-    vm->stackCapacity = STACK_INITIAL;
-    vm->frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * FRAMES_INITIAL);
-    vm->frameCapacity = FRAMES_INITIAL;
+    vm->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * NOX_STACK_INITIAL);
+    vm->stackCapacity = NOX_STACK_INITIAL;
+    vm->frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * NOX_FRAMES_INITIAL);
+    vm->frameCapacity = NOX_FRAMES_INITIAL;
     resetStack(vm);
 }
 
@@ -2934,7 +2934,7 @@ dispatch:
                 // Fast path: a script function with the right arity, a free
                 // frame and room on the stack (the common case). Anything
                 // else, errors included, goes through callValue. Frame
-                // capacities are powers of two up to FRAMES_MAX, so a free
+                // capacities are powers of two up to NOX_FRAMES_MAX, so a free
                 // frame is never past the limit.
                 if (IS_OBJ(callee) && OBJ_TYPE(callee) == OBJ_CLOSURE) {
                     ObjClosure *closure = AS_CLOSURE(callee);

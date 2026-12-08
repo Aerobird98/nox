@@ -14,23 +14,52 @@ typedef struct NoxVM VM;
 #define UINT8_COUNT  (UINT8_MAX + 1)
 #define UINT16_COUNT (UINT16_MAX + 1)
 
+/* Build options: the limits and starting sizes below can be set when the
+   library is compiled (make NOX_FLAGS="-DNOX_STACK_MAX=4096"), for a host
+   with little memory or one that wants more room. docs/building.md lists
+   them; the checks after them refuse values the VM cannot work with. */
+
 // The value stack and the call-frame stack start small and grow on demand.
-#define STACK_INITIAL  256
-#define STACK_MAX      (1 << 20)  // Values; exceeding it is a "Stack overflow".
-#define FRAMES_INITIAL 16
-#define FRAMES_MAX     (1 << 16)  // Nested calls; exceeding it is "Too many nested calls".
+// The frame counts are powers of two, since the frame stack grows by
+// doubling.
+#ifndef NOX_STACK_INITIAL
+    #define NOX_STACK_INITIAL 256
+#endif
+#ifndef NOX_STACK_MAX
+    #define NOX_STACK_MAX (1 << 20)  // Values; exceeding it is a "Stack overflow".
+#endif
+#ifndef NOX_FRAMES_INITIAL
+    #define NOX_FRAMES_INITIAL 16
+#endif
+#ifndef NOX_FRAMES_MAX
+    #define NOX_FRAMES_MAX (1 << 16)  // Nested calls; exceeding it is "Too many nested calls".
+#endif
+
+// How deeply C and the VM may call each other (native -> nox_call -> ...).
+#ifndef NOX_MAX_NATIVE_DEPTH
+    #define NOX_MAX_NATIVE_DEPTH 200
+#endif
+
+// How many try blocks can be open at once.
+#ifndef NOX_MAX_TRY
+    #define NOX_MAX_TRY 256
+#endif
 
 #define ARRAY_MAX_CAPACITY 8
 #define ARRAY_GROW_FACTOR  2
 
 // The most bytes a string may hold. Lengths are ints, so a longer result
 // (from `..` or the string library) is an error instead of an overflow.
-#define NOX_MAX_STRING (1 << 30)
+#ifndef NOX_MAX_STRING
+    #define NOX_MAX_STRING (1 << 30)
+#endif
 
 // The block the VM keeps back for when the allocator runs dry (see
 // memory.c), and the size from which an allocation is checked beforehand
 // instead of being left to that block.
-#define NOX_MEMORY_RESERVE   (64 * 1024)
+#ifndef NOX_MEMORY_RESERVE
+    #define NOX_MEMORY_RESERVE (64 * 1024)
+#endif
 #define NOX_LARGE_ALLOCATION (8 * 1024)
 
 // Tells the compiler which way a branch rarely goes.
@@ -41,26 +70,57 @@ typedef struct NoxVM VM;
 #endif
 
 // How deeply nested collections are printed before showing `[...]`.
-#define NOX_MAX_PRINT_DEPTH 64
-#define TABLE_MAX_LOAD      0.75
+#ifndef NOX_MAX_PRINT_DEPTH
+    #define NOX_MAX_PRINT_DEPTH 64
+#endif
+#define TABLE_MAX_LOAD 0.75
 
 // A collection cycle starts when the heap reaches nextGC bytes, which is then
-// set to GC_PAUSE_PERCENT of the heap the cycle leaves behind (but at least
-// GC_MIN_HEAP). While a cycle runs, every GC_STEP_BYTES allocated pay for a
-// step of it; GC_STEP_MULTIPLIER is how fast the collector goes relative to
+// set to NOX_GC_PAUSE of the heap the cycle leaves behind (but at least
+// NOX_GC_MIN_HEAP). While a cycle runs, every GC_STEP_BYTES allocated pay for a
+// step of it; NOX_GC_STEP_MULTIPLIER is how fast the collector goes relative to
 // the allocation, in percent. Work is counted in bytes of heap looked at; an
-// object swept counts as a fixed number of them.
-#define GC_MIN_HEAP         (1024 * 1024)
-#define GC_PAUSE_PERCENT    200
-#define GC_STEP_MULTIPLIER  400
-#define GC_STEP_BYTES       8192
-#define GC_STEP_MAX_BYTES   (8 * GC_STEP_BYTES)
+// object swept counts as a fixed number of them. The pause and the
+// multiplier are only where a VM starts: nox_gc_tune changes them as it runs.
+#ifndef NOX_GC_MIN_HEAP
+    #define NOX_GC_MIN_HEAP (1024 * 1024)
+#endif
+#ifndef NOX_GC_PAUSE
+    #define NOX_GC_PAUSE 200
+#endif
+#ifndef NOX_GC_STEP_MULTIPLIER
+    #define NOX_GC_STEP_MULTIPLIER 400
+#endif
+#define GC_STEP_BYTES     8192
+#define GC_STEP_MAX_BYTES (8 * GC_STEP_BYTES)
 // A list longer than this many items is marked in pieces of this size.
-#define GC_SCAN_CHUNK       2048
+#define GC_SCAN_CHUNK 2048
 // How many times the end of marking is put off before it is forced.
-#define GC_FINISH_TRIES     8
-#define GC_SWEEP_KEEP_WORK  16
-#define GC_SWEEP_FREE_WORK  64
+#define GC_FINISH_TRIES    8
+#define GC_SWEEP_KEEP_WORK 16
+#define GC_SWEEP_FREE_WORK 64
+
+#if NOX_STACK_INITIAL < 64 || NOX_STACK_MAX < NOX_STACK_INITIAL
+    #error "NOX_STACK_INITIAL must be at least 64 and NOX_STACK_MAX no less than it."
+#endif
+#if NOX_FRAMES_INITIAL < 4 || (NOX_FRAMES_INITIAL & (NOX_FRAMES_INITIAL - 1)) != 0
+    #error "NOX_FRAMES_INITIAL must be a power of two, at least 4."
+#endif
+#if NOX_FRAMES_MAX < NOX_FRAMES_INITIAL || (NOX_FRAMES_MAX & (NOX_FRAMES_MAX - 1)) != 0
+    #error "NOX_FRAMES_MAX must be a power of two, no less than NOX_FRAMES_INITIAL."
+#endif
+#if NOX_MAX_NATIVE_DEPTH < 1 || NOX_MAX_TRY < 1 || NOX_MAX_PRINT_DEPTH < 1
+    #error "NOX_MAX_NATIVE_DEPTH, NOX_MAX_TRY and NOX_MAX_PRINT_DEPTH must be at least 1."
+#endif
+#if NOX_MAX_STRING < 1 || NOX_MAX_STRING > (1 << 30)
+    #error "NOX_MAX_STRING must be between 1 and 1 << 30."
+#endif
+#if NOX_MEMORY_RESERVE < 2 * NOX_LARGE_ALLOCATION
+    #error "NOX_MEMORY_RESERVE must be at least twice NOX_LARGE_ALLOCATION (16 KB)."
+#endif
+#if NOX_GC_MIN_HEAP < 1 || NOX_GC_PAUSE < 100 || NOX_GC_STEP_MULTIPLIER < 100
+    #error "NOX_GC_MIN_HEAP must be at least 1, NOX_GC_PAUSE and NOX_GC_STEP_MULTIPLIER at least 100."
+#endif
 
 #ifdef DEBUG
     #define DEBUG_PRINT_CODE
