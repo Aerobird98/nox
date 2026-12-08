@@ -65,6 +65,12 @@ typedef struct sObjNative {
     Obj obj;
     ObjString *identifier;
     NoxCFunction function;
+    // How many arguments it takes; a maxArgs of -1 is any number.
+    int minArgs;
+    int maxArgs;
+    // Values the host bound to the function when it made it.
+    int upvalueCount;
+    Value upvalues[];
 } ObjNative;
 
 typedef struct sObjFunction {
@@ -257,7 +263,7 @@ static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
    for a string or for the memory there is. */
 ObjString *noxStringifyValue(VM *vm, Value value);
 
-ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier);
+ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier, int upvalueCount);
 ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer);
 ObjFunction *noxNewFunction(VM *vm, ObjString *identifier);
 ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot);

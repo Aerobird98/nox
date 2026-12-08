@@ -388,6 +388,15 @@ count += 1;
 name ..= "!";
 ```
 
+A script declares a name once. A second `var`, `def`, `fun`, `class` or `import` of the same name at the top level of one script is a syntax error, as it already is inside a block, since it is nearly always a slip that silently replaces the first value:
+
+```
+var score = 1;
+var score = 2;   // Syntax error: 'score' is already declared in this script.
+```
+
+Each script is checked by itself, so a line typed into the REPL or a script the application runs again declares its names anew and replaces the earlier ones.
+
 ### Constants
 
 A `def` *statement* declares a **constant**: a variable that must be given a _value_ and can’t be assigned to afterwards. Assigning to one is an error the compiler reports before the script runs. It is the name that is fixed, not what it refers to: a list or map held by a constant can still change.

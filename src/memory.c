@@ -348,7 +348,11 @@ static void blackenObject(VM *vm, Obj *object) {
             break;
         }
         case OBJ_NATIVE: {
-            noxMarkObject(vm, (Obj *)((ObjNative *)object)->identifier);
+            ObjNative *native = (ObjNative *)object;
+            noxMarkObject(vm, (Obj *)native->identifier);
+            for (int i = 0; i < native->upvalueCount; i++) {
+                noxMarkValue(vm, native->upvalues[i]);
+            }
             break;
         }
         case OBJ_FUNCTION: {

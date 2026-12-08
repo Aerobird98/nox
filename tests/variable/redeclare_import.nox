@@ -1,0 +1,2 @@
+import math;
+var math = 1; // Expect syntax error: 'math' is already declared in this script near 'math'.

@@ -366,6 +366,18 @@ bool noxEnsureStack(VM *vm, int needed) {
 }
 
 static bool callNative(VM *vm, ObjNative *native, int argCount) {
+    if (argCount < native->minArgs || (native->maxArgs >= 0 && argCount > native->maxArgs)) {
+        const char *name = native->identifier->chars;
+        if (native->minArgs == native->maxArgs) {
+            runtimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
+        } else if (native->maxArgs < 0) {
+            runtimeError(vm, "arity", "Expect at least %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
+        } else {
+            runtimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", native->minArgs, native->maxArgs, name, argCount);
+        }
+        return false;
+    }
+
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
         runtimeError(vm, "overflow", "Too many nested native calls");
         return false;
@@ -426,6 +438,7 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
     noxWriteValueArray(vm, &vm->globalNames, OBJ_VAL(name));
     noxWriteIntArray(vm, &vm->globalConstants, 0);
     noxWriteByteArray(vm, &vm->globalAssigned, 0);
+    noxWriteIntArray(vm, &vm->globalDeclared, 0);
     noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
     noxPop(vm);
     return index;
@@ -835,7 +848,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
 static bool construct(VM *vm, ObjClass *klass, int argCount) {
     int expected = klass->init != NULL ? klass->init->function->arity - 1 : 0;
     if (argCount != expected) {
-        runtimeError(vm, "arity", "Expect %d arguments to make %s but got %d", expected, klass->name->chars, argCount);
+        runtimeError(vm, "arity", "Expect %d argument%s to make %s but got %d", expected, expected == 1 ? "" : "s", klass->name->chars, argCount);
         return false;
     }
 
@@ -1012,7 +1025,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 ObjClosure *closure = AS_CLOSURE(callee);
 
                 if (argCount != closure->function->arity) {
-                    runtimeError(vm, "arity", "Expect %d arguments but got %d", closure->function->arity, argCount);
+                    runtimeError(vm, "arity", "Expect %d argument%s but got %d", closure->function->arity, closure->function->arity == 1 ? "" : "s", argCount);
                     return false;
                 }
 
@@ -1173,6 +1186,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxInitValueArray(&vm->globalNames);
     noxInitIntArray(&vm->globalConstants);
     noxInitByteArray(&vm->globalAssigned);
+    noxInitIntArray(&vm->globalDeclared);
     vm->compilations = 0;
     noxInitTable(&vm->strings);
     noxInitTable(&vm->modules);
@@ -1217,6 +1231,7 @@ void noxFreeVM(VM *vm) {
     noxFreeValueArray(vm, &vm->globalNames);
     noxFreeIntArray(vm, &vm->globalConstants);
     noxFreeByteArray(vm, &vm->globalAssigned);
+    noxFreeIntArray(vm, &vm->globalDeclared);
     noxFreeTable(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
 
@@ -1362,7 +1377,7 @@ void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields) {
 static ObjNative *accessor(VM *vm, NoxCFunction function, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     noxPush(vm, OBJ_VAL(identifier));  // Making the function may collect.
-    ObjNative *native = noxNewNative(vm, function, identifier);
+    ObjNative *native = noxNewNative(vm, function, identifier, 0);
     noxPop(vm);
     return native;
 }

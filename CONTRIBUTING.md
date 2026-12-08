@@ -76,6 +76,9 @@ Example:
   directory of the feature it belongs to. Expected output is written as
   `// Expect: ...` comments in the `.nox` file.
 - C API changes are covered in `tests/api/api_test.c`.
+- A function added to a library gives the number of arguments it takes in
+  its table entry (`nox_set_arity` for one pushed by hand), so a wrong count
+  is an `arity` error and not a quiet nil.
 - Tests can also expect failures with `// Expect runtime error: ...` and
   `// Expect syntax error: ...`.
 - `make test` must pass. `make sanitize` (ASan and UBSan) and `make stress`

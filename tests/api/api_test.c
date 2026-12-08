@@ -657,7 +657,7 @@ static void testClasses(void) {
     nox_get_global(vm, "Enemy");
     errors[0] = '\0';
     CHECK(nox_call(vm, 0) == NOX_RUNTIME_ERROR);
-    CHECK(strstr(errors, "Expect 1 arguments to make Enemy but got 0") != NULL);
+    CHECK(strstr(errors, "Expect 1 argument to make Enemy but got 0") != NULL);
     CHECK(nox_get_top(vm) == 0);
 
     nox_free(vm);
@@ -685,6 +685,161 @@ static void testTypeMethods(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "var junk = for i in range(20000) { [i] }; junk = nil; print(\"hey\"->shout());") == NOX_OK);
     CHECK(strcmp(output, "HEY\n") == 0);
+    nox_free(vm);
+}
+
+static int counter(NoxVM *vm, int argc) {
+    // Upvalue 1 is the count so far, upvalue 2 the step.
+    (void)argc;
+    nox_push_upvalue(vm, 1);
+    nox_push_upvalue(vm, 2);
+    double next = nox_to_number(vm, -2) + nox_to_number(vm, -1);
+    nox_pop(vm, 2);
+    nox_push_number(vm, next);
+    CHECK(nox_set_upvalue(vm, 1));
+    // There is no third one: reading gives nil and writing fails.
+    nox_push_upvalue(vm, 3);
+    CHECK(nox_is_nil(vm, -1));
+    CHECK(!nox_set_upvalue(vm, 3));
+    nox_push_upvalue(vm, 0);
+    CHECK(nox_is_nil(vm, -1));
+    nox_pop(vm, 1);
+    nox_push_number(vm, next);
+    return 1;
+}
+
+static int greeting(NoxVM *vm, int argc) {
+    (void)argc;
+    nox_push_upvalue(vm, 1);
+    return 1;
+}
+
+static void testNativeClosures(void) {
+    NoxVM *vm = newTestVM();
+
+    // Two counters from one C function, each with values of its own.
+    nox_push_number(vm, 0);
+    nox_push_number(vm, 1);
+    nox_push_cclosure(vm, counter, "one", 2);
+    CHECK(nox_get_top(vm) == 1);
+    nox_set_global(vm, "one");
+    nox_push_number(vm, 100);
+    nox_push_number(vm, 10);
+    nox_push_cclosure(vm, counter, "ten", 2);
+    nox_set_global(vm, "ten");
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(one(), one(), ten(), one(), ten());") == NOX_OK);
+    CHECK(strcmp(output, "1 2 110 3 120\n") == 0);
+
+    // The values are kept alive by the function and by nothing else.
+    nox_push_string(vm, "a greeting that is long enough not to be shared with others");
+    nox_push_cclosure(vm, greeting, "greeting", 1);
+    nox_set_global(vm, "greeting");
+    nox_gc_collect(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var junk = nil; for i in range(2000) { junk = [i, junk]; } junk = nil;") == NOX_OK);
+    nox_gc_collect(vm);
+    CHECK(nox_eval(vm, "script", "print(greeting());") == NOX_OK);
+    CHECK(strcmp(output, "a greeting that is long enough not to be shared with others\n") == 0);
+
+    // A value set while the collector is in the middle of a cycle survives.
+    nox_push_nil(vm);
+    nox_push_number(vm, 0);
+    nox_push_cclosure(vm, counter, "late", 2);
+    nox_set_global(vm, "late");
+
+    // Outside a C function there are no such values.
+    nox_push_upvalue(vm, 1);
+    CHECK(nox_is_nil(vm, -1));
+    CHECK(!nox_set_upvalue(vm, 1));
+    CHECK(nox_get_top(vm) == 0);
+
+    // A plain C function has none, and asking for more than the stack holds
+    // takes what is there.
+    nox_push_cfunction(vm, greeting, "plain");
+    nox_set_global(vm, "plain");
+    nox_push_number(vm, 7);
+    nox_push_cclosure(vm, greeting, "seven", 5);
+    CHECK(nox_get_top(vm) == 1);
+    nox_set_global(vm, "seven");
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(plain(), seven());") == NOX_OK);
+    CHECK(strcmp(output, "nil 7\n") == 0);
+    nox_free(vm);
+}
+
+static void testNativeArity(void) {
+    NoxVM *vm = newTestVM();
+
+    // Until told otherwise a C function takes any number of arguments.
+    nox_push_cfunction(vm, shout, "shout");
+    output[0] = '\0';
+    nox_set_global(vm, "shout");
+    CHECK(nox_eval(vm, "script", "print(shout(\"hi\", 1, 2));") == NOX_OK);
+    CHECK(strcmp(output, "HEY\n") == 0);
+
+    nox_get_global(vm, "shout");
+    CHECK(nox_set_arity(vm, -1, 1, 1));
+    nox_pop(vm, 1);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "shout(\"hi\", 1);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect 1 argument to 'shout' but got 2") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "shout();") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect 1 argument to 'shout' but got 0") != NULL);
+    // The error is an ordinary one of kind "arity".
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "try { shout(); } else e { print(e.kind); }") == NOX_OK);
+    CHECK(strcmp(output, "arity\n") == 0);
+
+    nox_get_global(vm, "shout");
+    CHECK(nox_set_arity(vm, -1, 1, 3));
+    nox_pop(vm, 1);
+    CHECK(nox_eval(vm, "script", "shout(\"hi\", 1, 2);") == NOX_OK);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "shout(\"hi\", 1, 2, 3);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect 1 to 3 arguments to 'shout' but got 4") != NULL);
+
+    nox_get_global(vm, "shout");
+    CHECK(nox_set_arity(vm, -1, 2, -1));
+    nox_pop(vm, 1);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "shout(\"hi\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect at least 2 arguments to 'shout' but got 1") != NULL);
+
+    // The host is held to it as well.
+    nox_get_global(vm, "shout");
+    errors[0] = '\0';
+    CHECK(nox_call(vm, 0) == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Expect at least 2 arguments to 'shout' but got 0") != NULL);
+    nox_set_top(vm, 0);
+
+    // Only C functions have an arity to set.
+    nox_push_number(vm, 1);
+    CHECK(!nox_set_arity(vm, -1, 0, 0));
+    nox_pop(vm, 1);
+    CHECK(nox_eval(vm, "script", "fun f() {}") == NOX_OK);
+    nox_get_global(vm, "f");
+    CHECK(!nox_set_arity(vm, -1, 0, 0));
+    nox_pop(vm, 1);
+    nox_free(vm);
+}
+
+static void testRedeclare(void) {
+    // A name is declared once in a script, but every script the host runs
+    // may declare it again: a REPL line or a reloaded file replaces it.
+    NoxVM *vm = newTestVM();
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var a = 1; var a = 2;") == NOX_SYNTAX_ERROR);
+    CHECK(strstr(errors, "'a' is already declared in this script") != NULL);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var a = 1; fun f() { return a; }") == NOX_OK);
+    CHECK(nox_eval(vm, "script", "var a = 2; print(a, f());") == NOX_OK);
+    CHECK(strcmp(output, "2 2\n") == 0);
+    // A script that failed to compile does not block the name.
+    CHECK(nox_eval(vm, "script", "var b = 1; var b = 2;") == NOX_SYNTAX_ERROR);
+    CHECK(nox_eval(vm, "script", "var b = 3; print(b);") == NOX_OK);
+    CHECK(strcmp(output, "2 2\n3\n") == 0);
     nox_free(vm);
 }
 
@@ -1320,6 +1475,9 @@ int main(void) {
     testClasses();
     testTypeMethods();
     testOperators();
+    testNativeClosures();
+    testNativeArity();
+    testRedeclare();
     testCollections();
     testTryCatch();
     testImport();

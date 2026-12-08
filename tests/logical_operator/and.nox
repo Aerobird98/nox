@@ -26,8 +26,8 @@ print(1 && true);    // Expect: true
 print(1 && 2 && 3); // Expect: 3
 
 // Short-circuit at the first false argument.
-var a = "before";
-var b = "before";
+a = "before";
+b = "before";
 (a = true) && (b = false) && (a = "bad");
 print(a); // Expect: true
 print(b); // Expect: false

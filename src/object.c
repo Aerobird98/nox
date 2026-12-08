@@ -601,6 +601,8 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
 
     noxPush(vm, OBJ_VAL(klass));
     klass->fields = noxNewMap(vm);
+    // Making the map may have had the collector look at the class already.
+    noxBarrierObject(vm, (Obj *)klass->fields);
     noxPop(vm);
     return klass;
 }
@@ -626,11 +628,18 @@ ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
     return object;
 }
 
-ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier) {
-    ObjNative *native = ALLOCATE_OBJ(vm, ObjNative, OBJ_NATIVE);
+ObjNative *noxNewNative(VM *vm, NoxCFunction function, ObjString *identifier, int upvalueCount) {
+    size_t size = sizeof(ObjNative) + sizeof(Value) * (size_t)upvalueCount;
+    ObjNative *native = (ObjNative *)noxAllocateObject(vm, size, OBJ_NATIVE);
 
     native->identifier = identifier;
     native->function = function;
+    native->minArgs = 0;
+    native->maxArgs = -1;
+    native->upvalueCount = upvalueCount;
+    for (int i = 0; i < upvalueCount; i++) {
+        native->upvalues[i] = NIL_VAL;
+    }
 
     return native;
 }
@@ -691,7 +700,7 @@ void noxFreeObject(VM *vm, Obj *object) {
             break;
         }
         case OBJ_NATIVE: {
-            FREE(vm, ObjNative, object);
+            noxReallocate(vm, object, sizeof(ObjNative) + sizeof(Value) * (size_t)((ObjNative *)object)->upvalueCount, 0);
             break;
         }
         case OBJ_FUNCTION: {

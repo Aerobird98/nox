@@ -1,0 +1,3 @@
+// Every kind of top-level declaration takes the name once per script.
+fun twice() {}
+class twice {} // Expect syntax error: 'twice' is already declared in this script near 'twice'.

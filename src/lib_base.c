@@ -79,8 +79,15 @@ static int rangeNative(NoxVM *vm, int argc) {
 }
 
 void nox_open_base(NoxVM *vm) {
-    nox_register(vm, "print", printNative);
-    nox_register(vm, "read", readNative);
-    nox_register(vm, "error", errorNative);
-    nox_register(vm, "range", rangeNative);
+    nox_push_cfunction(vm, printNative, "print");
+    nox_set_global(vm, "print");
+    nox_push_cfunction(vm, readNative, "read");
+    nox_set_arity(vm, -1, 0, 0);
+    nox_set_global(vm, "read");
+    nox_push_cfunction(vm, errorNative, "error");
+    nox_set_arity(vm, -1, 0, 2);
+    nox_set_global(vm, "error");
+    nox_push_cfunction(vm, rangeNative, "range");
+    nox_set_arity(vm, -1, 1, 3);
+    nox_set_global(vm, "range");
 }

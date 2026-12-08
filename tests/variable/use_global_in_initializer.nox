@@ -1,3 +1,3 @@
-var a = "value";
-var a = a;
-print(a); // Expect: value
+// A global is not in scope in its own initializer, so this reads the name
+// before it has a value.
+var a = a; // Expect runtime error: Undefined variable 'a'.

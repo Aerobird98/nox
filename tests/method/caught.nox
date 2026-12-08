@@ -4,4 +4,4 @@ try { 1->missing(); } else e { print(e.kind); } // Expect: name
 
 // The first argument still counts for the arity.
 object.one = fun(self) { return 1; };
-try { object->one(2); } else e { print(e.kind, e.message); } // Expect: arity Expect 1 arguments but got 2
+try { object->one(2); } else e { print(e.kind, e.message); } // Expect: arity Expect 1 argument but got 2

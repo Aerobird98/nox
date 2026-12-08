@@ -124,6 +124,7 @@ struct NoxVM {
     // compiled code assigns to it.
     IntArray globalConstants;
     ByteArray globalAssigned;
+    IntArray globalDeclared;  // The compilation that last declared each global.
     int compilations;  // How many compilations have started.
     Table strings;
     Table modules;  // Imported modules: name -> the value the module returned.
