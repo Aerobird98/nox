@@ -63,6 +63,42 @@ jobs:
       - name: Build and test
         run: make NM=nox.exe test
 
+  # The library joined into one file (tools/amalgamate.py) has to build and
+  # pass the tests like the library itself, in both configurations and as
+  # C++.
+  single:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build from one file and test
+        run: make CC=${{ matrix.cc }} single
+      - name: Test the portable configuration from one file
+        run: make CC=${{ matrix.cc }} NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0" single
+      - name: Compile the one file as C++98
+        run: g++ -x c++ -std=c++98 -O2 -Wall -Wextra -Wno-unused-parameter -Werror -c build/single/nox.c -o build/single/nox_cxx.o
+
+  cmake:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        shared: [OFF, ON]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build/cmake -DBUILD_SHARED_LIBS=${{ matrix.shared }}
+      - name: Build
+        run: cmake --build build/cmake --config Release
+      - name: Test
+        run: ctest --test-dir build/cmake -C Release --output-on-failure
+      - name: Install
+        run: cmake --install build/cmake --config Release --prefix build/install
+
   # Android: its C library (Bionic) is stricter than the others about some
   # things, and Termux, which builds Nox on the phone itself, uses it.
   android:

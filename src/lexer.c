@@ -19,7 +19,7 @@ static char peek(Lexer *lexer) {
     return *lexer->current;
 }
 
-static char advance(Lexer *lexer) {
+static char nextChar(Lexer *lexer) {
     lexer->current++;
     return lexer->current[-1];
 }
@@ -36,7 +36,7 @@ static char peekNext(Lexer *lexer) {
     return lexer->current[1];
 }
 
-static bool match(Lexer *lexer, char expected) {
+static bool matchChar(Lexer *lexer, char expected) {
     if (isAtEnd(lexer)) {
         return false;
     }
@@ -173,7 +173,7 @@ static TokenType identifierType(Lexer *lexer) {
 
 static Token identifier(Lexer *lexer) {
     while (isAlpha(peek(lexer)) || isDigit(peek(lexer))) {
-        advance(lexer);
+        nextChar(lexer);
     }
 
     return makeToken(lexer, identifierType(lexer));
@@ -192,9 +192,9 @@ static bool isBinaryDigit(char c) {
 static void digits(Lexer *lexer, bool (*isValid)(char c)) {
     for (;;) {
         if (isValid(peek(lexer))) {
-            advance(lexer);
+            nextChar(lexer);
         } else if (peek(lexer) == '_' && isValid(peekNext(lexer))) {
-            advance(lexer);
+            nextChar(lexer);
         } else {
             break;
         }
@@ -204,11 +204,11 @@ static void digits(Lexer *lexer, bool (*isValid)(char c)) {
 static Token number(Lexer *lexer) {
     // Hexadecimal (0xff) and binary (0b1010) integers.
     if (lexer->source[0] == '0' && (peek(lexer) == 'x' || peek(lexer) == 'X') && isHexDigit(peekNext(lexer))) {
-        advance(lexer);
+        nextChar(lexer);
         digits(lexer, isHexDigit);
     } else if (lexer->source[0] == '0' && (peek(lexer) == 'b' || peek(lexer) == 'B') &&
                isBinaryDigit(peekNext(lexer))) {
-        advance(lexer);
+        nextChar(lexer);
         digits(lexer, isBinaryDigit);
     } else {
         digits(lexer, isDigit);
@@ -216,7 +216,7 @@ static Token number(Lexer *lexer) {
         // Look for a fractional part.
         if (peek(lexer) == '.' && isDigit(peekNext(lexer))) {
             // Consume the ".".
-            advance(lexer);
+            nextChar(lexer);
             digits(lexer, isDigit);
         }
 
@@ -225,8 +225,8 @@ static Token number(Lexer *lexer) {
             char next = peekNext(lexer);
 
             if (isDigit(next) || ((next == '+' || next == '-') && isDigit(lexer->current[2]))) {
-                advance(lexer);
-                advance(lexer);
+                nextChar(lexer);
+                nextChar(lexer);
                 digits(lexer, isDigit);
             }
         }
@@ -235,7 +235,7 @@ static Token number(Lexer *lexer) {
     // A letter or digit glued to a number (12abc, 0b12, 0xfg) is a mistake.
     if (isAlpha(peek(lexer)) || isDigit(peek(lexer))) {
         while (isAlpha(peek(lexer)) || isDigit(peek(lexer))) {
-            advance(lexer);
+            nextChar(lexer);
         }
 
         return errorToken(lexer, "Malformed number.");
@@ -268,8 +268,8 @@ static Token string(Lexer *lexer) {
                 return errorToken(lexer, "Too many nested string interpolations.");
             }
 
-            advance(lexer);
-            advance(lexer);
+            nextChar(lexer);
+            nextChar(lexer);
             lexer->parens[lexer->parenCount++] = 1;
             return makeToken(lexer, TOKEN_INTERPOLATION);
         }
@@ -278,17 +278,17 @@ static Token string(Lexer *lexer) {
             lexer->line++;
         } else if (c == '\\' && peekNext(lexer) != '\0') {
             // An escaped character is never a quote or an interpolation.
-            advance(lexer);
+            nextChar(lexer);
             if (peek(lexer) == '\n') {
                 lexer->line++;
             }
         }
 
-        advance(lexer);
+        nextChar(lexer);
     }
 
     // The closing quote.
-    advance(lexer);
+    nextChar(lexer);
 
     return makeToken(lexer, TOKEN_STRING);
 }
@@ -301,26 +301,26 @@ Token noxLexToken(Lexer *lexer) {
             case ' ':
             case '\r':
             case '\t': {
-                advance(lexer);
+                nextChar(lexer);
                 continue;
             }
             case '\n': {
                 lexer->line++;
-                advance(lexer);
+                nextChar(lexer);
                 continue;
             }
             case '/': {
                 if (peekNext(lexer) == '/') {
-                    advance(lexer);
-                    advance(lexer);
+                    nextChar(lexer);
+                    nextChar(lexer);
                     // Skips the rest of a line-comment which goes until the end of the line.
                     while (peek(lexer) != '\n' && !isAtEnd(lexer)) {
-                        advance(lexer);
+                        nextChar(lexer);
                     }
                     continue;
                 } else if (peekNext(lexer) == '*') {
-                    advance(lexer);
-                    advance(lexer);
+                    nextChar(lexer);
+                    nextChar(lexer);
                     // Skips the rest of a block-comment. Block comments can nest and need to be terminated properly.
                     while (nesting > 0) {
                         if (isAtEnd(lexer)) {
@@ -332,21 +332,21 @@ Token noxLexToken(Lexer *lexer) {
                         }
 
                         if (peek(lexer) == '/' && peekNext(lexer) == '*') {
-                            advance(lexer);
-                            advance(lexer);
+                            nextChar(lexer);
+                            nextChar(lexer);
                             nesting++;
                             continue;
                         }
 
                         if (peek(lexer) == '*' && peekNext(lexer) == '/') {
-                            advance(lexer);
-                            advance(lexer);
+                            nextChar(lexer);
+                            nextChar(lexer);
                             nesting--;
                             continue;
                         }
 
                         // Regular comment character.
-                        advance(lexer);
+                        nextChar(lexer);
                     }
                     continue;
                 } else {
@@ -366,7 +366,7 @@ Token noxLexToken(Lexer *lexer) {
         return makeToken(lexer, TOKEN_EOF);
     }
 
-    char c = advance(lexer);
+    char c = nextChar(lexer);
 
     if (isAlpha(c)) {
         return identifier(lexer);
@@ -416,32 +416,32 @@ Token noxLexToken(Lexer *lexer) {
             return makeToken(lexer, TOKEN_COMMA);
         }
         case '-': {
-            if (match(lexer, '>')) {
+            if (matchChar(lexer, '>')) {
                 return makeToken(lexer, TOKEN_ARROW);
             }
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_MINUS_EQUAL : TOKEN_MINUS);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_MINUS_EQUAL : TOKEN_MINUS);
         }
         case '+': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_PLUS_EQUAL : TOKEN_PLUS);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_PLUS_EQUAL : TOKEN_PLUS);
         }
         case '/': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_SLASH_EQUAL : TOKEN_SLASH);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_SLASH_EQUAL : TOKEN_SLASH);
         }
         case '%': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_PERCENT_EQUAL : TOKEN_PERCENT);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_PERCENT_EQUAL : TOKEN_PERCENT);
         }
         case '\\': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_BACKSLASH_EQUAL : TOKEN_BACKSLASH);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_BACKSLASH_EQUAL : TOKEN_BACKSLASH);
         }
         case '*': {
-            if (match(lexer, '*')) {
-                return makeToken(lexer, match(lexer, '=') ? TOKEN_STAR_STAR_EQUAL : TOKEN_STAR_STAR);
+            if (matchChar(lexer, '*')) {
+                return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_STAR_STAR_EQUAL : TOKEN_STAR_STAR);
             }
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_STAR_EQUAL : TOKEN_STAR);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_STAR_EQUAL : TOKEN_STAR);
         }
         case '.': {
-            if (match(lexer, '.')) {
-                return makeToken(lexer, match(lexer, '=') ? TOKEN_DOT_DOT_EQUAL : TOKEN_DOT_DOT);
+            if (matchChar(lexer, '.')) {
+                return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_DOT_DOT_EQUAL : TOKEN_DOT_DOT);
             }
             return makeToken(lexer, TOKEN_DOT);
         }
@@ -449,37 +449,37 @@ Token noxLexToken(Lexer *lexer) {
             return makeToken(lexer, TOKEN_HASHTAG);
         }
         case '!': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);
         }
         case '=': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
         }
         case '<': {
-            if (match(lexer, '<')) {
-                return makeToken(lexer, match(lexer, '=') ? TOKEN_LESS_LESS_EQUAL : TOKEN_LESS_LESS);
+            if (matchChar(lexer, '<')) {
+                return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_LESS_LESS_EQUAL : TOKEN_LESS_LESS);
             }
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_LESS_EQUAL : TOKEN_LESS);
         }
         case '>': {
-            if (match(lexer, '>')) {
-                return makeToken(lexer, match(lexer, '=') ? TOKEN_GREATER_GREATER_EQUAL : TOKEN_GREATER_GREATER);
+            if (matchChar(lexer, '>')) {
+                return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_GREATER_GREATER_EQUAL : TOKEN_GREATER_GREATER);
             }
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_GREATER_EQUAL : TOKEN_GREATER);
         }
         case '&': {
-            if (match(lexer, '&')) {
+            if (matchChar(lexer, '&')) {
                 return makeToken(lexer, TOKEN_AMP_AMP);
             }
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_AMP_EQUAL : TOKEN_AMP);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_AMP_EQUAL : TOKEN_AMP);
         }
         case '|': {
-            if (match(lexer, '|')) {
+            if (matchChar(lexer, '|')) {
                 return makeToken(lexer, TOKEN_PIPE_PIPE);
             }
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_PIPE_EQUAL : TOKEN_PIPE);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_PIPE_EQUAL : TOKEN_PIPE);
         }
         case '^': {
-            return makeToken(lexer, match(lexer, '=') ? TOKEN_CARET_EQUAL : TOKEN_CARET);
+            return makeToken(lexer, matchChar(lexer, '=') ? TOKEN_CARET_EQUAL : TOKEN_CARET);
         }
         case '"': {
             return string(lexer);

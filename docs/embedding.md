@@ -2,6 +2,8 @@
 
 Nox is a library first: `build/libnox.a` and the single header `include/nox.h`. The `nox` command itself is a small program written on top of that header, and `examples/embed.c` is a complete example (`make example`).
 
+An application has three ways to take it in: link `libnox.a`, add the one-file form (`make amalgamation` gives `nox.c` and `nox.h`) to its own sources, or use the `CMakeLists.txt`. [Building and running](building.md) describes all three.
+
 Embedding Nox looks like this:
 
 ```c

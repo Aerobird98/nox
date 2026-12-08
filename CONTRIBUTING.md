@@ -116,6 +116,10 @@ Example:
 - `make fuzz` must pass for changes to the lexer, the compiler or the VM. A
   script it finds goes into `tests/fuzz/`, cut down to what matters, in the
   commit that fixes it.
+- The files of `src/` are also compiled as one (`make single`), so a
+  `static` name or a macro of one file must not clash with another's.
+- A new keyword, built-in function or module is added to the three
+  grammars in `editors/` as well.
 - The sources are C99 that is also valid C++98: `make cxx` must pass. No
   designated initializers, no compound literals, and every `void *`
   conversion is written out.
