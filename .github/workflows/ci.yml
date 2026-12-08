@@ -74,8 +74,8 @@ jobs:
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           mkdir build\msvc || exit /b 1
-          cl /nologo /W3 /WX /O2 /Iinclude /Fobuild\msvc\ /Fenox.exe src\*.c cli\*.c || exit /b 1
-          cl /nologo /W3 /WX /O2 /Iinclude /Fobuild\msvc\ /Febuild\msvc\api_test.exe tests\api\api_test.c src\*.c || exit /b 1
+          cl /nologo /W3 /WX /O2 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Fobuild\msvc\ /Fenox.exe src\*.c cli\*.c || exit /b 1
+          cl /nologo /W3 /WX /O2 /D_CRT_SECURE_NO_WARNINGS /Iinclude /Fobuild\msvc\ /Febuild\msvc\api_test.exe tests\api\api_test.c src\*.c || exit /b 1
           python tools\test.py .\nox.exe tests || exit /b 1
           python tools\test.py .\nox.exe examples || exit /b 1
           build\msvc\api_test.exe || exit /b 1
