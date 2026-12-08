@@ -54,7 +54,7 @@ Nox lives on [Github][]. It needs nothing but a C99 compiler and `make`:
 
 ```
 make            # builds ./nox and build/libnox.a
-./nox           # starts the interactive REPL
+./nox           # starts the interactive REPL (editing, history, completion)
 ./nox script.nox
 make test       # runs the test suite (needs Python 3)
 ```
