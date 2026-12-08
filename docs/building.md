@@ -42,7 +42,7 @@ The source is split into a small library and a command line interpreter:
 - `examples/embed.c` – an embedding example (`make example`).
 - `examples/patterns/` – programs written in Nox after the patterns of Robert Nystrom's *Game Programming Patterns*: Command (with undo and redo), Observer, State, Update Method, Prototype, Flyweight, Event Queue and Type Object. Each prints what its comments expect and `make test` runs them all.
 - `tests/api/api_test.c` – tests for the C API, run by `make test`.
-- `tests/unit/unit_test.c` – tests of the inside of the library (the bytecode the compiler emits), built against the headers of `src/` and run by `make test`.
+- `tests/unit/unit_test.c` – tests of the inside of the library (the tokens of the lexer, the bytecode the compiler emits, values, strings, the string table, maps, the collector and the state a run leaves the VM in), built against the headers of `src/` and run by `make test`.
 
 ## Running scripts and the REPL
 
