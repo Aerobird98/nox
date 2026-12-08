@@ -1548,6 +1548,218 @@ static void testNativeYield(void) {
     nox_free(vm);
 }
 
+static char hookLog[4096];
+static int hookCount;
+
+static void logHook(NoxVM *vm, int event, int line) {
+    NoxFrame frame;
+    char entry[128];
+    hookCount++;
+    if (!nox_get_frame(vm, 0, &frame)) return;
+    if (event == NOX_HOOK_CALL && strcmp(frame.function, "add") == 0) {
+        // Entered: the arguments are there to see.
+        CHECK(nox_get_local(vm, 0, 1) != NULL && strcmp(nox_get_local(vm, 0, 0), "a") == 0);
+        nox_pop(vm, 2);
+    }
+    snprintf(entry, sizeof(entry), "%s %s:%d\n", event == NOX_HOOK_CALL ? "call" : event == NOX_HOOK_RETURN ? "return" : "line", frame.function, line);
+    if (strlen(hookLog) + strlen(entry) < sizeof(hookLog)) strcat(hookLog, entry);
+    CHECK(frame.line == line);
+    CHECK(nox_get_top(vm) == 0);
+}
+
+// On line 3 of `inner`: lists the locals, walks the stack and changes one.
+static void inspectHook(NoxVM *vm, int event, int line) {
+    NoxFrame frame;
+    if (!nox_get_frame(vm, 0, &frame) || strcmp(frame.function, "inner") != 0 || line != 3) return;
+
+    for (int i = 0;; i++) {
+        const char *name = nox_get_local(vm, 0, i);
+        if (name == NULL) break;
+        char entry[128];
+        snprintf(entry, sizeof(entry), "%s=%s ", name, nox_stringify(vm, -1, NULL));
+        strcat(hookLog, entry);
+        nox_pop(vm, 2);  // The value and its string form.
+    }
+    for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
+        char entry[128];
+        snprintf(entry, sizeof(entry), "| %s@%s:%d ", frame.function, frame.module, frame.line);
+        strcat(hookLog, entry);
+    }
+    CHECK(!nox_get_frame(vm, 99, &frame));
+    CHECK(nox_get_local(vm, 0, 99) == NULL);
+    CHECK(nox_get_local(vm, 99, 0) == NULL);
+    CHECK(nox_get_local(vm, 1, 0) != NULL);  // `outer`'s parameter.
+    CHECK(nox_to_number(vm, -1) == 5);
+    nox_pop(vm, 1);
+
+    nox_push_number(vm, 100);
+    CHECK(nox_set_local(vm, 0, 1));  // b
+    nox_push_number(vm, 1);
+    CHECK(!nox_set_local(vm, 0, 99));
+    CHECK(nox_get_top(vm) == 0);
+    nox_set_hook(vm, NULL, 0);  // From inside the hook: stops at once.
+    hookCount = -1;
+}
+
+static void returnHook(NoxVM *vm, int event, int line) {
+    NoxFrame frame, caller;
+    CHECK(nox_get_frame(vm, 0, &frame));
+    CHECK(frame.line == line);
+    strcat(hookLog, frame.function);
+    if (nox_get_frame(vm, 1, &caller)) {
+        strcat(hookLog, "<");
+        strcat(hookLog, caller.function);
+    }
+    strcat(hookLog, " ");
+    CHECK(nox_get_local(vm, 0, 0) != NULL);  // Its variables are still there.
+    nox_pop(vm, 1);
+    CHECK(nox_get_top(vm) == 0);
+}
+static void countHook(NoxVM *vm, int event, int line) {
+    if (++hookCount == 50) nox_interrupt(vm);
+}
+
+// Sets the logging hook from a native, as a breakpoint function would.
+static int startTracing(NoxVM *vm, int argc) {
+    nox_set_hook(vm, logHook, NOX_HOOK_LINE);
+    return 0;
+}
+
+static int stopTracing(NoxVM *vm, int argc) {
+    nox_set_hook(vm, NULL, 0);
+    return 0;
+}
+
+static void testHook(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+    nox_set_debug(vm, true);
+
+    CHECK(nox_eval(vm, "t",
+                   "fun add(a, b) {\n"
+                   "  return a + b;\n"
+                   "}\n"
+                   "fun run() {\n"
+                   "  var total = 0;\n"
+                   "  for i in range(2) {\n"
+                   "    total = add(total, i);\n"
+                   "  }\n"
+                   "  return total;\n"
+                   "}\n") == NOX_OK);
+
+    // Calls and returns, in order: a call with the line the function
+    // starts on, a return with the line it returns from.
+    hookLog[0] = '\0';
+    nox_set_hook(vm, logHook, NOX_HOOK_CALL | NOX_HOOK_RETURN);
+    nox_get_global(vm, "run");
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 1);
+    nox_pop(vm, 1);
+    CHECK(strcmp(hookLog, "call run:4\ncall add:1\nreturn add:2\ncall add:1\nreturn add:2\nreturn run:9\n") == 0);
+
+    // Lines: every statement as it starts, and the loop's own line again
+    // every time it goes around.
+    hookLog[0] = '\0';
+    nox_set_hook(vm, logHook, NOX_HOOK_LINE);
+    nox_get_global(vm, "run");
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    nox_pop(vm, 1);
+    CHECK(strcmp(hookLog, "line run:5\nline run:6\nline run:7\nline add:2\nline run:6\nline run:7\nline add:2\nline run:6\nline run:9\n") == 0);
+
+    // Removed: nothing is reported.
+    hookLog[0] = '\0';
+    nox_set_hook(vm, NULL, 0);
+    nox_get_global(vm, "run");
+    CHECK(nox_call(vm, 0) == NOX_OK);
+    nox_pop(vm, 1);
+    CHECK(hookLog[0] == '\0');
+    nox_set_hook(vm, logHook, 0);  // No events is no hook.
+    CHECK(nox_eval(vm, "t", "run();") == NOX_OK);
+    CHECK(hookLog[0] == '\0');
+
+    // Looking at the functions that are running and their variables.
+    CHECK(nox_eval(vm, "t",
+                   "fun inner(a) {\n"
+                   "  var b = a * 2;\n"
+                   "  var c = [a, b];\n"
+                   "  { var d = 1; }\n"
+                   "  return b;\n"
+                   "}\n"
+                   "fun outer(x) {\n"
+                   "  return inner(x + 1);\n"
+                   "}\n") == NOX_OK);
+    hookLog[0] = '\0';
+    hookCount = 0;
+    nox_set_hook(vm, inspectHook, NOX_HOOK_LINE);
+    nox_get_global(vm, "outer");
+    nox_push_number(vm, 5);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 100);  // The hook changed b.
+    nox_pop(vm, 1);
+    CHECK(strcmp(hookLog, "a=6 b=12 | inner@t:3 | outer@t:8 ") == 0);
+    CHECK(hookCount == -1);  // And was not called again once removed.
+
+    // A hook can stop a script that would never end.
+    hookCount = 0;
+    errors[0] = '\0';
+    nox_set_hook(vm, countHook, NOX_HOOK_LINE);
+    CHECK(nox_eval(vm, "t", "for true { }") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "Interrupted") != NULL);
+    nox_set_hook(vm, NULL, 0);
+
+    // Set and removed by natives while the script runs.
+    nox_register(vm, "startTracing", startTracing);
+    nox_register(vm, "stopTracing", stopTracing);
+    hookLog[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "var n = 1;\n"
+                   "startTracing();\n"
+                   "n += 1;\n"
+                   "n += 1;\n"
+                   "stopTracing();\n"
+                   "n += 1;\n") == NOX_OK);
+    CHECK(strcmp(hookLog, "line t:3\nline t:4\nline t:5\n") == 0);
+
+    // Fibers, errors caught by try and class construction under a hook.
+    hookLog[0] = '\0';
+    hookCount = 0;
+    output[0] = '\0';
+    nox_set_hook(vm, logHook, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
+    CHECK(nox_eval(vm, "t",
+                   "class P { var x = [1][0]; fun init(self) { self.x += 1; } }\n"
+                   "var f = fiber(fun() { yield 1; yield 2; });\n"
+                   "fun fail() { error(\"no\"); }\n"
+                   "try { fail(); } else e { print(f(), f(), P().x, e.message); }\n") == NOX_OK);
+    CHECK(strcmp(output, "1 2 2 no\n") == 0);
+    CHECK(hookCount > 10);
+    nox_set_hook(vm, NULL, 0);
+
+    // A return hook runs before the function is gone.
+    hookLog[0] = '\0';
+    nox_set_hook(vm, returnHook, NOX_HOOK_RETURN);
+    nox_get_global(vm, "outer");
+    nox_push_number(vm, 5);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    CHECK(nox_to_number(vm, -1) == 12);
+    nox_pop(vm, 1);
+    CHECK(strcmp(hookLog, "inner<outer outer ") == 0);
+    nox_set_hook(vm, NULL, 0);
+
+    // Only scripts compiled under nox_set_debug report anything.
+    nox_set_debug(vm, false);
+    CHECK(nox_eval(vm, "t", "fun plain(a) {\n  var b = a;\n  return add(b, 1);\n}\n") == NOX_OK);
+    hookLog[0] = '\0';
+    nox_set_hook(vm, logHook, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
+    nox_get_global(vm, "plain");
+    nox_push_number(vm, 1);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+    nox_pop(vm, 1);
+    CHECK(strcmp(hookLog, "call add:1\nline add:2\nreturn add:2\n") == 0);
+    nox_set_hook(vm, NULL, 0);
+
+    nox_free(vm);
+}
+
 static void testStringViews(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -1791,6 +2003,7 @@ int main(void) {
     testRanges();
     testFibers();
     testNativeYield();
+    testHook();
     testStringViews();
     testCollector();
     testHostProtection();

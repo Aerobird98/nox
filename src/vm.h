@@ -247,6 +247,14 @@ struct NoxVM {
     long stepLimit;            // Loop iterations and calls per host call; 0: no limit.
     long stepsLeft;
     int poll;
+
+    // nox_set_hook and nox_set_debug. The hook is called by OP_HOOK alone,
+    // an instruction only scripts compiled under nox_set_debug have:
+    // nothing else that runs looks at any of this.
+    NoxHookFn hook;
+    int hookMask;
+    bool inHook;
+    bool debugMarks;           // nox_set_debug: compile OP_HOOK into scripts.
 };
 
 void noxInitVM(VM *vm, const NoxConfig *config);

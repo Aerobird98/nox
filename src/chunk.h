@@ -101,7 +101,10 @@
     X(OP_SET_LOCAL_POP, -1)         /* OP_SET_LOCAL + OP_POP */                       \
     X(OP_SET_UPVALUE_POP, -1)                                                         \
     X(OP_SET_GLOBAL_POP, -1)                                                          \
-    X(OP_JUMP_IF_FALSE, -1)         /* Pops the condition; jumps if it was falsey. */
+    X(OP_JUMP_IF_FALSE, -1)         /* Pops the condition; jumps if it was falsey. */ \
+    /* Only under nox_set_debug: the event (NOX_HOOK_...) that happens here. Kept    \
+       last: put among the others it cost method calls four instructions each. */   \
+    X(OP_HOOK, 0)
 
 typedef enum eOpCode {
 #define X(name, effect) name,

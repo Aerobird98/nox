@@ -41,6 +41,16 @@ static void discardError(NoxVM *vm, NoxErrorType type, const char *chunk, int li
     (void)message;
 }
 
+// Looks at the function and its first variable, as a debugger would.
+static void lookAround(NoxVM *vm, int event, int line) {
+    NoxFrame frame;
+    (void)event;
+    (void)line;
+    if (nox_get_frame(vm, 0, &frame) && nox_get_local(vm, 0, 0) != NULL) {
+        nox_pop(vm, 1);
+    }
+}
+
 int LLVMFuzzerInitialize(int *argc, char ***argv) {
     (void)argc;
     (void)argv;
@@ -68,6 +78,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (vm != NULL) {
         nox_open_libs(vm);
         nox_set_step_limit(vm, 200000);
+        // Half of the scripts are compiled for debugging and report
+        // everything to a hook.
+        if (size % 2 == 1) {
+            nox_set_debug(vm, true);
+            nox_set_hook(vm, lookAround, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
+        }
         nox_eval(vm, "fuzz", source);
         nox_free(vm);
     }

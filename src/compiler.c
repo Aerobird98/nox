@@ -308,6 +308,23 @@ static void emitOpAtLine(Compiler *compiler, OpCode op, int line) {
 static void emitOp(Compiler *compiler, OpCode op) {
     emitOpAtLine(compiler, op, compiler->parser->previous.line);
 }
+// Under nox_set_debug, marks that [event] (NOX_HOOK_...) happens here, for
+// the hook of nox_set_hook.
+static void emitHook(Compiler *compiler, int event, int line) {
+    if (compiler->vm->debugMarks) {
+        emitOpAtLine(compiler, OP_HOOK, line);
+        emitByteAtLine(compiler, (uint8_t)event, line);
+    }
+}
+// What is at [line] is about to run: a statement, or a loop going around.
+static void emitLine(Compiler *compiler, int line) {
+    emitHook(compiler, NOX_HOOK_LINE, line);
+}
+// The return instruction; the value is on the stack.
+static void emitReturnOp(Compiler *compiler) {
+    emitHook(compiler, NOX_HOOK_RETURN, compiler->parser->previous.line);
+    emitOp(compiler, OP_RETURN);
+}
 
 static void emitShort(Compiler *compiler, uint16_t value) {
     emitByte(compiler, (value >> 8) & 0xff);
@@ -450,7 +467,7 @@ static void emitReturn(Compiler *compiler) {
     } else {
         emitOp(compiler, OP_NIL);
     }
-    emitOp(compiler, OP_RETURN);
+    emitReturnOp(compiler);
 }
 
 static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *identifier) {
@@ -2223,7 +2240,7 @@ static void returnStmt(Compiler *compiler) {
         }
         expression(compiler);
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-        emitOp(compiler, OP_RETURN);
+        emitReturnOp(compiler);
     }
 }
 
@@ -2335,6 +2352,7 @@ static void forInStmt(Compiler *compiler, Token first);
 
 static void forStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
+    int forLine = parser->previous.line;
     int loopStart = compiler->function->chunk.code.count;
 
     // `for name in` and `for name, name in` iterate; anything else is a
@@ -2380,6 +2398,7 @@ static void forStmt(Compiler *compiler) {
     for (int i = 0; i < loop.continueCount; i++) {
         patchJump(compiler, loop.continueJumps[i]);
     }
+    emitLine(compiler, forLine);
 
     int exitJump = firstExitJump;
     if (hasElse) {
@@ -2503,6 +2522,7 @@ static void forInStmt(Compiler *compiler, Token first) {
     for (int i = 0; i < loop.continueCount; i++) {
         patchJump(compiler, loop.continueJumps[i]);
     }
+    emitLine(compiler, first.line);
 
     emitOp(compiler, OP_FOR_ITER);
     emitByte(compiler, (uint8_t)iterableSlot);
@@ -3019,6 +3039,7 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
     functionCompiler.isInit = isInit;
+    int line = functionCompiler.parser->previous.line;
 
     openScope(&functionCompiler);
 
@@ -3038,6 +3059,7 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
         } while (match(functionCompiler.parser, TOKEN_COMMA));
     }
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
+    emitHook(&functionCompiler, NOX_HOOK_CALL, line);  // The first instruction: the parameters are in scope.
 
     // The body.
     consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after right paren ')'");
@@ -3311,6 +3333,12 @@ static void statement(Compiler *compiler) {
 }
 
 static void statementBody(Compiler *compiler) {
+    // Under nox_set_debug every statement starts by saying so; a block
+    // leaves it to the statements in it.
+    if (!check(compiler->parser, TOKEN_LEFT_BRACE)) {
+        emitLine(compiler, compiler->parser->current.line);
+    }
+
     if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler);
     } else if (match(compiler->parser, TOKEN_CLASS)) {
@@ -3377,6 +3405,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));
+    emitHook(&compiler, NOX_HOOK_CALL, 1);
 
     if (isModule) {
         openScope(&compiler);
