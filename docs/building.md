@@ -30,6 +30,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 
 - The REPL has three build options of its own: `-DNOX_REPL_COLORS=0` builds it without colors, `-DNOX_REPL_HISTORY=N` sets how many inputs its history keeps (1000) and `-DNOX_REPL_INDENT=N` how many spaces it indents by (4).
 - Values are NaN-boxed (8 bytes) and the interpreter dispatches with computed gotos on GCC and Clang. `make NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0"` builds the portable configuration (a tagged union and a plain `switch`), for platforms where pointers don't fit in 48 bits.
+- Small allocations (up to 256 bytes) come from pools the VM cuts out of 16 KB blocks of the host's allocator; a block goes back to it when nothing in it is used. `make NOX_FLAGS="-DNOX_POOL=0"` sends every allocation to the host's allocator instead, which is what a memory checker such as Valgrind needs to see each of them; builds with the address sanitizer do this by themselves.
 - Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--lua` / `--wren` / `--python` time idiomatic versions of the same programs in Lua, Wren and Python as reference points (`--lua-bin` and `--wren-bin` name the interpreters; Wren's is `wren_cli`).
 
 ## The source tree

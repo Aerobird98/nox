@@ -367,8 +367,8 @@ static void testBehaviour(void) {
     // Many small ones stop the script, whatever it tries to catch.
     for (int i = 0; i < 3; i++) {
         check(nox_eval(vm, "small",
-                       "var all = [=]; var n = 0;"
-                       "for { try { all[n] = [n]; n += 1; } else e { } }") == NOX_RUNTIME_ERROR,
+                       "var all = nil;"
+                       "for { try { all = [all]; } else e { } }") == NOX_RUNTIME_ERROR,
               "a script that fills the heap is not stopped");
         check(lastErrorIs(vm, "memory", "Out of memory"), "not stopped with a memory error");
         // What the script left in its globals may still fill the heap, and

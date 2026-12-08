@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.3 (2026-12-09)
+
+- Serve small allocations from pools inside the VM instead of the host's allocator for each: programs that make many objects or strings run about 15% fewer instructions (`-DNOX_POOL=0` turns it off)
+
 ## 0.58.2 (2026-12-09)
 
 - Make short strings cheaper: str() of a number no longer goes through a heap buffer, and interned strings live in a set of their own that is half the size, shrinks again and survives a failed growth

@@ -16,6 +16,11 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
 /* Allocate through the configured allocator without counting the bytes or
    starting a collection. */
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize);
+/* A size for noxRawReallocate that noxReallocate may free later: one the
+   pools do not serve. */
+#define RAW_SIZE(size) ((size) > NOX_POOL_MAX ? (size) : (size_t)NOX_POOL_MAX + 1)
+/* Gives the blocks of the pools back to the allocator, when the VM ends. */
+void noxFreePools(VM *vm);
 /* Like noxReallocate, but returns NULL when there is no memory, leaving
    [pointer] as it was. For large allocations whose failure the caller can
    turn into an error. */

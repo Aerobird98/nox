@@ -229,6 +229,13 @@ struct NoxVM {
     // script can be stopped in an orderly way (see memory.c).
     void *reserve;
 
+    // Small allocations (see "Pools" in memory.c): for each size the pages
+    // with a free piece, the pages that are entirely free, and the blocks.
+    void *poolPages[NOX_POOL_MAX / NOX_POOL_STEP];
+    void *poolEmpty;
+    int poolEmptyCount;
+    void *poolBlocks;
+
     // The error of the host's last failed call, for nox_get_error.
     Value lastError;
 
