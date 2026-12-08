@@ -63,6 +63,16 @@ jobs:
       - name: Build and test
         run: make NM=nox.exe test
 
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # A different series of scripts on every run.
+      - name: Fuzz with damaged test scripts
+        run: make CC=clang FUZZ_SEED=${{ github.run_number }} fuzz || { cat fuzz-last.nox; exit 1; }
+      - name: Fuzz with libFuzzer
+        run: make FUZZ_TIME=120 libfuzzer || { cat crash-* timeout-* oom-* 2>/dev/null; exit 1; }
+
   msvc:
     runs-on: windows-latest
     defaults:

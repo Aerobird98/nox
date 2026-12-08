@@ -2,3 +2,7 @@
 nox
 nox.exe
 build/
+fuzz-last.nox
+crash-*
+timeout-*
+oom-*

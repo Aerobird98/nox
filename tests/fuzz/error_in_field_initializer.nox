@@ -1,0 +1,16 @@
+// An error in a field's initial value is raised while the frames of the
+// other initializers and of init are set up but have not started.
+class World {
+  var grass = Terrain("grass");
+  var hill = 1 + 1;
+
+  fun init(self) { }
+}
+
+try {
+  World();
+} else e {
+  print(e.kind); // Expect: name
+  print(e.line); // Expect: 4
+  print(#e.trace > 0); // Expect: true
+}

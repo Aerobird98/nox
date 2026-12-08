@@ -64,8 +64,12 @@ static int traceFrames(VM *vm, ObjFiber *fiber, CallFrame *frames, int frameCoun
             noxBarrierObject(vm, function);
             out[count].function = function;
             out[count].native = NULL;
-            // -1 because the IP is sitting on the next instruction to be executed.
-            out[count].line = function->chunk.lines.values[frames[i].ip - function->chunk.code.values - 1];
+            // -1 because the IP is sitting on the next instruction to be
+            // executed. A frame that has not run anything yet is on its
+            // first: making an object sets up the frame of init and those
+            // of the field initializers before the first of them runs.
+            ptrdiff_t offset = frames[i].ip - function->chunk.code.values;
+            out[count].line = function->chunk.lines.values[offset > 0 ? offset - 1 : 0];
         }
         count++;
     }
