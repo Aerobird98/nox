@@ -99,6 +99,21 @@ if(NOX_BUILD_TESTS)
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     endforeach()
 
+    # The unit tests look inside the library: they need the headers of
+    # src/ and the same configuration flags.
+    add_executable(nox_unit_test tests/unit/unit_test.c)
+    target_link_libraries(nox_unit_test PRIVATE nox)
+    target_include_directories(nox_unit_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(nox_unit_test PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+    if(NOX_FLAGS)
+        target_compile_options(nox_unit_test PRIVATE ${NOX_FLAG_LIST})
+    endif()
+    if(MSVC)
+        target_compile_definitions(nox_unit_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME unit_test COMMAND nox_unit_test
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
     add_executable(nox_embed examples/embed.c)
     target_link_libraries(nox_embed PRIVATE nox)
     add_test(NAME embed COMMAND nox_embed

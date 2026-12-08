@@ -94,6 +94,9 @@ Example:
   directory of the feature it belongs to. Expected output is written as
   `// Expect: ...` comments in the `.nox` file.
 - C API changes are covered in `tests/api/api_test.c`.
+- What the compiler emits is pinned down in `tests/unit/unit_test.c`: a
+  change to the bytecode of a piece of code shows up there, and the test is
+  updated when the new listing is the intended one.
 - Each built-in module is a file of its own, `src/lib_<name>.c`, with one
   public function `nox_open_<name>` that builds and registers it.
 - A module uses the public API (`include/nox.h`) wherever that costs no
