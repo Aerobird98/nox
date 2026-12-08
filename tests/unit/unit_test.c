@@ -18,7 +18,9 @@
 #include "chunk.h"
 #include "debug.h"
 #include "lexer.h"
+#include "map.h"
 #include "object.h"
+#include "table.h"
 #include "vm.h"
 
 static int failures = 0;
@@ -834,6 +836,514 @@ static void testLexer(void) {
     TOKEN_LINES("\"a\\\nb\" c", "STRING(\"a\\\nb\"):2 IDENTIFIER(c):2");
 }
 
+/* Values, the string table and maps, used directly. */
+
+// A VM that does not collect by itself: these tests hold objects in C
+// variables, where the collector would not find them.
+static NoxVM *openQuietVM(void) {
+    NoxVM *vm = openVM();
+    nox_gc_stop(vm);
+    return vm;
+}
+
+static ObjString *str(NoxVM *vm, const char *chars) {
+    return noxCopyString(vm, chars, (int)strlen(chars));
+}
+
+// The string "<prefix><number>".
+static ObjString *numbered(NoxVM *vm, const char *prefix, int number) {
+    char chars[64];
+    snprintf(chars, sizeof(chars), "%s%d", prefix, number);
+    return str(vm, chars);
+}
+
+static bool isPowerOfTwo(int number) {
+    return number > 0 && (number & (number - 1)) == 0;
+}
+
+#define LONG_TEXT "a string of more than forty bytes, which is not interned"
+
+static void testValues(void) {
+    NoxVM *vm = openQuietVM();
+    double zero = 0.0;
+    double nan = zero / zero;
+
+    // A value is of exactly one kind.
+    Value samples[6];
+    samples[0] = NIL_VAL;
+    samples[1] = BOOL_VAL(true);
+    samples[2] = BOOL_VAL(false);
+    samples[3] = NUMBER_VAL(0);
+    samples[4] = NUMBER_VAL(nan);
+    samples[5] = OBJ_VAL(str(vm, "a"));
+    for (int i = 0; i < 6; i++) {
+        int kinds = (IS_NIL(samples[i]) ? 1 : 0) + (IS_BOOL(samples[i]) ? 1 : 0) + (IS_NUMBER(samples[i]) ? 1 : 0) +
+                    (IS_OBJ(samples[i]) ? 1 : 0) + (IS_UNDEFINED(samples[i]) ? 1 : 0);
+        CHECK(kinds == 1);
+    }
+    CHECK(IS_UNDEFINED(UNDEFINED_VAL) && !IS_NIL(UNDEFINED_VAL));
+
+    // Numbers come back as they went in, the odd ones too.
+    double numbers[8];
+    numbers[0] = 0.0;
+    numbers[1] = -0.0;
+    numbers[2] = 1.5;
+    numbers[3] = -1e308;
+    numbers[4] = 5e-324;
+    numbers[5] = 1.0 / zero;
+    numbers[6] = -1.0 / zero;
+    numbers[7] = 9007199254740993.0;
+    for (int i = 0; i < 8; i++) {
+        Value value = NUMBER_VAL(numbers[i]);
+        CHECK(IS_NUMBER(value) && !IS_OBJ(value) && !IS_NIL(value) && !IS_BOOL(value));
+        double back = AS_NUMBER(value);
+        CHECK(memcmp(&numbers[i], &back, sizeof(double)) == 0);
+    }
+    CHECK(IS_NUMBER(NUMBER_VAL(nan)) && AS_NUMBER(NUMBER_VAL(nan)) != AS_NUMBER(NUMBER_VAL(nan)));
+    CHECK(IS_NUMBER(NUMBER_VAL(-nan)));
+    CHECK(AS_BOOL(BOOL_VAL(true)) && !AS_BOOL(BOOL_VAL(false)));
+
+    // A NaN with any payload, pushed by the host, is a number and nothing else.
+    uint64_t payloads[4];
+    payloads[0] = 0xfffc000000001234ULL;
+    payloads[1] = 0x7ffc000000000001ULL;
+    payloads[2] = 0x7ffc000000000003ULL;
+    payloads[3] = 0xffffffffffffffffULL;
+    for (int i = 0; i < 4; i++) {
+        double odd;
+        memcpy(&odd, &payloads[i], sizeof(odd));
+        nox_push_number(vm, odd);
+        CHECK(nox_type(vm, -1) == NOX_TYPE_NUMBER);
+        CHECK(IS_NUMBER(vm->stackTop[-1]) && !IS_OBJ(vm->stackTop[-1]) && !IS_NIL(vm->stackTop[-1]));
+        nox_pop(vm, 1);
+    }
+
+    // Equality.
+    CHECK(noxValuesEqual(NUMBER_VAL(1), NUMBER_VAL(1.0)));
+    CHECK(noxValuesEqual(NUMBER_VAL(0.0), NUMBER_VAL(-0.0)));
+    CHECK(!noxValuesEqual(NUMBER_VAL(1), NUMBER_VAL(2)));
+    CHECK(!noxValuesEqual(NUMBER_VAL(nan), NUMBER_VAL(nan)));
+    CHECK(noxValuesEqual(NIL_VAL, NIL_VAL));
+    CHECK(noxValuesEqual(BOOL_VAL(true), BOOL_VAL(true)));
+    CHECK(!noxValuesEqual(BOOL_VAL(true), BOOL_VAL(false)));
+    CHECK(!noxValuesEqual(BOOL_VAL(true), NUMBER_VAL(1)));
+    CHECK(!noxValuesEqual(BOOL_VAL(false), NUMBER_VAL(0)));
+    CHECK(!noxValuesEqual(NIL_VAL, BOOL_VAL(false)));
+    CHECK(!noxValuesEqual(NIL_VAL, NUMBER_VAL(0)));
+    CHECK(!noxValuesEqual(OBJ_VAL(str(vm, "1")), NUMBER_VAL(1)));
+    CHECK(!noxValuesEqual(OBJ_VAL(str(vm, "")), NIL_VAL));
+    CHECK(noxValuesEqual(OBJ_VAL(str(vm, "a")), OBJ_VAL(str(vm, "a"))));
+    CHECK(!noxValuesEqual(OBJ_VAL(str(vm, "a")), OBJ_VAL(str(vm, "b"))));
+    CHECK(!noxValuesEqual(OBJ_VAL(str(vm, "a")), OBJ_VAL(str(vm, "A"))));
+    // Lists and maps are equal to themselves only.
+    ObjList *list = noxNewList(vm);
+    CHECK(noxValuesEqual(OBJ_VAL(list), OBJ_VAL(list)));
+    CHECK(!noxValuesEqual(OBJ_VAL(list), OBJ_VAL(noxNewList(vm))));
+    CHECK(!noxValuesEqual(OBJ_VAL(noxNewMap(vm)), OBJ_VAL(noxNewMap(vm))));
+
+    // Only nil and false are false.
+    CHECK(noxValueFalsey(NIL_VAL) && noxValueFalsey(BOOL_VAL(false)));
+    CHECK(!noxValueFalsey(BOOL_VAL(true)) && !noxValueFalsey(NUMBER_VAL(0)) && !noxValueFalsey(NUMBER_VAL(nan)));
+    CHECK(!noxValueFalsey(OBJ_VAL(str(vm, ""))) && !noxValueFalsey(OBJ_VAL(list)));
+
+    // An array of values grows as it is written and gives its memory back.
+    size_t before = vm->bytesAllocated;
+    ValueArray array;
+    noxInitValueArray(&array);
+    CHECK(array.count == 0 && array.capacity == 0 && array.values == NULL);
+    for (int i = 0; i < 1000; i++) {
+        noxWriteValueArray(vm, &array, NUMBER_VAL(i));
+    }
+    CHECK(array.count == 1000 && array.capacity >= 1000);
+    CHECK(AS_NUMBER(array.values[0]) == 0 && AS_NUMBER(array.values[999]) == 999);
+    CHECK(vm->bytesAllocated >= before + 1000 * sizeof(Value));
+    CHECK(noxValueArrayRoom(vm, &array, 1));
+    noxFreeValueArray(vm, &array);
+    CHECK(array.count == 0 && array.capacity == 0 && array.values == NULL);
+    CHECK(vm->bytesAllocated == before);
+
+    nox_free(vm);
+}
+
+static void testStrings(void) {
+    NoxVM *vm = openQuietVM();
+
+    // A short string is one object however many times it is made.
+    ObjString *a = str(vm, "hello");
+    CHECK(a->length == 5 && memcmp(a->chars, "hello", 6) == 0);
+    CHECK(str(vm, "hello") == a);
+    CHECK(noxCopyString(vm, "hello world", 5) == a);
+    CHECK(str(vm, "hellO") != a);
+    CHECK(str(vm, "") == str(vm, "") && str(vm, "")->length == 0);
+    CHECK(noxTableFindString(&vm->strings, "hello", 5, noxHashChars("hello", 5)) == a);
+    CHECK(noxTableFindString(&vm->strings, "hellp", 5, noxHashChars("hellp", 5)) == NULL);
+    CHECK(noxStringHash(a) == noxHashChars("hello", 5));
+    CHECK(noxConcatStrings(vm, str(vm, "hel"), str(vm, "lo")) == a);
+
+    // The longest one that still is, and the shortest that is not.
+    char text[NOX_SHORT_STRING + 2];
+    memset(text, 'x', sizeof(text));
+    CHECK(noxCopyString(vm, text, NOX_SHORT_STRING) == noxCopyString(vm, text, NOX_SHORT_STRING));
+    CHECK(noxCopyString(vm, text, NOX_SHORT_STRING + 1) != noxCopyString(vm, text, NOX_SHORT_STRING + 1));
+
+    // Long strings are objects of their own, equal by content.
+    ObjString *long1 = str(vm, LONG_TEXT);
+    ObjString *long2 = str(vm, LONG_TEXT);
+    ObjString *long3 = str(vm, LONG_TEXT "!");
+    CHECK(long1 != long2);
+    CHECK(noxStringsEqual(long1, long2) && noxValuesEqual(OBJ_VAL(long1), OBJ_VAL(long2)));
+    CHECK(!noxStringsEqual(long1, long3) && !noxValuesEqual(OBJ_VAL(long1), OBJ_VAL(long3)));
+    CHECK(noxStringHash(long1) == noxStringHash(long2));
+    CHECK(!noxStringsEqual(a, long1));
+
+    // Strings with a zero byte in them.
+    ObjString *zero1 = noxCopyString(vm, "a\0b", 3);
+    ObjString *zero2 = noxCopyString(vm, "a\0c", 3);
+    CHECK(zero1->length == 3 && zero1 != zero2 && zero1 != str(vm, "a"));
+    CHECK(noxCopyString(vm, "a\0b", 3) == zero1);
+
+    // Order: by bytes, a prefix first.
+    CHECK(noxCompareStrings(str(vm, "a"), str(vm, "b")) < 0);
+    CHECK(noxCompareStrings(str(vm, "b"), str(vm, "a")) > 0);
+    CHECK(noxCompareStrings(str(vm, "a"), str(vm, "a")) == 0);
+    CHECK(noxCompareStrings(str(vm, "a"), str(vm, "ab")) < 0);
+    CHECK(noxCompareStrings(str(vm, ""), str(vm, "a")) < 0);
+    CHECK(noxCompareStrings(str(vm, "Z"), str(vm, "a")) < 0);
+    CHECK(noxCompareStrings(str(vm, "\xc3\xa9"), str(vm, "z")) > 0);
+    CHECK(noxCompareStrings(long1, long2) == 0 && noxCompareStrings(long1, long3) < 0);
+
+    // A name that starts with an underscore is private.
+    CHECK(str(vm, "_a")->isPrivate && str(vm, "_")->isPrivate);
+    CHECK(!str(vm, "a_")->isPrivate && !str(vm, "")->isPrivate);
+
+    nox_free(vm);
+}
+
+static void testTable(void) {
+    NoxVM *vm = openQuietVM();
+    size_t before = vm->bytesAllocated;
+    Table table;
+    Value value = NIL_VAL;
+    noxInitTable(&table);
+
+    // Empty.
+    ObjString *a = str(vm, "a");
+    size_t strings = vm->bytesAllocated - before;
+    CHECK(table.count == 0 && table.capacity == 0);
+    CHECK(!noxTableGet(&table, a, &value));
+    CHECK(!noxTableDel(&table, a));
+    CHECK(noxTableFindString(&table, "a", 1, noxHashChars("a", 1)) == NULL);
+
+    // Set says whether the key is new; setting again replaces the value.
+    CHECK(noxTableSet(vm, &table, a, NUMBER_VAL(1)));
+    CHECK(noxTableGet(&table, a, &value) && AS_NUMBER(value) == 1);
+    CHECK(!noxTableSet(vm, &table, a, NUMBER_VAL(2)));
+    CHECK(noxTableGet(&table, a, &value) && AS_NUMBER(value) == 2);
+    CHECK(table.count == 1);
+    // A nil value is a value: the key is there.
+    CHECK(!noxTableSet(vm, &table, a, NIL_VAL));
+    CHECK(noxTableGet(&table, a, &value) && IS_NIL(value));
+    CHECK(noxTableDel(&table, a) && !noxTableDel(&table, a));
+    CHECK(!noxTableGet(&table, a, &value));
+    noxFreeTable(vm, &table);
+    CHECK(vm->bytesAllocated == before + strings);
+
+    // Many keys: all found, through every growth.
+    ObjString *keys[1000];
+    for (int i = 0; i < 1000; i++) {
+        keys[i] = numbered(vm, "key", i);
+    }
+    ObjString *missing = str(vm, "key1000");
+    strings = vm->bytesAllocated - before;
+    bool sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = noxTableSet(vm, &table, keys[i], NUMBER_VAL(i)) && sound;
+        sound = isPowerOfTwo(table.capacity) && table.count <= table.capacity * TABLE_MAX_LOAD && sound;
+        // What went in before is still there.
+        sound = noxTableGet(&table, keys[i / 2], &value) && AS_NUMBER(value) == i / 2 && sound;
+    }
+    CHECK(sound);
+    CHECK(table.count == 1000);
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = noxTableGet(&table, keys[i], &value) && AS_NUMBER(value) == i && sound;
+        sound = noxTableFindString(&table, keys[i]->chars, keys[i]->length, noxStringHash(keys[i])) == keys[i] && sound;
+    }
+    CHECK(sound);
+    CHECK(!noxTableGet(&table, missing, &value));
+
+    // Deleting leaves the others findable (a deleted slot must not end a
+    // search), and its slot is used again.
+    int capacity = table.capacity;
+    sound = true;
+    for (int i = 0; i < 1000; i += 2) {
+        sound = noxTableDel(&table, keys[i]) && sound;
+    }
+    for (int i = 0; i < 1000; i++) {
+        bool found = noxTableGet(&table, keys[i], &value);
+        sound = found == (i % 2 == 1) && (!found || AS_NUMBER(value) == i) && sound;
+        sound = (noxTableFindString(&table, keys[i]->chars, keys[i]->length, noxStringHash(keys[i])) != NULL) == found &&
+                sound;
+    }
+    CHECK(sound);
+    int count = table.count;
+    sound = true;
+    for (int i = 0; i < 1000; i += 2) {
+        sound = noxTableSet(vm, &table, keys[i], NUMBER_VAL(-i)) && sound;
+    }
+    CHECK(sound);
+    CHECK(table.count == count && table.capacity == capacity);
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = noxTableGet(&table, keys[i], &value) && AS_NUMBER(value) == (i % 2 == 1 ? i : -i) && sound;
+    }
+    CHECK(sound);
+    noxFreeTable(vm, &table);
+    CHECK(table.count == 0 && table.capacity == 0 && table.fields == NULL);
+    CHECK(vm->bytesAllocated == before + strings);
+
+    // A table whose keys come and go does not grow for the ones gone.
+    for (int round = 0; round < 20; round++) {
+        for (int i = 0; i < 1000; i++) {
+            noxTableSet(vm, &table, keys[i], NUMBER_VAL(i));
+            noxTableDel(&table, keys[i]);
+        }
+    }
+    CHECK(table.capacity <= 16);
+    CHECK(!noxTableGet(&table, keys[0], &value));
+    noxFreeTable(vm, &table);
+
+    nox_free(vm);
+}
+
+// The keys of [map] in order, as numbers, into [keys]; how many.
+static int mapKeys(ObjMap *map, double *keys, int max) {
+    int position = 0;
+    int count = 0;
+    Value key;
+    Value value;
+    while (count < max && noxMapNext(map, &position, &key, &value)) {
+        keys[count++] = IS_NUMBER(key) ? AS_NUMBER(key) : -1;
+    }
+    return count;
+}
+
+static void testMap(void) {
+    NoxVM *vm = openQuietVM();
+    ObjMap *map = noxNewMap(vm);
+    Value value = NIL_VAL;
+    double zero = 0.0;
+    double keys[16];
+
+    // Empty.
+    CHECK(map->live == 0 && map->entryCount == 0 && map->parent == NULL);
+    CHECK(!noxMapGet(map, NUMBER_VAL(1), &value));
+    CHECK(!noxMapDelete(map, NUMBER_VAL(1)));
+    CHECK(noxMapFindPosition(map, NUMBER_VAL(1)) == -1);
+    CHECK(mapKeys(map, keys, 16) == 0);
+
+    // What can be a key.
+    CHECK(!noxIsValidMapKey(NIL_VAL) && !noxIsValidMapKey(NUMBER_VAL(zero / zero)));
+    CHECK(noxIsValidMapKey(NUMBER_VAL(0)) && noxIsValidMapKey(BOOL_VAL(false)) && noxIsValidMapKey(OBJ_VAL(map)));
+    CHECK(noxIsValidMapKey(NUMBER_VAL(1.0 / zero)) && noxIsValidMapKey(OBJ_VAL(str(vm, ""))));
+
+    // Keys of every kind, each its own; equal values are one key. Checked
+    // on a small map (searched in order) and on one grown past that (an
+    // index), which hash the keys.
+    ObjList *list1 = noxNewList(vm);
+    ObjList *list2 = noxNewList(vm);
+    for (int pass = 0; pass < 2; pass++) {
+        map = noxNewMap(vm);
+        if (pass == 1) {
+            for (int i = 100; i < 200; i++) {
+                noxMapSet(vm, map, NUMBER_VAL(i), NUMBER_VAL(i));
+            }
+            CHECK(map->index != NULL);
+        } else {
+            CHECK(map->index == NULL && map->entries == map->inlineEntries);
+        }
+        int base = map->live;
+
+        noxMapSet(vm, map, NUMBER_VAL(1), NUMBER_VAL(10));
+        noxMapSet(vm, map, BOOL_VAL(true), NUMBER_VAL(20));
+        noxMapSet(vm, map, OBJ_VAL(str(vm, "1")), NUMBER_VAL(30));
+        noxMapSet(vm, map, BOOL_VAL(false), NUMBER_VAL(40));
+        noxMapSet(vm, map, NUMBER_VAL(0), NUMBER_VAL(50));
+        noxMapSet(vm, map, OBJ_VAL(list1), NUMBER_VAL(60));
+        noxMapSet(vm, map, OBJ_VAL(list2), NUMBER_VAL(70));
+        noxMapSet(vm, map, OBJ_VAL(str(vm, LONG_TEXT)), NUMBER_VAL(80));
+        noxMapSet(vm, map, OBJ_VAL(str(vm, "")), NUMBER_VAL(90));
+        CHECK(map->live == base + 9);
+        CHECK(noxMapGet(map, NUMBER_VAL(1.0), &value) && AS_NUMBER(value) == 10);
+        CHECK(noxMapGet(map, BOOL_VAL(true), &value) && AS_NUMBER(value) == 20);
+        CHECK(noxMapGet(map, OBJ_VAL(str(vm, "1")), &value) && AS_NUMBER(value) == 30);
+        CHECK(noxMapGet(map, BOOL_VAL(false), &value) && AS_NUMBER(value) == 40);
+        CHECK(noxMapGet(map, NUMBER_VAL(-0.0), &value) && AS_NUMBER(value) == 50);
+        CHECK(noxMapGet(map, OBJ_VAL(list1), &value) && AS_NUMBER(value) == 60);
+        CHECK(noxMapGet(map, OBJ_VAL(list2), &value) && AS_NUMBER(value) == 70);
+        // Another long string with the same content finds it.
+        CHECK(noxMapGet(map, OBJ_VAL(str(vm, LONG_TEXT)), &value) && AS_NUMBER(value) == 80);
+        CHECK(noxMapGet(map, OBJ_VAL(str(vm, "")), &value) && AS_NUMBER(value) == 90);
+        CHECK(!noxMapGet(map, OBJ_VAL(noxNewList(vm)), &value));
+        CHECK(!noxMapGet(map, OBJ_VAL(str(vm, LONG_TEXT "!")), &value));
+        CHECK(!noxMapGet(map, NUMBER_VAL(2), &value));
+        CHECK(!noxMapGet(map, NIL_VAL, &value));
+        CHECK(!noxMapGet(map, NUMBER_VAL(zero / zero), &value));
+
+        // Setting an equal key replaces; -0 lands on 0.
+        noxMapSet(vm, map, NUMBER_VAL(-0.0), NUMBER_VAL(51));
+        noxMapSet(vm, map, OBJ_VAL(str(vm, LONG_TEXT)), NUMBER_VAL(81));
+        CHECK(map->live == base + 9);
+        CHECK(noxMapGet(map, NUMBER_VAL(0), &value) && AS_NUMBER(value) == 51);
+        CHECK(noxMapGet(map, OBJ_VAL(str(vm, LONG_TEXT)), &value) && AS_NUMBER(value) == 81);
+
+        // Setting nil removes the key; so does delete, once.
+        noxMapSet(vm, map, BOOL_VAL(true), NIL_VAL);
+        CHECK(map->live == base + 8 && !noxMapGet(map, BOOL_VAL(true), &value));
+        CHECK(noxMapDelete(map, OBJ_VAL(list1)) && !noxMapDelete(map, OBJ_VAL(list1)));
+        CHECK(map->live == base + 7 && !noxMapGet(map, OBJ_VAL(list1), &value));
+        CHECK(noxMapGet(map, OBJ_VAL(list2), &value) && AS_NUMBER(value) == 70);
+        CHECK(!noxMapDelete(map, NIL_VAL));
+    }
+
+    // Order is the order of insertion. A replaced key stays where it is; a
+    // removed one that comes back goes to the end.
+    map = noxNewMap(vm);
+    for (int i = 1; i <= 6; i++) {
+        noxMapSet(vm, map, NUMBER_VAL(i), NUMBER_VAL(i));
+    }
+    noxMapSet(vm, map, NUMBER_VAL(2), NUMBER_VAL(22));
+    noxMapDelete(map, NUMBER_VAL(4));
+    noxMapSet(vm, map, NUMBER_VAL(1), NIL_VAL);
+    noxMapSet(vm, map, NUMBER_VAL(4), NUMBER_VAL(44));
+    CHECK(mapKeys(map, keys, 16) == 5);
+    CHECK(keys[0] == 2 && keys[1] == 3 && keys[2] == 5 && keys[3] == 6 && keys[4] == 4);
+    CHECK(map->live == 5);
+    int position = noxMapFindPosition(map, NUMBER_VAL(3));
+    CHECK(position >= 0 && AS_NUMBER(map->entries[position].value) == 3);
+    CHECK(noxMapFindPosition(map, NUMBER_VAL(1)) == -1);
+
+    // Replace is for keys the map has, and can store nil; add stores nil
+    // under a new key. Both keep the key.
+    CHECK(noxMapReplace(vm, map, NUMBER_VAL(3), NIL_VAL));
+    CHECK(noxMapGet(map, NUMBER_VAL(3), &value) && IS_NIL(value) && map->live == 5);
+    CHECK(!noxMapReplace(vm, map, NUMBER_VAL(9), NUMBER_VAL(9)) && map->live == 5);
+    noxMapAdd(vm, map, NUMBER_VAL(9), NIL_VAL);
+    CHECK(noxMapGet(map, NUMBER_VAL(9), &value) && IS_NIL(value) && map->live == 6);
+
+    // Many keys: all found through every growth, in order, and after half
+    // of them are deleted.
+    map = noxNewMap(vm);
+    bool sound = true;
+    for (int i = 0; i < 2000; i++) {
+        noxMapSet(vm, map, i % 2 == 0 ? NUMBER_VAL(i) : OBJ_VAL(numbered(vm, "key", i)), NUMBER_VAL(i));
+        sound = map->live == i + 1 && (map->index == NULL || isPowerOfTwo(map->indexCapacity)) && sound;
+        sound = noxMapGet(map, NUMBER_VAL(i / 4 * 2), &value) && AS_NUMBER(value) == i / 4 * 2 && sound;
+    }
+    CHECK(sound);
+    sound = true;
+    for (int i = 0; i < 2000; i++) {
+        Value key = i % 2 == 0 ? NUMBER_VAL(i) : OBJ_VAL(numbered(vm, "key", i));
+        sound = noxMapGet(map, key, &value) && AS_NUMBER(value) == i && sound;
+        if (i % 3 == 0) {
+            sound = noxMapDelete(map, key) && !noxMapGet(map, key, &value) && sound;
+        }
+    }
+    CHECK(sound);
+    sound = true;
+    position = 0;
+    int expected = 0;
+    int seen = 0;
+    Value key;
+    while (noxMapNext(map, &position, &key, &value)) {
+        while (expected % 3 == 0) {
+            expected++;
+        }
+        sound = AS_NUMBER(value) == expected && (IS_NUMBER(key) || IS_STRING(key)) && sound;
+        expected++;
+        seen++;
+    }
+    CHECK(sound);
+    CHECK(seen == map->live && seen == 2000 - 667);
+
+    // Clear empties it and gives the memory back.
+    size_t before = vm->bytesAllocated;
+    noxMapClear(vm, map);
+    CHECK(map->live == 0 && map->entryCount == 0 && map->index == NULL);
+    CHECK(vm->bytesAllocated < before);
+    CHECK(!noxMapGet(map, NUMBER_VAL(2), &value) && mapKeys(map, keys, 16) == 0);
+    noxMapSet(vm, map, NUMBER_VAL(2), NUMBER_VAL(2));
+    CHECK(noxMapGet(map, NUMBER_VAL(2), &value) && map->live == 1);
+
+    // A map whose keys come and go does not grow for the ones gone.
+    map = noxNewMap(vm);
+    for (int i = 0; i < 20000; i++) {
+        noxMapSet(vm, map, NUMBER_VAL(i), NUMBER_VAL(i));
+        if (i >= 10) {
+            noxMapDelete(map, NUMBER_VAL(i - 10));
+        }
+    }
+    CHECK(map->live == 10);
+    CHECK(map->entryCapacity <= 64 && map->indexCapacity <= 64);
+    CHECK(mapKeys(map, keys, 16) == 10 && keys[0] == 19990 && keys[9] == 19999);
+
+    // Copying the entries of a map keeps their order and their nil values.
+    ObjMap *from = noxNewMap(vm);
+    for (int i = 0; i < 20; i++) {
+        noxMapAdd(vm, from, NUMBER_VAL(i), i % 2 == 0 ? NIL_VAL : NUMBER_VAL(i));
+    }
+    ObjMap *to = noxNewMap(vm);
+    noxMapCopyEntries(vm, to, from);
+    CHECK(to->live == 20 && mapKeys(to, keys, 16) == 16 && keys[0] == 0 && keys[15] == 15);
+    CHECK(noxMapGet(to, NUMBER_VAL(4), &value) && IS_NIL(value));
+    CHECK(noxMapGet(to, NUMBER_VAL(19), &value) && AS_NUMBER(value) == 19);
+    noxMapSet(vm, to, NUMBER_VAL(19), NUMBER_VAL(0));
+    CHECK(noxMapGet(from, NUMBER_VAL(19), &value) && AS_NUMBER(value) == 19);
+
+    // Parents: a lookup goes on to them, a get does not; the nearest wins.
+    ObjMap *child = noxNewMap(vm);
+    ObjMap *parent = noxNewMap(vm);
+    ObjMap *grandparent = noxNewMap(vm);
+    noxMapSet(vm, grandparent, NUMBER_VAL(1), NUMBER_VAL(100));
+    noxMapSet(vm, grandparent, NUMBER_VAL(2), NUMBER_VAL(200));
+    noxMapSet(vm, parent, NUMBER_VAL(2), NUMBER_VAL(20));
+    CHECK(noxMapSetParent(vm, child, parent) && noxMapSetParent(vm, parent, grandparent));
+    CHECK(child->parent == parent && parent->parent == grandparent);
+    CHECK(noxMapLookup(child, NUMBER_VAL(1), &value) && AS_NUMBER(value) == 100);
+    CHECK(noxMapLookup(child, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 20);
+    CHECK(!noxMapLookup(child, NUMBER_VAL(3), &value));
+    CHECK(!noxMapGet(child, NUMBER_VAL(1), &value));
+    noxMapSet(vm, child, NUMBER_VAL(2), NUMBER_VAL(2));
+    CHECK(noxMapLookup(child, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 2);
+    CHECK(noxMapGet(parent, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 20);
+
+    // No cycles, however long; a refused parent changes nothing.
+    CHECK(!noxMapSetParent(vm, child, child) && child->parent == parent);
+    CHECK(!noxMapSetParent(vm, parent, child) && parent->parent == grandparent);
+    CHECK(!noxMapSetParent(vm, grandparent, child) && grandparent->parent == NULL);
+    CHECK(noxMapSetParent(vm, child, NULL) && child->parent == NULL);
+    CHECK(!noxMapLookup(child, NUMBER_VAL(1), &value));
+    CHECK(noxMapSetParent(vm, grandparent, child));
+
+    // A map can get a parent whose chain, with the map itself, is
+    // NOX_MAX_PARENTS long and no longer.
+    ObjMap *chain[NOX_MAX_PARENTS + 1];
+    sound = true;
+    for (int i = 0; i <= NOX_MAX_PARENTS; i++) {
+        chain[i] = noxNewMap(vm);
+    }
+    noxMapSet(vm, chain[1], NUMBER_VAL(1), NUMBER_VAL(1));
+    for (int i = 2; i <= NOX_MAX_PARENTS; i++) {
+        sound = noxMapSetParent(vm, chain[i], chain[i - 1]) && sound;
+    }
+    CHECK(sound);
+    CHECK(noxMapLookup(chain[NOX_MAX_PARENTS], NUMBER_VAL(1), &value) && AS_NUMBER(value) == 1);
+    CHECK(!noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS]) && chain[0]->parent == NULL);
+    CHECK(noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS - 1]));
+
+    nox_free(vm);
+}
+
 /* What must hold for any bytecode, checked on every script given. */
 
 static char *readFile(const char *path) {
@@ -953,6 +1463,10 @@ static void testScripts(int count, char **paths) {
 
 // unit_test [script...]
 int main(int argc, char **argv) {
+    testValues();
+    testStrings();
+    testTable();
+    testMap();
     testLexer();
     testBytecode();
     testScripts(argc - 1, argv + 1);
