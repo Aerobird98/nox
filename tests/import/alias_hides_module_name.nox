@@ -1,0 +1,2 @@
+import shapes.square as sq;
+print(square); // Expect runtime error: Undefined variable 'square'.

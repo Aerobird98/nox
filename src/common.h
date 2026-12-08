@@ -75,6 +75,9 @@ typedef struct NoxVM VM;
 #endif
 #define TABLE_MAX_LOAD 0.75
 
+// The longest dotted name `import` takes: "folder.folder.name".
+#define NOX_MAX_MODULE_NAME 255
+
 // A collection cycle starts when the heap reaches nextGC bytes, which is then
 // set to NOX_GC_PAUSE of the heap the cycle leaves behind (but at least
 // NOX_GC_MIN_HEAP). While a cycle runs, every GC_STEP_BYTES allocated pay for a

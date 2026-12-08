@@ -1,0 +1,5 @@
+// Module two folders deep, which imports one from the folder above: a path
+// always starts where the main script is.
+import shapes.square;
+fun volume(side) { return square.area(side) * side; }
+return [volume = volume];

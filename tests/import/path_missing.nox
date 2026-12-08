@@ -1,0 +1,1 @@
+import shapes.circle; // Expect runtime error: Cannot find module 'shapes.circle'.

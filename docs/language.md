@@ -932,6 +932,16 @@ import shapes;
 print(shapes.area(2, 3)); // 6
 ```
 
+A module can live in a folder: the name is then a path with dots, and the variable is named after its last part. `as` gives the variable another name, which also helps when two modules end the same way:
+
+```
+import shapes.square;          // shapes/square.nox, bound to square
+import shapes.solid.cube as c; // shapes/solid/cube.nox, bound to c
+print(square.area(3), c.volume(2));
+```
+
+A path always starts from the same place, wherever the `import` is written (for the `nox` command, the folder of the script it runs), so a module is known by one name and runs once however many scripts import it.
+
 The built-in modules (`math`, `string` and the rest) and the modules an application registers are shared by every script, so they are closed: assigning to `math.pi` is an error (`A module cannot be changed (math)`), and so is reading a name the module does not have (`Module 'string' has no 'uper'`), where a plain map would give `nil`. The built-in functions are constants for the same reason: a script can neither assign to `print` nor declare a `print` of its own at the top level, though a parameter or a local variable may still be called `type`.
 
 ## Scope

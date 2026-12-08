@@ -88,7 +88,7 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
-importStmt     -> "import" IDENTIFIER ";" ;
+importStmt     -> "import" IDENTIFIER ( "." IDENTIFIER )* ( "as" IDENTIFIER )? ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;

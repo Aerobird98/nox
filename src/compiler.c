@@ -2719,18 +2719,47 @@ static void defineVariable(Compiler *compiler, uint16_t global) {
 }
 
 // import name;
+// import folder.name;
+// import folder.name as other;
 //
-// Runs the module `name` (found by the host's loader) once and binds what it
-// returned to a variable of the same name.
+// Runs the module (found by the host's loader under its whole dotted name)
+// once and binds what it returned to a variable named after the last part
+// of the path, or after `as` if that is given. `as` is a word only here.
 static void importStmt(Compiler *compiler) {
-    consume(compiler->parser, TOKEN_IDENTIFIER, "Expect module name after 'import'");
-    Token name = compiler->parser->previous;
-    uint16_t module = makeIdentifierConstant(compiler, &name);
+    Parser *parser = compiler->parser;
+    char path[NOX_MAX_MODULE_NAME + 1];
+    int length = 0;
+    Token name;
+
+    do {
+        consume(parser, TOKEN_IDENTIFIER, length == 0 ? "Expect module name after 'import'" : "Expect module name after '.'");
+        name = parser->previous;
+        if (name.type != TOKEN_IDENTIFIER) {
+            break;
+        }
+        if (length + name.length + 1 > NOX_MAX_MODULE_NAME) {
+            syntaxError(parser, "The name of a module can be at most %d characters", NOX_MAX_MODULE_NAME);
+            break;
+        }
+        if (length > 0) {
+            path[length++] = '.';
+        }
+        memcpy(path + length, name.chars, (size_t)name.length);
+        length += name.length;
+    } while (match(parser, TOKEN_DOT));
+
+    if (check(parser, TOKEN_IDENTIFIER) && parser->current.length == 2 && memcmp(parser->current.chars, "as", 2) == 0) {
+        advance(parser);
+        consume(parser, TOKEN_IDENTIFIER, "Expect variable name after 'as'");
+        name = parser->previous;
+    }
+
+    uint16_t module = makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, path, length)));
     uint16_t global = declareVariable(compiler, &name);
 
     emitOp(compiler, OP_IMPORT);
     emitShort(compiler, module);
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after module name");
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after module name");
 
     defineVariable(compiler, global);
 }
