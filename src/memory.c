@@ -382,6 +382,7 @@ static void blackenObject(VM *vm, Obj *object) {
             noxMarkValue(vm, error->value);
             for (int i = 0; i < error->frameCount; i++) {
                 noxMarkObject(vm, (Obj *)error->frames[i].function);
+                noxMarkObject(vm, (Obj *)error->frames[i].native);
             }
             break;
         }

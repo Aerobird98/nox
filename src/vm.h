@@ -103,6 +103,13 @@ typedef struct {
 // the methods of fibers belong to no module.
 enum { METHODS_STRING, METHODS_LIST, METHODS_MAP, METHODS_NUMBER, METHODS_FIBER, NOX_TYPE_METHODS };
 
+// A C function that is running: which one, and where it was called from.
+typedef struct {
+    ObjNative *native;
+    ObjFiber *fiber;  // The fiber that called it; NULL outside any.
+    int frameCount;   // How many frames that stack had then.
+} NativeCall;
+
 struct NoxVM {
     NoxConfig config;
 
@@ -186,6 +193,11 @@ struct NoxVM {
     // The native function running right now, for error messages.
     ObjNative *native;
     int nativeDepth;
+    // The C functions that are running, outermost first: a stack trace
+    // shows them between the functions that called them and the ones they
+    // called. Never more than nativeDepth.
+    NativeCall nativeCalls[NOX_MAX_NATIVE_DEPTH];
+    int nativeCallCount;
 
     ErrorState errorState;
     char errorMessage[512];

@@ -18,48 +18,81 @@ static void resetStack(VM *vm) {
     vm->upvalues = NULL;
 }
 
-// How one line of a stack trace is delivered: [name] is the function's name,
-// or NULL for a note that [skipped] frames were left out.
-typedef void (*TraceFn)(VM *vm, void *context, const char *name, int line, int skipped);
+// Whether a C function was called from the frame [index] of the stack
+// that [fiber] runs on (NULL for the main one): the next such call below
+// [from], innermost first, or -1.
+static int nativeCalledFrom(VM *vm, ObjFiber *fiber, int index, int from) {
+    for (int i = from - 1; i >= 0; i--) {
+        if (vm->nativeCalls[i].fiber == fiber && vm->nativeCalls[i].frameCount == index + 1) {
+            return i;
+        }
+    }
+    return -1;
+}
 
-// Walk the frames of one stack, innermost first.
-static void traceFrames(VM *vm, CallFrame *frames, int frameCount, TraceFn emit, void *context) {
+// Write the trace of one stack into [out], innermost first, and return how
+// many lines it has; a NULL [out] only counts them. A C function that is
+// waiting for a function it called shows as a line of its own.
+static int traceFrames(VM *vm, ObjFiber *fiber, CallFrame *frames, int frameCount, ErrorFrame *out) {
+    int count = 0;
     for (int i = frameCount - 1; i >= 0; i--) {
         // Deep recursion would give thousands of identical lines: keep only
         // the innermost and outermost frames.
         if (frameCount > 20 && i == frameCount - 11) {
-            emit(vm, context, NULL, -1, frameCount - 20);
+            if (out != NULL) {
+                out[count].function = NULL;
+                out[count].native = NULL;
+                out[count].line = frameCount - 20;
+            }
+            count++;
             i = 10;
         }
 
-        CallFrame *frame = &frames[i];
-        ObjFunction *function = frame->closure->function;
+        for (int call = nativeCalledFrom(vm, fiber, i, vm->nativeCallCount); call >= 0; call = nativeCalledFrom(vm, fiber, i, call)) {
+            if (out != NULL) {
+                ObjNative *native = vm->nativeCalls[call].native;
+                noxBarrierObject(vm, native);
+                out[count].function = NULL;
+                out[count].native = native;
+                out[count].line = 0;
+            }
+            count++;
+        }
 
-        // -1 because the IP is sitting on the next instruction to be executed.
-        size_t instruction = frame->ip - function->chunk.code.values - 1;
-
-        emit(vm, context, function->identifier->chars, function->chunk.lines.values[instruction], 0);
+        if (out != NULL) {
+            ObjFunction *function = frames[i].closure->function;
+            noxBarrierObject(vm, function);
+            out[count].function = function;
+            out[count].native = NULL;
+            // -1 because the IP is sitting on the next instruction to be executed.
+            out[count].line = function->chunk.lines.values[frames[i].ip - function->chunk.code.values - 1];
+        }
+        count++;
     }
+    return count;
 }
 
 // The running fiber's frames, then those of whoever resumed it.
-static void traceAll(VM *vm, TraceFn emit, void *context) {
-    traceFrames(vm, vm->frames, vm->frameCount, emit, context);
+static int traceAll(VM *vm, ErrorFrame *out) {
+    int count = traceFrames(vm, vm->fiber, vm->frames, vm->frameCount, out);
     for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
         ExecState *caller = fiber->caller != NULL ? &fiber->caller->state : &vm->mainState;
-        traceFrames(vm, caller->frames, caller->frameCount, emit, context);
+        count += traceFrames(vm, fiber->caller, caller->frames, caller->frameCount, out != NULL ? out + count : NULL);
     }
+    return count;
 }
 
 // One line of a reported stack trace: a function and the script or module
-// it is in, or a note that [skipped] frames were left out.
-static void reportTraceLine(VM *vm, ObjFunction *function, int line, int skipped) {
-    if (function == NULL) {
+// it is in, a C function, or a note that frames were left out.
+static void reportTraceLine(VM *vm, ErrorFrame *frame) {
+    if (frame->native != NULL) {
+        vm->config.error(vm, NOX_ERROR_TRACE, frame->native->identifier->chars, 0, "");
+    } else if (frame->function == NULL) {
         char buffer[64];
-        snprintf(buffer, sizeof(buffer), "... %d more frames ...", skipped);
+        snprintf(buffer, sizeof(buffer), "... %d more frames ...", frame->line);
         vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
     } else {
-        vm->config.error(vm, NOX_ERROR_TRACE, function->identifier->chars, line, function->module->chars);
+        vm->config.error(vm, NOX_ERROR_TRACE, frame->function->identifier->chars, frame->line, frame->function->module->chars);
     }
 }
 
@@ -72,11 +105,6 @@ static void clearErrorRoots(VM *vm) {
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
         vm->errorRoots[i] = NIL_VAL;
     }
-}
-
-static void countFrame(VM *vm, void *context, const char *name, int line, int skipped) {
-    (void)vm, (void)name, (void)line, (void)skipped;
-    (*(int *)context)++;
 }
 
 // A new error value of [kind] with [message], carrying [value] (what was
@@ -92,30 +120,8 @@ static void makeError(VM *vm, const char *kind, ObjString *message, Value value)
     vm->errorValue = OBJ_VAL(error);
 
     // The frames are plain memory: filling them in cannot collect.
-    int count = 0;
-    traceAll(vm, countFrame, &count);
-    noxErrorReserveFrames(vm, error, count);
-    for (ObjFiber *fiber = vm->fiber;; fiber = fiber->caller) {
-        // Same order as traceAll: the running stack, then its resumers.
-        CallFrame *frames = fiber == vm->fiber ? vm->frames : (fiber != NULL ? fiber->state.frames : vm->mainState.frames);
-        int frameCount = fiber == vm->fiber ? vm->frameCount : (fiber != NULL ? fiber->state.frameCount : vm->mainState.frameCount);
-        for (int i = frameCount - 1; i >= 0; i--) {
-            ErrorFrame *out = &error->frames[error->frameCount++];
-            if (frameCount > 20 && i == frameCount - 11) {
-                out->function = NULL;
-                out->line = frameCount - 20;
-                i = 10;
-                out = &error->frames[error->frameCount++];
-            }
-            ObjFunction *function = frames[i].closure->function;
-            noxBarrierObject(vm, function);
-            out->function = function;
-            out->line = function->chunk.lines.values[frames[i].ip - function->chunk.code.values - 1];
-        }
-        if (fiber == NULL) {
-            break;
-        }
-    }
+    noxErrorReserveFrames(vm, error, traceAll(vm, NULL));
+    error->frameCount = traceAll(vm, error->frames);
 
     clearErrorRoots(vm);
 }
@@ -138,7 +144,10 @@ static Value errorTrace(VM *vm, ObjError *error) {
         ErrorFrame *frame = &error->frames[i];
         ObjMap *entry = noxNewMap(vm);
         vm->errorRoots[ROOT_ENTRY] = OBJ_VAL(entry);
-        if (frame->function == NULL) {
+        if (frame->native != NULL) {
+            setField(vm, entry, "name", OBJ_VAL(frame->native->identifier));
+            setField(vm, entry, "native", BOOL_VAL(true));
+        } else if (frame->function == NULL) {
             setField(vm, entry, "skipped", NUMBER_VAL(frame->line));
         } else {
             setField(vm, entry, "name", OBJ_VAL(frame->function->identifier));
@@ -164,7 +173,16 @@ static Value errorField(VM *vm, ObjError *error, ObjString *name) {
         return error->value;
     }
     if (strcmp(name->chars, "line") == 0) {
-        return error->frameCount > 0 && error->frames[0].function != NULL ? NUMBER_VAL(error->frames[0].line) : NIL_VAL;
+        // Of the innermost function written in Nox.
+        for (int i = 0; i < error->frameCount; i++) {
+            if (error->frames[i].function != NULL) {
+                return NUMBER_VAL(error->frames[i].line);
+            }
+            if (error->frames[i].native == NULL) {
+                break;
+            }
+        }
+        return NIL_VAL;
     }
     if (strcmp(name->chars, "trace") == 0) {
         return errorTrace(vm, error);
@@ -197,12 +215,7 @@ static void reportError(VM *vm, ObjError *error) {
     vm->config.error(vm, NOX_ERROR_RUNTIME, error->kind != NULL ? error->kind->chars : NULL, -1, buffer);
 
     for (int i = 0; i < error->frameCount; i++) {
-        ErrorFrame *frame = &error->frames[i];
-        if (frame->function == NULL) {
-            reportTraceLine(vm, NULL, -1, frame->line);
-        } else {
-            reportTraceLine(vm, frame->function, frame->line, 0);
-        }
+        reportTraceLine(vm, &error->frames[i]);
     }
 }
 
@@ -397,9 +410,15 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     vm->apiStart = calleeSlot + 1;
     vm->native = native;
     vm->nativeDepth++;
+    // For stack traces: who called, and from where.
+    NativeCall *call = &vm->nativeCalls[vm->nativeCallCount++];
+    call->native = native;
+    call->fiber = vm->fiber;
+    call->frameCount = vm->frameCount;
 
     int results = native->function(vm, argCount);
 
+    vm->nativeCallCount--;
     vm->nativeDepth--;
     vm->native = savedNative;
     vm->apiStart = savedApiStart;
@@ -1185,6 +1204,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->apiStart = 0;
     vm->native = NULL;
     vm->nativeDepth = 0;
+    vm->nativeCallCount = 0;
     vm->errorState = ERROR_NONE;
     vm->errorMessage[0] = '\0';
     vm->errorValue = NIL_VAL;
