@@ -1,10 +1,12 @@
 /* The nox command line interpreter: runs a script file or starts a REPL. */
 
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "line.h"
 #include "nox.h"
 
 // Reads a whole file, or returns NULL if it cannot be opened.
@@ -121,12 +123,26 @@ static NoxResult runFile(NoxVM *vm, const char *path) {
 
 /* The REPL */
 
+// Whether the REPL colors its input and output when it runs on a terminal.
+// The NO_COLOR environment variable turns the colors off as well.
+#ifndef NOX_REPL_COLORS
+    #define NOX_REPL_COLORS 1
+#endif
+
+static bool replColors = false;
+
+static void setColor(FILE *stream, LineStyle style) {
+    if (replColors) {
+        fputs(lineStyleCode(style), stream);
+    }
+}
+
 // While the REPL is only trying out whether its input compiles, syntax
 // errors are kept here instead of being reported.
 static struct {
-    NoxErrorFn report;   // The default error callback.
+    NoxErrorFn report;  // The default error callback.
     bool quiet;
-    bool incomplete;     // The first syntax error was at the end of the input.
+    bool incomplete;  // The first syntax error was at the end of the input.
     int count;
     char messages[2048];
     size_t length;
@@ -140,7 +156,10 @@ static bool endsWith(const char *text, const char *suffix) {
 
 static void replError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
     if (type != NOX_ERROR_SYNTAX || !replErrors.quiet) {
+        fflush(stdout);
+        setColor(stderr, LINE_STYLE_ERROR);
         replErrors.report(vm, type, chunk, line, message);
+        setColor(stderr, LINE_STYLE_PLAIN);
         return;
     }
 
@@ -172,6 +191,30 @@ static bool tryLoad(NoxVM *vm, const char *source) {
 
     replErrors.quiet = false;
     return result == NOX_OK;
+}
+
+// Compiles [input] and pushes the function. An expression typed without
+// its semicolon compiles as the operand of a return, and sets [echo]: its
+// value is to be shown.
+static bool loadInput(NoxVM *vm, const char *input, bool *echo) {
+    size_t size = strlen(input) + 16;
+    char *wrapped = (char *)malloc(size);
+    if (wrapped == NULL) {
+        fprintf(stderr, "Not enough memory to read the input.\n");
+        exit(74);  // EX_IOERR
+    }
+    snprintf(wrapped, size, "return %s\n;", input);
+    *echo = tryLoad(vm, wrapped);
+    free(wrapped);
+
+    return *echo || tryLoad(vm, input);
+}
+
+static void reportSyntaxErrors(void) {
+    fflush(stdout);
+    setColor(stderr, LINE_STYLE_ERROR);
+    fputs(replErrors.messages, stderr);
+    setColor(stderr, LINE_STYLE_PLAIN);
 }
 
 // Appends a line of any length from stdin to [buffer], growing it as needed.
@@ -212,6 +255,352 @@ static bool isBlank(const char *text) {
     return true;
 }
 
+/* Coloring Nox source */
+
+static const char *const keywords[] = {"and", "break", "class", "continue", "def", "else", "false", "for",
+                                       "fun", "if", "import", "in", "is", "match", "nil", "not",
+                                       "or", "return", "true", "try", "var", "yield", NULL};
+
+static bool isNameStart(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+static bool isDigit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+static bool isNameChar(char c) {
+    return isNameStart(c) || isDigit(c);
+}
+
+static bool isKeyword(const char *name, size_t length) {
+    for (int i = 0; keywords[i] != NULL; i++) {
+        if (strlen(keywords[i]) == length && memcmp(keywords[i], name, length) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void paint(unsigned char *styles, size_t start, size_t end, LineStyle style) {
+    memset(styles + start, style, end - start);
+}
+
+static size_t highlightCode(const char *text, size_t i, size_t length, unsigned char *styles, bool interpolation);
+
+// Colors the string whose opening quote is at [i] and returns where it
+// ends. The expressions interpolated into it are colored as code.
+static size_t highlightString(const char *text, size_t i, size_t length, unsigned char *styles) {
+    size_t start = i++;
+    while (i < length && text[i] != '"') {
+        if (text[i] == '\\' && i + 1 < length) {
+            i += 2;
+        } else if (text[i] == '%' && i + 1 < length && text[i + 1] == '(') {
+            paint(styles, start, i + 2, LINE_STYLE_STRING);
+            i = highlightCode(text, i + 2, length, styles, true);
+            start = i > 0 && i <= length && text[i - 1] == ')' ? i - 1 : i;
+        } else {
+            i++;
+        }
+    }
+    if (i < length) {
+        i++;  // The closing quote.
+    }
+    paint(styles, start, i, LINE_STYLE_STRING);
+    return i;
+}
+
+// Colors code from [i] on: to the end of the text, or inside a string to
+// just past the parenthesis that closes the interpolation.
+static size_t highlightCode(const char *text, size_t i, size_t length, unsigned char *styles, bool interpolation) {
+    int parens = 0;
+
+    while (i < length) {
+        char c = text[i];
+        char next = i + 1 < length ? text[i + 1] : '\0';
+
+        if (c == '/' && next == '/') {
+            size_t start = i;
+            while (i < length && text[i] != '\n') {
+                i++;
+            }
+            paint(styles, start, i, LINE_STYLE_COMMENT);
+        } else if (c == '/' && next == '*') {
+            // Block comments nest.
+            size_t start = i;
+            int depth = 1;
+            i += 2;
+            while (i < length && depth > 0) {
+                if (text[i] == '/' && i + 1 < length && text[i + 1] == '*') {
+                    depth++;
+                    i += 2;
+                } else if (text[i] == '*' && i + 1 < length && text[i + 1] == '/') {
+                    depth--;
+                    i += 2;
+                } else {
+                    i++;
+                }
+            }
+            paint(styles, start, i, LINE_STYLE_COMMENT);
+        } else if (c == '"') {
+            i = highlightString(text, i, length, styles);
+        } else if (isDigit(c)) {
+            size_t start = i;
+            while (i < length && (isNameChar(text[i]) || (text[i] == '.' && i + 1 < length && isDigit(text[i + 1])))) {
+                i++;
+            }
+            paint(styles, start, i, LINE_STYLE_NUMBER);
+        } else if (isNameStart(c)) {
+            size_t start = i;
+            while (i < length && isNameChar(text[i])) {
+                i++;
+            }
+            // A keyword after a dot is the name of a field.
+            bool field = start > 0 && text[start - 1] == '.';
+            if (!field && isKeyword(text + start, i - start)) {
+                bool literal = c == 't' || (c == 'n' && next == 'i') || (c == 'f' && next == 'a');
+                paint(styles, start, i, literal ? LINE_STYLE_NUMBER : LINE_STYLE_KEYWORD);
+            }
+        } else {
+            if (c == '(') {
+                parens++;
+            } else if (c == ')' && interpolation && parens-- == 0) {
+                return i + 1;
+            }
+            i++;
+        }
+    }
+    return i;
+}
+
+static void replHighlight(const char *text, size_t length, unsigned char *styles, void *data) {
+    highlightCode(text, 0, length, styles, false);
+}
+
+// Prints [text] colored as the source it reads like, which the string form
+// of a value mostly is.
+static void printHighlighted(const char *text, size_t length) {
+    unsigned char *styles = replColors && length > 0 ? (unsigned char *)calloc(length, 1) : NULL;
+    if (styles == NULL) {
+        printf("%.*s\n", (int)length, text);
+        return;
+    }
+
+    replHighlight(text, length, styles, NULL);
+    int style = LINE_STYLE_PLAIN;
+    for (size_t i = 0; i < length; i++) {
+        if (styles[i] != style) {
+            style = styles[i];
+            fputs(lineStyleCode((LineStyle)style), stdout);
+        }
+        fputc(text[i], stdout);
+    }
+    fputs(lineStyleCode(LINE_STYLE_PLAIN), stdout);
+    fputc('\n', stdout);
+    free(styles);
+}
+
+/* Completion */
+
+// The names completion offers besides the keywords: those of the library,
+// and every name that has been typed. Only the ones that are globals at the
+// time are offered.
+static struct {
+    char **items;
+    size_t count;
+    size_t capacity;
+} replNames;
+
+static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", NULL};
+static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", "done", NULL};
+
+static void rememberName(const char *name, size_t length) {
+    if (length == 0 || length > 255 || replNames.count >= 4096) {
+        return;
+    }
+    for (size_t i = 0; i < replNames.count; i++) {
+        if (strlen(replNames.items[i]) == length && memcmp(replNames.items[i], name, length) == 0) {
+            return;
+        }
+    }
+    if (replNames.count == replNames.capacity) {
+        size_t capacity = replNames.capacity * 2 + 64;
+        char **items = (char **)realloc(replNames.items, capacity * sizeof(char *));
+        if (items == NULL) {
+            return;
+        }
+        replNames.items = items;
+        replNames.capacity = capacity;
+    }
+    char *copy = (char *)malloc(length + 1);
+    if (copy == NULL) {
+        return;
+    }
+    memcpy(copy, name, length);
+    copy[length] = '\0';
+    replNames.items[replNames.count++] = copy;
+}
+
+// Remembers the names in a piece of input that was run.
+static void rememberNames(const char *text) {
+    size_t length = strlen(text);
+    unsigned char *styles = (unsigned char *)calloc(length + 1, 1);
+    if (styles == NULL) {
+        return;
+    }
+    replHighlight(text, length, styles, NULL);
+
+    for (size_t i = 0; i < length;) {
+        if (styles[i] != LINE_STYLE_PLAIN || !isNameStart(text[i])) {
+            i++;
+            continue;
+        }
+        size_t start = i;
+        while (i < length && isNameChar(text[i])) {
+            i++;
+        }
+        rememberName(text + start, i - start);
+    }
+    free(styles);
+}
+
+static void freeNames(void) {
+    for (size_t i = 0; i < replNames.count; i++) {
+        free(replNames.items[i]);
+    }
+    free(replNames.items);
+    replNames.items = NULL;
+    replNames.count = 0;
+    replNames.capacity = 0;
+}
+
+static bool hasPrefix(const char *word, const char *prefix, size_t length) {
+    return strlen(word) >= length && memcmp(word, prefix, length) == 0;
+}
+
+// Adds the keys of the map on top of the stack, and of its parents, that
+// start with [prefix].
+static void completeMembers(NoxVM *vm, const char *prefix, size_t length, LineCompletions *completions) {
+    for (int depth = 0; depth < 64 && nox_is_map(vm, -1); depth++) {
+        nox_push_nil(vm);
+        while (nox_next(vm, -2)) {
+            const char *key = nox_to_string(vm, -2, NULL);
+            if (key != NULL && isNameStart(key[0]) && hasPrefix(key, prefix, length)) {
+                lineAddCompletion(completions, key);
+            }
+            nox_pop(vm, 1);  // The value; the key stays for nox_next.
+        }
+        nox_get_parent(vm, -1);
+    }
+}
+
+// Completes a name, or after `.` and `->` a member of the value in front:
+// `math.fl` becomes `math.floor`. Only globals and their fields are looked
+// at, which runs no code.
+static void replComplete(const char *text, size_t position, size_t *wordStart, LineCompletions *completions, void *data) {
+    NoxVM *vm = (NoxVM *)data;
+
+    size_t word = position;
+    while (word > 0 && isNameChar(text[word - 1])) {
+        word--;
+    }
+    *wordStart = word;
+    const char *prefix = text + word;
+    size_t length = position - word;
+
+    // The names in front, joined by dots and arrows, innermost last.
+    size_t path[8];
+    size_t pathLengths[8];
+    int depth = 0;
+    size_t i = word;
+    for (;;) {
+        if (i >= 1 && text[i - 1] == '.') {
+            i -= 1;
+        } else if (i >= 2 && text[i - 1] == '>' && text[i - 2] == '-') {
+            i -= 2;
+        } else {
+            break;
+        }
+        size_t end = i;
+        while (i > 0 && isNameChar(text[i - 1])) {
+            i--;
+        }
+        if (i == end || depth == 8) {
+            return;  // Not a plain path: `f().x`, `a[1].x`.
+        }
+        path[depth] = i;
+        pathLengths[depth] = end - i;
+        depth++;
+    }
+
+    if (depth > 0) {
+        int top = nox_get_top(vm);
+        char name[256];
+        for (int segment = depth - 1; segment >= 0; segment--) {
+            if (pathLengths[segment] >= sizeof(name)) {
+                nox_set_top(vm, top);
+                return;
+            }
+            memcpy(name, text + path[segment], pathLengths[segment]);
+            name[pathLengths[segment]] = '\0';
+            if (segment == depth - 1) {
+                nox_get_global(vm, name);
+            } else {
+                nox_get_field(vm, -1, name);
+            }
+        }
+        completeMembers(vm, prefix, length, completions);
+        nox_set_top(vm, top);
+        return;
+    }
+
+    // After `import` only a module can follow.
+    size_t before = word;
+    while (before > 0 && text[before - 1] == ' ') {
+        before--;
+    }
+    if (before >= 6 && before < word && memcmp(text + before - 6, "import", 6) == 0 &&
+        (before == 6 || !isNameChar(text[before - 7]))) {
+        for (int m = 0; moduleNames[m] != NULL; m++) {
+            if (hasPrefix(moduleNames[m], prefix, length)) {
+                lineAddCompletion(completions, moduleNames[m]);
+            }
+        }
+        return;
+    }
+
+    if (length == 0) {
+        return;  // Everything there is would be no help.
+    }
+    for (int k = 0; keywords[k] != NULL; k++) {
+        if (hasPrefix(keywords[k], prefix, length)) {
+            lineAddCompletion(completions, keywords[k]);
+        }
+    }
+    for (size_t n = 0; n < replNames.count; n++) {
+        if (hasPrefix(replNames.items[n], prefix, length)) {
+            bool defined = nox_get_global(vm, replNames.items[n]) != NOX_TYPE_NIL;
+            nox_pop(vm, 1);
+            if (defined) {
+                lineAddCompletion(completions, replNames.items[n]);
+            }
+        }
+    }
+}
+
+/* Running the input */
+
+// Ctrl+C while a script runs stops the script, not the REPL.
+static NoxVM *interruptVM = NULL;
+
+static void onInterrupt(int signal_) {
+    // Some platforms take the handler off once it has run.
+    signal(SIGINT, onInterrupt);
+    if (interruptVM != NULL) {
+        nox_interrupt(interruptVM);
+    }
+}
+
 // Runs the function nox_load pushed. With [echo], prints what it returned
 // unless that is nil.
 static void runLoaded(NoxVM *vm, bool echo) {
@@ -226,11 +615,96 @@ static void runLoaded(NoxVM *vm, bool echo) {
         nox_append(vm, -2);
         size_t length;
         const char *text = nox_stringify(vm, -1, &length);
-        printf("%.*s\n", (int)(length - 2), text + 1);
+        printHighlighted(text + 1, length - 2);
         nox_pop(vm, 2);
     }
 
     nox_pop(vm, 1);
+}
+
+// Whether the editor's input can be run as it is, or stops in the middle of
+// something and continues on the next line.
+static bool replIsComplete(const char *text, void *data) {
+    NoxVM *vm = (NoxVM *)data;
+    bool echo;
+    if (loadInput(vm, text, &echo)) {
+        nox_pop(vm, 1);
+        return true;
+    }
+    return !replErrors.incomplete;
+}
+
+// The history is kept in the user's home directory.
+static void loadHistory(void) {
+    const char *home = getenv("HOME");
+#ifdef _WIN32
+    if (home == NULL || home[0] == '\0') {
+        home = getenv("USERPROFILE");
+    }
+#endif
+    if (home == NULL || home[0] == '\0') {
+        return;
+    }
+    char path[4096];
+    if (snprintf(path, sizeof(path), "%s/.nox_history", home) < (int)sizeof(path)) {
+        lineHistoryLoad(path);
+    }
+}
+
+// The REPL on a terminal, with the line editor: the input is edited as a
+// whole, however many lines it has, and comes back from the history that
+// way.
+static NoxResult interactiveRepl(NoxVM *vm) {
+    const char *noColor = getenv("NO_COLOR");
+    replColors = NOX_REPL_COLORS && (noColor == NULL || noColor[0] == '\0');
+
+    LineConfig config;
+    config.prompt = "x> ";
+    config.continuation = ".. ";
+    config.colors = replColors;
+    config.isComplete = replIsComplete;
+    config.highlight = replHighlight;
+    config.complete = replComplete;
+    config.data = vm;
+
+    loadHistory();
+    for (int i = 0; baseNames[i] != NULL; i++) {
+        rememberName(baseNames[i], strlen(baseNames[i]));
+    }
+    for (int i = 0; moduleNames[i] != NULL; i++) {
+        rememberName(moduleNames[i], strlen(moduleNames[i]));
+    }
+
+    interruptVM = vm;
+
+    for (;;) {
+        char *input = lineRead(&config);
+        if (input == NULL) {
+            break;
+        }
+        if (isBlank(input)) {
+            free(input);
+            continue;
+        }
+
+        lineHistoryAdd(input);
+
+        bool echo;
+        if (loadInput(vm, input, &echo)) {
+            signal(SIGINT, onInterrupt);
+            runLoaded(vm, echo);
+            signal(SIGINT, SIG_DFL);
+            fflush(stdout);
+            rememberNames(input);
+        } else {
+            reportSyntaxErrors();
+        }
+        free(input);
+    }
+
+    interruptVM = NULL;
+    freeNames();
+    return NOX_OK;
 }
 
 // Reads and runs input until it ends. Input that is not finished yet, such
@@ -238,10 +712,15 @@ static void runLoaded(NoxVM *vm, bool echo) {
 // and shows the error. An expression typed without its semicolon is
 // evaluated and its value printed.
 static NoxResult repl(NoxVM *vm) {
+    if (lineInteractive()) {
+        return interactiveRepl(vm);
+    }
+
+    // Not a terminal: input that is piped in, or a console too old for the
+    // editor.
     char *input = NULL;
     size_t length = 0;
     size_t capacity = 0;
-    char *wrapped = NULL;
 
     for (;;) {
         printf(length == 0 ? "x> " : ".. ");
@@ -259,29 +738,19 @@ static NoxResult repl(NoxVM *vm) {
             continue;
         }
 
-        // An expression? Then it compiles as the operand of a return.
-        wrapped = (char *)realloc(wrapped, length + 16);
-        if (wrapped == NULL) {
-            fprintf(stderr, "Not enough memory to read the input.\n");
-            exit(74);  // EX_IOERR
-        }
-        snprintf(wrapped, length + 16, "return %s\n;", input);
-
-        if (tryLoad(vm, wrapped)) {
-            runLoaded(vm, true);
-        } else if (tryLoad(vm, input)) {
-            runLoaded(vm, false);
+        bool echo;
+        if (loadInput(vm, input, &echo)) {
+            runLoaded(vm, echo);
         } else if (replErrors.incomplete && !emptyLine) {
             continue;  // Read more of it.
         } else {
-            fputs(replErrors.messages, stderr);
+            reportSyntaxErrors();
         }
 
         length = 0;
     }
 
     free(input);
-    free(wrapped);
     return NOX_OK;
 }
 

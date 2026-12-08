@@ -67,7 +67,7 @@ $(OBJDIR)/src/%.o: src/%.c $(LIB_HEADERS)
 	@ $(CC) -c $(CFLAGS) -Iinclude -o $@ $<
 
 # Compile command line interpreter object files (public header only).
-$(OBJDIR)/cli/%.o: cli/%.c include/nox.h
+$(OBJDIR)/cli/%.o: cli/%.c include/nox.h $(wildcard cli/*.h)
 	@ $(MKDIR) $(dir $@)
 	@ $(CC) -c $(CFLAGS) -Iinclude -o $@ $<
 

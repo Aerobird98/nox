@@ -9,6 +9,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 - Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
 - Run `make stress` to run the tests with the sanitizers and the garbage collector at its most disruptive: first a full collection on every allocation, then a sliver of an incremental cycle on every allocation with the collector’s invariant checked at the end of every cycle. Changes to the VM, the compiler or the collector must pass it.
 - `make NOX_FLAGS=-DNOX_GC_TRACE` builds a `nox` that reports on exit how the collector did: the number of cycles and steps, the longest step (the longest the script was held up), the total time and the peak heap. The programs in `bench/gc/` are made for it.
+- The REPL has three build options of its own: `-DNOX_REPL_COLORS=0` builds it without colors, `-DNOX_REPL_HISTORY=N` sets how many inputs its history keeps (1000) and `-DNOX_REPL_INDENT=N` how many spaces it indents by (4).
 - Values are NaN-boxed (8 bytes) and the interpreter dispatches with computed gotos on GCC and Clang. `make NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0"` builds the portable configuration (a tagged union and a plain `switch`), for platforms where pointers don't fit in 48 bits.
 - Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--lua` / `--wren` / `--python` time idiomatic versions of the same programs in Lua, Wren and Python as reference points (`--lua-bin` and `--wren-bin` name the interpreters; Wren's is `wren_cli`).
 
@@ -18,7 +19,7 @@ The source is split into a small library and a command line interpreter:
 
 - `include/nox.h` – the public C API, the only header an embedding application needs.
 - `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`lib_base.c`: `print`, `read`, `error`, `range`), the functions every script has (`lib_std.c`) and one file per built-in module (`lib_math.c`, `lib_string.c`, `lib_list.c`, `lib_map.c`, `lib_gc.c`; modules use the public header wherever that costs no speed, see CONTRIBUTING.md). Internal names are prefixed with `nox`, public ones with `nox_`.
-- `cli/` – the `nox` executable, built only on top of `nox.h`.
+- `cli/` – the `nox` executable, built only on top of `nox.h`: `main.c` runs scripts and the REPL, `line.c` is the REPL's line editor.
 - `examples/embed.c` – an embedding example (`make example`).
 - `examples/patterns/` – programs written in Nox after the patterns of Robert Nystrom's *Game Programming Patterns*: Command (with undo and redo), Observer, State, Update Method, Prototype, Flyweight, Event Queue and Type Object. Each prints what its comments expect and `make test` runs them all.
 - `tests/api/api_test.c` – tests for the C API, run by `make test`.
@@ -36,6 +37,17 @@ x> fun double(n) {
 x> double(21)
 42
 ```
+
+On a terminal the REPL has a line editor of its own (no library is needed for it, and it works in the Windows console from Windows 10 on):
+
+- **Editing** – the arrow keys, `Home` and `End`, `Ctrl`+arrows to move by words, `Backspace` and `Delete`, and the usual shortcuts: `Ctrl+A` and `Ctrl+E` (start and end of the line), `Ctrl+U` and `Ctrl+K` (delete to the start and to the end of the line), `Ctrl+W` (delete the word before the cursor), `Ctrl+L` (clear the screen).
+- **Several lines** – input that isn’t finished continues on a new, indented line, and all of its lines stay editable: the up and down arrows move between them. Pasted text keeps its line breaks.
+- **History** – the up and down arrows on the first and last line bring back earlier inputs, each as a whole however many lines it has. The history is kept in `.nox_history` in your home directory.
+- **Completion** – `Tab` completes keywords, the names of globals, the modules after `import`, and after a `.` or `->` the members of the value in front: `math.fl` becomes `math.floor`. When several names fit, it completes as far as they agree and then lists them.
+- **Colors** – the input is colored as you type, values and errors as they are printed. Setting the `NO_COLOR` environment variable turns the colors off.
+- **Ctrl+C** abandons the input, or stops the script that is running and returns to the prompt. **Ctrl+D** on an empty prompt leaves the REPL.
+
+When its input or output is not a terminal (a pipe, a file), the REPL reads plain lines and uses no colors.
 
 If you run it with a single _argument_, it expects that to be a path to a script. Scripts are usually stored in plain text files with a `.nox` file extension. Actually the compiler does not complain if you pass it any other file extension as long as it contains valid source code.
 
