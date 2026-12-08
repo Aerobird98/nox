@@ -1054,4 +1054,4 @@ for i in range(3) {
 }
 ```
 
-An error inside a fiber finishes it and is raised in whoever resumed it, where `try` can catch it. `yield` outside of any fiber is an error, and so is yielding from a function called by a native one (like a `list.sort` comparator), because the native’s C frame can’t be suspended. At the top level of a script `yield` is a syntax error.
+An error inside a fiber finishes it and is raised in whoever resumed it, where `try` can catch it. `yield` outside of any fiber is an error, and so is yielding from a function called by a native one (like a `list.sort` comparator), because the native’s C frame can’t be suspended. A function of the application can itself suspend the fiber that called it, which is how a `wait(seconds)` provided by a game works (see [embedding](embedding.md)). At the top level of a script `yield` is a syntax error.
