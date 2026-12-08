@@ -76,6 +76,9 @@ Example:
   directory of the feature it belongs to. Expected output is written as
   `// Expect: ...` comments in the `.nox` file.
 - C API changes are covered in `tests/api/api_test.c`.
+- Each built-in module is a file of its own, `src/lib_<name>.c`, with one
+  public function `nox_open_<name>` that builds and registers it. What the
+  modules share is in `src/lib.h`.
 - A function added to a library gives the number of arguments it takes in
   its table entry (`nox_set_arity` for one pushed by hand), so a wrong count
   is an `arity` error and not a quiet nil.

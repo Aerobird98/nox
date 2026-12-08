@@ -11,7 +11,7 @@ try { string.find("abc"); } else e { print(e.message); } // Expect: Expect 2 to 
 try { string.find("abc", "b", 1, 2); } else e { print(e.message); } // Expect: Expect 2 to 3 arguments to 'string.find' but got 4
 try { math.min(); } else e { print(e.message); } // Expect: Expect at least 1 argument to 'math.min' but got 0
 try { list.pop([1], 0); } else e { print(e.message); } // Expect: Expect 1 argument to 'list.pop' but got 2
-try { map.has([=]); } else e { print(e.message); } // Expect: Expect 2 arguments to 'map.has' but got 1
+try { map.remove([=]); } else e { print(e.message); } // Expect: Expect 2 arguments to 'map.remove' but got 1
 try { type(); } else e { print(e.message); } // Expect: Expect 1 argument to 'type' but got 0
 try { str(1, 2); } else e { print(e.message); } // Expect: Expect 1 argument to 'str' but got 2
 try { range(); } else e { print(e.message); } // Expect: Expect 1 to 3 arguments to 'range' but got 0

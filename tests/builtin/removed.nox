@@ -6,3 +6,6 @@ print("hello"[1:3], [1, 2, 3][1:], math.inf);               // Expect: el [2, 3]
 try { string.sub("hello", 1); } else e { print(e.message); } // Expect: Module 'string' has no 'sub'
 try { list.slice([1], 0); } else e { print(e.message); }     // Expect: Module 'list' has no 'slice'
 try { print(math.huge); } else e { print(e.message); }       // Expect: Module 'math' has no 'huge'
+try { list.contains([1], 1); } else e { print(e.message); }  // Expect: Module 'list' has no 'contains'
+try { [a = 1]->has("a"); } else e { print(e.message); }      // Expect: Can only call functions and fibers (method 'has' is nil)
+print(1 in [1], "a" in [a = 1]);                             // Expect: true true

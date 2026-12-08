@@ -8,8 +8,8 @@ The rest lives in built-in modules, loaded like any other with `import`. A built
 
 - **math** – `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan(y, x)`, `exp`, `log(x, base)`, `min(...)`, `max(...)`, `clamp(x, low, high)`, `random()` (in [0, 1)), `random(n)` (an integer in [0, n)), `random(m, n)` (an integer in [m, n]), `seed(n)`, and the constants `pi`, `inf` (infinity) and `nan`.
 - **string** – `find(s, part, start)`, `upper`, `lower`, `trim`, `split(s, separator)`, `join(list, separator)`, `rep(s, n)`, `starts(s, prefix)`, `ends(s, suffix)`, `replace(s, old, new)`, `byte(s, position)` and `char(byte, ...)`. Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.
-- **list** – `push(list, value, ...)`, `pop(list)`, `insert(list, position, value)`, `remove(list, position)`, `concat(a, b)`, `reverse(list)`, `index(list, value)`, `contains(list, value)`, `copy(list)` and `sort(list, less)`. `sort` is stable; without `less` it sorts numbers or strings in ascending order.
-- **map** – `keys(map)`, `values(map)` (both in insertion order), `has(map, key)`, `remove(map, key)` and `copy(map)`.
+- **list** – `push(list, value, ...)`, `pop(list)`, `insert(list, position, value)`, `remove(list, position)`, `concat(a, b)`, `reverse(list)`, `index(list, value)`, `copy(list)` and `sort(list, less)`. `sort` is stable; without `less` it sorts numbers or strings in ascending order.
+- **map** – `keys(map)`, `values(map)` (both in insertion order), `remove(map, key)` and `copy(map)`.
 The functions of `string`, `list`, `map` and `math` can also be called on a value with an arrow, which passes the value as the first argument and needs no `import`: `"nox"->upper()`, `list->push(4)`, `map->keys()`, `3.7->floor()`. A plain map looks among its own keys first. A fiber has one: `f->done()`.
 
 Whether a container has something is asked with the `in` operator: `2 in list`, `"key" in map`, `"piece" in string`.
@@ -27,4 +27,4 @@ print(string.join(words, ", "));   // brown, fox, quick, the
 
 These functions count their arguments like the ones written in Nox do: a call with too few or too many is an error of kind `arity`, such as `Expect 2 arguments to 'split' but got 1`, raised before the function runs. A value of the wrong type is an error of kind `argument` that names the function and the position.
 
-An application embedding Nox gets all of this with `nox_open_libs`, or only the base functions with `nox_open_base`, and can add modules of its own written in C with `nox_register_module`.
+An application embedding Nox gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map` and `nox_open_gc`, and can add modules of its own written in C with `nox_register_module`.

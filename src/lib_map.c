@@ -1,0 +1,86 @@
+/* The map module: the keys and values of maps. Also the methods of plain maps (`ages->keys()`). */
+
+#include <limits.h>
+#include <math.h>
+#include <string.h>
+
+#include "lib.h"
+
+static int collect(NoxVM *vm, bool keys) {
+    ObjMap *map = noxLibCheckMap(vm, 1);
+    if (map == NULL) {
+        return 0;
+    }
+    nox_new_list(vm);
+    ObjList *result = AS_LIST(vm->stackTop[-1]);
+    if (!noxLibListRoom(vm, result, map->live)) {
+        return 0;
+    }
+    int position = 0;
+    Value key, value;
+    while (noxMapNext(map, &position, &key, &value)) {
+        noxWriteValueArray(vm, &result->items, keys ? key : value);
+    }
+    return 1;
+}
+
+static int mapKeys(NoxVM *vm, int argc) {
+    return collect(vm, true);
+}
+
+static int mapValues(NoxVM *vm, int argc) {
+    return collect(vm, false);
+}
+
+// remove(map, key): removes a key and returns its value (nil if absent).
+static int mapRemove(NoxVM *vm, int argc) {
+    ObjMap *map = noxLibCheckMap(vm, 1);
+    if (map == NULL) {
+        return 0;
+    }
+    Value key = noxLibArgument(vm, 2);
+    Value value;
+    if (!noxMapGet(map, key, &value)) {
+        value = NIL_VAL;
+    }
+    if (map->kind == MAP_MODULE) {
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.remove' (a module cannot be changed)");
+    }
+    if (map->kind != MAP_PLAIN) {
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.remove' (the fields of an object and the functions of a class stay)");
+    }
+    noxLibPushValue(vm, value);
+    noxMapDelete(map, key);
+    return 1;
+}
+
+static int mapCopy(NoxVM *vm, int argc) {
+    ObjMap *map = noxLibCheckMap(vm, 1);
+    if (map == NULL) {
+        return 0;
+    }
+    nox_new_map(vm);
+    ObjMap *result = AS_MAP(vm->stackTop[-1]);
+    int position = 0;
+    Value key, value;
+    while (noxMapNext(map, &position, &key, &value)) {
+        if (result->entryCount == result->entryCapacity && !noxMapRoom(vm, result)) {
+            return nox_error_kind(vm, "memory", "Out of memory");
+        }
+        noxMapSet(vm, result, key, value);
+    }
+    return 1;
+}
+
+static const LibFunction mapFunctions[] = {
+    {"keys", mapKeys, 1, 1},
+    {"values", mapValues, 1, 1},
+    {"remove", mapRemove, 2, 2},
+    {"copy", mapCopy, 1, 1},
+    {NULL, NULL, 0, 0},
+};
+
+void nox_open_map(NoxVM *vm) {
+    noxLibNewModule(vm, "map", mapFunctions);
+    nox_register_module(vm, "map");
+}

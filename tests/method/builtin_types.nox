@@ -6,7 +6,7 @@ print("%("nox"->upper()) has %(#"nox"->rep(2)) letters twice"); // Expect: NOX h
 var list = [3, 1, 2];
 list->push(4);
 list->sort();
-print(list, list->contains(2), list->index(4), #list->copy()); // Expect: [1, 2, 3, 4] true 3 4
+print(list, 2 in list, list->index(4), #list->copy()); // Expect: [1, 2, 3, 4] true 3 4
 print([1, 2]->concat([3])->reverse()); // Expect: [3, 2, 1]
 
 print(3.7->floor(), (-2)->abs(), 2->max(5), 16->sqrt()); // Expect: 3 2 5 4
@@ -17,7 +17,7 @@ print("abc"->upper() == string.upper("abc")); // Expect: true
 
 // A plain map looks among its own keys first, then in the map module.
 var map = [a = 1, keys = fun(self) { return "own"; }];
-print(map->keys(), [b = 2]->keys(), [b = 2]->has("b")); // Expect: own ["b"] true
+print(map->keys(), [b = 2]->keys(), "b" in [b = 2]); // Expect: own ["b"] true
 
 // An object of a class only has the methods of its class.
 class Empty {}

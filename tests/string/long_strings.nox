@@ -18,4 +18,4 @@ match a {
   literal { print("matched"); } // Expect: matched
 }
 import list;
-print(list.index([1, b, 3], a), list.contains(["x", literal], b)); // Expect: 1 true
+print(list.index([1, b, 3], a), b in ["x", literal]); // Expect: 1 true
