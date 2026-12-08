@@ -62,6 +62,12 @@ typedef enum eOpCode {
     OP_LOOP,
     OP_CALL,
     OP_METHOD,
+    // The same as OP_GET_INDEX, OP_SET_INDEX and OP_METHOD, for code written
+    // outside the classes: a private member of an object or a class is an
+    // error. The compiler uses them only where the key could be one.
+    OP_GET_GUARDED,
+    OP_SET_GUARDED,
+    OP_METHOD_GUARDED,
     OP_CLASS,
     OP_INHERIT,
     OP_CLASS_METHOD,

@@ -1,0 +1,41 @@
+// Everything written inside a class body may use private members: every
+// function, the field initializers, and the functions nested in them.
+class Counter {
+  var _count = 0;
+  var _step = 2;
+  var _double = self._step * 2;
+  var next = fun() { self._count += self._step; return self._count; };
+
+  fun reader(self) { return fun() { return self._count; }; }
+  fun same(self, other) { return self._count == other._count; }
+  fun dynamic(self, name) { return self["_" .. name]; }
+  fun double(self) { return self._double; }
+}
+
+var c = Counter();
+c.next();
+c.next();
+var read = c->reader();
+print(read(), c->same(Counter()), c->dynamic("step"), c->double()); // Expect: 4 false 2 4
+
+// A subclass is inside too, and so is any other class.
+class Fast is Counter {
+  fun init(self) { self._step = 10; }
+  fun count(self) { return self._count; }
+}
+class Inspector {
+  fun look(counter) { return counter._step; }
+}
+var f = Fast();
+f.next();
+print(f->count(), Inspector.look(f), Inspector.look(c)); // Expect: 10 10 2
+
+// A function written outside does not get in by being called from inside,
+// or by being stored in the object.
+fun outside(counter) { return counter._count; }
+class Caller {
+  var hook = outside;
+  fun run(self, counter) { return outside(counter); }
+}
+try { Caller()->run(c); } else e { print(e.message); } // Expect: '_count' is private to Counter
+try { Caller().hook(c); } else e { print(e.message); } // Expect: '_count' is private to Counter

@@ -645,6 +645,7 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
             snprintf(out, size, "global '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
             return true;
         }
+        case OP_GET_GUARDED:
         case OP_GET_INDEX: {
             // x.name and x["name"]: the key is a string constant.
             if (count < depth + 3) {
@@ -997,6 +998,11 @@ int noxObjectString(VM *vm, bool running) {
         vm->stackTop[-1] = OBJ_VAL(text);
     }
     return found;
+}
+
+// The error of reaching for a private member from outside the classes.
+static void privateError(VM *vm, ObjMap *map, Value key) {
+    runtimeError(vm, "name", "'%s' is private to %s", AS_STRING(key)->chars, noxClassOf(map)->name->chars);
 }
 
 static bool callValue(VM *vm, Value callee, int argCount) {
@@ -1693,6 +1699,9 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
         [OP_LOOP] = &&op_OP_LOOP,
         [OP_CALL] = &&op_OP_CALL,
         [OP_METHOD] = &&op_OP_METHOD,
+        [OP_GET_GUARDED] = &&op_OP_GET_GUARDED,
+        [OP_SET_GUARDED] = &&op_OP_SET_GUARDED,
+        [OP_METHOD_GUARDED] = &&op_OP_METHOD_GUARDED,
         [OP_CLASS] = &&op_OP_CLASS,
         [OP_INHERIT] = &&op_OP_INHERIT,
         [OP_CLASS_METHOD] = &&op_OP_CLASS_METHOD,
@@ -1727,6 +1736,9 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
 // trace, a call, a fiber switch. Reload both whenever the frame changes or
 // the stack may have moved (calls can grow it).
 #define SYNC_IP()    (frame->ip = ip)
+
+// Whether [key] names a private member of [map], an object or a class.
+#define IS_HIDDEN(map, key) ((map)->kind != MAP_PLAIN && IS_STRING(key) && AS_STRING(key)->isPrivate)
 
 // Hands a failed operator to the class of its operand, if that is an object
 // whose class defines it. Falls through when it is not one.
@@ -2230,7 +2242,14 @@ dispatch:
                 DROP();
                 DISPATCH();
             }
-            CASE(OP_GET_INDEX) {
+            CASE(OP_GET_GUARDED) {
+                if (IS_MAP(PEEK2()) && IS_HIDDEN(AS_MAP(PEEK2()), PEEK1())) {
+                    SYNC_IP(), privateError(vm, AS_MAP(PEEK2()), PEEK1());
+                    goto handleError;
+                }
+                goto getIndex;
+            }
+            CASE(OP_GET_INDEX) getIndex: {
                 Value result;
                 if (IS_MAP(PEEK2())) {
                     // The usual case (x.name) skips the general path.
@@ -2289,7 +2308,14 @@ dispatch:
                 vm->stackTop[-1] = result;
                 DISPATCH();
             }
-            CASE(OP_SET_INDEX) {
+            CASE(OP_SET_GUARDED) {
+                if (IS_MAP(PEEKN(2)) && IS_HIDDEN(AS_MAP(PEEKN(2)), PEEK2())) {
+                    SYNC_IP(), privateError(vm, AS_MAP(PEEKN(2)), PEEK2());
+                    goto handleError;
+                }
+                goto setIndex;
+            }
+            CASE(OP_SET_INDEX) setIndex: {
                 if (IS_MAP(PEEKN(2)) && AS_MAP(PEEKN(2))->kind != MAP_PLAIN) {
                     // An object keeps exactly the fields of its class, and
                     // a class is closed.
@@ -2661,7 +2687,16 @@ dispatch:
                 ip -= offset;
                 DISPATCH();
             }
-            CASE(OP_METHOD) {
+            CASE(OP_METHOD_GUARDED) {
+                // The name is read again by OP_METHOD.
+                Value name = frame->closure->function->chunk.constants.values[(ip[0] << 8) | ip[1]];
+                if (IS_MAP(PEEK1()) && IS_HIDDEN(AS_MAP(PEEK1()), name)) {
+                    SYNC_IP(), privateError(vm, AS_MAP(PEEK1()), name);
+                    goto handleError;
+                }
+                goto method;
+            }
+            CASE(OP_METHOD) method: {
                 // receiver->name(...): the receiver becomes the function
                 // called `name`, then the receiver, the first argument. An
                 // object or a map finds it among its own; a string, a list,
@@ -2976,6 +3011,7 @@ handleError:
 #undef CASE
 #undef LOAD_FRAME
 #undef SYNC_IP
+#undef IS_HIDDEN
 #undef READ_STRING
 #undef READ_CONSTANT
 #undef READ_SHORT

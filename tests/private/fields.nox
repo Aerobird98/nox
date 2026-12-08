@@ -1,0 +1,43 @@
+class Account {
+  var owner;
+  var _balance = 0;
+  var _log = [];
+
+  fun init(self, owner) { self.owner = owner; }
+  fun deposit(self, amount) {
+    self._balance += amount;
+    list.push(self._log, amount);
+    return self;
+  }
+  fun balance(self) { return self._balance; }
+  fun history(self) { return #self._log; }
+}
+import list;
+
+var account = Account("Ann")->deposit(50)->deposit(25);
+print(account.owner, account->balance(), account->history()); // Expect: Ann 75 2
+
+// From outside the classes a private field can be neither read nor written.
+try { print(account._balance); } else e { print(e.kind, e.message); } // Expect: name '_balance' is private to Account
+try { account._balance = 1000000; } else e { print(e.message); } // Expect: '_balance' is private to Account
+try { account._balance += 1; } else e { print(e.message); } // Expect: '_balance' is private to Account
+try { print(account["_balance"]); } else e { print(e.message); } // Expect: '_balance' is private to Account
+var key = "_" .. "balance";
+try { account[key] = 1; } else e { print(e.message); } // Expect: '_balance' is private to Account
+try { print(account[key .. ""]); } else e { print(e.message); } // Expect: '_balance' is private to Account
+print(account->balance()); // Expect: 75
+
+// A name the class does not have is reported as private all the same: the
+// answer does not tell what is inside.
+try { print(account._nothing); } else e { print(e.message); } // Expect: '_nothing' is private to Account
+
+// In a function it is the same.
+fun steal(a) { return a._balance; }
+try { steal(account); } else e { print(e.message); } // Expect: '_balance' is private to Account
+
+// Public fields are not affected, and an underscore elsewhere means nothing.
+account.owner = "Bob";
+account.owner = "Bob";
+var _local = 1;
+print(account.owner, _local); // Expect: Bob 1
+try { print(account.own_er); } else e { print(e.message); } // Expect: Account has no field 'own_er'

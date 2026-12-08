@@ -752,6 +752,27 @@ enemy is Boss;  // false
 5 is Enemy;     // false
 ```
 
+**Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.
+
+```
+class Account {
+  var _balance = 0;
+
+  fun deposit(self, amount) { self._balance += amount; return self; }
+  fun balance(self) { return self._balance; }
+  fun _audit(self) { }
+}
+
+var account = Account()->deposit(50);
+print(account->balance());  // 50
+account._balance = 1000;    // Error: '_balance' is private to Account.
+account->_audit();          // Error: '_audit' is private to Account.
+```
+
+It makes no difference how the name is spelled: `account["_balance"]`, or a key put together at run time, is refused the same way. "Inside a class body" means every function of a class, the initial values of its fields and the functions nested in them; that includes subclasses, and other classes too, so a class can look into the objects it works closely with. A function written outside does not get in by being called from a class or stored in an object.
+
+The underscore means nothing anywhere else: plain maps and variables can use such names freely. Privacy guards the code that uses an object, not the eyes of a programmer: `print` shows private fields, and the `map` module and a `for` loop go through them like any others.
+
 **Operators.** A class can say what a handful of operators mean for its objects, with a function named after the sign:
 
 ```

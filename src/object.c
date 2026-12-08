@@ -36,6 +36,7 @@ static ObjString *allocateString(VM *vm, char *chars, int length) {
     string->chars = chars;
     string->hash = 0;
     string->hashed = false;
+    string->isPrivate = length > 0 && chars[0] == '_';
     string->capacity = length + 1;
     string->owner = NULL;
     string->exposed = false;
@@ -53,6 +54,7 @@ static ObjString *allocateShortString(VM *vm, const char *chars, int length, uin
     string->chars[length] = '\0';
     string->hash = hash;
     string->hashed = true;
+    string->isPrivate = length > 0 && chars[0] == '_';
     string->capacity = 0;  // The bytes are not a buffer of their own.
     string->owner = NULL;
     string->exposed = false;
@@ -214,6 +216,7 @@ ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
     result->chars = NULL;
     result->hash = 0;
     result->hashed = false;
+    result->isPrivate = a->length > 0 ? a->isPrivate : b->isPrivate;
     result->capacity = 0;
     result->owner = NULL;
     result->exposed = false;

@@ -24,6 +24,9 @@ typedef struct sParser {
     // (aborted) instead of overflowing it.
     int nesting;
     bool aborted;
+
+    // How many class bodies enclose what is being compiled.
+    int classDepth;
 } Parser;
 
 #define NOX_MAX_NESTING 256
@@ -342,6 +345,9 @@ static const int stackEffects[] = {
     [OP_LOOP] = 0,
     [OP_CALL] = 0,
     [OP_METHOD] = 1,  // The receiver becomes the function and the receiver.
+    [OP_GET_GUARDED] = -1,
+    [OP_SET_GUARDED] = -2,
+    [OP_METHOD_GUARDED] = 1,
     [OP_CLASS] = 1,
     [OP_INHERIT] = -1,
     [OP_CLASS_METHOD] = -1,
@@ -1197,9 +1203,11 @@ static void method(Compiler *compiler, bool canAssign) {
         consume(parser, TOKEN_IDENTIFIER, "Expect method name after '->'");
     }
     uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    // Outside the classes a private name is looked at before it is called.
+    bool guarded = parser->classDepth == 0 && parser->previous.chars[0] == '_';
     consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after method name");
 
-    emitOp(compiler, OP_METHOD);
+    emitOp(compiler, guarded ? OP_METHOD_GUARDED : OP_METHOD);
     emitShort(compiler, name);
 
     int argCount = 1;  // The receiver.
@@ -1573,25 +1581,30 @@ static void collection(Compiler *compiler, bool canAssign) {
 }
 
 // With the container and key on the stack, compiles a read, an assignment or
-// a compound assignment of `container[key]`.
-static void indexAccess(Compiler *compiler, bool canAssign) {
+// a compound assignment of `container[key]`. [mayBePrivate] says the key
+// could be the name of a private member: code outside the classes then gets
+// the instructions that refuse those.
+static void indexAccess(Compiler *compiler, bool canAssign, bool mayBePrivate) {
+    bool guarded = mayBePrivate && compiler->parser->classDepth == 0;
+    OpCode get = guarded ? OP_GET_GUARDED : OP_GET_INDEX;
+    OpCode set = guarded ? OP_SET_GUARDED : OP_SET_INDEX;
     int compoundOp;
     if (canAssign && isStoreTarget(compiler)) {
         emitStoredValue(compiler);
-        emitOp(compiler, OP_SET_INDEX);
+        emitOp(compiler, set);
     } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
-        emitOp(compiler, OP_SET_INDEX);
+        emitOp(compiler, set);
     } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
         int operatorLine = compiler->parser->previous.line;
         emitOp(compiler, OP_DUP2);
-        emitOp(compiler, OP_GET_INDEX);
+        emitOp(compiler, get);
         int rightStart = compiler->function->chunk.code.count;
         expression(compiler);
         emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
-        emitOp(compiler, OP_SET_INDEX);
+        emitOp(compiler, OP_SET_INDEX);  // The read has looked at the key.
     } else {
-        emitOp(compiler, OP_GET_INDEX);
+        emitOp(compiler, get);
     }
 }
 
@@ -1621,7 +1634,7 @@ static void subscript(Compiler *compiler, bool canAssign) {
     }
 
     consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after index");
-    indexAccess(compiler, canAssign);
+    indexAccess(compiler, canAssign, true);
 }
 
 // `map.name` is `map["name"]`.
@@ -1632,8 +1645,9 @@ static void dot(Compiler *compiler, bool canAssign) {
     } else {
         consume(compiler->parser, TOKEN_IDENTIFIER, "Expect field name after '.'");
     }
+    bool isPrivate = compiler->parser->previous.chars[0] == '_';
     identifierKey(compiler);
-    indexAccess(compiler, canAssign);
+    indexAccess(compiler, canAssign, isPrivate);
 }
 
 static void funLiteral(Compiler *compiler, bool canAssign);
@@ -3113,6 +3127,7 @@ static void classStmt(Compiler *compiler) {
     }
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before class body");
+    parser->classDepth++;
     while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
         if (match(parser, TOKEN_VAR)) {
             fieldDeclaration(compiler);
@@ -3151,6 +3166,7 @@ static void classStmt(Compiler *compiler) {
             synchronize(parser);
         }
     }
+    parser->classDepth--;
     consume(parser, TOKEN_RIGHT_BRACE, "Unterminated class body");
 
     defineVariable(compiler, global);
