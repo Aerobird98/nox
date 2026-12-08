@@ -865,12 +865,27 @@ static bool isPowerOfTwo(int number) {
     return number > 0 && (number & (number - 1)) == 0;
 }
 
+// Made from their bits: some compilers refuse a division by zero they can
+// see.
+static double fromBits(uint64_t bits) {
+    double number;
+    memcpy(&number, &bits, sizeof(number));
+    return number;
+}
+
+static double notANumber(void) {
+    return fromBits(0x7ff8000000000000ULL);
+}
+
+static double infinity(void) {
+    return fromBits(0x7ff0000000000000ULL);
+}
+
 #define LONG_TEXT "a string of more than forty bytes, which is not interned"
 
 static void testValues(void) {
     NoxVM *vm = openQuietVM();
-    double zero = 0.0;
-    double nan = zero / zero;
+    double nan = notANumber();
 
     // A value is of exactly one kind.
     Value samples[6];
@@ -894,8 +909,8 @@ static void testValues(void) {
     numbers[2] = 1.5;
     numbers[3] = -1e308;
     numbers[4] = 5e-324;
-    numbers[5] = 1.0 / zero;
-    numbers[6] = -1.0 / zero;
+    numbers[5] = infinity();
+    numbers[6] = -infinity();
     numbers[7] = 9007199254740993.0;
     for (int i = 0; i < 8; i++) {
         Value value = NUMBER_VAL(numbers[i]);
@@ -1136,7 +1151,6 @@ static void testMap(void) {
     NoxVM *vm = openQuietVM();
     ObjMap *map = noxNewMap(vm);
     Value value = NIL_VAL;
-    double zero = 0.0;
     double keys[16];
 
     // Empty.
@@ -1147,9 +1161,9 @@ static void testMap(void) {
     CHECK(mapKeys(map, keys, 16) == 0);
 
     // What can be a key.
-    CHECK(!noxIsValidMapKey(NIL_VAL) && !noxIsValidMapKey(NUMBER_VAL(zero / zero)));
+    CHECK(!noxIsValidMapKey(NIL_VAL) && !noxIsValidMapKey(NUMBER_VAL(notANumber())));
     CHECK(noxIsValidMapKey(NUMBER_VAL(0)) && noxIsValidMapKey(BOOL_VAL(false)) && noxIsValidMapKey(OBJ_VAL(map)));
-    CHECK(noxIsValidMapKey(NUMBER_VAL(1.0 / zero)) && noxIsValidMapKey(OBJ_VAL(str(vm, ""))));
+    CHECK(noxIsValidMapKey(NUMBER_VAL(infinity())) && noxIsValidMapKey(OBJ_VAL(str(vm, ""))));
 
     // Keys of every kind, each its own; equal values are one key. Checked
     // on a small map (searched in order) and on one grown past that (an
@@ -1192,7 +1206,7 @@ static void testMap(void) {
         CHECK(!noxMapGet(map, OBJ_VAL(str(vm, LONG_TEXT "!")), &value));
         CHECK(!noxMapGet(map, NUMBER_VAL(2), &value));
         CHECK(!noxMapGet(map, NIL_VAL, &value));
-        CHECK(!noxMapGet(map, NUMBER_VAL(zero / zero), &value));
+        CHECK(!noxMapGet(map, NUMBER_VAL(notANumber()), &value));
 
         // Setting an equal key replaces; -0 lands on 0.
         noxMapSet(vm, map, NUMBER_VAL(-0.0), NUMBER_VAL(51));
