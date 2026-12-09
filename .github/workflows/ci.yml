@@ -121,12 +121,22 @@ jobs:
       # Termux itself, in the container its project publishes: the build
       # and the tests as they run on a phone. The sources are copied in,
       # since the container's user cannot write to the runner's folder.
+      # `pkg` picks a random community mirror, and some of them are often
+      # broken or rate-limited, so apt is pointed at the main repository
+      # (served through Cloudflare) and the download is retried.
       - name: Build and test in Termux
         run: |
           docker run --rm -v "$PWD":/source:ro termux/termux-docker:x86_64 bash -c '
             set -e
-            pkg update -y >/dev/null
-            pkg install -y clang make python >/dev/null
+            echo "deb https://packages-cf.termux.dev/apt/termux-main stable main" \
+              > /data/data/com.termux/files/usr/etc/apt/sources.list
+            for try in 1 2 3; do
+              apt-get update >/dev/null && break
+              [ $try = 3 ] && exit 1
+              sleep 20
+            done
+            apt-get -y -o Dpkg::Options::=--force-confnew upgrade >/dev/null
+            apt-get -y install clang make python >/dev/null
             cp -r /source "$HOME/nox"
             cd "$HOME/nox"
             make clean
