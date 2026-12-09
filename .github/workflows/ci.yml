@@ -160,5 +160,6 @@ jobs:
           python tools\test.py .\nox.exe tests || exit /b 1
           python tools\test.py .\nox.exe examples || exit /b 1
           python tools\test_cli.py .\nox.exe || exit /b 1
+          python tools\test_repl.py .\nox.exe || exit /b 1
           build\msvc\api_test.exe || exit /b 1
           build\msvc\unit_test.exe || exit /b 1

@@ -110,6 +110,11 @@ static bool prepareTerminal(void) {
         return false;
     }
 
+    // A program started in a process group of its own, as some launchers
+    // and CI runners start them, inherits a setting that ignores Ctrl+C.
+    // The REPL needs Ctrl+C to stop a script that runs too long.
+    SetConsoleCtrlHandler(NULL, FALSE);
+
     outputCodePage = GetConsoleOutputCP();
     SetConsoleOutputCP(CP_UTF8);
     outputPrepared = true;
