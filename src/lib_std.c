@@ -1,5 +1,5 @@
 /* The standard library: the functions every script has (type, str, num,
-   assert, fiber, done) and what the built-in modules share. Each module
+   assert, fiber) and what the built-in modules share. Each module
    is a file of its own: lib_math.c, lib_string.c, lib_list.c, lib_map.c
    and lib_gc.c.
 
@@ -36,7 +36,7 @@ bool noxLibListRoom(NoxVM *vm, ObjList *list, int extra) {
 ObjList *noxLibCheckList(NoxVM *vm, int arg) {
     Value value = noxLibArgument(vm, arg);
     if (!IS_LIST(value)) {
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (list expected, got %s)", arg, vm->native->identifier->chars, nox_type_name(nox_type(vm, arg)));
+        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (list expected, got %s)", arg, vm->native->identifier->chars, noxKindName(vm, arg));
         return NULL;
     }
     return AS_LIST(value);
@@ -45,7 +45,7 @@ ObjList *noxLibCheckList(NoxVM *vm, int arg) {
 ObjMap *noxLibCheckMap(NoxVM *vm, int arg) {
     Value value = noxLibArgument(vm, arg);
     if (!IS_MAP(value)) {
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (map expected, got %s)", arg, vm->native->identifier->chars, nox_type_name(nox_type(vm, arg)));
+        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (map expected, got %s)", arg, vm->native->identifier->chars, noxKindName(vm, arg));
         return NULL;
     }
     return AS_MAP(value);
@@ -70,12 +70,7 @@ bool noxLibOptInteger(NoxVM *vm, int arg, int fallback, int *result) {
 static int typeNative(NoxVM *vm, int argc) {
     // To a script a class and an object are kinds of their own; to the
     // host both are maps (NOX_TYPE_MAP).
-    Value value = noxLibArgument(vm, 1);
-    if (IS_MAP(value) && AS_MAP(value)->kind != MAP_PLAIN) {
-        nox_push_string(vm, AS_MAP(value)->kind == MAP_CLASS ? "class" : AS_MAP(value)->kind == MAP_OBJECT ? "object" : "module");
-        return 1;
-    }
-    nox_push_string(vm, nox_type_name(nox_type(vm, 1) == NOX_TYPE_NONE ? NOX_TYPE_NIL : nox_type(vm, 1)));
+    nox_push_string(vm, nox_type(vm, 1) == NOX_TYPE_NONE ? "nil" : noxKindName(vm, 1));
     return 1;
 }
 
@@ -133,10 +128,10 @@ static int fiberNative(NoxVM *vm, int argc) {
     return 1;
 }
 
-// done(fiber): whether the fiber has finished.
+// fiber->done(): whether the fiber has finished.
 static int doneNative(NoxVM *vm, int argc) {
     if (!nox_is_fiber(vm, 1)) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'done' (fiber expected, got %s)", nox_type_name(nox_type(vm, 1)));
+        return nox_error_kind(vm, "argument", "Bad argument #1 to 'done' (fiber expected, got %s)", noxKindName(vm, 1));
     }
     nox_push_bool(vm, nox_fiber_done(vm, 1));
     return 1;
@@ -147,7 +142,7 @@ void nox_open_core(NoxVM *vm) {
 
     static const NoxFunction globals[] = {
         {"type", typeNative, 1, 1},     {"str", strNative, 1, 1},     {"num", numNative, 1, 1},
-        {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1}, {"done", doneNative, 1, 1},
+        {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1},
         {NULL, NULL, 0, 0},
     };
     for (const NoxFunction *f = globals; f->name != NULL; f++) {

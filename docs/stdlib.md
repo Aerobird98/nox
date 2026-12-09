@@ -8,7 +8,7 @@ import list;
 
 var words = string.split("the quick brown fox", " ");
 list.sort(words);
-print(string.join(words, ", "));   // brown, fox, quick, the
+print(words->join(", "));          // brown, fox, quick, the
 ```
 
 - [Base functions](#base-functions)
@@ -27,12 +27,11 @@ These names are constants: a script cannot assign to them or declare them again 
 | `read()` | A line of standard input. |
 | `error(value, kind)` | Raises an error with that value and kind (`"error"` unless given). |
 | `range(start, end, step)` | The numbers from `start` up to but not including `end`. `range(end)` starts at 0; the step is 1 unless given. |
-| `type(value)` | The name of the value’s type, like `"list"`. |
+| `type(value)` | The name of the value’s type, like `"list"`. To ask about one type, `value is "list"` reads better. |
 | `str(value)` | The string form of the value. |
 | `num(string)` | The number a string spells, or `nil`. |
 | `assert(condition, message)` | Raises an error if the condition is false. |
 | `fiber(fn)` | Makes a fiber from a function. |
-| `done(fiber)` | Whether the fiber has finished. |
 
 ## Modules
 
@@ -61,7 +60,7 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | --- | --- |
 | `find(s, part, start)` | The position of the first `part` at or after `start`, or `nil`. |
 | `upper`, `lower`, `trim` | Change case, strip whitespace. |
-| `split(s, separator)`, `join(list, separator)` | Split a string into a list and back. |
+| `split(s, separator)` | Split a string into a list; `list.join` puts one back together. |
 | `rep(s, n)` | `s` repeated `n` times. |
 | `starts(s, prefix)`, `ends(s, suffix)` | Whether `s` starts or ends with it. |
 | `replace(s, old, new)` | Every `old` replaced by `new`. |
@@ -74,12 +73,12 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | --- | --- |
 | `push(list, value, ...)`, `pop(list)` | Add to and take from the end. |
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
-| `concat(a, b)` | A new list of both. |
 | `reverse(list)` | Reverses it. |
-| `index(list, value)` | The position of the first equal item, or `nil`. |
+| `index(list, value)` | The position of the first item `value` is `==` to, or `nil`. |
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
-| `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order. |
+| `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |
+| `join(list, separator)` | One string of the items, each written as `str` would, with `separator` (nothing if left out) between them: `[1, 2]->join(", ")` is `"1, 2"`. |
 
 ### map
 

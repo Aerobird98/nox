@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  62
+#define NOX_VERSION_MINOR  68
 #define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.62.1"
+#define NOX_VERSION_STRING "0.68.1"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -141,8 +141,8 @@ void nox_open_base(NoxVM *vm);
    `import math;` etc.). */
 void nox_open_libs(NoxVM *vm);
 /* The parts nox_open_libs is made of, for a host that wants only some:
-   nox_open_core opens the base functions and type, str, num, assert, fiber
-   and done; each of the others registers one module. A script that imports
+   nox_open_core opens the base functions and type, str, num, assert and
+   fiber; each of the others registers one module. A script that imports
    a module the host left out gets the error of a module that is not there. */
 void nox_open_core(NoxVM *vm);
 void nox_open_math(NoxVM *vm);
@@ -418,6 +418,10 @@ int nox_opt_integer(NoxVM *vm, int arg, int fallback);
 bool nox_has_error(NoxVM *vm);
 const char *nox_check_string(NoxVM *vm, int arg, size_t *length);
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
+/* The memory of the userdata at [index] if it is one of type [tag], else
+   NULL, without reporting anything: for a native that takes more than one
+   kind of value, such as an operator function. */
+void *nox_test_userdata(NoxVM *vm, int index, const char *tag);
 
 /* Report an error from a native function. Always returns 0, so a native can
    end with: return nox_error(vm, "..."); A script that catches it receives

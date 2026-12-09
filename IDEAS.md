@@ -12,6 +12,12 @@ What Nox might still become, and what it decided not to. Ideas that were done ar
   - **Status:** Deferred.
 - [ ] A buffer of bytes as a type of its own, for binary files and data handed to the host.
   - **Status:** Deferred.
+- [ ] Indexing, length and iteration for classes: `[]`, `#` and `for ... in` asking functions of the class, for containers written in Nox.
+  - **Status:** Deferred. A few days of work, and nothing has needed it yet.
+- [ ] `%`, `\` and `**` for classes, beside the `+`, `-`, `*` and `/` they have.
+  - **Status:** Deferred. The four are enough for vectors and money; the list of operators is closed on purpose.
+- [ ] A built-in small vector type: two to four numbers that are equal by value and can be the key of a map.
+  - **Status:** Deferred. A value is 8 bytes, so a vector would still be an object of its own and roughly twice as fast as a map, no more; a class or a userdata with operators does the job. Worth another look if a real program shows that making vectors is what holds it back.
 - [ ] A column beside the line in error messages and traces.
   - **Status:** Deferred. It touches everything from the lexer to the errors.
 

@@ -1,4 +1,4 @@
-/* The string module: searching, splitting, joining and changing the case
+/* The string module: searching, splitting and changing the case
    of strings; also the methods of strings (`"a"->upper()`).
 
    Uses the inside of the VM (lib.h): it builds its results in the memory
@@ -134,96 +134,6 @@ static int stringSplit(NoxVM *vm, int argc) {
     }
     pushChars(vm, s->chars + start, s->length - start);
     nox_append(vm, list);
-    return 1;
-}
-
-// join(list, separator): the string forms of the items, separated.
-static int stringJoin(NoxVM *vm, int argc) {
-    ObjList *list = noxLibCheckList(vm, 1);
-    if (list == NULL) {
-        return 0;
-    }
-    size_t separatorLength = 0;
-    const char *separator = argc >= 2 ? nox_check_string(vm, 2, &separatorLength) : "";
-    if (vm->errorState != ERROR_NONE) {
-        return 0;
-    }
-
-    int count = list->items.count;
-
-    // A list of strings (the usual case) needs no conversions: measure it
-    // and copy the parts straight into the result.
-    bool allStrings = true;
-    size_t total = 0;
-    for (int i = 0; i < count; i++) {
-        if (!IS_STRING(list->items.values[i])) {
-            allStrings = false;
-            break;
-        }
-        total += (size_t)AS_STRING(list->items.values[i])->length + (i > 0 ? separatorLength : 0);
-    }
-    if (allStrings) {
-        if (total > INT_MAX) {
-            return nox_error_kind(vm, "overflow", "List too long to join");
-        }
-        // The list and the separator are arguments, so they stay alive
-        // if this allocation collects.
-        if (!noxLibRoom(vm, total + 1)) {
-            return 0;
-        }
-        char *joined = ALLOCATE_ARRAY(vm, char, total + 1);
-        size_t end = 0;
-        for (int i = 0; i < count; i++) {
-            if (i > 0) {
-                memcpy(joined + end, separator, separatorLength);
-                end += separatorLength;
-            }
-            ObjString *part = AS_STRING(list->items.values[i]);
-            memcpy(joined + end, part->chars, (size_t)part->length);
-            end += (size_t)part->length;
-        }
-        joined[total] = '\0';
-        noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, joined, (int)total)));
-        return 1;
-    }
-
-    // Otherwise stringify every item first (each stays on the stack), then
-    // copy.
-    if (!nox_check_stack(vm, count + 2)) {
-        return nox_error_kind(vm, "overflow", "List too long to join");
-    }
-    int first = nox_get_top(vm) + 1;
-    size_t length = 0;
-    for (int i = 0; i < count && i < list->items.count; i++) {
-        noxLibPushValue(vm, list->items.values[i]);
-        nox_stringify(vm, -1, NULL);
-        vm->stackTop[-2] = vm->stackTop[-1];
-        vm->stackTop--;
-        length += (size_t)AS_STRING(vm->stackTop[-1])->length + (i > 0 ? separatorLength : 0);
-    }
-    int parts = nox_get_top(vm) - first + 1;
-
-    if (length > INT_MAX) {
-        return nox_error_kind(vm, "overflow", "List too long to join");
-    }
-    if (!noxLibRoom(vm, length + 1)) {
-        return 0;
-    }
-    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
-    size_t at = 0;
-    for (int i = 0; i < parts; i++) {
-        if (i > 0) {
-            memcpy(chars + at, separator, separatorLength);
-            at += separatorLength;
-        }
-        ObjString *part = AS_STRING(noxLibArgument(vm, first + i));
-        memcpy(chars + at, part->chars, part->length);
-        at += part->length;
-    }
-    chars[length] = '\0';
-
-    ObjString *result = noxTakeString(vm, chars, (int)length);
-    noxLibPushValue(vm, OBJ_VAL(result));
     return 1;
 }
 
@@ -418,7 +328,6 @@ static const NoxFunction stringFunctions[] = {
     {"lower", stringLower, 1, 1},
     {"trim", stringTrim, 1, 1},
     {"split", stringSplit, 2, 2},
-    {"join", stringJoin, 1, 2},
     {"rep", stringRep, 2, 2},
     {"starts", stringStarts, 2, 2},
     {"ends", stringEnds, 2, 2},

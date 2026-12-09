@@ -169,26 +169,23 @@ static int pointSet(NoxVM *vm, int argc) {
     return 0;
 }
 
-// point + point and point + number: an operator of the type.
+// point + point, point + number and number + point: an operator of the
+// type. A number on the left hands the question to the right operand, so
+// either argument may be the number.
 static int pointAdd(NoxVM *vm, int argc) {
-    Point *a = (Point *)nox_check_userdata(vm, 1, "Point");
-    if (a == NULL) {
+    Point *a = (Point *)nox_test_userdata(vm, 1, "Point");
+    Point *b = (Point *)nox_test_userdata(vm, 2, "Point");
+    if ((a == NULL && !nox_is_number(vm, 1)) || (b == NULL && !nox_is_number(vm, 2))) {
+        nox_check_userdata(vm, a == NULL && !nox_is_number(vm, 1) ? 1 : 2, "Point");
         return 0;
     }
-    double x, y;
-    if (nox_is_number(vm, 2)) {
-        x = y = nox_to_number(vm, 2);
-    } else {
-        Point *b = (Point *)nox_check_userdata(vm, 2, "Point");
-        if (b == NULL) {
-            return 0;
-        }
-        x = b->x;
-        y = b->y;
-    }
+    double ax = a != NULL ? a->x : nox_to_number(vm, 1);
+    double ay = a != NULL ? a->y : nox_to_number(vm, 1);
+    double bx = b != NULL ? b->x : nox_to_number(vm, 2);
+    double by = b != NULL ? b->y : nox_to_number(vm, 2);
     Point *sum = (Point *)nox_new_userdata(vm, sizeof(Point), "Point", finalizePoint);
-    sum->x = a->x + x;
-    sum->y = a->y + y;
+    sum->x = ax + bx;
+    sum->y = ay + by;
     return 1;
 }
 
@@ -554,12 +551,15 @@ static void testUserdata(void) {
                    "print(a == Point(1, 2), a != Point(1, 2), a == b, a != b, a == 1, a != nil, a == [=]);\n"
                    "print(a < b, a > b, b > a, 1 < 2 < 3);\n"
                    "try { a - b; } else e { print(e.kind, e.message); }\n"
-                   "try { a <= b; } else e { print(e.message); }\n"
-                   "try { 1 + a; } else e { print(e.message); }\n"
+                   "print(a <= b, a <= a, b <= a, a >= b, a >= Point(1, 2));\n"
+                   "c = 1 + a; print(c.x, c.y);\n"
+                   "try { 1 - a; } else e { print(e.message); }\n"
+                   "var spots = [b, Point(1, 2), Point(0, 0)];\n"
+                   "print(Point(1, 2) in spots, Point(5, 5) in spots, Point(5, 5) not in spots);\n"
                    "try { a + \"x\"; } else e { print(e.kind); }\n"
                    "var sum = Point(0, 0); for i in range(1000) { sum = sum + Point(i, 1); } print(sum.x, sum.y);") == NOX_OK);
     CHECK(strcmp(output, "11 22\n6 7\n16 27\n-1 -2\ntrue false false true false true false\ntrue false true true\n"
-                         "type Point has no operator '-'\nPoint has no operator '<='\nOperands must be numbers (global 'a' is a userdata)\nargument\n499500 1000\n") == 0);
+                         "type Point has no operator '-'\ntrue true false false true\n2 3\nPoint has no operator '-'\ntrue false true\nargument\n499500 1000\n") == 0);
     // A userdata of a type without fields is compared and refused as before.
     nox_new_userdata(vm, 8, "Bare", NULL);
     nox_set_global(vm, "bare");
@@ -586,7 +586,7 @@ static void testUserdata(void) {
 
     // ...and the rest when the VM is freed.
     nox_free(vm);
-    CHECK(finalized == 22311);
+    CHECK(finalized == 22318);
 }
 
 // sum(list): adds up the numbers of a list, iterating with nox_next.
@@ -1536,7 +1536,7 @@ static void testFibers(void) {
     // A fiber kept only by the host survives collections between resumes.
     CHECK(nox_eval(vm, "t", "var keep = fiber(fun() { var l = [1, 2, 3]; for x in l { yield x; } }); keep();") == NOX_OK);
     output[0] = '\0';
-    CHECK(nox_eval(vm, "t", "for i in [1, 2, 3, 4, 5, 6, 7, 8] { var junk = [i, str(i), [=]]; } print(keep(), keep(), done(keep));") == NOX_OK);
+    CHECK(nox_eval(vm, "t", "for i in [1, 2, 3, 4, 5, 6, 7, 8] { var junk = [i, str(i), [=]]; } print(keep(), keep(), keep->done());") == NOX_OK);
     CHECK(strcmp(output, "2 3 false\n") == 0);
 
     nox_free(vm);
@@ -1625,7 +1625,7 @@ static void testNativeYield(void) {
     CHECK(nox_eval(vm, "t",
                    "fun deep(n) { if n == 0 { return wait(1); } return deep(n - 1) + 1; }"
                    "var f = fiber(fun() { try { print(deep(3)); wait(2); error(\"x\"); } else e { print(wait(3)); } });"
-                   "print(f(), f(10), f(), f(\"caught\"), done(f));"
+                   "print(f(), f(10), f(), f(\"caught\"), f->done());"
                    "for seconds in fiber(fun() { wait(1); wait(2); }) { print(seconds); }"
                    "var arrow = fiber(fun() { return [w = wait].w(4); });"
                    "print(arrow(), arrow(5));") == NOX_OK);
@@ -1647,7 +1647,7 @@ static void testNativeYield(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "t",
                    "var g = fiber(fun() { try { callIt(pause); } else e { print(e.message); } return 1; });"
-                   "print(g(), done(g));"
+                   "print(g(), g->done());"
                    "import list;"
                    "var h = fiber(fun() { list.sort([2, 1], fun(a, b) { pause(); return a < b; }); });"
                    "try { h(); } else e { print(e.message); }") == NOX_OK);
@@ -1658,7 +1658,7 @@ static void testNativeYield(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "t",
                    "var k = fiber(fun() { try { yieldAndFail(); } else e { print(e.message); } print(type(1)); return 2; });"
-                   "print(k(), done(k));") == NOX_OK);
+                   "print(k(), k->done());") == NOX_OK);
     CHECK(strcmp(output, "failed first\nnumber\n2 true\n") == 0);
 
     // A fiber suspended by a native is collected like any other.

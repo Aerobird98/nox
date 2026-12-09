@@ -116,6 +116,16 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   range(10, 0, -2); // 10, 8, 6, 4, 2: the third argument is the step.
   ```
 
+  A range has a length, can be asked with `in`, and is indexed and sliced like a list of its numbers would be; a slice of a range is a range:
+
+  ```
+  var evens = range(0, 10, 2);
+  #evens;      // 5
+  evens[1];    // 2
+  evens[-1];   // 8
+  evens[1:3];  // range(2, 6, 2)
+  ```
+
 - **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
 All values in Nox are first-class values. This means that all values can be stored in variables, passed as arguments to other functions, and returned as results. Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
@@ -193,6 +203,8 @@ The `in` operator asks whether something is in a container, and `not in` whether
 5 not in [1, 2, 3];      // true
 ```
 
+An item of a list is found if it `==` what is looked for, which a [class](#classes) can decide for its objects.
+
 Write `x not in list` and not `not x in list`: `not` on its own belongs to `x`. A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
 
 ### Logical
@@ -254,6 +266,15 @@ concatenate .. me;
 
 Anything else is an error, so that a `nil` that shouldn’t be there doesn’t quietly end up in the text. To put any *value* in a string, interpolate it or pass it to `str`.
 
+The same dots join two lists into a new list with the elements of both; neither list is changed, and a list is only joined with a list:
+
+```
+[1, 2] .. [3];     // [1, 2, 3]
+var all = defaults .. extras;
+```
+
+`list ..= more` makes a new list each time, so to grow one list in place use `list->push(item)`.
+
 A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
 
 ```
@@ -310,7 +331,7 @@ map.version = 2;
 map.name = nil;    // Remove the key.
 ```
 
-A **slice** copies a part of a list or a string: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
+A **slice** copies a part of a list or a string, or gives a part of a range: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
 
 ```
 var list = [10, 20, 30, 40];
@@ -451,12 +472,14 @@ With a single _value_ on the right, it must be a list holding exactly one elemen
 
 ```
 fun divide(a, b) {
-    return [(a - a % b) / b, a % b];
+    return a \ b, a % b;
 }
 
 var quotient, remainder = divide(17, 5);
 print(quotient, remainder); // 3 2
 ```
+
+`return a, b;` is short for `return [a, b];`: the *value*s are put into a list, so the same function can also be used as one _value_, `divide(17, 5)[0]`.
 
 Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
 
@@ -678,6 +701,28 @@ fun counter() {
 fun() { print("called right away"); }();
 ```
 
+A body that is nothing but one _expression_, with no semicolon after it, returns the _value_ of that _expression_. It is the short way to write the small functions that get passed around:
+
+```
+var double = fun(x) { x * 2 };
+print(double(21));                    // 42
+
+fun area(w, h) { w * h }
+names->sort(fun(a, b) { #a < #b });
+```
+
+This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that starts with `if` or `match` is a _statement_ too; put the conditional in parentheses to return its _value_: `fun(x) { (if x < 0 { -x } else { x }) }`.
+
+A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
+
+```
+window.open(
+  "Nox",
+  800,
+  600,
+);
+```
+
 ### Method calls
 
 A function kept in a map needs the map it works on, so it takes it as its first parameter, by convention named `self`:
@@ -787,7 +832,19 @@ boss is Boss;   // true
 boss is Enemy;  // true
 enemy is Boss;  // false
 5 is Enemy;     // false
+enemy is not Boss; // true: the opposite, as `not in` is of `in`.
 ```
+
+With a string on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
+
+```
+5 is "number";       // true
+items is "list";     // true
+boss is "object";    // true, and boss is "map" is false
+name is not "nil";   // true if there is a name
+```
+
+Any other string is an error and not a quiet `false`, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself.
 
 **Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.
 
@@ -830,10 +887,12 @@ print(v == Vec(7, 10));  // true
 
 The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function with only `self`), `==`, `<` and `<=`. Each takes exactly its operands. The rules are few:
 
-- The class of the **left** operand decides. `v * 2` calls the function with `2` as `other`; `2 * v` is the same error it always was, because a number has no such function.
+- The class of the **left** operand decides: `v * 2` calls the function with `2` as `other`. A number on the left of `+`, `-`, `*` or `/` has nothing to say, so there the class of the right operand is asked, and its function gets the operands in the order they were written: `2 * v` calls it with `2` first and `v` second. A function that wants to allow both looks at which of the two is the number.
 - An object whose class lacks the operator gives an error that says so: `Vec has no operator '/'`.
 - `a != b` is always the opposite of `a == b`. Without a `==` function two objects are equal only if they are the same object. The function is called only with another object: `v == nil` or `v == 5` is `false` without asking it, and an object always equals itself.
 - `a > b` is `b < a`, and `a >= b` is `b <= a`, so here the class of `b` decides.
+- A class with `<` but no `<=` gets it for free: `a <= b` is then `a < b or a == b`.
+- `in`, `list.index` and `list.sort` ask the same functions: `Vec(1, 2) in list` finds an item its `==` calls equal, and a list of objects sorts by their `<` when `sort` is given no function of its own.
 - `x += y` and the other compound assignments use the same functions.
 
 Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.
@@ -1039,7 +1098,7 @@ Here, `inner()` accesses a variable declared outside of its body in the surround
 
 ## Fibers
 
-A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `done(fiber)` tells whether that has happened:
+A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `fiber->done()` tells whether that has happened:
 
 ```
 var gen = fiber(fun() {
@@ -1048,7 +1107,7 @@ var gen = fiber(fun() {
   return 3;
 });
 print(gen(), gen(), gen());   // 1 2 3
-print(done(gen));             // true
+print(gen->done());           // true
 
 var echo = fiber(fun(x) {      // The first call's argument goes to x.
   for true {

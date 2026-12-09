@@ -76,7 +76,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | --- | --- |
 | `void nox_open_libs(NoxVM *vm)` | Opens everything below. |
 | `void nox_open_base(NoxVM *vm)` | `print`, `read` and `error` only. |
-| `void nox_open_core(NoxVM *vm)` | The base functions and `type`, `str`, `num`, `assert`, `fiber`, `done`. |
+| `void nox_open_core(NoxVM *vm)` | The base functions and `type`, `str`, `num`, `assert`, `fiber`. |
 | `void nox_open_math(NoxVM *vm)` | The `math` module. |
 | `void nox_open_string(NoxVM *vm)` | The `string` module. |
 | `void nox_open_list(NoxVM *vm)` | The `list` module. |
@@ -180,6 +180,7 @@ Lists are indexed from 0, negative indexes count from the end; maps take any key
 | `int nox_check_integer(NoxVM *vm, int arg)` | A number without a fraction that fits an `int`. |
 | `const char *nox_check_string(NoxVM *vm, int arg, size_t *length)` | The string argument, or an error and `NULL`. |
 | `void *nox_check_userdata(NoxVM *vm, int arg, const char *tag)` | A userdata argument of that tag, or an error and `NULL`. |
+| `void *nox_test_userdata(NoxVM *vm, int index, const char *tag)` | The memory of a userdata of that tag, or `NULL` without an error: for a function that takes more than one kind of value. |
 | `double nox_opt_number(NoxVM *vm, int arg, double fallback)` | A number argument that may be left out. |
 | `int nox_opt_integer(NoxVM *vm, int arg, int fallback)` | An integer argument that may be left out. |
 | `bool nox_has_error(NoxVM *vm)` | Whether an error waits for the function to return. |

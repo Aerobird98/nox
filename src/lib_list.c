@@ -1,4 +1,4 @@
-/* The list module: adding, removing, finding and sorting the items of
+/* The list module: adding, removing, finding, sorting and joining the items of
    lists; also the methods of lists (`items->push(1)`).
 
    Uses the inside of the VM (lib.h): sorting and copying work on the
@@ -93,31 +93,6 @@ static int listRemove(NoxVM *vm, int argc) {
     return 1;
 }
 
-// concat(a, b): a new list with the items of both.
-static int listConcat(NoxVM *vm, int argc) {
-    ObjList *a = noxLibCheckList(vm, 1);
-    ObjList *b = noxLibCheckList(vm, 2);
-    if (a == NULL || b == NULL) {
-        return 0;
-    }
-    nox_new_list(vm);
-    ObjList *result = AS_LIST(vm->stackTop[-1]);
-    int countA = a->items.count, countB = b->items.count;
-    if ((int64_t)countA + countB > INT_MAX) {
-        return nox_error_kind(vm, "overflow", "Resulting list too large");
-    }
-    if (!noxLibListRoom(vm, result, countA + countB)) {
-        return 0;
-    }
-    for (int i = 0; i < countA; i++) {
-        noxWriteValueArray(vm, &result->items, a->items.values[i]);
-    }
-    for (int i = 0; i < countB; i++) {
-        noxWriteValueArray(vm, &result->items, b->items.values[i]);
-    }
-    return 1;
-}
-
 // clear(list) takes every item out and returns the list.
 static int listClear(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
@@ -146,22 +121,16 @@ static int listReverse(NoxVM *vm, int argc) {
     return 1;
 }
 
-static int findIndex(ObjList *list, Value value) {
-    for (int i = 0; i < list->items.count; i++) {
-        if (noxValuesEqual(list->items.values[i], value)) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 // index(list, value): the position of the first equal item, or nil.
 static int listIndex(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
     if (list == NULL) {
         return 0;
     }
-    int index = findIndex(list, noxLibArgument(vm, 2));
+    int index = noxFindInList(vm, list, noxLibArgument(vm, 2));
+    if (index == -2) {
+        return 0;
+    }
     if (index < 0) {
         nox_push_nil(vm);
     } else {
@@ -212,9 +181,15 @@ static int lessThan(NoxVM *vm, Value a, Value b, bool hasComparator) {
         return order < 0 || (order == 0 && x->length < y->length) ? 1 : 0;
     }
 
+    // An object or a userdata is asked through the `<` of its type.
+    int less = noxLessValues(vm, a, b);
+    if (less != -2) {
+        return less;
+    }
+
     noxLibPushValue(vm, b);  // Merge sort asks whether the right one goes first.
     noxLibPushValue(vm, a);
-    nox_error_kind(vm, "type", "Cannot compare %s with %s (pass a comparison function to sort)", nox_type_name(nox_type(vm, -2)), nox_type_name(nox_type(vm, -1)));
+    nox_error_kind(vm, "type", "Cannot compare %s with %s (pass a comparison function to sort)", noxKindName(vm, -2), noxKindName(vm, -1));
     return -1;
 }
 
@@ -287,17 +262,107 @@ static int listSort(NoxVM *vm, int argc) {
     return 1;
 }
 
+// join(list, separator): the string forms of the items, separated.
+static int listJoin(NoxVM *vm, int argc) {
+    ObjList *list = noxLibCheckList(vm, 1);
+    if (list == NULL) {
+        return 0;
+    }
+    size_t separatorLength = 0;
+    const char *separator = argc >= 2 ? nox_check_string(vm, 2, &separatorLength) : "";
+    if (vm->errorState != ERROR_NONE) {
+        return 0;
+    }
+
+    int count = list->items.count;
+
+    // A list of strings (the usual case) needs no conversions: measure it
+    // and copy the parts straight into the result.
+    bool allStrings = true;
+    size_t total = 0;
+    for (int i = 0; i < count; i++) {
+        if (!IS_STRING(list->items.values[i])) {
+            allStrings = false;
+            break;
+        }
+        total += (size_t)AS_STRING(list->items.values[i])->length + (i > 0 ? separatorLength : 0);
+    }
+    if (allStrings) {
+        if (total > INT_MAX) {
+            return nox_error_kind(vm, "overflow", "List too long to join");
+        }
+        // The list and the separator are arguments, so they stay alive
+        // if this allocation collects.
+        if (!noxLibRoom(vm, total + 1)) {
+            return 0;
+        }
+        char *joined = ALLOCATE_ARRAY(vm, char, total + 1);
+        size_t end = 0;
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                memcpy(joined + end, separator, separatorLength);
+                end += separatorLength;
+            }
+            ObjString *part = AS_STRING(list->items.values[i]);
+            memcpy(joined + end, part->chars, (size_t)part->length);
+            end += (size_t)part->length;
+        }
+        joined[total] = '\0';
+        noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, joined, (int)total)));
+        return 1;
+    }
+
+    // Otherwise stringify every item first (each stays on the stack), then
+    // copy.
+    if (!nox_check_stack(vm, count + 2)) {
+        return nox_error_kind(vm, "overflow", "List too long to join");
+    }
+    int first = nox_get_top(vm) + 1;
+    size_t length = 0;
+    for (int i = 0; i < count && i < list->items.count; i++) {
+        noxLibPushValue(vm, list->items.values[i]);
+        nox_stringify(vm, -1, NULL);
+        vm->stackTop[-2] = vm->stackTop[-1];
+        vm->stackTop--;
+        length += (size_t)AS_STRING(vm->stackTop[-1])->length + (i > 0 ? separatorLength : 0);
+    }
+    int parts = nox_get_top(vm) - first + 1;
+
+    if (length > INT_MAX) {
+        return nox_error_kind(vm, "overflow", "List too long to join");
+    }
+    if (!noxLibRoom(vm, length + 1)) {
+        return 0;
+    }
+    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
+    size_t at = 0;
+    for (int i = 0; i < parts; i++) {
+        if (i > 0) {
+            memcpy(chars + at, separator, separatorLength);
+            at += separatorLength;
+        }
+        ObjString *part = AS_STRING(noxLibArgument(vm, first + i));
+        memcpy(chars + at, part->chars, part->length);
+        at += part->length;
+    }
+    chars[length] = '\0';
+
+    ObjString *result = noxTakeString(vm, chars, (int)length);
+    noxLibPushValue(vm, OBJ_VAL(result));
+    return 1;
+}
+
 static const NoxFunction listFunctions[] = {
     {"push", listPush, 1, -1},
     {"pop", listPop, 1, 1},
     {"insert", listInsert, 3, 3},
     {"remove", listRemove, 2, 2},
-    {"concat", listConcat, 2, 2},
     {"reverse", listReverse, 1, 1},
     {"index", listIndex, 2, 2},
     {"copy", listCopy, 1, 1},
     {"clear", listClear, 1, 1},
     {"sort", listSort, 1, 2},
+    {"join", listJoin, 1, 2},
     {NULL, NULL, 0, 0},
 };
 

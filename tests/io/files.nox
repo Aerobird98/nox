@@ -1,5 +1,6 @@
 import io;
 import string;
+import list;
 
 var path = "build/nox_test_io.txt";
 var other = "build/nox_test_io_2.txt";
@@ -25,7 +26,7 @@ print(io.lines(path)); // Expect: [""]
 // A file longer than one piece of reading.
 var parts = [];
 for i in range(3000) { parts->push("line %(i)"); }
-io.write(path, string.join(parts, "\n"));
+io.write(path, list.join(parts, "\n"));
 var lines = io.lines(path);
 print(#lines, lines[0], lines[2999], #io.read(path)); // Expect: 3000 line 0 line 2999 28889
 

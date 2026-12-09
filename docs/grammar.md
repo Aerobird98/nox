@@ -9,8 +9,8 @@ In order to keep the rules a little cleaner, some of the grammar is split out in
 An _argument_ is a _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function:
 
 ```
-parameters     -> IDENTIFIER ( "," IDENTIFIER )* ;
-arguments      -> expression ( "," expression )* ;
+parameters     -> IDENTIFIER ( "," IDENTIFIER )* ","? ;
+arguments      -> expression ( "," expression )* ","? ;
 ```
 
 ## Lexical
@@ -50,7 +50,7 @@ collect        -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | c
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( NAME | Logical_or ) "=" Logical_or ;
-function       -> "fun" "(" parameters? ")" blockStmt ;
+function       -> "fun" "(" parameters? ")" body ;
 call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." NAME | "->" NAME "(" arguments? ")" )* ;
 power          -> call ( "**" unary )? ;
 unary          -> ( "not" | "!" | "-"  | "#" | "~" ) unary | power ;
@@ -60,7 +60,7 @@ shift          -> term ( ( "<<" | ">>" ) term )* ;
 Bitwise_and    -> shift ( "&" shift )* ;
 Bitwise_xor    -> Bitwise_and ( "^" Bitwise_and )* ;
 Bitwise_or     -> Bitwise_xor ( "|" Bitwise_xor )* ;
-comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" | "in" | "not" "in" ) Bitwise_or )* ;
+comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" | "is" "not" | "in" | "not" "in" ) Bitwise_or )* ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
@@ -77,7 +77,7 @@ blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
 assignStmt     -> target ( "," target )+ "=" values ";" ;
 target         -> call "[" expression "]" | call "." NAME | IDENTIFIER ;
-returnStmt     -> "return" expression? ";" ;
+returnStmt     -> "return" ( expression ( "," expression )* )? ";" ;
 breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;
 ```
@@ -102,10 +102,10 @@ varStmt        -> "var" names ( "=" values )? ";" ;
 defStmt        -> "def" names "=" values ";" ;
 names          -> IDENTIFIER ( "," IDENTIFIER )* ;
 values         -> expression ( "," expression )* ;
-funStmt        -> "fun" IDENTIFIER "(" parameters? ")" blockStmt ;
+funStmt        -> "fun" IDENTIFIER "(" parameters? ")" body ;
 classStmt      -> "class" IDENTIFIER ( "is" call )? "{" ( fieldDecl | methodDecl )* "}" ;
 fieldDecl      -> "var" NAME ( "=" expression | ( "," NAME )* ) ";" ;
-methodDecl     -> "fun" ( NAME | OPERATOR ) "(" parameters? ")" blockStmt ;
+methodDecl     -> "fun" ( NAME | OPERATOR ) "(" parameters? ")" body ;
 OPERATOR       -> "+" | "-" | "*" | "/" | "==" | "<" | "<=" ;
 ```
 

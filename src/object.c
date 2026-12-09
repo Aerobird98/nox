@@ -470,6 +470,49 @@ static int formatNumber(char *out, size_t size, double number) {
     return snprintf(out, size, "%.14g", number);
 }
 
+// Appends a string the way a script would have to write it: in quotes,
+// with the escapes of a string literal. Runs of plain bytes go in one piece.
+static void bufferAppendQuoted(Buffer *buffer, ObjString *string) {
+    static const char hex[] = "0123456789abcdef";
+    const char *chars = string->chars;
+    int start = 0;
+    bufferAppend(buffer, "\"", 1);
+    for (int i = 0; i < string->length; i++) {
+        unsigned char c = (unsigned char)chars[i];
+        char escape[4] = {'\\', 0, 0, 0};
+        int length = 2;
+        switch (c) {
+            case '"':  escape[1] = '"'; break;
+            case '\\': escape[1] = '\\'; break;
+            case '\n': escape[1] = 'n'; break;
+            case '\t': escape[1] = 't'; break;
+            case '\r': escape[1] = 'r'; break;
+            case '\0': escape[1] = '0'; break;
+            case '%':
+                // Only where it would start an interpolation.
+                if (i + 1 >= string->length || chars[i + 1] != '(') {
+                    continue;
+                }
+                escape[1] = '%';
+                break;
+            default:
+                if (c >= 0x20 && c != 0x7f) {
+                    continue;
+                }
+                escape[1] = 'x';
+                escape[2] = hex[c >> 4];
+                escape[3] = hex[c & 15];
+                length = 4;
+                break;
+        }
+        bufferAppend(buffer, chars + start, i - start);
+        bufferAppend(buffer, escape, length);
+        start = i + 1;
+    }
+    bufferAppend(buffer, chars + start, string->length - start);
+    bufferAppend(buffer, "\"", 1);
+}
+
 static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
     if (IS_NUMBER(value)) {
         char number[32];
@@ -490,11 +533,9 @@ static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
         case OBJ_STRING: {
             ObjString *string = AS_STRING(value);
             if (quoteStrings) {
-                bufferAppendString(buffer, "\"");
-            }
-            bufferAppend(buffer, string->chars, string->length);
-            if (quoteStrings) {
-                bufferAppendString(buffer, "\"");
+                bufferAppendQuoted(buffer, string);
+            } else {
+                bufferAppend(buffer, string->chars, string->length);
             }
             return;
         }

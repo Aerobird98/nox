@@ -1,5 +1,6 @@
 #include "vm.h"
 
+#include <limits.h>
 #include <math.h>
 
 #include "memory.h"
@@ -777,16 +778,57 @@ static void comparisonError(VM *vm) {
     }
 }
 
-// The error of `..`: it joins strings and numbers, nothing else.
+// The error of `..`: it joins strings and numbers, or two lists, nothing
+// else.
 static void concatError(VM *vm) {
     static const char message[] = "Operands must be strings or numbers";
     Value left = vm->stackTop[-2];
     Value right = vm->stackTop[-1];
+    // A list is only joined with a list.
+    if (IS_LIST(left) || IS_LIST(right)) {
+        static const char listMessage[] = "A list can only be joined with a list";
+        if (IS_LIST(left)) {
+            operandError(vm, listMessage, right, 0, "right operand");
+        } else {
+            operandError(vm, listMessage, left, 1, "left operand");
+        }
+        return;
+    }
     if (!IS_NUMBER(left) && !IS_STRING(left)) {
         operandError(vm, message, left, 1, "left operand");
     } else {
         operandError(vm, message, right, 0, "right operand");
     }
+}
+
+// `a .. b` for two lists, which stay on the stack meanwhile: a new list
+// with the items of both. NULL after raising an error.
+static ObjList *concatLists(VM *vm, ObjList *a, ObjList *b) {
+    int countA = a->items.count;
+    int countB = b->items.count;
+    if ((int64_t)countA + countB > INT_MAX) {
+        runtimeError(vm, "overflow", "Resulting list too large");
+        return NULL;
+    }
+    if (!noxCanAllocate(vm, sizeof(ObjList) + (size_t)(countA + countB) * sizeof(Value))) {
+        runtimeError(vm, "memory", "%s", noxOutOfMemory);
+        return NULL;
+    }
+    ObjList *result = noxNewList(vm);
+    noxPush(vm, OBJ_VAL(result));  // Growing the list may collect.
+    if (!noxValueArrayRoom(vm, &result->items, countA + countB)) {
+        noxPop(vm);
+        runtimeError(vm, "memory", "%s", noxOutOfMemory);
+        return NULL;
+    }
+    for (int i = 0; i < countA; i++) {
+        noxWriteValueArray(vm, &result->items, a->items.values[i]);
+    }
+    for (int i = 0; i < countB; i++) {
+        noxWriteValueArray(vm, &result->items, b->items.values[i]);
+    }
+    noxPop(vm);
+    return result;
 }
 
 static NoxResult run(VM *vm, int baseFrame);
@@ -1018,18 +1060,32 @@ static ObjMap *operatorHome(VM *vm, Value value, const char **name) {
     return NULL;
 }
 
+// Finds the function [home] gives [op]. A name no type uses is not among
+// the interned strings at all.
+static bool findOperator(VM *vm, ObjMap *home, Operator op, Value *function) {
+    const char *name = operatorNames[op];
+    int length = (int)strlen(name);
+    ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
+    return key != NULL && noxMapLookup(home, OBJ_VAL(key), function);
+}
+
 // Looks for the function the type of an operand gives [op], with the
 // operands on top of the stack (or the left one there and the right one in
 // [constant]). The type is the class of an object or the shared fields of a
 // userdata, and the operand asked is the left one; the right one if
-// [swapped], which is how `a > b` becomes `b < a`. When found, the function
-// is put below its arguments, ready to be called, and the result is 1. The
-// result is 0 if the operand has no such type (or no `==`, which has a
-// meaning without one), and -1 after raising an error.
+// [swapped], which is how `a > b` becomes `b < a`. A number on the left of
+// `+`, `-`, `*` or `/` has nothing to say, so there the right operand is
+// asked: `2 * v` calls the function of `v` with the operands as written.
+// When found, the function is put below its arguments, ready to be called,
+// and the result is 1. The result is 0 if the operand has no such type (or
+// no `==`, which has a meaning without one), and -1 after raising an error.
 static int prepareOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
     Value receiver = constant != NULL || swapped ? vm->stackTop[-1] : vm->stackTop[-argCount];
     const char *typeName = NULL;
     ObjMap *home = operatorHome(vm, receiver, &typeName);
+    if (home == NULL && op <= OPERATOR_DIVIDE && constant == NULL && IS_NUMBER(receiver)) {
+        home = operatorHome(vm, vm->stackTop[-1], &typeName);
+    }
     if (home == NULL) {
         return 0;
     }
@@ -1046,19 +1102,15 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
         }
     }
 
-    // A name no type uses is not among the interned strings at all.
-    const char *name = operatorNames[op];
-    int length = (int)strlen(name);
-    ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
     Value function;
-    if (key == NULL || !noxMapLookup(home, OBJ_VAL(key), &function)) {
+    if (!findOperator(vm, home, op, &function)) {
         if (op == OPERATOR_EQUAL) {
             return 0;
         }
         if (op == OPERATOR_NEGATE) {
             runtimeError(vm, "type", "%s has no operator '-' of one operand", typeName);
         } else {
-            runtimeError(vm, "type", "%s has no operator '%s'", typeName, name);
+            runtimeError(vm, "type", "%s has no operator '%s'", typeName, operatorNames[op]);
         }
         return -1;
     }
@@ -1080,20 +1132,9 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
     return 1;
 }
 
-// Calls the operator function of an object's class, if there is one, as a
-// frame for the running loop to go on with: its result takes the place of
-// the operands. The result is that of prepareOperator.
-static int callOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
-    int found = prepareOperator(vm, op, argCount, constant, swapped);
-    if (found > 0 && !callValue(vm, vm->stackTop[-argCount - 1], argCount)) {
-        return -1;
-    }
-    return found;
-}
-
-// Like callOperator, but the function has returned when this does, so its
-// result can be looked at. Asked from the running loop, the call nests like
-// a native one.
+// Like callOperator below, but the function has returned when this does, so
+// its result can be looked at. Asked from the running loop, the call nests
+// like a native one.
 static int runOperator(VM *vm, Operator op, int argCount) {
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
         runtimeError(vm, "overflow", "Too many nested native calls");
@@ -1107,6 +1148,103 @@ static int runOperator(VM *vm, Operator op, int argCount) {
         if (result != NOX_OK) {
             return -1;
         }
+    }
+    return found;
+}
+
+// Asks the type of [a] an ordering or equality question about [b] and waits
+// for the answer: 1 for yes, 0 for no, -1 after an error, and -2 if the
+// type has nothing to say ([a] has no operators, or no `==`).
+static int askOperator(VM *vm, Operator op, Value a, Value b) {
+    const char *typeName = NULL;
+    if (!IS_OBJ(a) || operatorHome(vm, a, &typeName) == NULL) {
+        return -2;
+    }
+    if (!noxEnsureStack(vm, 2)) {
+        return -1;
+    }
+    *vm->stackTop++ = a;
+    *vm->stackTop++ = b;
+    int found = runOperator(vm, op, 2);
+    if (found < 0) {
+        return -1;
+    }
+    if (found == 0) {
+        vm->stackTop -= 2;
+        return -2;
+    }
+    return noxValueFalsey(*--vm->stackTop) ? 0 : 1;
+}
+
+int noxEqualValues(VM *vm, Value a, Value b) {
+    if (noxValuesEqual(a, b)) {
+        return 1;
+    }
+    int answer = askOperator(vm, OPERATOR_EQUAL, a, b);
+    return answer == -2 ? 0 : answer;
+}
+
+int noxLessValues(VM *vm, Value a, Value b) {
+    return askOperator(vm, OPERATOR_LESS, a, b);
+}
+
+int noxFindInList(VM *vm, ObjList *list, Value value) {
+    // The list may change under a function that compares, so nothing of it
+    // is kept across a call.
+    for (int i = 0; i < list->items.count; i++) {
+        int equal = noxEqualValues(vm, value, list->items.values[i]);
+        if (equal < 0) {
+            return -2;
+        }
+        if (equal > 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// `a <= b` for a type that defines `<` but not `<=`: `a < b or a == b`,
+// asked of the same operand `<=` would have been. The answer takes the
+// place of the operands. The result is 1 when answered, 0 when this is not
+// such a type, and -1 after an error.
+static int deriveLessEqual(VM *vm, const Value *constant, bool swapped) {
+    Value left = constant != NULL ? vm->stackTop[-1] : swapped ? vm->stackTop[-1] : vm->stackTop[-2];
+    Value right = constant != NULL ? *constant : swapped ? vm->stackTop[-2] : vm->stackTop[-1];
+    const char *typeName = NULL;
+    ObjMap *home = IS_OBJ(left) ? operatorHome(vm, left, &typeName) : NULL;
+    Value function;
+    if (home == NULL || findOperator(vm, home, OPERATOR_LESS_EQUAL, &function) || !findOperator(vm, home, OPERATOR_LESS, &function)) {
+        return 0;
+    }
+
+    // The operands stay on the stack meanwhile, which keeps them alive.
+    int answer = askOperator(vm, OPERATOR_LESS, left, right);
+    if (answer == 0) {
+        answer = noxEqualValues(vm, left, right);
+    }
+    if (answer < 0) {
+        return -1;
+    }
+    if (constant == NULL) {
+        vm->stackTop--;
+    }
+    vm->stackTop[-1] = BOOL_VAL(answer == 1);
+    return 1;
+}
+
+// Calls the operator function of an object's class, if there is one, as a
+// frame for the running loop to go on with: its result takes the place of
+// the operands. The result is that of prepareOperator.
+static int callOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
+    if (op == OPERATOR_LESS_EQUAL) {
+        int derived = deriveLessEqual(vm, constant, swapped);
+        if (derived != 0) {
+            return derived;
+        }
+    }
+    int found = prepareOperator(vm, op, argCount, constant, swapped);
+    if (found > 0 && !callValue(vm, vm->stackTop[-argCount - 1], argCount)) {
+        return -1;
     }
     return found;
 }
@@ -1370,9 +1508,10 @@ void noxFreeVM(VM *vm) {
 // Turns an index into a position in [0, count), or [0, count] when allowEnd is
 // set (assigning one past the end of a list appends). Negative indexes count
 // from the end.
-static const char *toPosition(VM *vm, Value key, int count, bool allowEnd, bool isString, int *position) {
-    static const char *const notInteger[] = {"List index must be an integer", "String index must be an integer"};
-    int kind = isString ? 1 : 0;
+static const char *toPosition(VM *vm, Value key, int count, bool allowEnd, int kind, int *position) {
+    // [kind]: 0 for a list, 1 for a string, 2 for a range.
+    static const char *const notInteger[] = {"List index must be an integer", "String index must be an integer", "Range index must be an integer"};
+    static const char *const names[] = {"List", "String", "Range"};
 
     if (!IS_NUMBER(key)) {
         return notInteger[kind];
@@ -1389,7 +1528,7 @@ static const char *toPosition(VM *vm, Value key, int count, bool allowEnd, bool 
     if (number < 0 || number > count || (number == count && !allowEnd)) {
         // The message names the index and the length; it is read before
         // anything else can write here.
-        snprintf(vm->indexMessage, sizeof(vm->indexMessage), "%s index %.14g out of bounds (length %d)", isString ? "String" : "List", given, count);
+        snprintf(vm->indexMessage, sizeof(vm->indexMessage), "%s index %.14g out of bounds (length %d)", names[kind], given, count);
         return vm->indexMessage;
     }
 
@@ -1592,7 +1731,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
         int position;
-        const char *error = toPosition(vm, key, list->items.count, false, false, &position);
+        const char *error = toPosition(vm, key, list->items.count, false, 0, &position);
         if (error != NULL) {
             return error;
         }
@@ -1613,11 +1752,23 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
     if (IS_STRING(object)) {
         ObjString *string = AS_STRING(object);
         int position;
-        const char *error = toPosition(vm, key, string->length, false, true, &position);
+        const char *error = toPosition(vm, key, string->length, false, 1, &position);
         if (error != NULL) {
             return error;
         }
         *result = OBJ_VAL(noxCopyString(vm, string->chars + position, 1));
+        return NULL;
+    }
+
+    if (IS_RANGE(object)) {
+        // The number a loop over the range would give at that step.
+        ObjRange *range = AS_RANGE(object);
+        int position;
+        const char *error = toPosition(vm, key, noxRangeCount(range), false, 2, &position);
+        if (error != NULL) {
+            return error;
+        }
+        *result = NUMBER_VAL(range->start + position * range->step);
         return NULL;
     }
 
@@ -1640,7 +1791,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
         return NULL;
     }
 
-    return "Only lists, maps, strings and errors can be indexed";
+    return "Only lists, maps, strings, ranges and errors can be indexed";
 }
 
 // Resolves the bound of a slice: nil is [fallback], negative counts from
@@ -1664,11 +1815,11 @@ static bool sliceBound(Value bound, int count, int fallback, int *position) {
 const char noxOutOfMemory[] = "Out of memory";
 
 const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result) {
-    if (!IS_LIST(object) && !IS_STRING(object)) {
-        return "Only lists and strings can be sliced";
+    if (!IS_LIST(object) && !IS_STRING(object) && !IS_RANGE(object)) {
+        return "Only lists, strings and ranges can be sliced";
     }
 
-    int count = IS_LIST(object) ? AS_LIST(object)->items.count : AS_STRING(object)->length;
+    int count = IS_LIST(object) ? AS_LIST(object)->items.count : IS_STRING(object) ? AS_STRING(object)->length : noxRangeCount(AS_RANGE(object));
     int from, to;
     if (!sliceBound(start, count, 0, &from) || !sliceBound(end, count, count, &to)) {
         return "Slice bounds must be integers";
@@ -1680,6 +1831,23 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
             return noxOutOfMemory;
         }
         *result = OBJ_VAL(noxNewString(vm, AS_STRING(object)->chars + from, length));
+        return NULL;
+    }
+
+    if (IS_RANGE(object)) {
+        // A part of a range is a range: the same steps, fewer of them.
+        ObjRange *range = AS_RANGE(object);
+        if (!noxCanAllocate(vm, sizeof(ObjRange))) {
+            return noxOutOfMemory;
+        }
+        double first = range->start + from * range->step;
+        ObjRange *part = noxNewRange(vm, first, range->start + to * range->step, range->step);
+        if (noxRangeCount(part) != length) {
+            // A step that is not a whole number may round the end past
+            // one step more or less: end halfway into the last step.
+            part->end = length == 0 ? first : first + (length - 0.5) * range->step;
+        }
+        *result = OBJ_VAL(part);
         return NULL;
     }
 
@@ -1701,7 +1869,7 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     if (IS_LIST(object)) {
         ObjList *list = AS_LIST(object);
         int position;
-        const char *error = toPosition(vm, key, list->items.count, true, false, &position);
+        const char *error = toPosition(vm, key, list->items.count, true, 0, &position);
         if (error != NULL) {
             return error;
         }
@@ -2190,6 +2358,18 @@ dispatch:
                     DISPATCH();
                 }
 
+                if (IS_LIST(PEEK1()) && IS_LIST(PEEK2())) {
+                    // Two lists: a new one with the items of both.
+                    SYNC_IP();
+                    ObjList *joined = concatLists(vm, AS_LIST(PEEK2()), AS_LIST(PEEK1()));
+                    if (joined == NULL) {
+                        goto handleError;
+                    }
+                    DROP();
+                    vm->stackTop[-1] = OBJ_VAL(joined);
+                    DISPATCH();
+                }
+
                 // Only text and numbers are joined; anything else goes
                 // through str() or an interpolation first.
                 if ((!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) || (!IS_STRING(PEEK2()) && !IS_NUMBER(PEEK2()))) {
@@ -2404,7 +2584,7 @@ dispatch:
                 const char *error = noxGetIndex(vm, PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
                     SYNC_IP();
-                    if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2())) {
+                    if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2()) && !IS_RANGE(PEEK2())) {
                         operandError(vm, error, PEEK2(), 1 - fused, NULL);
                     } else {
                         runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
@@ -2420,7 +2600,7 @@ dispatch:
                 SYNC_IP();
                 const char *error = noxSlice(vm, PEEKN(2), PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
-                    if (!IS_LIST(PEEKN(2)) && !IS_STRING(PEEKN(2))) {
+                    if (!IS_LIST(PEEKN(2)) && !IS_STRING(PEEKN(2)) && !IS_RANGE(PEEKN(2))) {
                         operandError(vm, error, PEEKN(2), 2, NULL);
                     } else {
                         runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
@@ -3103,8 +3283,27 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_IS) {
+                if (IS_STRING(PEEK1())) {
+                    // The name of a kind of value, as `type` gives it. A
+                    // name it never gives is a mistake, not a "no".
+                    static const char *const kinds[] = {"nil", "bool", "number", "string", "function", "userdata", "list", "map",
+                                                        "fiber", "range", "error", "class", "object", "module", NULL};
+                    const char *name = AS_STRING(PEEK1())->chars;
+                    const char *const *kind = kinds;
+                    while (*kind != NULL && strcmp(*kind, name) != 0) {
+                        kind++;
+                    }
+                    if (*kind == NULL || strlen(name) != (size_t)AS_STRING(PEEK1())->length) {
+                        SYNC_IP(), runtimeError(vm, "type", "'%s' is not the name of a type", name);
+                        goto handleError;
+                    }
+                    bool is = strcmp(noxKindName(vm, -2), name) == 0;
+                    DROP();
+                    vm->stackTop[-1] = BOOL_VAL(is);
+                    DISPATCH();
+                }
                 if (!IS_CLASS(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "The right side of 'is' must be a class", PEEK1(), 0, NULL);
+                    SYNC_IP(), operandError(vm, "The right side of 'is' must be a class or the name of a type", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 bool is = false;
@@ -3125,6 +3324,16 @@ dispatch:
                     ValueArray *items = &AS_LIST(container)->items;
                     for (int i = 0; i < items->count && !found; i++) {
                         found = noxValuesEqual(items->values[i], value);
+                    }
+                    if (!found && IS_OBJ(value) && HAS_OPERATORS(value)) {
+                        // The `==` of its type may find an equal one.
+                        SYNC_IP();
+                        int index = noxFindInList(vm, AS_LIST(container), value);
+                        if (index == -2) {
+                            goto handleError;
+                        }
+                        LOAD_FRAME();
+                        found = index >= 0;
                     }
                 } else if (IS_MAP(container)) {
                     Value ignored;

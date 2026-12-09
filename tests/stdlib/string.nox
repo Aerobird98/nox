@@ -1,10 +1,11 @@
 import string;
+import list;
 print(string.find("hello", "l"), string.find("hello", "l", 3), string.find("hello", "z")); // Expect: 2 3 nil
 print(string.upper("abC1"), string.lower("ÁbC")); // Expect: ABC1 Ábc
 print("[" .. string.trim("  hi \n") .. "]"); // Expect: [hi]
 print(string.split("a,b,,c", ",")); // Expect: ["a", "b", "", "c"]
 print(string.split("abc", "")); // Expect: ["a", "b", "c"]
-print(string.join([1, "x", true], "-"), string.join([], ","), string.join(["a"])); // Expect: 1-x-true  a
+print(list.join([1, "x", true], "-"), list.join([], ","), list.join(["a"])); // Expect: 1-x-true  a
 print(string.rep("ab", 3), string.replace("aXbXc", "X", "--")); // Expect: ababab a--b--c
 print(string.starts("nox", "no"), string.ends("nox", "ox"), string.starts("a", "ab")); // Expect: true true false
 print(string.byte("A"), string.byte("AB", -1), string.byte("", 0), string.char(72, 105)); // Expect: 65 66 nil Hi

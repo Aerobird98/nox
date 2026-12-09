@@ -1,0 +1,24 @@
+// `value is "name"` asks what kind of value it is, by the name `type` gives.
+import math;
+class Enemy {}
+var enemy = Enemy();
+print(1 is "number", "a" is "string", nil is "nil", true is "bool"); // Expect: true true true true
+print([] is "list", [=] is "map", range(3) is "range", print is "function", fun() {} is "function"); // Expect: true true true true true
+print(fiber(fun() {}) is "fiber", Enemy is "class", enemy is "object", math is "module"); // Expect: true true true true
+try { error("x"); } else e { print(e is "error", e is "map"); } // Expect: true false
+
+// An object, a class and a module are not maps here, as for `type`.
+print(enemy is "map", Enemy is "map", math is "map", 1 is "string", nil is "bool"); // Expect: false false false false false
+
+// With `not`, in a condition, and with the name in a variable.
+var kind = "list";
+print(5 is not "nil", nil is not "nil", [] is kind, [] is not kind); // Expect: true false true false
+if enemy is "object" and enemy is Enemy { print("both"); } // Expect: both
+print(for x in [1, "a", nil, []] { if x is "number" or x is "list" { x } }); // Expect: [1, []]
+
+// A name `type` never gives is a mistake, the name of a class included.
+try { 1 is "lisst"; } else e { print(e.kind, e.message); } // Expect: type 'lisst' is not the name of a type
+try { enemy is "Enemy"; } else e { print(e.message); } // Expect: 'Enemy' is not the name of a type
+try { 1 is ""; } else e { print(e.message); } // Expect: '' is not the name of a type
+try { 1 is "list\0x"; } else e { print(e.kind); } // Expect: type
+try { 1 is 5; } else e { print(e.message); } // Expect: The right side of 'is' must be a class or the name of a type (got a number)

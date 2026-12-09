@@ -71,4 +71,4 @@ worker();
 worker();                  // Nothing to do: it goes back to sleep.
 inbox->push("quit");
 worker();
-print(done(worker));       // Expect: true
+print(worker->done());     // Expect: true
