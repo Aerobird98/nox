@@ -10,5 +10,5 @@ print(type(r));    // Expect: range
 print(#r, #range(5), #range(5, 0), #range(0, 1, 0.3), #range(10, 0, -3)); // Expect: 5 5 0 4 4
 
 // Ranges are compared by identity, like lists.
-print(r == r, r == range(0, 10, 2)); // Expect: true false
+print(r == r, r == range(0, 10, 2)); // Expect: true true
 print(r and true); // Expect: true

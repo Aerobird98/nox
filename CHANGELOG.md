@@ -5,9 +5,18 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
-## 0.68.1 (2026-12-09)
+## 0.69.1 (2026-12-09)
 
 - Fix crashes on 64-bit Android (Termux): `nox_new` turns off the pointer tags of Android 11 and later, which NaN boxing cut off; `print` in a loop of the REPL stopped with a segmentation fault
+
+## 0.69.0 (2026-12-09)
+
+- A function whose body is one `if` or `match` with values in its branches returns the chosen value: `fun (x) { if x < 0 { -x } else { x } }`
+- Rename `list.index` to `list.find`, the name `string.find` has, with the same optional start: `items->find(x, 2)`
+- Ranges are equal by their numbers, `range(3) == range(0, 3)`, and work as map keys that way
+- `..` joins two plain maps into a new one, the right one winning where both have a key
+- `+` given a string says that `..` joins strings, and the error of `..` names lists and maps among what it joins
+- `list.pop` on an empty list is an error, as `list.remove(list, -1)` is, where it gave `nil`
 
 ## 0.68.0 (2026-12-09)
 

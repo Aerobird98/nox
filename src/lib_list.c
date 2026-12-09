@@ -27,15 +27,15 @@ static int listPush(NoxVM *vm, int argc) {
     return 1;
 }
 
-// pop(list): removes and returns the last item (nil when empty).
+// pop(list): removes and returns the last item; an error when empty.
 static int listPop(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
     if (list == NULL) {
         return 0;
     }
     if (list->items.count == 0) {
-        nox_push_nil(vm);
-        return 1;
+        // As remove(list, -1) would: nil could be an item, so it says nothing.
+        return nox_error_kind(vm, "index", "Cannot pop from an empty list");
     }
     noxLibPushValue(vm, list->items.values[--list->items.count]);
     return 1;
@@ -121,13 +121,15 @@ static int listReverse(NoxVM *vm, int argc) {
     return 1;
 }
 
-// index(list, value): the position of the first equal item, or nil.
-static int listIndex(NoxVM *vm, int argc) {
+// find(list, value, start): the position of the first item at or after
+// start that is == value, or nil; the same as string.find for a string.
+static int listFind(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
-    if (list == NULL) {
+    int start;
+    if (list == NULL || !noxLibOptInteger(vm, 3, 0, &start)) {
         return 0;
     }
-    int index = noxFindInList(vm, list, noxLibArgument(vm, 2));
+    int index = noxFindInList(vm, list, noxLibArgument(vm, 2), noxLibClampPosition(start, list->items.count));
     if (index == -2) {
         return 0;
     }
@@ -358,7 +360,7 @@ static const NoxFunction listFunctions[] = {
     {"insert", listInsert, 3, 3},
     {"remove", listRemove, 2, 2},
     {"reverse", listReverse, 1, 1},
-    {"index", listIndex, 2, 2},
+    {"find", listFind, 2, 3},
     {"copy", listCopy, 1, 1},
     {"clear", listClear, 1, 1},
     {"sort", listSort, 1, 2},

@@ -292,9 +292,9 @@ int noxEqualValues(VM *vm, Value a, Value b);
 // type with operators.
 int noxLessValues(VM *vm, Value a, Value b);
 
-// The index of the first item of [list] that [value] equals (see
-// noxEqualValues), -1 if there is none, -2 after an error.
-int noxFindInList(VM *vm, ObjList *list, Value value);
+// The index of the first item of [list] from [start] on that [value]
+// equals (see noxEqualValues), -1 if there is none, -2 after an error.
+int noxFindInList(VM *vm, ObjList *list, Value value, int start);
 
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.

@@ -1,0 +1,3 @@
+// A value needs both paths.
+fun f(x) { if x { 1 } } // Expect syntax error: Expect 'else': an if expression needs a value on both paths near '}'.
+// Expect syntax error: Unterminated block near end.
