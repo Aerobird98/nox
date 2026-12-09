@@ -196,7 +196,7 @@ Lists are indexed from 0, negative indexes count from the end; maps take any key
 
 | Function | What it does |
 | --- | --- |
-| `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. |
+| `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. A function named after an operator (`+`, `-`, `*`, `/`, `unary -`, `==`, `<`, `<=`) gives it a meaning for the type. |
 | `void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set)` | Functions called when a script reads a field the shared ones do not have, or assigns to one. |
 
 ## Parents

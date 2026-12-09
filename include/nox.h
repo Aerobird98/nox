@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  58
-#define NOX_VERSION_PATCH  7
-#define NOX_VERSION_STRING "0.58.7"
+#define NOX_VERSION_MINOR  59
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.59.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -307,8 +307,13 @@ NoxType nox_get_parent(NoxVM *vm, int index);
    that exist already too: `sprite.name` and `sprite[key]` read from the map
    and give nil for a key it does not have. Usually it holds the functions
    of the type, called as `sprite.move(sprite, 1, 0)`. A script cannot
-   assign to the shared fields through a userdata. [tag] must outlive the
-   VM. False if the value is not a map. */
+   assign to the shared fields through a userdata. A function stored there
+   under the name of an operator gives it a meaning for the type, as in a
+   class: "+", "-", "*", "/", "<" and "<=" are called with both operands
+   when the left one is such a userdata (`a > b` asks `b < a`), "unary -"
+   with the one, and "==" with two different userdata of this tag, which
+   are not equal without it. [tag] must outlive the VM. False if the value
+   is not a map. */
 bool nox_set_userdata_fields(NoxVM *vm, const char *tag);
 /* What each userdata tagged [tag] holds by itself, like the x of a sprite.
    When a script reads a field the shared fields do not have, [get] is

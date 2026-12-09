@@ -999,38 +999,66 @@ typedef enum {
 
 static const char *const operatorNames[] = {"+", "-", "*", "/", NOX_UNARY_MINUS, "==", "<", "<="};
 
-// Looks for the function an object's class gives [op], with the operands on
-// top of the stack (or the left one there and the right one in [constant]).
-// The class asked is that of the left operand; of the right one if [swapped],
-// which is how `a > b` becomes `b < a`. When found, the function is put
-// below its arguments, ready to be called, and the result is 1. The result
-// is 0 if the operand is not an object (or has no `==`, which has a meaning
-// without one), and -1 after raising an error.
+static UserdataType *findUserdataType(VM *vm, const char *tag);
+
+// Where the operator functions of [value] are: the class of an object or
+// the shared fields of a userdata, with the name of the type for errors.
+// NULL for a value that has no such place.
+static ObjMap *operatorHome(VM *vm, Value value, const char **name) {
+    if (IS_MAP(value) && AS_MAP(value)->kind == MAP_OBJECT) {
+        ObjClass *klass = noxClassOf(AS_MAP(value));
+        *name = klass->name->chars;
+        return &klass->map;
+    }
+    if (IS_USERDATA(value)) {
+        UserdataType *type = findUserdataType(vm, AS_USERDATA(value)->tag);
+        *name = AS_USERDATA(value)->tag;
+        return type != NULL ? type->fields : NULL;
+    }
+    return NULL;
+}
+
+// Looks for the function the type of an operand gives [op], with the
+// operands on top of the stack (or the left one there and the right one in
+// [constant]). The type is the class of an object or the shared fields of a
+// userdata, and the operand asked is the left one; the right one if
+// [swapped], which is how `a > b` becomes `b < a`. When found, the function
+// is put below its arguments, ready to be called, and the result is 1. The
+// result is 0 if the operand has no such type (or no `==`, which has a
+// meaning without one), and -1 after raising an error.
 static int prepareOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
     Value receiver = constant != NULL || swapped ? vm->stackTop[-1] : vm->stackTop[-argCount];
-    if (!IS_MAP(receiver) || AS_MAP(receiver)->kind != MAP_OBJECT) {
+    const char *typeName = NULL;
+    ObjMap *home = operatorHome(vm, receiver, &typeName);
+    if (home == NULL) {
         return 0;
     }
 
-    // An equality function is only asked about another object.
-    if (op == OPERATOR_EQUAL && (!IS_MAP(vm->stackTop[-1]) || AS_MAP(vm->stackTop[-1])->kind != MAP_OBJECT)) {
-        return 0;
+    // An equality function is only asked about another value of its kind:
+    // an object about an object, a userdata about one of its own tag.
+    if (op == OPERATOR_EQUAL) {
+        Value other = vm->stackTop[-1];
+        bool alike = IS_USERDATA(receiver)
+                         ? IS_USERDATA(other) && strcmp(AS_USERDATA(other)->tag, AS_USERDATA(receiver)->tag) == 0
+                         : IS_MAP(other) && AS_MAP(other)->kind == MAP_OBJECT;
+        if (!alike) {
+            return 0;
+        }
     }
 
-    // A name no class uses is not among the interned strings at all.
-    ObjClass *klass = noxClassOf(AS_MAP(receiver));
+    // A name no type uses is not among the interned strings at all.
     const char *name = operatorNames[op];
     int length = (int)strlen(name);
     ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
     Value function;
-    if (key == NULL || !noxMapLookup(&klass->map, OBJ_VAL(key), &function)) {
+    if (key == NULL || !noxMapLookup(home, OBJ_VAL(key), &function)) {
         if (op == OPERATOR_EQUAL) {
             return 0;
         }
         if (op == OPERATOR_NEGATE) {
-            runtimeError(vm, "type", "%s has no operator '-' of one operand", klass->name->chars);
+            runtimeError(vm, "type", "%s has no operator '-' of one operand", typeName);
         } else {
-            runtimeError(vm, "type", "%s has no operator '%s'", klass->name->chars, name);
+            runtimeError(vm, "type", "%s has no operator '%s'", typeName, name);
         }
         return -1;
     }
@@ -1789,6 +1817,10 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
 // Whether [key] names a private member of [map], an object or a class.
 #define IS_HIDDEN(map, key) (((map)->kind == MAP_CLASS || (map)->kind == MAP_OBJECT) && IS_STRING(key) && AS_STRING(key)->isPrivate)
 
+// Whether an object value may have operator functions: an object of a
+// class or a userdata.
+#define HAS_OPERATORS(value) (OBJ_TYPE(value) == OBJ_MAP ? AS_MAP(value)->kind == MAP_OBJECT : OBJ_TYPE(value) == OBJ_USERDATA)
+
 // Hands a failed operator to the class of its operand, if that is an object
 // whose class defines it. Falls through when it is not one.
 #define OPERATOR(op, argCount, constant, swapped)                              \
@@ -1899,7 +1931,7 @@ dispatch:
                 Value b = PEEK1();
                 Value a = PEEK2();
                 bool equal = noxValuesEqual(a, b);
-                if (!equal && IS_MAP(a) && AS_MAP(a)->kind == MAP_OBJECT) {
+                if (!equal && IS_OBJ(a) && HAS_OPERATORS(a)) {
                     // Two different objects: equal if their class says so.
                     OPERATOR(OPERATOR_EQUAL, 2, NULL, false);
                 }
@@ -1911,7 +1943,7 @@ dispatch:
                 Value b = PEEK1();
                 Value a = PEEK2();
                 bool equal = noxValuesEqual(a, b);
-                if (!equal && IS_MAP(a) && AS_MAP(a)->kind == MAP_OBJECT) {
+                if (!equal && IS_OBJ(a) && HAS_OPERATORS(a)) {
                     // The opposite of what `==` of the class answers, so
                     // that has to return first.
                     SYNC_IP();
