@@ -1052,7 +1052,30 @@ static void testStrings(void) {
     CHECK(noxStringSetFind(&vm->strings, "hello", 5, noxHashChars("hello", 5)) == a);
     CHECK(noxStringSetFind(&vm->strings, "hellp", 5, noxHashChars("hellp", 5)) == NULL);
     CHECK(noxStringHash(a) == noxHashChars("hello", 5));
-    CHECK(noxConcatStrings(vm, str(vm, "hel"), str(vm, "lo")) == a);
+
+    // What a program computes is not interned: another object each time,
+    // equal by content, that leads to the interned one when asked.
+    ObjString *made = noxNewString(vm, "hello", 5);
+    *vm->stackTop++ = OBJ_VAL(made);
+    CHECK(made != a && !made->interned && a->interned);
+    CHECK(noxStringsEqual(made, a) && noxStringsEqual(a, made) && noxValuesEqual(OBJ_VAL(made), OBJ_VAL(a)));
+    CHECK(!noxStringsEqual(made, str(vm, "hellp")) && !noxStringsEqual(made, str(vm, "hell")));
+    CHECK(noxStringHash(made) == noxStringHash(a));
+    CHECK(noxInternString(vm, made) == a && !made->interned);
+    ObjString *joined = noxConcatStrings(vm, str(vm, "hel"), str(vm, "lo"));
+    CHECK(joined != a && noxStringsEqual(joined, a));
+    vm->stackTop--;
+    // A short concatenation looks for the interned string first: the keys
+    // a program builds over and over are not allocated each time.
+    CHECK(noxConcatShort(vm, OBJ_VAL(str(vm, "hel")), OBJ_VAL(str(vm, "lo"))) == a);
+    CHECK(noxConcatShort(vm, OBJ_VAL(str(vm, "k")), NUMBER_VAL(12)) != noxConcatShort(vm, OBJ_VAL(str(vm, "k")), NUMBER_VAL(12)));
+    // With no interned equal, the string itself is interned, where it is.
+    ObjString *fresh = noxNewString(vm, "not seen before", 15);
+    *vm->stackTop++ = OBJ_VAL(fresh);
+    CHECK(noxStringSetFind(&vm->strings, "not seen before", 15, noxHashChars("not seen before", 15)) == NULL);
+    CHECK(noxInternString(vm, fresh) == fresh && fresh->interned);
+    CHECK(str(vm, "not seen before") == fresh);
+    vm->stackTop--;
 
     // The longest one that still is, and the shortest that is not.
     char text[NOX_SHORT_STRING + 2];

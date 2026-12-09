@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.5 (2026-12-09)
+
+- Stop interning the strings a program computes (str(), split, slices, concatenation); a short one is interned when it becomes the key of a map, so names are still found by comparing pointers
+
 ## 0.58.4 (2026-12-09)
 
 - Shrink the header of every object from 24 to 16 bytes and a string from 64 to 48

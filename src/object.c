@@ -40,30 +40,38 @@ static ObjString *allocateString(VM *vm, char *chars, int length) {
     string->capacity = length + 1;
     string->owner = NULL;
     string->exposed = false;
+    string->interned = false;
     return string;
 }
 
-// A short string that is not interned yet: a copy of [chars] stored right
-// after the object, in the same allocation, and then interned.
-static ObjString *allocateShortString(VM *vm, const char *chars, int length, uint32_t hash) {
+// A short string, not interned: a copy of [chars] stored right after the
+// object, in the same allocation.
+static ObjString *allocateShortString(VM *vm, const char *chars, int length) {
     size_t size = sizeof(ObjString) + (size_t)length + 1;
     ObjString *string = (ObjString *)noxAllocateObject(vm, size, OBJ_STRING);
     string->length = length;
     string->chars = (char *)(string + 1);
     memcpy(string->chars, chars, (size_t)length);
     string->chars[length] = '\0';
-    string->hash = hash;
-    string->hashed = true;
+    string->hash = 0;
+    string->hashed = false;
     string->isPrivate = length > 0 && chars[0] == '_';
     string->capacity = 0;  // The bytes are not a buffer of their own.
     string->owner = NULL;
     string->exposed = false;
+    string->interned = false;
+    return string;
+}
+
+// Puts a short string that has no interned equal into the set.
+static void intern(VM *vm, ObjString *string, uint32_t hash) {
+    string->hash = hash;
+    string->hashed = true;
+    string->interned = true;
 
     noxPush(vm, OBJ_VAL(string));
     noxStringSetAdd(vm, &vm->strings, string);
     noxPop(vm);
-
-    return string;
 }
 
 // Hashes eight bytes per step. The value only
@@ -96,32 +104,20 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
     }
 
     // A short string keeps its bytes in the object: copy them and let the
-    // buffer go. Nothing below reads [chars] after an allocation.
-    uint32_t hash = noxHashChars(chars, length);
-    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
-    if (string == NULL) {
-        string = allocateShortString(vm, chars, length, hash);
-    } else {
-        noxResurrect(vm, (Obj *)string);
-    }
+    // buffer go.
+    ObjString *string = allocateShortString(vm, chars, length);
     noxPush(vm, OBJ_VAL(string));
     FREE_ARRAY(vm, char, chars, length + 1);
     noxPop(vm);
     return string;
 }
 
-ObjString *noxCopyString(VM *vm, const char *chars, int length) {
+ObjString *noxNewString(VM *vm, const char *chars, int length) {
     if (chars == NULL) {
         chars = "";  // An empty buffer; the library calls below need a pointer.
     }
     if (length <= NOX_SHORT_STRING) {
-        uint32_t hash = noxHashChars(chars, length);
-        ObjString *interned = noxStringSetFind(&vm->strings, chars, length, hash);
-        if (interned != NULL) {
-            noxResurrect(vm, (Obj *)interned);
-            return interned;
-        }
-        return allocateShortString(vm, chars, length, hash);
+        return allocateShortString(vm, chars, length);
     }
 
     char *heapChars = ALLOCATE_ARRAY(vm, char, length + 1);
@@ -129,6 +125,40 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     heapChars[length] = '\0';
 
     return allocateString(vm, heapChars, length);
+}
+
+ObjString *noxCopyString(VM *vm, const char *chars, int length) {
+    if (length > NOX_SHORT_STRING) {
+        return noxNewString(vm, chars, length);
+    }
+    if (chars == NULL) {
+        chars = "";
+    }
+
+    uint32_t hash = noxHashChars(chars, length);
+    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
+    if (string != NULL) {
+        noxResurrect(vm, (Obj *)string);
+        return string;
+    }
+    string = allocateShortString(vm, chars, length);
+    intern(vm, string, hash);
+    return string;
+}
+
+ObjString *noxInternString(VM *vm, ObjString *string) {
+    if (string->interned || string->length > NOX_SHORT_STRING) {
+        return string;
+    }
+
+    uint32_t hash = noxStringHash(string);
+    ObjString *interned = noxStringSetFind(&vm->strings, string->chars, string->length, hash);
+    if (interned != NULL) {
+        noxResurrect(vm, (Obj *)interned);
+        return interned;
+    }
+    intern(vm, string, hash);
+    return string;
 }
 
 static int formatNumber(char *out, size_t size, double number);
@@ -157,8 +187,14 @@ static int shortText(Value value, char *out, int room) {
 }
 
 // The common small concatenation ("k" .. i, a .. b): strings and numbers
-// that together make a short string. It is built on the C stack and interned
-// from there, with no intermediate strings. NULL if this is not such a case.
+// that together make a short string. It is built on the C stack, with no
+// intermediate strings. NULL if this is not such a case.
+//
+// This is how programs build the keys they look up, often the same few
+// again and again. So if the content is interned already, the result is
+// that string and nothing is allocated; otherwise it is a new string that
+// is not interned, which costs the set nothing. Either way the hash is
+// known from here on.
 ObjString *noxConcatShort(VM *vm, Value a, Value b) {
     char chars[NOX_SHORT_STRING];
     int left = shortText(a, chars, NOX_SHORT_STRING);
@@ -169,7 +205,18 @@ ObjString *noxConcatShort(VM *vm, Value a, Value b) {
     if (right < 0) {
         return NULL;
     }
-    return noxCopyString(vm, chars, left + right);
+
+    int length = left + right;
+    uint32_t hash = noxHashChars(chars, length);
+    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
+    if (string != NULL) {
+        noxResurrect(vm, (Obj *)string);
+        return string;
+    }
+    string = allocateShortString(vm, chars, length);
+    string->hash = hash;
+    string->hashed = true;
+    return string;
 }
 
 bool noxObjectsEqual(Obj *a, Obj *b) {
@@ -201,8 +248,8 @@ size_t noxConcatSize(ObjString *a, ObjString *b) {
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
     int length = a->length + b->length;
 
-    // Short results are interned; so is anything onto a short string, which
-    // is rarely the start of a long build-up.
+    // Anything onto a short string, which is rarely the start of a long
+    // build-up, is made in one piece.
     if (a->length <= NOX_SHORT_STRING) {
         char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
         memcpy(chars, a->chars, a->length);
@@ -220,6 +267,7 @@ ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
     result->capacity = 0;
     result->owner = NULL;
     result->exposed = false;
+    result->interned = false;
 
     if (a->owner == NULL && !a->exposed && a->capacity > length) {
         // Room to spare after [a]: append in place and take the buffer over.
@@ -520,7 +568,7 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
     if (IS_NUMBER(value)) {
         char number[32];
         int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
-        return noxCopyString(vm, number, length);
+        return noxNewString(vm, number, length);
     }
 
     // The value must stay reachable (on the stack, say) while this runs: the
@@ -536,7 +584,7 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
 
     ObjString *string = NULL;
     if (!buffer.failed && noxCanAllocate(vm, (size_t)buffer.length + 1)) {
-        string = noxCopyString(vm, buffer.chars, buffer.length);
+        string = noxNewString(vm, buffer.chars, buffer.length);
     }
     FREE_ARRAY(vm, char, buffer.chars, buffer.capacity);
     return string;
@@ -569,7 +617,7 @@ ObjString *noxFormatValue(VM *vm, Value value, int flags, int width, int precisi
     }
 
     if (length >= width) {
-        return noxCopyString(vm, chars, length);
+        return noxNewString(vm, chars, length);
     }
 
     // Short of the width, which is at most NOX_FORMAT_MAX_WIDTH.
@@ -587,7 +635,7 @@ ObjString *noxFormatValue(VM *vm, Value value, int flags, int width, int precisi
         memset(padded, ' ', (size_t)padding);
         memcpy(padded + padding, chars, (size_t)length);
     }
-    return noxCopyString(vm, padded, width);
+    return noxNewString(vm, padded, width);
 }
 
 ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer finalizer) {
@@ -752,10 +800,11 @@ void noxFreeObject(VM *vm, Obj *object) {
     switch (object->type) {
         case OBJ_STRING: {
             ObjString *string = (ObjString *)object;
-            if (IS_INLINE_STRING(string)) {
-                // Interned: the string table must not find it any more.
+            if (string->interned) {
+                // The set of interned strings must not find it any more.
                 noxStringSetRemove(&vm->strings, string);
-            } else if (string->owner == NULL) {
+            }
+            if (!IS_INLINE_STRING(string) && string->owner == NULL) {
                 FREE_ARRAY(vm, char, string->chars, string->capacity);
             }
             // A short string's allocation includes its bytes.
