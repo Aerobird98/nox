@@ -275,6 +275,15 @@ var all = defaults .. extras;
 
 `list ..= more` makes a new list each time, so to grow one list in place use `list->push(item)`.
 
+Two maps join the same way, into a new map with the keys of the left one and then the new keys of the right one; where both have a key, the right one wins. That is how settings override defaults:
+
+```
+var defaults = [width = 800, title = "Nox"];
+defaults .. [title = "Game"];   // ["width" = 800, "title" = "Game"]
+```
+
+Objects, classes and modules are not plain maps and are not joined.
+
 A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
 
 ```
@@ -342,7 +351,7 @@ list[:];          // A copy of the whole list.
 "hello world"[:5]; // "hello"
 ```
 
-The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents.
+The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents. A range cannot change, so like a string it is compared by what it holds: `range(3) == range(0, 3)`, and either finds the other as the key of a map.
 
 ### Precedence and associativity
 
@@ -711,7 +720,7 @@ fun area(w, h) { w * h }
 names->sort(fun(a, b) { #a < #b });
 ```
 
-This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that starts with `if` or `match` is a _statement_ too; put the conditional in parentheses to return its _value_: `fun(x) { (if x < 0 { -x } else { x }) }`.
+This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that is one `if` or `match` whose branches hold *value*s returns the chosen one, as a [conditional expression](#conditional-expressions) does: `fun(x) { if x < 0 { -x } else { x } }`. With *statement*s in its branches it stays a _statement_.
 
 A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
 
@@ -892,7 +901,7 @@ The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function w
 - `a != b` is always the opposite of `a == b`. Without a `==` function two objects are equal only if they are the same object. The function is called only with another object: `v == nil` or `v == 5` is `false` without asking it, and an object always equals itself.
 - `a > b` is `b < a`, and `a >= b` is `b <= a`, so here the class of `b` decides.
 - A class with `<` but no `<=` gets it for free: `a <= b` is then `a < b or a == b`.
-- `in`, `list.index` and `list.sort` ask the same functions: `Vec(1, 2) in list` finds an item its `==` calls equal, and a list of objects sorts by their `<` when `sort` is given no function of its own.
+- `in`, `list.find` and `list.sort` ask the same functions: `Vec(1, 2) in list` finds an item its `==` calls equal, and a list of objects sorts by their `<` when `sort` is given no function of its own.
 - `x += y` and the other compound assignments use the same functions.
 
 Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.

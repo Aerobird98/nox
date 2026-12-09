@@ -1,0 +1,30 @@
+// `..` joins two maps into a new one: the keys of the left one, then the
+// new keys of the right one; where both have a key the right one wins.
+var a = [x = 1, y = 2];
+var b = [y = 20, z = 30];
+print(a .. b); // Expect: ["x" = 1, "y" = 20, "z" = 30]
+print(a, b); // Expect: ["x" = 1, "y" = 2] ["y" = 20, "z" = 30]
+print([=] .. [=], a .. [=], [=] .. b); // Expect: [=] ["x" = 1, "y" = 2] ["y" = 20, "z" = 30]
+
+// Defaults overridden by settings, the usual use.
+var defaults = [width = 800, height = 600, title = "Nox"];
+var settings = defaults .. [title = "Game"];
+print(settings); // Expect: ["width" = 800, "height" = 600, "title" = "Game"]
+
+// `..=` puts the new map into the variable.
+var c = a;
+c ..= [w = 0];
+print(c, a); // Expect: ["x" = 1, "y" = 2, "w" = 0] ["x" = 1, "y" = 2]
+
+// Large maps, with the collector at work.
+var big = [=];
+for i in range(3000) { big[i] = [i]; }
+var both = big .. [(3000) = "end"];
+print(#both, both[1500][0], both[3000]); // Expect: 3001 1500 end
+
+// A map is only joined with a map, and objects are not plain maps.
+class Point { var x = 1; }
+try { a .. Point(); } else e { print(e.kind, e.message); } // Expect: type A map can only be joined with a map (right operand is an object)
+try { Point() .. a; } else e { print(e.message); } // Expect: A map can only be joined with a map (left operand is an object)
+try { a .. 1; } else e { print(e.message); } // Expect: A map can only be joined with a map (right operand is a number)
+try { a .. [1]; } else e { print(e.message); } // Expect: A list can only be joined with a list (left operand is a map)

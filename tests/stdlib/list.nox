@@ -1,13 +1,16 @@
 import list;
 var l = [1];
 print(list.push(l, 2, 3)); // Expect: [1, 2, 3]
-print(list.pop(l), l, list.pop([])); // Expect: 3 [1, 2] nil
+print(list.pop(l), l); // Expect: 3 [1, 2]
+try { list.pop([]); } else e { print(e.kind, e.message); } // Expect: index Cannot pop from an empty list
 list.insert(l, 0, "first");
 list.insert(l, #l, "last");
 print(l); // Expect: ["first", 1, 2, "last"]
 print(list.remove(l, 0), list.remove(l, -1), l); // Expect: first last [1, 2]
 print([1] .. [2, 3], list.reverse([1, 2, 3])); // Expect: [1, 2, 3] [3, 2, 1]
-print(list.index([5, 6], 6), list.index([5], 7), 1 in [1]); // Expect: 1 nil true
+print(list.find([5, 6], 6), list.find([5], 7), 1 in [1]); // Expect: 1 nil true
+print([1, 2, 1, 2]->find(2, 2), [1, 2]->find(1, 1), [1, 2]->find(2, -1), [1]->find(1, 9)); // Expect: 3 nil 1 nil
+try { list.index([1], 1); } else e { print(e.message); } // Expect: Module 'list' has no 'index'
 var original = [1, 2];
 var copy = list.copy(original);
 copy[0] = 9;

@@ -45,4 +45,4 @@ report(fun () { return -nil; });             // Expect: Operand must be a number
 
 // The value of `and` and `or` may come from either side, so neither is named.
 report(fun () { var a = false; var b = nil; return 1 + (a and b); }); // Expect: Operands must be numbers (right operand is a bool)
-report(fun () { var a = nil; var b = "x"; return (a or b) + 1; });    // Expect: Operands must be numbers (left operand is a string)
+report(fun () { var a = nil; var b = "x"; return (a or b) + 1; });    // Expect: Operands must be numbers, '..' joins strings (left operand is a string)

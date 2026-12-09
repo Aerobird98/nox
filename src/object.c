@@ -220,7 +220,19 @@ ObjString *noxConcatShort(VM *vm, Value a, Value b) {
 }
 
 bool noxObjectsEqual(Obj *a, Obj *b) {
-    return a->type == OBJ_STRING && b->type == OBJ_STRING && noxStringsEqual((ObjString *)a, (ObjString *)b);
+    if (a->type != b->type) {
+        return false;
+    }
+    if (a->type == OBJ_STRING) {
+        return noxStringsEqual((ObjString *)a, (ObjString *)b);
+    }
+    if (a->type == OBJ_RANGE) {
+        // A range cannot change, so like a string it is its contents.
+        ObjRange *x = (ObjRange *)a;
+        ObjRange *y = (ObjRange *)b;
+        return x->start == y->start && x->end == y->end && x->step == y->step;
+    }
+    return false;
 }
 
 // Negative, zero or positive as [a] sorts before, with or after [b], byte by

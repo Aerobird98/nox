@@ -12,7 +12,7 @@ class Subject {
   fun watch(self, observer) {
     self._observers->push(observer);
     return fun() {
-      var at = self._observers->index(observer);
+      var at = self._observers->find(observer);
       if at != nil { self._observers->remove(at); }
     };
   }
