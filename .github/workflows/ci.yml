@@ -155,6 +155,85 @@ jobs:
             make CC=clang test
           '
 
+  # Android 11 and later tag the pointers malloc returns, and the C library
+  # in the Termux container is older than that. This job takes the C library
+  # and the dynamic linker of an Android 12 arm64 system image from Google
+  # and runs the tests with them, on an ARM runner, so that heap pointers
+  # carry the tag as they do on a phone (see untagHeap in src/api.c).
+  android-tags:
+    runs-on: ubuntu-24.04-arm
+    env:
+      IMAGE: arm64-v8a-31_r03.zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache the Android C library
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: bionic
+          key: bionic-${{ env.IMAGE }}
+      - name: Take the C library out of the system image
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          base=https://dl.google.com/android/repository/sys-img/android
+          curl -fsSL "$base/sys-img2-3.xml" -o "$RUNNER_TEMP/list.xml"
+          curl -fsSL "$base/$IMAGE" -o "$RUNNER_TEMP/image.zip"
+          # The list gives the SHA-1 of every archive just before its URL.
+          sum=$(grep -B8 "<url>$IMAGE</url>" "$RUNNER_TEMP/list.xml" | grep -o '[0-9a-f]\{40\}' | tail -1)
+          echo "$sum  $RUNNER_TEMP/image.zip" | sha1sum -c
+          unzip -q "$RUNNER_TEMP/image.zip" '*/system.img' -d "$RUNNER_TEMP/image"
+          # system.img is a disk: vbmeta, then a super partition that holds
+          # the system partition.
+          disk=$(sudo losetup -P -f --show "$RUNNER_TEMP"/image/*/system.img)
+          sudo python3 tools/lpunpack.py "${disk}p2" system "$RUNNER_TEMP/system.img"
+          mkdir "$RUNNER_TEMP/system"
+          sudo mount -o loop,ro "$RUNNER_TEMP/system.img" "$RUNNER_TEMP/system"
+          mkdir bionic
+          sudo cp "$RUNNER_TEMP"/system/system/lib64/bootstrap/*.so "$RUNNER_TEMP/system/system/bin/bootstrap/linker64" bionic/
+          sudo chown -R "$(id -u):$(id -g)" bionic
+          sudo umount "$RUNNER_TEMP/system"
+          sudo losetup -d "$disk"
+      # The new linker wants its configuration file, and the C library
+      # writes its messages to stderr when there is no log daemon, which
+      # the REPL tests would see: a minimal configuration and a log socket
+      # that nobody reads keep both quiet, as on a phone.
+      - name: Build and test in Termux with the Android 12 C library
+        run: |
+          printf '%s\n' 'dir.system = /data' '[system]' 'namespace.default.isolated = false' \
+            'namespace.default.search.paths = /system/${LIB}' > "$RUNNER_TEMP/ld.config.txt"
+          docker run --rm -v "$PWD":/source:ro \
+            -v "$RUNNER_TEMP/ld.config.txt":/linkerconfig/ld.config.txt:ro \
+            --mount type=tmpfs,destination=/dev/socket,tmpfs-mode=1777 \
+            termux/termux-docker:aarch64 bash -c '
+            set -e
+            echo "deb https://packages-cf.termux.dev/apt/termux-main stable main" \
+              > /data/data/com.termux/files/usr/etc/apt/sources.list
+            for try in 1 2 3; do
+              apt-get update >/dev/null && break
+              [ $try = 3 ] && exit 1
+              sleep 20
+            done
+            apt-get -y -o Dpkg::Options::=--force-confnew upgrade >/dev/null
+            apt-get -y install clang make python >/dev/null
+            python3 -c "import socket, time; s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.bind(\"/dev/socket/logdw\"); time.sleep(36000)" &
+            sleep 1
+            cp -r /source "$HOME/nox"
+            cd "$HOME/nox"
+            bionic="$HOME/nox/bionic"
+            # Every program the tests build is loaded by the new linker and
+            # finds the new libc.so through its run path.
+            flags="-Wl,--dynamic-linker=$bionic/linker64 -Wl,-rpath,$bionic"
+            # The job only means something while malloc tags its pointers.
+            echo "#include <stdint.h>
+            #include <stdlib.h>
+            int main(void) { return (uintptr_t)malloc(16) >> 56 != 0xb4; }" > tagged.c
+            clang $flags tagged.c -o tagged
+            ./tagged || { echo "malloc does not tag its pointers"; exit 1; }
+            make clean
+            make CC=clang LDFLAGS="$flags" test
+          '
+
   fuzz:
     runs-on: ubuntu-latest
     steps:
