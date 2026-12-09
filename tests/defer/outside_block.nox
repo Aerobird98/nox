@@ -1,0 +1,1 @@
+defer { print("never"); } // Expect syntax error: Cannot use 'defer' outside of a block

@@ -1,0 +1,150 @@
+// A deferred block runs when the block it is written in ends.
+fun order() {
+  print("start");
+  defer { print("first written, last run"); }
+  defer { print("last written, first run"); }
+  print("end");
+}
+order();
+// Expect: start
+// Expect: end
+// Expect: last written, first run
+// Expect: first written, last run
+
+// Whichever way the block ends.
+fun early(leave) {
+  defer { print("cleanup"); }
+  if leave { return "early"; }
+  return "late";
+}
+print(early(true)); // Expect: cleanup
+// Expect: early
+print(early(false)); // Expect: cleanup
+// Expect: late
+
+// A block of its own, not only that of a function.
+{
+  var n = 1;
+  defer { n += 1; print("block", n); }
+  n = 10;
+}
+// Expect: block 11
+if true {
+  defer { print("if"); }
+}
+// Expect: if
+
+// Every turn of a loop is a block that ends, also by continue and break.
+fun loops() {
+  for i in range(4) {
+    defer { print("leaving", i); }
+    if i == 1 { continue; }
+    if i == 2 { break; }
+    print("body", i);
+  }
+  print("after");
+}
+loops();
+// Expect: body 0
+// Expect: leaving 0
+// Expect: leaving 1
+// Expect: leaving 2
+// Expect: after
+
+// The value of a return is worked out before the deferred blocks run.
+fun value() {
+  var x = 1;
+  defer { x = 2; }
+  return x;
+}
+print(value()); // Expect: 1
+
+// What the block sees is the variable, not a copy of it.
+fun counts() {
+  var log = [];
+  {
+    var n = 0;
+    defer { log->push(n); }
+    n = 5;
+  }
+  return log;
+}
+print(counts()); // Expect: [5]
+
+// Nested: a deferred block can defer.
+fun nested() {
+  defer {
+    defer { print("inner"); }
+    print("outer");
+  }
+  print("body");
+}
+nested();
+// Expect: body
+// Expect: outer
+// Expect: inner
+
+// With try blocks around and inside.
+fun mixed() {
+  for i in range(3) {
+    defer { print("defer", i); }
+    try {
+      defer { print("in try", i); }
+      if i == 0 { continue; }
+      if i == 1 { break; }
+    } else e {
+      print("never");
+    }
+  }
+}
+mixed();
+// Expect: in try 0
+// Expect: defer 0
+// Expect: in try 1
+// Expect: defer 1
+
+// A pair that must not be left open.
+class Canvas {
+  var depth = 0;
+  fun push(self) { self.depth += 1; }
+  fun pop(self) { self.depth -= 1; }
+}
+fun draw(canvas, fail) {
+  canvas->push();
+  defer { canvas->pop(); }
+  if fail { error("cannot draw"); }
+  return canvas.depth;
+}
+var canvas = Canvas();
+print(draw(canvas, false), canvas.depth); // Expect: 1 0
+try { draw(canvas, true); } else e { print(e.message, canvas.depth); } // Expect: cannot draw 0
+
+// In init, which returns the object whatever it does.
+class Thing {
+  var ready = false;
+  fun init(self) {
+    defer { self.ready = true; }
+  }
+}
+print(Thing().ready); // Expect: true
+
+// A function that calls itself as deep as any other.
+fun deep(n) {
+  defer { if n == 0 { print("bottom"); } }
+  if n > 0 { deep(n - 1); }
+}
+deep(5000); // Expect: bottom
+
+// In a fiber the block runs when the fiber gets there.
+var steps = fiber(fun() {
+  defer { print("fiber done"); }
+  yield 1;
+  yield 2;
+});
+print(steps(), steps()); // Expect: 1 2
+print(steps(), done(steps)); // Expect: fiber done
+// Expect: nil true
+
+// defer is a word of the language, but still a name after a dot or as a key.
+var words = [defer = 1];
+print(words.defer); // Expect: 1

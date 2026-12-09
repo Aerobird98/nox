@@ -84,10 +84,12 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `void nox_open_gc(NoxVM *vm)` | The `gc` module. |
 | `void nox_open_time(NoxVM *vm)` | The `time` module. |
 | `void nox_open_utf8(NoxVM *vm)` | The `utf8` module. |
+| `void nox_open_json(NoxVM *vm)` | The `json` module. |
 | `void nox_open_io(NoxVM *vm)` | The `io` module (files). Not opened by `nox_open_libs`. |
 | `void nox_open_os(NoxVM *vm)` | The `os` module (environment, commands). Not opened by `nox_open_libs`. |
 | `void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions)` | Pushes a map of the functions in a table that ends with a `NULL` name. |
 | `NoxType nox_get_module(NoxVM *vm, const char *name)` | Pushes a module that was registered or imported (nil otherwise) and returns its type. |
+| `bool nox_forget_module(NoxVM *vm, const char *name)` | Forgets a module, so the next `import` of it loads it again. False if there is none. |
 | `void nox_register_module(NoxVM *vm, const char *name)` | Pops a value and makes it what `import name;` gives. A map registered so is closed to scripts. The modules `string`, `list`, `map` and `math` also hold the methods of those types. |
 
 ## Running code
@@ -196,7 +198,7 @@ Lists are indexed from 0, negative indexes count from the end; maps take any key
 
 | Function | What it does |
 | --- | --- |
-| `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. |
+| `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. A function named after an operator (`+`, `-`, `*`, `/`, `unary -`, `==`, `<`, `<=`) gives it a meaning for the type. |
 | `void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set)` | Functions called when a script reads a field the shared ones do not have, or assigns to one. |
 
 ## Parents

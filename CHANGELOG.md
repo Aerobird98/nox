@@ -5,6 +5,23 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.62.0 (2026-12-09)
+
+- Add `defer { ... }`: the block runs when the block around it ends, by its end, a `return`, `break` or `continue`, or an error passing through; `defer` is a keyword now
+- Raise `NOX_MAX_TRY`, the `try` blocks and `defer`s open at once, from 256 to 65536, the depth of calls
+
+## 0.61.0 (2026-12-09)
+
+- Add the `json` module: `json.encode(value, indent)` and `json.decode(text)`, opened by `nox_open_libs` or `nox_open_json`
+
+## 0.60.0 (2026-12-09)
+
+- Add `nox_forget_module`: the next `import` of a forgotten module loads it again, for a host that reloads scripts while it runs
+
+## 0.59.0 (2026-12-09)
+
+- Let a userdata type define operators: functions named `+`, `-`, `*`, `/`, `unary -`, `==`, `<` and `<=` in the map given to `nox_set_userdata_fields` are called as those of a class are
+
 ## 0.58.7 (2026-12-09)
 
 - Store the line numbers of the bytecode as runs, not one number a byte: a script of many small functions takes about a seventh less memory

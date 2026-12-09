@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  58
-#define NOX_VERSION_PATCH  7
-#define NOX_VERSION_STRING "0.58.7"
+#define NOX_VERSION_MINOR  62
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.62.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -137,8 +137,8 @@ void nox_print(NoxVM *vm, const char *text);
 /* Define the base library: print(...), read() and error(value). */
 void nox_open_base(NoxVM *vm);
 /* The base library plus type, str, num and assert, and the modules math,
-   string, list, map, gc, time and utf8 (scripts load them with `import math;`
-   etc.). */
+   string, list, map, gc, time, utf8 and json (scripts load them with
+   `import math;` etc.). */
 void nox_open_libs(NoxVM *vm);
 /* The parts nox_open_libs is made of, for a host that wants only some:
    nox_open_core opens the base functions and type, str, num, assert, fiber
@@ -152,6 +152,7 @@ void nox_open_map(NoxVM *vm);
 void nox_open_gc(NoxVM *vm);
 void nox_open_time(NoxVM *vm);
 void nox_open_utf8(NoxVM *vm);
+void nox_open_json(NoxVM *vm);
 /* Two modules nox_open_libs leaves out, because they reach outside the VM:
    io reads, writes, removes and renames files by name, and os reads the
    environment and runs commands. A host that trusts its scripts with that
@@ -186,6 +187,12 @@ void nox_register_module(NoxVM *vm, const char *name);
    the loader, for a module that is neither. For the host to call a
    module's functions or read what it holds. */
 NoxType nox_get_module(NoxVM *vm, const char *name);
+/* Forget the module [name], so that the next `import name;` asks the loader
+   again and runs what it gives: how a host reloads a script that changed
+   on disk while the program runs. Whoever imported the module before keeps
+   the value they got; run those scripts again for them to see the new one.
+   False if there is no such module. */
+bool nox_forget_module(NoxVM *vm, const char *name);
 
 /*
  * Compile and run [source]. [name] identifies the chunk in error messages.
@@ -307,8 +314,13 @@ NoxType nox_get_parent(NoxVM *vm, int index);
    that exist already too: `sprite.name` and `sprite[key]` read from the map
    and give nil for a key it does not have. Usually it holds the functions
    of the type, called as `sprite.move(sprite, 1, 0)`. A script cannot
-   assign to the shared fields through a userdata. [tag] must outlive the
-   VM. False if the value is not a map. */
+   assign to the shared fields through a userdata. A function stored there
+   under the name of an operator gives it a meaning for the type, as in a
+   class: "+", "-", "*", "/", "<" and "<=" are called with both operands
+   when the left one is such a userdata (`a > b` asks `b < a`), "unary -"
+   with the one, and "==" with two different userdata of this tag, which
+   are not equal without it. [tag] must outlive the VM. False if the value
+   is not a map. */
 bool nox_set_userdata_fields(NoxVM *vm, const char *tag);
 /* What each userdata tagged [tag] holds by itself, like the x of a sprite.
    When a script reads a field the shared fields do not have, [get] is

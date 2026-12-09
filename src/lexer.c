@@ -95,6 +95,9 @@ static TokenType identifierType(Lexer *lexer) {
             return checkKeyword(lexer, 1, 4, "atch", TOKEN_MATCH);
         }
         case 'd': {
+            if (lexer->current - lexer->source == 5) {
+                return checkKeyword(lexer, 1, 4, "efer", TOKEN_DEFER);
+            }
             return checkKeyword(lexer, 1, 2, "ef", TOKEN_DEF);
         }
         case 'e': {

@@ -45,6 +45,18 @@ typedef struct sUpvalue {
     bool isConstant;
 } Upvalue;
 
+// A handler the VM has while the code being compiled runs: that of a try
+// block, or that of a defer, which catches an error to run its block and
+// raises it again.
+typedef struct sHandler {
+    bool isDefer;
+    int slot;         // Where the block of a defer is kept, as a closure.
+    int scopeDepth;   // The scope a defer was written in: its block runs when that ends.
+    int handlerJump;  // The OP_TRY of a defer, to patch.
+} Handler;
+
+#define NOX_MAX_HANDLERS 64
+
 // The innermost loop being compiled, for break and continue.
 typedef struct sLoop {
     struct sLoop *enclosing;
@@ -63,7 +75,10 @@ struct sCompiler {
     int lastConstant;  // Offset of the last OP_CONSTANT emitConstant wrote, or -1.
     int jumpTarget;  // The latest offset some jump lands on, or -1.
     int lastReturn;  // Where the code ended after the last return, or -1.
-    int tryDepth;  // How many try blocks enclose the code being compiled.
+    // The try blocks and the defers that enclose the code being compiled,
+    // outermost first: what the VM has a handler for at this point.
+    Handler handlers[NOX_MAX_HANDLERS];
+    int tryDepth;
 
     VM *vm;
     Parser *parser;
@@ -91,6 +106,8 @@ struct sCompiler {
     // The `init` of a class: it returns the object it was given, whatever
     // way it ends, so that making an object is a call of it.
     bool isInit;
+    // The block of a defer, which is compiled as a function of its own.
+    bool isDefer;
 };
 
 typedef enum ePrecedence {
@@ -241,6 +258,7 @@ static void synchronize(Parser *parser) {
             case TOKEN_CONTINUE:
             case TOKEN_MATCH:
             case TOKEN_IMPORT:
+            case TOKEN_DEFER:
             case TOKEN_TRY: {
                 return;
             }
@@ -531,6 +549,36 @@ static void emitLoop(Compiler *compiler, int loopStart) {
     emitByte(compiler, offset & 0xff);
 }
 
+// Leaves the handlers from the innermost down to the one numbered [depth]
+// behind, for code that jumps or returns out of them: each is ended, and
+// the block of a defer is run. Whatever is on the stack stays there. The
+// compiler keeps tracking them, since the code that follows is still inside.
+static void leaveHandlers(Compiler *compiler, int depth) {
+    for (int i = compiler->tryDepth - 1; i >= depth; i--) {
+        emitOp(compiler, OP_END_TRY);
+        if (compiler->handlers[i].isDefer) {
+            emitOp(compiler, OP_GET_LOCAL);
+            emitByte(compiler, (uint8_t)compiler->handlers[i].slot);
+            emitOp(compiler, OP_CALL);
+            emitByte(compiler, 0);
+            emitOp(compiler, OP_POP);
+        }
+    }
+}
+
+// The same before a return, with the value on the stack. The VM drops the
+// handlers of a function that returns by itself, so nothing is needed until
+// there is a defer; then every handler inside the outermost defer is ended
+// in turn, for an error in one deferred block to still run the others.
+static void leaveHandlersToReturn(Compiler *compiler) {
+    for (int i = 0; i < compiler->tryDepth; i++) {
+        if (compiler->handlers[i].isDefer) {
+            leaveHandlers(compiler, i);
+            return;
+        }
+    }
+}
+
 static void emitReturn(Compiler *compiler) {
     if (compiler->isInit) {
         emitOp(compiler, OP_GET_LOCAL);  // self, the first parameter.
@@ -538,6 +586,7 @@ static void emitReturn(Compiler *compiler) {
     } else {
         emitOp(compiler, OP_NIL);
     }
+    leaveHandlersToReturn(compiler);
     emitReturnOp(compiler);
 }
 
@@ -558,6 +607,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->jumpTarget = -1;
     compiler->lastReturn = -1;
     compiler->tryDepth = 0;
+    compiler->isDefer = false;
     compiler->isInit = false;
 
     // Link the compiler in first, so the GC can find the function as soon as
@@ -580,13 +630,57 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     local->identifier.length = 0;
 }
 
+// Ends the defers written in the scopes deeper than [depth], last one first.
+// When the end of the scope cannot be reached, because the code before it
+// returned, only the handlers are written.
+//
+//          OP_END_TRY
+//          <call the block>
+//          OP_JUMP end
+// handler: <call the block>     (the error is on the stack)
+//          OP_RAISE
+//     end:
+static void closeDefers(Compiler *compiler, int depth, bool reachable) {
+    while (compiler->tryDepth > 0) {
+        Handler *handler = &compiler->handlers[compiler->tryDepth - 1];
+        if (!handler->isDefer || handler->scopeDepth <= depth) {
+            break;
+        }
+        int endJump = -1;
+        if (reachable) {
+            leaveHandlers(compiler, compiler->tryDepth - 1);
+            endJump = emitJump(compiler, OP_JUMP);
+        }
+        compiler->tryDepth--;
+
+        patchJump(compiler, handler->handlerJump);
+        int slotCount = compiler->slotCount;
+        compiler->slotCount = handler->slot + 1;
+        adjustSlots(compiler, 1);  // The VM pushes the error.
+        emitOp(compiler, OP_GET_LOCAL);
+        emitByte(compiler, (uint8_t)handler->slot);
+        emitOp(compiler, OP_CALL);
+        emitByte(compiler, 0);
+        emitOp(compiler, OP_POP);
+        emitOp(compiler, OP_RAISE);
+        compiler->slotCount = slotCount;
+
+        if (reachable) {
+            patchJump(compiler, endJump);
+        }
+    }
+}
+
 static ObjFunction *closeCompiler(Compiler *compiler) {
     ObjFunction *function = compiler->function;
 
     // Returning nil, unless the function ends with a return of its own
     // that nothing jumps past.
     int end = function->chunk.code.count;
-    if (compiler->lastReturn != end || compiler->jumpTarget == end) {
+    bool reachable = compiler->lastReturn != end || compiler->jumpTarget == end;
+    // The defers of the function's own block end here.
+    closeDefers(compiler, 0, reachable);
+    if (reachable) {
         emitReturn(compiler);
     }
 
@@ -621,6 +715,7 @@ static void openScope(Compiler *compiler) {
 
 static void closeScope(Compiler *compiler) {
     compiler->scopeDepth--;
+    closeDefers(compiler, compiler->scopeDepth, true);
 
     while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth) {
         if (compiler->locals[compiler->localCount - 1].info >= 0) {
@@ -2299,6 +2394,7 @@ static ParseRule rules[] = {
     {matchExpr, NULL, PREC_NONE},        // TOKEN_MATCH
     {NULL, inOperator, PREC_COMPARISON}, // TOKEN_IN
     {NULL, NULL, PREC_NONE},             // TOKEN_TRY
+    {NULL, NULL, PREC_NONE},             // TOKEN_DEFER
     {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
     {NULL, NULL, PREC_NONE},             // TOKEN_CLASS
     {NULL, isOperator, PREC_COMPARISON}, // TOKEN_IS
@@ -2333,6 +2429,9 @@ static void blockStmt(Compiler *compiler) {
 }
 
 static void returnStmt(Compiler *compiler) {
+    if (compiler->isDefer) {
+        syntaxError(compiler->parser, "Cannot return from a defer block");
+    }
     if (match(compiler->parser, TOKEN_SEMICOLON)) {
         emitReturn(compiler);
     } else {
@@ -2341,6 +2440,7 @@ static void returnStmt(Compiler *compiler) {
         }
         expression(compiler);
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
+        leaveHandlersToReturn(compiler);
         emitReturnOp(compiler);
     }
 }
@@ -2394,10 +2494,9 @@ static void breakStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after 'break'");
 
     Loop *loop = compiler->loop;
+    // The deferred blocks first: they are kept in locals.
+    leaveHandlers(compiler, loop->tryDepth);
     discardLocals(compiler, loop->scopeDepth);
-    for (int i = loop->tryDepth; i < compiler->tryDepth; i++) {
-        emitOp(compiler, OP_END_TRY);
-    }
 
     if (loop->breakCount == UINT8_COUNT) {
         syntaxError(compiler->parser, "Too many breaks in loop");
@@ -2414,10 +2513,9 @@ static void continueStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after 'continue'");
 
     Loop *loop = compiler->loop;
+    // The deferred blocks first: they are kept in locals.
+    leaveHandlers(compiler, loop->tryDepth);
     discardLocals(compiler, loop->scopeDepth);
-    for (int i = loop->tryDepth; i < compiler->tryDepth; i++) {
-        emitOp(compiler, OP_END_TRY);
-    }
 
     // Where the loop goes next is only known at the end of its body.
     if (loop->continueCount == UINT8_COUNT) {
@@ -3386,6 +3484,54 @@ static void classStmt(Compiler *compiler) {
     defineVariable(compiler, global);
 }
 
+// A place for one more handler. When there are too many it is the last one
+// again, after an error.
+static Handler *pushHandler(Compiler *compiler) {
+    if (compiler->tryDepth == NOX_MAX_HANDLERS) {
+        syntaxError(compiler->parser, "Too many try blocks and defers inside one another");
+        compiler->tryDepth--;
+    }
+    return &compiler->handlers[compiler->tryDepth++];
+}
+
+// defer { block }
+//
+// The block runs when the block the defer is written in ends, whichever way
+// that happens: by reaching its end, by a return, break or continue, or by
+// an error passing through. Several run last one first. It is compiled as
+// a function without parameters and kept in a hidden local; an error on
+// the way is caught, the block is run and the error raised again.
+//
+//          OP_CLOSURE block     (a hidden local)
+//          OP_TRY handler
+//          <the rest of the enclosing block>
+//          <see closeDefers>
+static void deferStmt(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    if (compiler->scopeDepth == 0) {
+        syntaxError(parser, "Cannot use 'defer' outside of a block");
+    }
+
+    Compiler blockCompiler;
+    initCompiler(compiler->vm, parser, &blockCompiler, noxCopyString(compiler->vm, "defer", 5));
+    blockCompiler.isDefer = true;
+    int line = parser->previous.line;
+    openScope(&blockCompiler);
+    emitHook(&blockCompiler, NOX_HOOK_CALL, line);
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'defer'");
+    block(&blockCompiler);
+    consume(parser, TOKEN_RIGHT_BRACE, "Unterminated block");
+    emitClosure(compiler, &blockCompiler);
+    addHiddenLocal(compiler);
+
+    int handlerJump = emitJump(compiler, OP_TRY);
+    Handler *handler = pushHandler(compiler);
+    handler->isDefer = true;
+    handler->slot = compiler->localCount - 1;
+    handler->scopeDepth = compiler->scopeDepth;
+    handler->handlerJump = handlerJump;
+}
+
 // try { body } else name { handler }
 //
 // An error raised in the body (or in anything it calls) unwinds the stack to
@@ -3405,7 +3551,8 @@ static void tryStmt(Compiler *compiler) {
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'try'");
     int handlerJump = emitJump(compiler, OP_TRY);
-    compiler->tryDepth++;
+    Handler *handler = pushHandler(compiler);
+    handler->isDefer = false;
     blockStmt(compiler);
     compiler->tryDepth--;
     emitOp(compiler, OP_END_TRY);
@@ -3465,6 +3612,8 @@ static void statementBody(Compiler *compiler) {
         continueStmt(compiler);
     } else if (match(compiler->parser, TOKEN_IMPORT)) {
         importStmt(compiler);
+    } else if (match(compiler->parser, TOKEN_DEFER)) {
+        deferStmt(compiler);
     } else if (match(compiler->parser, TOKEN_TRY)) {
         tryStmt(compiler);
     } else if (match(compiler->parser, TOKEN_MATCH)) {

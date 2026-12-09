@@ -169,6 +169,61 @@ static int pointSet(NoxVM *vm, int argc) {
     return 0;
 }
 
+// point + point and point + number: an operator of the type.
+static int pointAdd(NoxVM *vm, int argc) {
+    Point *a = (Point *)nox_check_userdata(vm, 1, "Point");
+    if (a == NULL) {
+        return 0;
+    }
+    double x, y;
+    if (nox_is_number(vm, 2)) {
+        x = y = nox_to_number(vm, 2);
+    } else {
+        Point *b = (Point *)nox_check_userdata(vm, 2, "Point");
+        if (b == NULL) {
+            return 0;
+        }
+        x = b->x;
+        y = b->y;
+    }
+    Point *sum = (Point *)nox_new_userdata(vm, sizeof(Point), "Point", finalizePoint);
+    sum->x = a->x + x;
+    sum->y = a->y + y;
+    return 1;
+}
+
+static int pointNegate(NoxVM *vm, int argc) {
+    Point *a = (Point *)nox_check_userdata(vm, 1, "Point");
+    if (a == NULL) {
+        return 0;
+    }
+    Point *result = (Point *)nox_new_userdata(vm, sizeof(Point), "Point", finalizePoint);
+    result->x = -a->x;
+    result->y = -a->y;
+    return 1;
+}
+
+static int pointEqual(NoxVM *vm, int argc) {
+    Point *a = (Point *)nox_check_userdata(vm, 1, "Point");
+    Point *b = (Point *)nox_check_userdata(vm, 2, "Point");
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    nox_push_bool(vm, a->x == b->x && a->y == b->y);
+    return 1;
+}
+
+// Points are ordered by their x.
+static int pointLess(NoxVM *vm, int argc) {
+    Point *a = (Point *)nox_check_userdata(vm, 1, "Point");
+    Point *b = (Point *)nox_check_userdata(vm, 2, "Point");
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    nox_push_bool(vm, a->x < b->x);
+    return 1;
+}
+
 // length(point): a function of the type, reading the point's own fields.
 static int pointLength(NoxVM *vm, int argc) {
     Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
@@ -472,6 +527,46 @@ static void testUserdata(void) {
     CHECK(nox_eval(vm, "script", "q.z;") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] A point has no field 'z'.\n[trace script:1]\n") != NULL);
 
+    // Operators: functions of the shared fields named after the sign, as
+    // in a class. The left operand's type is asked.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var a = Point(1, 2); var b = Point(10, 20); try { a + b; } else e { print(e.kind, e.message); } print(a == b, a != b, a == a);") == NOX_OK);
+    CHECK(strcmp(output, "type Point has no operator '+'\nfalse true true\n") == 0);
+    nox_get_global(vm, "q");
+    nox_get_parent(vm, -1);
+    nox_pop(vm, 2);
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointLength, "length");
+    nox_set_field(vm, -2, "length");
+    nox_push_cfunction(vm, pointAdd, "+");
+    nox_set_field(vm, -2, "+");
+    nox_push_cfunction(vm, pointNegate, "-");
+    nox_set_field(vm, -2, "unary -");
+    nox_push_cfunction(vm, pointEqual, "==");
+    nox_set_field(vm, -2, "==");
+    nox_push_cfunction(vm, pointLess, "<");
+    nox_set_field(vm, -2, "<");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script",
+                   "var c = a + b; print(c.x, c.y); c = a + 5; print(c.x, c.y); c += b; print(c.x, c.y);\n"
+                   "c = -a; print(c.x, c.y);\n"
+                   "print(a == Point(1, 2), a != Point(1, 2), a == b, a != b, a == 1, a != nil, a == [=]);\n"
+                   "print(a < b, a > b, b > a, 1 < 2 < 3);\n"
+                   "try { a - b; } else e { print(e.kind, e.message); }\n"
+                   "try { a <= b; } else e { print(e.message); }\n"
+                   "try { 1 + a; } else e { print(e.message); }\n"
+                   "try { a + \"x\"; } else e { print(e.kind); }\n"
+                   "var sum = Point(0, 0); for i in range(1000) { sum = sum + Point(i, 1); } print(sum.x, sum.y);") == NOX_OK);
+    CHECK(strcmp(output, "11 22\n6 7\n16 27\n-1 -2\ntrue false false true false true false\ntrue false true true\n"
+                         "type Point has no operator '-'\nPoint has no operator '<='\nOperands must be numbers (global 'a' is a userdata)\nargument\n499500 1000\n") == 0);
+    // A userdata of a type without fields is compared and refused as before.
+    nox_new_userdata(vm, 8, "Bare", NULL);
+    nox_set_global(vm, "bare");
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(bare == bare, bare == a, a == bare); try { bare + 1; } else e { print(e.message); }") == NOX_OK);
+    CHECK(strcmp(output, "true false false\nOperands must be numbers (global 'bare' is a userdata)\n") == 0);
+
     // The host's own reads see the shared fields only.
     nox_get_global(vm, "q");
     CHECK(nox_get_field(vm, -1, "length") == NOX_TYPE_FUNCTION);
@@ -491,7 +586,7 @@ static void testUserdata(void) {
 
     // ...and the rest when the VM is freed.
     nox_free(vm);
-    CHECK(finalized == 20302);
+    CHECK(finalized == 22311);
 }
 
 // sum(list): adds up the numbers of a list, iterating with nox_next.
@@ -1244,6 +1339,11 @@ static int loads = 0;
 
 static bool memoryLoader(NoxVM *vm, const char *name) {
     loads++;
+    if (strcmp(name, "greet") == 0 && loads > 1) {
+        // The file changed on disk since it was first loaded.
+        nox_push_string(vm, "return [say = fun(who) { return \"hello \" .. who; }];");
+        return true;
+    }
     if (strcmp(name, "greet") == 0) {
         nox_push_string(vm, "var greeting = \"hi\"; return [say = fun(who) { return greeting .. \" \" .. who; }];");
         return true;
@@ -1273,6 +1373,21 @@ static void testImport(void) {
     CHECK(strcmp(output, "hi nox\n") == 0);
     CHECK(nox_eval(vm, "t", "import greet;") == NOX_OK);
     CHECK(loads == 1);  // Cached.
+
+    // A forgotten module is loaded again by the next import. A script that
+    // holds the old one keeps it.
+    CHECK(nox_eval(vm, "t", "import greet; var old = greet;") == NOX_OK);
+    CHECK(nox_forget_module(vm, "greet"));
+    CHECK(!nox_forget_module(vm, "greet"));
+    CHECK(!nox_forget_module(vm, "never_loaded"));
+    CHECK(nox_get_module(vm, "greet") == NOX_TYPE_NIL);
+    nox_pop(vm, 1);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "import greet; print(greet.say(\"nox\"), old.say(\"nox\"));") == NOX_OK);
+    CHECK(strcmp(output, "hello nox hi nox\n") == 0);
+    CHECK(loads == 2);
+    CHECK(nox_eval(vm, "t", "import greet;") == NOX_OK);
+    CHECK(loads == 2);
 
     CHECK(nox_eval(vm, "t", "import nothing;") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Cannot find module 'nothing'.") != NULL);

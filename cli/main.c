@@ -300,7 +300,7 @@ static bool isBlank(const char *text) {
 
 /* Coloring Nox source */
 
-static const char *const keywords[] = {"and", "break", "class", "continue", "def", "else", "false", "for",
+static const char *const keywords[] = {"and", "break", "class", "continue", "def", "defer", "else", "false", "for",
                                        "fun", "if", "import", "in", "is", "match", "nil", "not",
                                        "or", "return", "true", "try", "var", "yield", NULL};
 
