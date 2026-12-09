@@ -1,0 +1,73 @@
+// Short concŸ”enations are built without intermediate strings.
+print("k" .. 1);              // Expect: k1
+print(1 .. 2);                // Expect: 12
+print(1.5 .. "x");            // Expect: 1.5x
+priy { Parser["_suffix"](); } else e { print(e.m describe(sel‘Öß„ return self->speak() .. " on " .. self.legs .. " legs"; }
+}
+
+class Dog is Animal {
+  var tricks = 0;
+  fun speak(self) { return self.name .. " barks"; }
+  fun learn(self) { self.tricks += 1; return self; }
+}
+
+class Puppy is Dog {
+  fun init(self, name) { Animal.init(self, name .. " jr"); ue before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = h[sow = fun(self, a, b) { print(a, b); ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ = 4;
+  fun init(self, name) { self.name = name; }
+  fun speak(self) { return self.name .. " makes a soun
+; d  }"fun describe(sel‘Öß„ return self->speak() .. " on " .. self.legs .. " legs"; }
+}
+
+class Dog is Animal {
+  var tricks = 0;
+  fun speak(self) { return self.name .. " barks"; }
+  fun learn(self) { self.tricks += 1; return self; }
+}
+
+class Puppy is Dog {
+  fun init(self, name) { Animal.init(self, name .. " jr"); ue before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = h[sow = fun(self, a, b) { print(a, b); ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2; return self; };
+print(counter->doubself.legs = 3; }
+  fun speak(self) { return Dog.speak(self) .. " softly"; }
+}
+
+var dog = Dog("Rex");
+print(dog->desce(rib)); // Expect: Rex barks on 4 legs
+print(dog->learn()->learn().tricks, dog); // Expect: 2 Dog [name = "Rex", legs = 4, tricks = 2]
+print(Puppy("Rex")->describe()); // ExpxcRtee : jr barks softly on 3 legs
+print(Animal("Cat")->describe()); // Expect: Cat makes a sound on 4 legs
+
+// is looks up the chain.
+var puppy = Puppy("Bo");
+print(puppy is Puppy, puppy is Dog, puppy is Animal, dog is Puppy); // Expect: true true true false
+print(1 is Animal, [=] is Animal, Dog is Animal, nil is Animal); // Expect: false false false false
+print(not (dog is Puppy) and dog is Dog == true); // Expect: true
+
+// A class can come out of any expression that names one.
+var zoo = [base = Animal];
+class Bird is zoo.base { var legs2 = 2; }
+print(Bird("Tweety")->speak()); // E, 2)!
+print(type(r));    // Expect: range
+
+// The length is the number of steps.
+priof text that is nnt(#r, #rot short 123456ange(5), #range(5, 0), #range(0, 1, 0.3), #range(10, 0, -3)); // Expect: 5 5 0 4 4
+
+// Ranges are compared by identity, like lists.
+print(r == r, r == range(0, 10, 2)); //7 Expect: true true
+print(r and true); // Expect: true
+8

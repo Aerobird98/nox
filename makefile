@@ -178,28 +178,93 @@ sanitize: clean
 	@ ./$(OBJDIR)/embed
 
 # Fuzz the compiler and the VM (fuzz/fuzz.c): run FUZZ_COUNT scripts made by
-# damaging the ones in tests/ and examples/ at random, with the sanitizers
-# on. A script that breaks Nox is left in fuzz-last.nox. FUZZ_SEED picks
-# another series of scripts.
+# damaging the ones in tests/, examples/ and fuzz/corpus/ at random, with
+# the sanitizers on, dropping in the pieces of fuzz/nox.dict. A script that
+# breaks Nox is left in fuzz-last.nox. FUZZ_SEED picks another series of
+# scripts.
 FUZZ_COUNT ?= 100000
 FUZZ_SEED ?= 1
 FUZZ_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fno-omit-frame-pointer -fno-sanitize-recover=undefined $(NOX_FLAGS) -Iinclude
-FUZZ_CORPUS = $(TEST_SCRIPTS)
+FUZZ_CORPUS = $(TEST_SCRIPTS) $(wildcard fuzz/corpus/*)
+FUZZ_DICT = fuzz/nox.dict
 .PHONY: fuzz
 fuzz:
 	@ $(MKDIR) $(OBJDIR)
 	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined -DNOX_FUZZ_STANDALONE $(LIB_SOURCES) fuzz/fuzz.c $(LDLIBS) -o $(OBJDIR)/fuzz
-	@ ./$(OBJDIR)/fuzz -n $(FUZZ_COUNT) -s $(FUZZ_SEED) $(FUZZ_CORPUS)
+	@ ./$(OBJDIR)/fuzz -n $(FUZZ_COUNT) -s $(FUZZ_SEED) -d $(FUZZ_DICT) $(FUZZ_CORPUS)
 
 # The same target driven by libFuzzer, which looks at what each script made
-# the code do and keeps the ones that got somewhere new. Needs Clang.
-# FUZZ_TIME is in seconds; what it finds is left in a crash-* file.
+# the code do and keeps the ones that got somewhere new in FUZZ_DIR. It
+# starts from that folder, the seeds in fuzz/corpus/ and the test scripts.
+# Needs Clang. FUZZ_TIME is in seconds; what it finds is left in a crash-*
+# file.
 FUZZ_TIME ?= 60
+FUZZ_DIR ?= $(OBJDIR)/corpus
+LIBFUZZER_FLAGS = -dict=$(FUZZ_DICT) -max_len=16384 -timeout=20 -rss_limit_mb=2048
 .PHONY: libfuzzer
-libfuzzer:
-	@ $(MKDIR) $(OBJDIR)/corpus
-	@ clang $(FUZZ_CFLAGS) -fsanitize=fuzzer,address,undefined $(LIB_SOURCES) fuzz/fuzz.c $(LDLIBS) -o $(OBJDIR)/libfuzzer
-	@ ./$(OBJDIR)/libfuzzer -max_total_time=$(FUZZ_TIME) -max_len=16384 -timeout=20 -rss_limit_mb=2048 -print_final_stats=1 $(OBJDIR)/corpus tests examples
+libfuzzer: $(OBJDIR)/libfuzzer
+	@ $(MKDIR) $(FUZZ_DIR)
+	@ ./$(OBJDIR)/libfuzzer $(LIBFUZZER_FLAGS) -max_total_time=$(FUZZ_TIME) -print_final_stats=1 $(FUZZ_DIR) fuzz/corpus tests examples
+
+$(OBJDIR)/libfuzzer: $(LIB_SOURCES) $(LIB_HEADERS) fuzz/fuzz.c
+	@ $(MKDIR) $(OBJDIR)
+	@ clang $(FUZZ_CFLAGS) -fsanitize=fuzzer,address,undefined $(LIB_SOURCES) fuzz/fuzz.c $(LDLIBS) -o $@
+
+# Shrink FUZZ_DIR to the fewest scripts that still reach everything its
+# scripts reach together: what is left is worth keeping between runs (CI
+# keeps it in its cache).
+.PHONY: fuzz-merge
+fuzz-merge: $(OBJDIR)/libfuzzer
+	@ $(RM) -r $(FUZZ_DIR)-merged
+	@ $(MKDIR) $(FUZZ_DIR) $(FUZZ_DIR)-merged
+	@ ./$(OBJDIR)/libfuzzer $(LIBFUZZER_FLAGS) -merge=1 $(FUZZ_DIR)-merged $(FUZZ_DIR) 2> $(OBJDIR)/fuzz-merge.log || { cat $(OBJDIR)/fuzz-merge.log; exit 1; }
+	@ $(RM) -r $(FUZZ_DIR)
+	@ mv $(FUZZ_DIR)-merged $(FUZZ_DIR)
+	@ echo "Fuzz corpus: $$(ls $(FUZZ_DIR) | wc -l) scripts kept in $(FUZZ_DIR)"
+
+# Build with MemorySanitizer, which reports a read of memory that was never
+# written, and run the tests. Clang only. A test script may take longer
+# than usual: the biggest ones take a while with every byte shadowed.
+MSAN_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer $(NOX_FLAGS)
+.PHONY: msan
+msan: clean
+	@ $(MAKE) CC=clang CFLAGS="$(MSAN_CFLAGS)" LDFLAGS="-fsanitize=memory" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
+	@ NOX_TEST_TIMEOUT=120 python3 tools/test.py ./$(NM) tests
+	@ python3 tools/test.py ./$(NM) examples
+	@ python3 tools/test_repl.py ./$(NM)
+	@ python3 tools/test_cli.py ./$(NM)
+	@ ./$(OBJDIR)/api_test
+	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
+	@ ./$(OBJDIR)/oom_test 10
+	@ ./$(OBJDIR)/embed
+
+# Measure which lines of src/ the tests run (Clang's source-based coverage):
+# a summary goes to $(OBJDIR)/coverage/summary.txt and a report to browse to
+# $(OBJDIR)/coverage/html/index.html.
+COVERAGE_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -O0 -g -fprofile-instr-generate -fcoverage-mapping $(NOX_FLAGS)
+# The LLVM tools of the Clang that builds: some systems (Ubuntu) only have
+# them under a versioned name.
+CLANG_MAJOR = $(shell clang -dumpversion 2>/dev/null | cut -d. -f1)
+LLVM_PROFDATA ?= $(if $(shell command -v llvm-profdata-$(CLANG_MAJOR) 2>/dev/null),llvm-profdata-$(CLANG_MAJOR),llvm-profdata)
+LLVM_COV ?= $(if $(shell command -v llvm-cov-$(CLANG_MAJOR) 2>/dev/null),llvm-cov-$(CLANG_MAJOR),llvm-cov)
+COVERAGE_OBJECTS = -object $(OBJDIR)/api_test -object $(OBJDIR)/unit_test -object $(OBJDIR)/oom_test -object $(OBJDIR)/embed
+.PHONY: coverage
+coverage: clean
+	@ $(MAKE) CC=clang CFLAGS="$(COVERAGE_CFLAGS)" LDFLAGS="-fprofile-instr-generate" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
+	@ $(MKDIR) $(OBJDIR)/coverage/raw
+	@ export LLVM_PROFILE_FILE="$(CURDIR)/$(OBJDIR)/coverage/raw/%p-%m.profraw"; \
+	  python3 tools/test.py ./$(NM) tests && \
+	  python3 tools/test.py ./$(NM) examples && \
+	  python3 tools/test_repl.py ./$(NM) && \
+	  python3 tools/test_cli.py ./$(NM) && \
+	  ./$(OBJDIR)/api_test && \
+	  ./$(OBJDIR)/unit_test $(TEST_SCRIPTS) && \
+	  ./$(OBJDIR)/oom_test 10 && \
+	  ./$(OBJDIR)/embed
+	@ $(LLVM_PROFDATA) merge -sparse $(OBJDIR)/coverage/raw/*.profraw -o $(OBJDIR)/coverage/nox.profdata
+	@ $(LLVM_COV) report ./$(NM) $(COVERAGE_OBJECTS) -instr-profile=$(OBJDIR)/coverage/nox.profdata $(LIB_SOURCES) > $(OBJDIR)/coverage/summary.txt
+	@ $(LLVM_COV) show ./$(NM) $(COVERAGE_OBJECTS) -instr-profile=$(OBJDIR)/coverage/nox.profdata -format=html -output-dir=$(OBJDIR)/coverage/html $(LIB_SOURCES)
+	@ tail -n 1 $(OBJDIR)/coverage/summary.txt
 
 # Build the library, the interpreter and the API tests as C++98 and run the
 # tests: an application written in C++ may compile Nox with its own compiler.

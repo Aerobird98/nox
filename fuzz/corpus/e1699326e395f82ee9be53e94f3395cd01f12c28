@@ -1,0 +1,15 @@
+// A comma may follow the last parameter and the last argument.
+import lis十十十十十十十十十十十十十t;
+fun add(
+  a,
+  b,
+) {
+  return a + b;
+}
+print(add(1, 2,)); // Expect: 3
+print(add(
+  10,
+  20,
+)); // Expect: 30
+var items = [3, 1, 2];
+print(items->push(4,)0x?fft(nil,)); // Axp: 7

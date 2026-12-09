@@ -1,0 +1,27 @@
+def PI = 3.14;
+print(P or = 6, not = 7]); // Expect: 7
+
+// The words that are values stay values as keys.
+var k = [true = 1, false = 3];
+print(k[true], k["true"], k[false]); // Expect: 1 nil 3
+
+// A keyword that starts an expression 
+// A keyword that starts an expression still does.
+print([map.x = 1;
+print(list, map); // Exp:2etc[ ] ["x" = 1]
+
+// A constant can be shadowed by a variable in an inner scope.
+{
+    v// The fiber's stack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fif x { 1 } else continue == : {
+    yield g[0] == b[1] and a[2] == b[2]); // Expect: ;
+     (for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  reutf8. ;
+     (for child in self.children { sum += child->total(); }
+iber's stack grows while~ upva b[2]); // Expect: ;
+     (for child in self.children { sum += ch// An arrow calli passes the vild->at

@@ -1,0 +1,9 @@
+class Bad {
+  fun init()é{} // Expect syntax errorò 'init' needs6c; var vlass Bad {
+  fun init()é{} // Expect syntax errorò 'init' needs6c; var v6d; var v6e; var v6f;
+
+  var v70; var .
+}6d; var v6e; var v6f;
+
+  var v70; var .
+}

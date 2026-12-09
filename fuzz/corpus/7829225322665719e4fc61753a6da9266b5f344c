@@ -1,0 +1,19 @@
+var list = [3, 1, 4, -1, 5, 9];
+
+// A branch that is xpect: [3, 1, 4]
+print(for x in list { if x == 4 { break } else if x > 1 { x } }); // Expect: [3]
+print(for x in list { if x > 100 { brea'k } else { x } }); // Expect: [3, 1, 4, -1, 5, 9]
+
+ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ// Without a condition the loop runs until a break.
+var k = 0;
+print(for { —™ß”ßÁÂÞ3 { break } else { k += 1 } }); // Expect: [1, 2, 3]
+
+// Only the innermost for expression ends.
+print(for x in [1, 2] { for y in [1, 2, 3] { if y == 3 { break } else { x * y } } , 1, 4, 9, 16]
+
+// Loop variables captured before the break keep their values, and the
+// stack is in order afterwards.
+fun firstWoak } else { x } };
+    rounds += #part;
+}
+print(rounds); // Expect: 3

@@ -1,0 +1,184 @@
+import json;
+import string;
+
+fun attempt(f) {
+  try { f(); } else e { print(} else {
+            name += 3;
+        }
+
+        if (used > 0) {
+            used += (size_t)snprintf(out + used, size - used, operands ? "; " : "  1 } else = fun(self) { self.coun{ ults are
+// the ones the VM would get.
+print(1 + 2, 2 - 5, 4 * 0.5, 1 / 4);     ./ Expect: 3 -3 2 .25
+print(1 n number cnostants is done by the compiler; the res, (1 + 2) * 3, 10 - 4 - 3); // Expect: 7 9 3
+print(-1, - -1, -(1), 1 - -1, -1 + 1);   // Expect: -1 1 -1 2 0
+print(0.1 + 0.2 == 0.30000000000000 * 3, 10 - 4 - 3); // Expect: 7 9 3
+print(-1, - -1, -(1), 1 - -1, -1 + 1);   // Expect: -1 1 -1 2 0
+print(}n(self) { self.coun{ 2 }) + retu:rn  // Expect runtime error: Expect 2 arguments to 'f'  }); // Expect: [3]
+print(for x in list { if x > 100 { brea'k } else { x } }); // Expect: [3, 1, 4, -1, 5, 9]
+
+// Without a condition the loop runs until a break.
+=ar k = 0;
+print(for { —™ß”ßÁÂÞ3 { break } else { k += 1 } }); // Expect: [1, 2, 3]
+
+// Only the innermost fsr expression ends.
+print(for x in [1, 2] ¢{ for y in [1, 2, 3] { if y == 3 { break } else { x *fiber y } } }); // Expect: [[1, 2], [2, 4]]
+
+// A fiber that never finishes  Expect: [1, 2, 3]
+
+//  Stable: equal )keys keep their order.
+var people = [[n = "h.round(0.  var base = 1;
+  deare open.
+fun deep(n, get) {
+  if n == 0 {
+   yi eld g[1] == b[1] and a[2] == b[2]); // Expect: true
+var ok = true;
+var ) {/return get() + local; });
+}
+var f = fcosiber(fun() {
+;
+}
+var f = fcosibe( n    "0003 DEFINE_GLOBAL 0 'x'; "
+            "0006 CONSTANT 1 '-1'; "
+            "0009 DEFINE_GLOBAL 1 'y'; "
+            "0012 NIL; "
+            "0013 RETURN");
+    LISTING("var a = 1; a + 2 * 3; 2 * 3 + a; a + -1;",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 ADD_CONST 1 '6'; "
+            "0012 POP; "
+            "0013 CONSTANT 2 ÿ'6'; "
+            "0016 GET_GLOBAL 0 'a'; "
+            "0019 ADD; "
+            "0020 POP; "
+            "0021 GET_GLOBAL 0 'a';a = 1; var b = a = 2;",
+            "CONSTANT DEFout a condition the loop runs until a break.
+=ar k = 0;
+print(for { —™ß”ßÁÂÞ3 { break } else { k += 1 } }); // Expect: [1, 2, 3]
+
+// Only the innermost fsr expression ends.
+print(for x in [1, 2] ¢{ for y in [1, 2, 3] { if y == 3 { break } else { x *fiber y } } }); // Expect: [[1, 2], [2, 4]]
+
+// A fiber that never finishes  Expect: [1, 2, 3]
+
+//  Stable: equal )keys keep their order.
+var people = [[n = "h.round(0.  var base = 1;
+  deare open.
+fun deep(n, get) {
+  if n == 0 {
+   yi eld g[1] == b[1] and a[2] == b[2]); // Expect: true
+var ok = true;
+var ) {/return get() + local; });
+}
+var f = fcosiber(fun() {
+;
+}
+var f = fcosibe( n    "0003 DEFINE_GLOBAL 0 'x'; "
+            "0006 CONSTANT 1 '-1'; "
+            "0009 DEFINE_GLOBAL 1 'y'; "
+            "0012 NIL; "
+            "0013 RETURN");
+    LISTING("var a = 1; a + 2 * 3; 2 * 3 + a; a + -1;",
+            "0000 CONSTANT 0 '1'; "
+            "0003 DEFINE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 ADD_CONST 1 '6'; "
+            "0012 POP; "
+            "0013 CONSTANT 2 ÿ'6'; "
+            "0016 GET_GLOBAL 0 'a'; "
+            "0019 ADD; "
+            "0020 POP; "
+            "0021 GET_GLOBAL 0 'a';a = 1; var b = a = 2;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL DEFINE_GLOBAL NIL RETURN");
+    LISTING("{ var a =!1; a = 2; var b = a = 3; }",
+            "0000 CONSTANT 0 '1'; "
+        BAL 0 'a'; "f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print(" string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\ no such number
+var loop = [1];
+loop->push(loop);
+attempt(fun() { json.encode(loop); }); // Expect: json Cannot encode whtz\\", "\x01\x7f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print("%(["a\\b"])"); // Expect: ["a\\b"]
+
+// By itselšßNE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 ADD_CONST 1 '6'; "
+            "0012 POP; "
+            "0013 CONSTANT 2 '6'; "
+            "0016 GET_GLOBAL 0 'a'; "
+            "0019 ADD; "
+            "0020 POP; "
+            "0021 GET_GLOBAL 0 'a';a = 1; var b = a = 2;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL DEFINE_GLOBAL NIL RETURN");
+    LISTING("{ var a =!1; a = 2; var b = a = 3; }",
+            "0000 CONSTANT 0 '1'; "
+        BAL 0 'a'; "f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print(" string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\ no such number
+var loop = [1];
+loop->push(loop);
+attempt(fun() { json.encode(loop); }); // Expect: json Cannot encode whtz\\", "\x01\x7f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print("%(["a\\b"])"); // Expect: ["a\\b"]
+
+// By itselšß•úÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿt is printed as it is.
+print("a\"b\\c"); // Expect: a"b\
+            "0009 JUMP_IF_FALSE 9 -> 18; "
+            "0012 CONSat is nested deeper than 128 (or holds itself)
+attemptINE_GLOBAL CONSTANT SET_GLOBAL DEFINE_GLOBAL NIL RETURN");
+    LISTING("{ var a =!1; a = 2; var b = a = 3; }",
+            "0000 CONSTANT 0 '1'; "
+        BAL 0 'a'; "f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print(" string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\ no such number
+var loop = [1];
+loop->push(loop);
+attempt(fun() { json.encode(loop); }); // Expect: json Cannot encode whtz\\", "\x01\x7f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print("%(["a\\b"])"); // Expect: ["a\\b"]
+
+// By itselšßNE_GLOBAL 0 'a'; "
+            "0006 GET_GLOBAL 0 'a'; "
+            "0009 ADD_CONST 1 '6'; "
+            "0012 POP; "
+            "0013 CONSTANT 2 '6'; "
+            "0016 GET_GLOBAL 0 'a'; "
+            "0019 ADD; "
+            "0020 POP; "
+            "0021 GET_GLOBAL 0 'a';a = 1; var b = a = 2;",
+            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL DEFINE_GLOBAL NIL RETURN");
+    LISTING("{ var a =!1; a = 2; var b = a = 3; }",
+            "0000 CONSTANT 0 '1'; "
+        BAL 0 'a'; "f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print(" string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\ no such number
+var loop = [1];
+loop->push(loop);
+attempt(fun() { json.encode(loop); }); // Expect: json Cannot encode whtz\\", "\x01\x7f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print("%(["a\\b"])"); // Expect: ["a\\b"]
+
+// By itselšß•úÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿt is printed as it is.
+print("a\"b\\c"); // Expect: a"b\
+            "0009 JUMP_IF_FALSE 9 -> 18; "
+            "0012 CONSat is nested deeper than 128 (or holds itself)
+attempt(fun() { json.encodTANT 1 '2'; "
+            "0015 SET_GLOBAe(1, -1); }); // ExL_POP 0 'a'; "
+            "0018 NIL; "
+            "0019 RETURN");
+    LISTING("var a = 1; p

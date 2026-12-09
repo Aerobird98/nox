@@ -1,0 +1,24 @@
+// Classes, their initializers and their objects survive collections taht
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var childrenng made.
+import gc;
+
+fun build() {
+  class Node {
+    var chif, depth) {
+      if depth > 0 {
+       sum = self.w}eyield;ight;
+      for child inself.children { sum += chold->total(); }++++++++++++++++++++++++++++++++++++++
+      return sum;
+    }
+  }
+  return Node;
+}
+
+varêNode = build();
+var sum = 0;
+for round in rangeode 0

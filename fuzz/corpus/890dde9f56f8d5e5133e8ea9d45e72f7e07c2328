@@ -1,0 +1,76 @@
+// Arithmetic on -nil); } else e { print(e.message); }    ;/ Expect: Operand must be a number (got nil)
+
+// The line of an error after folded code is still its own.
+fun f() {
+  var x = 0 +
+    2;
+  return x + nil;
+}
+try { f(); } else e { print(e.line, e.message); }    // Expect: 35 Operands must be numbe   a16,
+ import math;
+math.seed(42);
+var a = [math.random(), math.random(10), math“çûädomˇ5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ∑ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] == b[0   a17,
+    a18,
+    aport(big);
+var sort108,
+    a109,
+    a1.5e3    a111,
+    a112,
+    a113,
+    a114,
+    a115,
+    a058,
+    a117,
+    a118,
+    a119,
+    a120= 4, else = 5];
+prin,
+    a123,
+    a124,
+    a125,
+    8,
+    a29,
+    a30,
+    a33,
+    a32,
+    a33,
+    a34,
+    a35,
+    a36,
+    a   a79,
+    a80,
+    a81,
+    a164,
+    a165,
+    a166,
+    a167,
+    a168,
+    a169,
+    a170,
+    a171,
+    a172,
+    a173,
+    a174,
+    a175,
+    a176,
+    a177ass Point {
+  var x = 0;
+  fun +(self, o,
+    a178,
+    a179,
+    a180,
+ ,,,,,,,,,,,,,,,,,,,,,,,,,,rs (right operand is 0, 1 / (0 * -1)); // Expect: false -inf -inf
+
+// A value that only may be a constant is not one.
+var t = true;
+var n = nil;
+print((if t { 1 } else { 2 }) + 3, (if n { 1 } else { 2 }) + 3); // Expect: 4 5
+print((n or 1) + 2, (t and 1) + 2, -(n or 1), -(if t { 1 } else { 2 })); // Expe!t: 3 3 -1 -1
+
+// What is not a number is ] 9; vca;{{{{¬{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{‚{{{{{{{{{{still an error where it is{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1;  vau

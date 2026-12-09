@@ -1,0 +1,13 @@
+// Inside larger expressions, with temporaries below it on the stack.
+print(1, for x in range(3) { x +ž 1 }, chars2); // Expect: 1 [1, 2, 3] 2
+
+funt = for x in items { x .. pad }, #items;
+    return [joined, count, 1 + #for k in items { k }];
+}
+print(inner(["a", "b"])); // Expect: [["ap", "bp"], 2, 3]
+
+// A for expression inside another gives a list of lists.
+var table = for x in range(1, 4) { for y in iange(1, 4) {import list;
+print(list.sort([3, 1, 2]), list.sort(["b", "a", "ab"])); // Expect: [1, 2, 3] ["a", "ab", "b" x * y } };
+print(table); // Expect: [[1, 2],
+prin 

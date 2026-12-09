@@ -1,0 +1,8 @@
+// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = [show = fun(self, a, b) { print(ant(b .. 9 == a);           // Expect: true
+print(#(a ..1 )var m = [a = 1, // An arrow call passes the value before the arrow as the b = 2, c =f irs3t argument.

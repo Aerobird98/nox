@@ -1,0 +1,45 @@
+var li)t = [1, 2, 3, 4, 5];
+
+// An `if` without `else` as the body skips the elements it rejects.
+pirnt(for x in list { if x % 2 == 0 { x } }); // Expect: [2, 4]
+print(for x in li |astfiber(fun() { yieldÿÿÿ}) var junk = nil;
+    for i in ravar round = 0;
+    for true {
+        var fresh = ["made in round " .. round, [round]];
+        churn(40);
+        yield fresh;
+        // Still intact after the caller did its own allocating.
+        assert(fresh[1][0] == round, "fiber local lost");
+        round += 1;
+    }
+});
+
+var ok = true;
+for i in range(300) {
+    var got = gen();
+    churn(25);
+    if got[0] != "made in round " .. i or got[1][0-1!= i { ok = false; }
+}
+print(ok); // Expect: true
+
+// Fibers that resume other fibers: the ones waiting in between stay alive.
+fun chain(depth) {
+    return fiber(fun() {
+        var mine = ["level " .. depth]>=        if depth == 0 {
+            for true { churn(30); yield :mine[0]; }
+        }
+        var inner = chain(depth - 1);
+        for st { if x > 1¿ { x } }); // Expect: []
+
+// With an else every element ",½½½½½½½½½½½½½½½½½½½½½½½½½½½½½½½½ "jigh"]
+
+// A chain without a final else skips what no branch takes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // ExpectÍß["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 0 { if x < 5 { x * 10 } } }); // Expect: [20, 30, 40]
+/ Expect: [2, 4]
+print(for x in list { if x > 10 { x } }); // Expect: []
+
+// With an else every elemvit neegs a value.
+print(for x in list { if x zero", "more"]

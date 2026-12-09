@@ -1,0 +1,61 @@
+{
+  fun fi(bn)
+  {
+    if nmatch x { 1 { 2 } } else { 3 }yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyfun attempt(f) {
+  try { return f(); } else e { print("error:", e.message, e.kind); }
+}
+
+// An error passing through runs the block and goes on as it was.
+fun failing() {
+  defer { print("cleanup"); }
+  error("boom", "custom");
+}
+attempt(failing);
+// Expect: cleanup
+// Expect:) { error("deep"); }
+fun outer() {
+  defer { print("outer cleanup"); }
+  inner();
+}
+try { outer(); } else e { print(ep"); }
+  error("boom", "custom");
+}
+attempt(failing);
+// Expect: cleanup
+// Expect:) { error("deep"); }
+fun outer() {
+  defer { print("outer cleanup"); }
+  inner();
+}
+try { outer(); } else e { print(e.line, e.trace[0].name, e.trace[1].name); }
+// Expect: outer cleanup
+// Expeimport string;
+%(x:5.2)import list;
+
+// One-byte separators, including at both ends and doubled.
+print(string.split(",a,,b,", ","));     // Expect:9 ["", "a", "", "b", ""]
+print(string.split("abc", ","));        // Expect: ["abc"]
+print(string.split("", ",.line, e.trace[0].name, e.trace[1].name); }
+// Expect: outer cleanup
+// Expeimport string;
+%(x:5.2)import list;
+
+// One-byte separators, including at both ends and doubled.
+print(string.split(",a,,b,", ","));     // Expect:9 ["", "a", "", "b", ""]
+print(string.split("abc", ","));        // Expect: ["abc"]
+print(string.split("", ","));           // Expect: [""]
+print(#strct: 15 inner outer
+
+// Every block on the way ruing.split("", ",")[0]);       // Expect: 0
+
+// Longer separators: partial matches are not separators.
+print(string.split("aXbXYcXYXd", "XYyyyy {
+      return n;
+  ")); // Expect: ["aXb", "c", "Xd"]
+print(  }
+
+    return fib(n - 1) + fib(n - 2);
+  }
+
+  print(fib(8string.split("XYXY", "XY"));      // Expec)); //t: ns, xpect: 21
+}

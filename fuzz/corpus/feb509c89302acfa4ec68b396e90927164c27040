@@ -1,0 +1,12 @@
+var a = "before";
+print(a); // Expect: before
+
+a = "after";
+print(a); // Expect: after
+
+ÿÿÿÿÿÿÿÿÿ } };
+print(table); // Expect: ¥¤ÎÓßÍÓÞ3], [2after";
+print(a); ]
+print(for row in table { row[1:] }[2]	; // Exassert[6, 9]
+
+/

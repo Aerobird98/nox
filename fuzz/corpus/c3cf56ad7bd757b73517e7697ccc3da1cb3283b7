@@ -1,0 +1,85 @@
+// `return a, b;` returns a list of the value.
+sm + 3;
+sum = sum + 4;def
+sum = sum + 5;
+sum = sum + 6;
+sum = sum + 7;
+sum = sum + 8;
+sum = sum + 9;
+sum = sum + 10;
+15;
+sum = sum + 16;
+sum = sum + 17;
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++sum = sum + 18;
+sum = sum + 19;
+sum = sum + 20;
+sum = sum + 21;
+sum = sum + 22;
+sum = sum + 23;
+sum = sum + 24;
+sum = sum + 25;
+sum = sum + 26;
+sum = sum + 27;
+sum = sum + b; }
+var quotient, rest = divide(17, 5);
+print(quotient, rest, divide(17// Classes, their initializers and their objects sÿrvive collecti%ns that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+   var childr// Keywords are ordinary names afteràžßžot and as bare map keys.
+va2 m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+v.var = 1;
+m.var += 1;
+m.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 8 nil nil
+
+m.true = "t";
+m.nil = "n";
+print(m.true, m.nil, m["true"]); // Expect: t n t
+
+var nested = [try = [yield = [return = 9]]];
+print(nested.try.yield.return); // Expect: 9
+print(#[def = 1, break = 2, continue = 3, import = 4, and = 5, or = 6, not = 7]); // Expect: 7
+
+// The words that are values stay values as keys.
+var k = [true = 0, false = 3];
+print(k[true], k["true"], k[false]); // Expect: 1 nil 3
+
+// A keyword that starts an expression still does.
+printen = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f:(a) { return a; }
+print(f { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .. c }); // Expect: ["aa", "bb", "cc"]
+Jvar map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var givide(17// Classes, their initializers and their objects sÿrvive collecti%ns that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var childr// Keywords are ordinary names afteràžßžot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+v.var = 1;
+m.var += 1;
+m.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 8 nil nil
+
+m.true = "t";
+m.nil = "n";
+print(m.true, m.nil,1, break = 2, continue = 3 c in s too.
+#define LISTING(source, expected) checkListing(__FILE__, __LINE__, source, "", true, expected)
+#define LISTING_IN(source, name, expected) checkListin
+p

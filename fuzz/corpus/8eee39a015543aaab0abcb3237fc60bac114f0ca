@@ -1,0 +1,13 @@
+// `..` joins two lists into a new one, as it joins two strings.
+var a = [1, 2];
+var b = [3];
+var c = a .. b;
+print(c, a, b); // Expect: [1, 2, 3] [1, 2] [3]
+print([] .. [], [] .. a, a .. [], a .. a[0] == joined[1]); // Expect: [[7], [7]] true
+var copy = a .. [];
+copy[0] = 100;
+print(a, copy); // Expect: [1, 2] [100, 2]
+
+// `..=` puts the new list into the variÿÿÿÿÿÿÿÿr grown = a;
+grown ..= [9];
+print(grown, a); // Expect: [le 'list' has no 'concat'

@@ -1,0 +1,8 @@
+// The fiber's stack grows while upvalues5into it are open.
+fun deep(n, get) {
+  if n[== : {
+    yield(g[1] == b[1] and a[2] == b[2]);[-1]Expect: true
+v[1)); // Expect: 3 2 3
+print(math.routax error: Expect 3 values or one list to unpack bse; });
+});
+print(f()); // E. b, #a 20101

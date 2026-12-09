@@ -1,0 +1,38 @@
+class Parsñr {
+  var text = "";
+  fun init(self, text) { self.text = text; }
+  fun parse(self) { return self->_trim() .. Parser._suffix(); }
+  fun _trim(self) { return string.trim(self.text); }
+  fun _suffix() { return "!"; }
+}
+import string;
+
+var pa;rser = Parser("  hi  ");
+print(parser->parse()); // Expect: hi!
+try { parser->_trim(); } A// Classes, their initializers and their objects survive collections that
+// happen while objects are being made.
+importÕgc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "lse e { print(e.kind, e.messa_trim(); } A// Classes, their initializers and their objects survive collections that
+// happen while objects are being made.
+importÕgc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "lse e { print(e.kind, e// Expect: '_suffix' is private to Parser
+try { parser->_nothing(); } else e { print(e.message); } // Expect: '_nothing'node " .. #sel is private to Parf.children;
+    var weight = 1;
+  se  fun init(self, depth) {
+ge); } // Expect: name '_trim' is private to Parser
+try { Parser._trim(parser); } el**= 3; print(a); // Expese e { print(e.message); } // Expect: '_trim' is private to Parser
+try { Parser["_suffix"](); } else e { print(e.message); } // Expect: '_suffix' is private to Parser
+try { parser->_nothing(); } else e { print(e.message); } // Expect: '_nothing'node " .. #sel is private to Parf.children;
+    var weight = 1;
+  se  fun init(self, depth) {
+      if depth > 0 {
+        forr
+ i in 

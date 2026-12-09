@@ -10,7 +10,10 @@ expectations written in comments:
     // Expect runtime error: <stderr text>   (exit code 70)
     // Expect syntax error: <stderr text>    (exit code 65)
 """
-import re, subprocess, sys, pathlib
+import os, re, subprocess, sys, pathlib
+
+# Seconds a script may run; slow builds (MemorySanitizer) raise it.
+TIMEOUT = float(os.environ.get("NOX_TEST_TIMEOUT", "10"))
 # Test files are UTF-8 whatever the platform's locale; never fail on printing.
 sys.stdout.reconfigure(errors="replace")
 nox = sys.argv[1] if len(sys.argv) > 1 else "./nox"
@@ -28,7 +31,7 @@ for f in sorted(root.rglob("*.nox")):
         else: exp.append(txt)
     n += 1
     try:
-        p = subprocess.run([nox, str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+        p = subprocess.run([nox, str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         fails.append((f, "TIMEOUT")); continue
     out = p.stdout.splitlines(); err = p.stderr

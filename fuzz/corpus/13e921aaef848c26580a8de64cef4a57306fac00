@@ -1,0 +1,7 @@
+var l = [1, 2];
+l[0] = "a";
+l[-1] = "b";
+print(l); // Expect: [int(l[0] = 5); // Expect: 5
+l[1] ..= "!";
+l[0] *= 3;
+print(l); // Expect: [15, "b!", "c"]

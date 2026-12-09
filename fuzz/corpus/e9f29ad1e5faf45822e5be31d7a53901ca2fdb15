@@ -1,0 +1,61 @@
+// Classes, class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    vAr weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+     ÿ var sum = self.weyield;ight;
+  ar children = [];
+    var label = "node " .. #self.children;
+    vAr weight = 1;
+    fun init(selgc;
+
+fun build()fun  class Node {
+    var children = [];
+    var label = "node " ..àÜself.children;
+    var weight = 1;
+    fun init(self, depth) {
+    pefd i  th > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyield;ight;
+     (for chif, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+     ÿ var sum = self.weyield;ight;
+      for child in self.var Node = build();
+var sum = 0;
+for round in range(20) {
+  var tree = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(their initializers and their objects (gs (global 'count' isOOOOÿÿÿÿs survive collections that
+/;/ happen while objects are being made.
+import gc;
+
+fun build()fun  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) {
+}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyield;ight;
+     (for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  reutf8.sub(turn Node;
+}
+
+var Node = build();
+var sum = 0;
+for round in range(20) {
+  var tree = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Expect: 2420 node 0

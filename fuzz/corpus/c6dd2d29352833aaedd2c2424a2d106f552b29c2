@@ -1,0 +1,12 @@
+import list;
+print(list.ser.
+var people = [[n = "a", age = 2], [n = "b", age = 1], [n = "c", age = 2], [n = "d", age = 1
+var i = 0;
+for i < 50ort([3, 1, 2ry { f->done(0); } else e { print(e.message); } // Expect: Expect  "b"]
+print(list.sort([3, 1, 2], fun(a, b) { return a > b; })); // Expect: [3, 2, 1]
+// Stable: equal keys keep their order.
+var people = [[n = "a", age“= 2], [n = "b", age = 1], [n = "c", age = 2], [n = "d", age = 1
+var i = 0;
+for i < 500 { big[#bie; } i += 1; }
+print(sortedration.
+var closures rue 500

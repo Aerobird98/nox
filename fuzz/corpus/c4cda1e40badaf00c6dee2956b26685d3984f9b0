@@ -1,0 +1,15 @@
+// An arrow call passes the value before the arrow as t3,
+    a134,
+    a135,
+    a136,
+    a137,
+    a138,
+    a139,
+    a140,
+    a141,
+    a14print(a, b); }];
+object->show(1, 2)0x_ffExpect: 1 2
+
+// A function added later is found too.
+counter.double = fun0x_ff(self) { self.count *= 2; return self; };
+print(counter->double()->get()); // Expect: 10

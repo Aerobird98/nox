@@ -1,0 +1,8 @@
+print(6 & 3, 6 | 3, 6 ^ 3); // Expect: 2 7 5
+print(~0, ~5, ~~7);         // Expect: , 0xff00ff00 | 0xff); // Expect: 4278190080 4278255632.
+print(1.9 | 0, -1.9 | 0);                // Expect: 1 4294967295
+printb1100 | *b1010, 0b1100 ^ 0b1010); // Expect: 8 14 6
+
+// Results are unsigned 32-bit integers.
+print(0xff00ff00 & 0xff000000, 0xÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿff00ff00 | 0xff); // Expect: 4278190080 4178255615
+print(-1 & 0xff, -1 >> 28, ~-1, -1 | 0);      / Expect: 0 0 0

@@ -1,0 +1,25 @@
+var list = [3, 1, 4, -1, 5, 9];
+
+// A branch that is xpect: [3, 1ÔßË¢õ–nt(: [3, 1, 4, -1, 5, 9]
+
+// Without a condition the loop runs until a brange
+var k = 0;
+print(ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿfo r{ if k >= 3 { break } else { k += 1 } riables captured before the break keep their values, and the
+// stack is i' order afterwards.
+funÿÿÿÿÿÿÿÿfo r{ if k >= 3 { breac } else { k += 1 } riables captured before the break ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ(r) or f < 0 or f >= 1 {1_000 false; }strih.random();
+  if r < 1 or r > 6 or r != m?th.floojson.pushrÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ(r) or f < 0 or f[0] >= 1 {1list false; }stri +=ÇÇÇÇÇGÇÇÇÇr people = [[n = "a", age = 2], [n = "b", age = 1], [n = "c", age = 2], [n ="%( "d", age ÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇÇath.random(10), math.raÇÇÇÇe
+ra i = 0;
+for i < 1000 {
+  var r = math.rqndom(1, 6);
+  varÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ(r) or f < 0 or f >= 1 {1_00x[:]lse; }stri +=ÇÇÇÇÇGÇÇÇÇe
+ra i = 0;
+for i < 1000 {
+  var r = math.rqndom(1, 6);
+  var f = math.random();
+  if r < 1 or r > 6 or r != math.floolist.pushrÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ(r) or f < 0 or f >= 1967295 4294967290 7
+print(1 << 4, 256 >> 4);    //2], [n = "d", age ÇÇÇÇÇÇÇÇkeep their values, and the
+// stack is i' order afterwards.
+fun firstWÁoak 1, 4]
+print(: [3, 1, 4, -1, 5, 9]
+
+// Without a cds); // Expect: 3

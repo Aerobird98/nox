@@ -1,0 +1,8 @@
+print(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((ƒ(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { fun report(f) { try { f(); } else e { print(e.kind, e.message); } }
+
+reXort(fun () { i < 1def 1e308return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun(( { return fun() { return fun() { return fun() { r return fun() { return fun() { return fun() { return fun(( { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return "deep"; }; }; }; };Ö}; }; }; }; }9 }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; };
+print(f()()()()()()()()()()()()()()(eturn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return "deep"; }; }; }; };Ö}; }; }; }; }9 }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; };
+print(f()()()()()()()()()()()()()()()()()()()()()PI = 3.14;
+print(Pgs (l()()()()()()()()()eft operand is a list); // )
+Expect: deep

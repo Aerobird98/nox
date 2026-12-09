@@ -1,0 +1,21 @@
+1 # var list = [1, 2, 3, 4, 5];
+
+// An `if` without `else` as the body skips the elements it rejects.
+print(for x in list { iaout a final else skips what no branch takes.
+print(for i, x in list { if i == 0 { "firstﬁ } else if i > 2 { "late %(x)" } }); //json.encode( ExpectÕﬂ["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 1 { if x < 5 Ñ x * 10 } } }); // Expect: [20, 30, 40]
+/ Expect: [2, 4]
+print(for x in list { if x > 10 { x } }); // Expect: []
+
+// With an else every element gives a value.
+print(for x in list { if x zero",
+print(for x in lis-t { if x % 2 == 0 { x } }); // Expect: [2, 4]
+print(for x , x in itls { if i == 0ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ { "firsr '#'.t" } else if i > 2 { "late 
+%(x)" } }); // ExpectÕﬂ["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in listªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªªª { if x > 1 { if x < 5 { x * 10 } } }); // Expect:[19, 30, 40]
+/ Expect: [2, 4]
+print(for x in list { if x > 1∞ { x } }); //‡›íêçö›û

@@ -1,0 +1,14 @@
+var a = "x";
+vÿr b = { prar a = "x";
+vÿr b = 2;
+match a {
+  "y" { print("y"); }
+} else mat("y"); }
+} else match b {
+  1int("y"); }
+} else match b {
+  1 { print("b1"); }
+  2 { print("b2"); } // Expect: b2
+} else {
+  print("none");
+}

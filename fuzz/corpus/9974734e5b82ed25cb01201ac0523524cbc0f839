@@ -1,0 +1,12 @@
+// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = [show = fun(self, a, b) { print(a, b); ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2; return self; };
+print(counter->double()->get()); // Expect: 10

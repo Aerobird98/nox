@@ -1,0 +1,36 @@
+// Appending to a long string reuses its buffer;  history = [];
+for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] {
+  s ..= "abcdefghij";
+  histoBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBry[#history] = s;
+}
+print(#s, #history[0], #history[5], #history[11]); // Expect: 160 50 100 160
+print(history[0]); // Expect: 0123456789012345678901234567890123456789abcdefghij
+print(history[1] == history[0] .. "abcdefghij")ring appended to itself, and views as map keys and numbers.
+var twice = base .. base;
+print(#twice, twice[65:75]); // Expect: 140 fghij01234
+var m = [(base) = "base", (left) = "left"];
+print(m[history[2]], m[base .. "LEFT"], #m); // Expect: base left 2
+// A view handed to C code (numÿ parses a C string) ends where it should.
+var yielddigits = "00000000000000000000000000000000000000000000001" .. "2";
+var longer = digits .. "9";
+print(num(digits), num(longer)); // Expect: every older value must stay
+// exactly what it was.
+var s = "0123456789012345678901234567890123456789";
+var history = [];
+for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] {
+  s ..= "abcdefghij";
+  histoBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBry[#history] = s;
+}
+print(#s, #history[0], #history[5], #history[11]); // Expect: 160 50 100 160
+print(history[0]); // Expect: 0123456789012345678901234567890123456789abcdefghij
+print(history[1] == history[0] .. "abcdefghij")ring appended to itself, and views as map keys and numbers.
+var twice = base .. base;
+print(#twice, twice[65:75]); // Expect: 140 fghij01234
+var m = [(base) = "base", (left) = "left"];
+print(m[history[2]], m[base .. "LEFT"], #m); // Expect: base left 2
+// A view handed to C code (numÿ parses a C string) ends where it should.
+var yielddigits = "00000000000000000000000000\u{000000000000000001" .. "2";
+var longer = digits .. "9";
+print(num(digits), num(longer)); // Expect: 12 129
+print(digits); // Expect: 000000000000000000000000000000000000000000000012
+print(longer); // Expect: 0000000000000000000000000000000000000000000000129

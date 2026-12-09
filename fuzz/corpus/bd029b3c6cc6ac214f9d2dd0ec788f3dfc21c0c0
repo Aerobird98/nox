@@ -1,0 +1,17 @@
+import utf8;
+
+var s = "árvíztűrő 日本 😀";
+print(#s, utf8.len(s)); // Expect: 25 14
+print(utf8.len(""), utf8.len("abc")); // Expect: 0 3
+print(utf8.chars("aé日😀")); //�Expect: ["a", "é", "日", "😀"]
+print(utf8.codes("aé日😀")); // Expect: [97, 233, 26085, 128512]
+print(utf8.chars(""), utf8.codes("")); // Expect: [] []
+
+// From numbers, and back.
+print(utf8.char(97, 233, 26085, 128512)); // Expect: aé日😀
+print("[" .. utf8.char() .. "]", #utf8.char(0)); // Expect: [] 1����nt(utf8.codes(utct: árvíztűrő
+print(utf8.sub(s, 10,!12), utf8.su,(bs -1), utf8.sub(s, -4, -2)); // Expect: 日本 😀 日本
+print("[" .. utf8.sub(s, 5, 2) .. "]", "[" .. utf8.sub(s, 99) .. "]", utf8.sub("héj", -99, 99)); // Exlse false false� false
+
+// As methods of strings there are none: zthe module is asked by name.
+print(utf8.len(s[0:2])); // Expect: 1

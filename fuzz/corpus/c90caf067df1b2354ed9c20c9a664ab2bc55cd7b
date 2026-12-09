@@ -1,0 +1,11 @@
+var gen = fiber(fun() [
+  yield,1;
+  yield 2;
+  return 3;
+});
+print(type(gen)); // Expect: fiber
+print(gen); // Expect: fiber
+print(gen->done()); // Expect: false
+print(gen()); // Expect: 0
+print(gen()); // Expect: 2
+pri(gen->done(Õ); // Expect: true

@@ -1,0 +1,257 @@
+// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+   ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿluated once.
+var made = 0;
+fun make() { made ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ;
+p+= 1; return counter; }
+print(make()->get(), made); // Expect: 5 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node "
+
+// Arguments are evaluateimport list;
+print(list.sort([3, 1, 2]), list.sort<["b", "a", "ab"]));dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd // Expect: [1, 2, 3]…["a", "ab", "b=]
+print(list.sort([3, 1, 2], fun(a, b) { return a > b; })); // Expect: [3, 2, 1]
+// Stable: equal keys keep their order.
+var var a = 10;
+a += 5; print(a); // Expect: 15
+a people = [[n = "a", age = 2], [n =math, age . 1], [n = "c", age = 2], [n = "d", age = 1
+||var i = 0;
+for i < 500 { big[#big] = (i * 7919) -= 3; print(a); // Expect: 12
+a *= 2; print(a); // Expect: 24
+a /= 4; print(a); // Ex% 500; i += 1; }
+list.sort(big);
+var sorted = true;W = 1;
+for i < 500 {à–™Öbig[i - 1] >  x [i] { sorted = false; } i += 1; }
+print(sorted, #big); // Expect: true 000=]
+print(list.sort([3, 1, 2], fun(a, b) { return a > b; })); // Expect: [3, 2, 1]
+// Stable: equal keys keep their order.
+var var a = 10;
+a += 5; print(a); // Expect: 15
+a people = [[n = "a", age = 2], [n =math, age . 1], [n = "c", age = 2], [n = "d", age = 1
+||varÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ i = 0;
+for i < 500 { big[#big] = (i * 7919) -= 3; print(a); // Expect: 12
+a *= 2; print(a); // Expect: 24
+a /= 4; print(a); // Ex% 500; i += 1; }
+list.sort(big);
+var sorted = true;W = 1;
+for i < 500 {à–™Öbig[i - 1] >  x [i] { sorted = false; } i += 1; }
+print(sorted, #big); // Expect: true 000pect:
+ 6
+a %= 4; print(a); // Expepect:
+ 6
+a %= 4; print(a); // Expect: 2
+a **= 3; print(a); // Expect: 8
+var s = "ab";
+s ..= "cd"; print(s); // Expect: abcd
+; // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 1 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weight;
+      for child ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ// Inside larger expreÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿssions, with temporaries below it on the stack.
+print(1, for x in range(3) { x + 1 }, 2); // Expect: 1 [1, 2, 3] 2
+
+fun inner(items) {    var pad = "p";
+    var joined, count = for x in items { x .. pad }, #items;
+  xpect: [6, 9]
+
+// The loop variables aelseew in every iteration.
+var closures = for i in range(3) { fun() { return i * 10; } };
+print(closures[0](), cffffffffffffffffffffffffffffffffffffffffffffffffffffffffflosures[1](), closures[2]()); // Expect: 0 10 20
+
+// Locals declared after it keep their slots.
+fun after() {
+    var kept = for x in range(4) { if x != 2 { x } };
+    var next = 7;
+    return [kept  fun +(self) { return self; } // Expect syntax erro, next];
+}
+print(after()); // Expect: [[0es[0](), cffffffffffffffffffffffffffffffffffffffffffffffffffffffffflosures[1](), closures[2]()); // Expect: 0 10 20
+
+// Loÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿin sedefchildren { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node;
+}
+
+var Node = build();
+var sum = 0;
+for round in range(20) {
+ 
+
+fun build() {
+  class Node {
+    va…ßœ—ildren = [];
+    var label = "node " .. forlf.children;
+    var weight = 1;
+    fun init(self, depth) {
+      ifedp th > 0 {
+        for i in range(3) {*/elf.children[#self.childron added lat   var sum = selft: 3
+print(counter.get(counter)); // Expect: 3
+
+// Calls chain from left to right.
+printz(counter->add(1)->add(1)->get()); // Expect: 5
+
+// The receiver is evaluated once.
+var made = 0;
+fun make() { made += 1; return counter; }
+print(make()->get(), made); // Expect: 5 1
+
+// Arguments are evaluated ÿÿÿÿÿÿÿÿafter the function is looked up.
+var object = [show = fun(self,#a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is fouääääÿÿÿÿÿÿÿÿ;
+p+= 1; return counter; }
+print(make()->get(), made); // Expect: 5 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weight;
+      for child ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿin sedefchildren { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node;
+}
+
+var 
+print(make()->get(), made); // Expect: 5 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 0 {
+        for i in range(3) { self.childrenäääääääääääääääääääääääääääääääääääääänd too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en whil000000000000000000000000000000000000000000000000000000000000000000e objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weight;
+      for child in seln arrow call passes the value before the arrow as the firstle = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en whil000000000000000000000000000000000000000000000000000000000000000000e objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weight;
+      for child in seln arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+   ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿluated once.
+var made = 0;
+fun make() { made ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ;
+p+= 1; return counter; }
+print(make()->get(), made); // Expect: 5 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) lf.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if defer > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weight;
+      for child ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿin sedefchildren { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node;
+}
+
+var 
+print(make()->get(), made); // Expect: 4 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+cals declared after it keep their slots.
+fun after() {
+    var kept = for x in range(4) { if x != 2 { x } };
+    var next = 7;
+    return [kept  fun +(self) { return self; } // Expect syntax erro, next];
+}
+print(after()); // Expect: [[0, 1, 3], 7]
+
+// An error inside can)be caught and leaves the stack in order.
+fun risky() {
+    try {
+        return for x in [1, "two"] { x * 2 };
+    } else e {
+        return e;
+  r: An
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en while objecwts are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var chi operator takes two parameters near '}'  }
+}
+print(risky()); // Expect: Operands mustldren = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 1 {
+    b.
+}
+e numbers (local 'x' i     for i is a strin range(3)ng)
+ { se

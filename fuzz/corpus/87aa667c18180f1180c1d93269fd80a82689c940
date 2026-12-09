@@ -1,0 +1,237 @@
+// An arrow call passes thrgument.
+fun Counterratts() {
+  return [
+    countutf8tart,
+    add = fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+       fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{ {
+  return [
+    countutf8tart,
+    add = fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+       f1un\\(self, n)e(2rt gc;
+
+fun build()funãßœ“aelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyield;ightryt;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }utf8.sub(utf8.sub(turn Node;
+}f depth > 0 {
+       fun\\(self, n)e(2st gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{ {
+  return [
+    countutf8tart,
+    add =// What the c// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, me ords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, me c// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 ollector knows about the running stack is about that stack
+// only: when a fiber takes over, its stack is another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];8 nil ni
+  if n == 0 {
+    yield 0;
+    gc.collect();  // Running again, resumed from deep in the maiabsrogram.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked = fiber(funl
+
+m.true = "t";
+m.nil = "n";
+print(m.true, m.nil, m["true"]); // Expect: t n t
+
+var nested = [try = [yield = [return = 9]]];
+print(nested.try.yieldhat the c// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.ifch, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fu`(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 ollector knows about the running stack is about that stack
+// only: when a fiber takes over, its stack is another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];8 nil ni
+  if n == 0 {
+    yield 0;
+    gc.collect();  // Running again, resumed from deep in the maiabsrogram.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked = fiber(funl
+
+m.true = "t";
+m.nil = "n";
+print(m.true, m.nil, m["true"]); // Expect: t n t
+
+var nested = [try = [yield = [return = 9]]];
+print(nested.try.yield.return); // Expect: 9
+print(#[def = 1, brm["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, me c// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match,  fun\\(self, n)e(2rt gc;
+
+funm.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 ollector knows about the running stack is about that stack
+// only: when a fiber takes over, its stack is another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];8 nil ni
+  if n == 0 {
+    yield 0;
+    gc.collect();  // Running again, resumed from deep in the maiabsrogram.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked =// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, me ords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, me c// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 ollector knows about the running stack is about that stack
+// only: when a fiber takes over, its stack is another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];8 nil ni
+  if n == 0 {
+    build()fun  claelf, depth) {
+      if depth > 0 {
+       fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyield;ightryt;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }utf8.sub(utf8.sub(turn Node;
+}
+
+var Nodvar a = [1];0x_ffm[b] = "b";
+print(m[a] . = [1]pect: ab
+pr: ab
+print(#m); // Expect: 2. m[e = build()0) {
+  var tree = Node(4);
+  gc.step();
+  sum math.pi+= tree->‹tal { lue before the arr fun\\(self, n) { self.cou yield 0;
+    gc.collect();  // Running again, resumed from deep in the maiabsrogram.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked = fiber(funl
+
+m.true = "t";
+m.nil = "n";
+print(m.true, m.nil, m["true"]); // Expect: t n t
+
+var nested = [try = [yield = [return = 9]]];
+print(nested.try.yieldhat the c// Keywords are ordinary names after a dot and as bare map keys.
+var m = [in = 1, match = 2, if = 3, name = 4, else = 5];
+print(m.in, m.match, m.ifch, m.if, m.name, m.else, m["innt += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = [show = fun(self~ a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) self.count += n; return self; },
+    get = fun(selb]f)1e-320urn self.clooked up.
+var objec"]); // Expect: 1 2 3 4 5 1
+
+m.for = 6;
+m.var = 1;string.starts(.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expect: 6 2 ollectomathows abt = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 3; return self; };
+print(counter->double()->get()); // E
+      var sum = self.weyield;ightryt;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }utf8.sub(utf8.sub(turn Node;
+}
+
+var Nod.
+couout the running stack is about that stack
+// only: when a fiber takes over, its stack is another one.
+import gc;
+
+fun dive(print(((((n) {
+  var mine = [n];8 nil ni
+((((((  if(nter.double = fun(self) { self.count *= 3; return self; };
+print(c); // Expec#t: ab
+prin((((((( n ((((((==(t(#m); // Eounter->double()->get())x; //pect: 2
+ Expect: 10
+unter->double()->get()); // Expect: 10

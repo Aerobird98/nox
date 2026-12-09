@@ -1,0 +1,12 @@
+// A inside a list01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\l"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expegt: ["\""]
+-prn" = "v\r"]
+print(str([t: 3 2 3
+printtime.clock()2.5), math.roun* 308, math.inf == 1 / 0); // Expect: inf -inf true true
+print(math.nan, math.nan == math.nan, math"\""])); // Expect: ["\""]
+.nan != math.nprint("%(["a\\b"])"); {{{{{{/joinpect: ["a\\b"]
+
+// By itself iÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿanÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿt is printed as it is); // Expect: nan fals.
+print("a\"e trb\\c"u)e
+; // Expect: a"b\c

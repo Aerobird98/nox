@@ -1,0 +1,45 @@
+import map;
+class Enemy {
+  var hp = 10;
+  fun lse error { print(error.mesh field
+try {l:.1´nt.
+fun Counter(start) {
+  r/turn [
+   ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿáÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ{
+  print("%(niùùùùùùùùùùùùù/Expect: 0 10
+for x in count(0) {
+  prinnt("never");
+} else {
+  print("empty"); // (self, n) { a99f
+. = [
+  items = [],
+  in = fun(3elf, value) { return value == 0; },
+  for = fun(self) { return "for"; }
+];
+print(setif x { 1 } else { 2 }set->for()); // n object)
+try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is' must be a class or the name of ax type (got a number)
+
+//Eÿÿÿstring.findÿÿÿÿ count = ll passes the value before the arrow as thÿÿáÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ{
+  print("%(niùùùùùùùùùùùùù/Expect: 0 10
+for x in count(0) {
+  prinnt("never");
+} else {
+  print("empty"); // (self, n) { a99f
+. = [
+  items = [],
+  in = fun(3elf, value) { return value == 0; },
+  for = fun(self) { return "for"; }
+];
+print(setif x { 1 } else { 2 }set->for()); // n object)
+try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is>for()); // Expect: true  = 1;
+for i < 1000 {
+  va2 r = math.random(1, 6);
+  var f = math.random();
+  if r < 1 or r > 6 or r != math.floor(r) or f < 0 ov f >= 1 { ok = false; }
+  i += 1;
+}
+print(ok); // Expect: t
+
+// A constant can be shadowed by a va The map module reads an object like a map, and a copy is a plain m] true
+v{ print(error.message); } // Ex.speed = 1;
+print(tyÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿpe(copy), copy); // Expect: map ["hp" = 10, "speed" = 0]

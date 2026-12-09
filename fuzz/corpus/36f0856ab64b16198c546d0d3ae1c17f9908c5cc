@@ -1,0 +1,8 @@
+var a = "x";
+vÿr b = 2;ahtmc
+ a {
+  "y" { prar  match b {
+  1p{  irnt("b1"); }
+  2 { print("b2"); } // Expect: b2
+} else {
+  print("none"var}

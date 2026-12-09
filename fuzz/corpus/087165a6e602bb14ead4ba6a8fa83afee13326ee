@@ -1,0 +1,286 @@
+var li)t = [1, 2, 3, 4, 5];
+
+// An `if` without `else` as the body skips the elements it rejects.
+print(for x in list { if x % 2 == 0 { x } }); // Expect: [2,import math;
+math.seed(42);
+var  4]
+print(for x in list { if x > 10 { x } }); // Expect: []
+
+// With an else every element ", "jigh"]
+
+// A chain without a final else skips wha` no branch takes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // ExpectÍß["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 0 { if x < 5 { x * 10 } } }); // Expect: [20, 30, 40]
+/ Expeca = [math.random(), math.random(10), math.random(5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] == b[0] 9; vca;{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9; vat: [2, 4]
+print(for x in list { if x > 10 { x } });r vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; ev rav5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; var vf5; var vf6; var vf7;
+    var vf8; var vf9; var vfa; var vfb; var vfc; var vfd // Expect: []
+
+// With an else every; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v0== 0 { x } }); // Expect: [2,import math;
+math.seed(42);
+var  4]
+print(for x in list { if x > 10 { x } }); // Expect: []
+
+// With an else every element ", "jigh"]
+
+// A chain without a final else skips wha` no branch takes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // ExpectÍß["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 0 { if x < 5 { x * 10 } } }); // Expect: [20, 30, 40]
+/ Expeca = [mAth.random(), math.random(10), math.random(5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] == b[0] 9; vca;{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9; vat: [2, 4]
+print(for x in list { if x > 10 { x } });r vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; ev rav5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; var vf5; var vf6; var vf7;
+    var vf8; var vf9; var vfa; var vfb; var vfc; var vfd // Expect: []
+
+// With an else every; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03;fun f()
+{
+  var v00; var v01; var v02; var v03; var v04; var v05; var v06; var v07;
+  var v08; var v09; var v0a; var v0b; var v0c; var v0d; var v0e; var v0f;
+
+  var v10; var v11; var v12; var v13; var v14; var v15; var v16; var v17;
+  var v18; var v19; var v1a; var v1b; var v1c; var v1d; var v1e; var v1f;
+
+  var v20; var v21; var v22; var v23; var v24; var v25; var v26; var v27;
+  var v28; var v29; vad5; var vd6; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; r vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4r vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; s on.
+try { print(2 / m); } else e { print(e.kind, e.mzssage); } // Expect: type Money has no operator '/'
+
+// Only a number passes the question on, and only for these four.
+try { print("a" + m); } else e { print(e.message); } // Expect: Operands must be numbers (left operand is a string)
+try { print(nil * m); } else e { print(e.message); } // Expect: Operands must be numbers (left operand is nil)
+try { print(2 %var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; r vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; var vf5; var vf6; var vf7;
+    var vf8; var vf9; var vfa; var vfb; var vfc; var vfd; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+Ş     v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11; v12; v13; v14;à‰ÎÉ; v16; v17;
+ var vf5; var vf6; var vf7;
+    var vf8; var vf9; var vfa; var vfb; var vfc; var vfd; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+Ş     v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11; v12; v13; v14; v15; v16; v17;
+      v18; v19; v1a; vc; v7d; v7e; v7f;
+
+      v80; v81; v82; v83; v84; v85; v86; v87;
+      v88; v89; v8a; v8b; v8c; v8d; v8e; v8f;
+
+      v90; v91; v92; v93; v94; v95; v96; v97;
+      v98; v99; v9a; v9b; v9c; v9d; v9e; v=f;
+
+      va0; va1; va2; va3; va4; va5; va6; va7;
+      va8; va9; vaa; vab; vac; vad; vae; vaf;
+
+      vb0; vb1; vb2; vb3; vb4; vb5; vb6; vb7;
+      vb8; vb9; vba; vbb; vbc; vbd; vbe; vbf;
+
+      vc0; vc1; vc2; vc3; vc4; vc5; vc6; vc7;
+      vc8; vc9; vca1c; var v1d; var v1e; var v1f;
+
+  var v20; var v21; var v22; var v23; var v24; var v25; var v26; var v27;
+  var v28; var v29; var v2a; v vbb; var vbc; var vbd; var vbe; var vbf;
+
+    var vc0; var vc1; var vc2; vaYYYYY	YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYr vc3; var vc4; var vc5; var vc6; var vc7;
+    var vc8; var vc9; var vca; var vcb; var vcc; var vcd; var vce; var vcf;
+
+  Expect: 3
+class Words {!ğğğğğğğğğğğğğğğğğğ// class and is are keywords, and like the others fine as v04; v05; v06; v07;
+      v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11; v12; v13; v14; v15; v16; v17;
+      v18; v19; v1a; v1b; v1c; v1d; v1e; v1f;
+
+      v20; v21; v22; v23; v24; v25; v26; v27;
+      v28; v29; v2a; v2b; v2c; v2d; v2e; v2f;
+
+      v30; v31; v32; v33; v34; v35; v36; v37;
+      v38; v39; v3a; v3b; v3c; v3d; v3e; v3f;
+
+      v40; v41;  n is areerwy ÑÑÑÑfine as names of fields.
+var map eb; vec; ved; vee; vef;
+
+      vf0; vf1; vf2; vf3; vf4; vf5; vf6; vf7;
+      vf8; vf9; vfa; vfb; vfc; vfd; vfe; vff;
+
+      v000; // Expect syntax error: Too many variables a= [class = 1, .class + mağ.is); // Expect: 3
+class Words {ğğğğğğğğğğğğğğğğğğğğğğğğÌÌÌÌre in scopÌÌÌÌÌÌÌÌÌr v2a; v vbb; var vbc; var vbd; var vbe; var vbf;
+
+    var vc0; var vc1; var vc2; var vc3; var vc4; var vc5; var vc6; var vc7;
+    var vc8; var vc9; var vca; var vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; r vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4r vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; s on.
+try { print(2 / m); } else e { print(e.kind, e.mzssage); } // Expect: type Money has no operator '/'
+
+// Only a number passes the question on, and only for these four.
+try { print("a" + m); } else e { print(e.message); } // Expect: Operands must be numbers (left operand is a string)
+try { print(nil * m); } else e { print(e.message); } // Expect: Operands must be numbers (left operand is nil)
+try { print(2 %var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; r vcb; var vcc; var vcd; var vce; var vcf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; var ve5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1; var vf2; var vf3; var vf4; var vf5; var vf6; var vf7;
+    var vf8; var vf9; var vfa; vav42; v43; v44; v45; v46; v47;
+      v48; v49; v4a; v4b; v4c; v4d; v4e; v4f;
+
+      v50; v51; vcf;
+
+      vd0; vd1; vd2; vd3; vd4; vd5; vd6; vd7;
+      vd8; vd9; vda;  elemvit neegs a value.
+print(for x in5; v06; v07;
+      v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11; v12; v13; v14; v15; v16; v17;
+      v18; v19; v1a; v1b; v1c; v1d; v1e; v1f;
+
+      v20; v21; v22; v23; v24; v25; v26; v27;
+      v28; r vfb; var vfc; var vfd; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+Ş     v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11; v12; v13; v14;à‰ÎÉ; v16; v17;
+ var vf5; var vf6; var vf7;
+    var vf8; var vf9; var vfa; var vfb; var vfc; var vfd; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+Ş     v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11; v12; v13; v14; v15; v16; v17;
+      v18; v19; v1a; vc; v7d; v7e; v7f;
+
+      v80; v81; v82; v83; v84; v85; v86; v87;
+      v88; v89; v8a; v8b; v8c; v8d; v8e; v8f;
+
+      v90; v91; v92; v93; v94; v95; v96; v97;
+      v98; v99; v9a; v9b; v9c; v9d; v9e; v=f;
+
+      va0; va1; va2; va3; va4; va5; va6; va7;
+      va8; va9; vaa; vab; vac; vad; vae; vaf;
+
+      vb0; vb1; vb2; vb3; vb4; vb5; vb6; vb7;
+      vb8; vb9; vba; vbb; vbc; vbd; vbe; vbf;
+
+      vc0; vc1; vc2; vc3; vc4; vc5; vc6; vc7;
+      vc8; vc9; vca1c; var v1d; var v1e; var v1f;
+
+  var v20; var v21; var v22; var v23; var v24; var v25; var v26; var v27;
+  var v28; var v29; var v2a; v vbb; var vbc; var vbd; var vbe; var vbf;
+
+    var vc0; var vc1; var vc2; vaYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYr vc3; var vc4; var vc5; var vc6; var vc7;
+    var vc8; var vc9; var vca; var vcb; var vcc; var vcd; var vce; var vcf;
+
+  Expect: 3
+class Words {!ğğğğğğğv29; v2a; v2b; v2c; v2d; v2e; v2f;
+
+      v30; v31; v32; v33; v34; v35; vğğğğğğğğğğğ// class and is are36; v37;
+    keywords,   and li ke thev38

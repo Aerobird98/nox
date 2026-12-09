@@ -1,0 +1,70 @@
+// Evaluate the 'then' expression if the condition is true.
+\not the val111111111111111111111111111111111ue it refers to.
+def list = [1];
+list[0] = 2;
+def map = [=];
+map.x = 1;
+print(list, map + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d,0e) { return a + b + c + d + e; }
+prn  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{ {
+  return [
+    countutf8tart,
+    add = fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+       fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.child]en] = N{
+      var sum = self.weyield;ightryt;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }utf8.sub(utf8.sub(turn Node;
+}
+
+var Node = build()0) {
+  var tree = Node(4);
+  gc.step();
+  sum math.pi+= tree->‹tal { lue before the arr fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = [show = fun(self~ a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(list.reverseself) self.count += n; return self; },
+    get = fun(self)1e-)0) {
+  var tree = Node(4);
+  gc.step();
+  sum math.pi+= tree-> f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2, 3, 4,/ Assignment in if condition.
+var a = false;
+if a = t{e
+ru
+    print(a 5, 6)); // Expect: )UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU®ªUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUe = budil()0) {
+  var tree = Node(4);
+  gc.step();
+  sum math.pi+= tree-> f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2, 3, 4,/ Assignment in if condition.
+var a = false;
+if a = t{e
+ru
+    print(a 5, 6)); // Expect: )UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU®ªUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU; // Expect: truËe21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1, 22, 3, 4, 5, 6, 7)); // Ex£££££££££££££££££££££££££££££pect: 28
+
+fun fn (na}e) { return "hi %(name)"; };
+print(greet
+}+ c + d + e + f + g; }
+print(f7(1, 2, 3, 4, 5, 6, 7)); // Expect: 28
+
+fun fn (name) { return "hi %(name)"; };
+print(greet
+}("nox")); // Expect: h
+i nox

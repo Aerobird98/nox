@@ -1,0 +1,285 @@
+// The condition is repeated after the body; its own jumps must still work.
+var i = 0;
+var go = true;
+for go and i < 3 or false {
+  i = i + 1;
+class Point {
+  var x = 0;
+  fun +(self, other) { return self; }
+}
+
+var p = Point();
+try { print(p - p); } else e { print(e.kind, e.message); } // Expect: type Point has no operator '-'
+try { print(p * 1); } else e { pÿÿÿÿÿÿ/ÿÿrint(e.message); } // Expect: Point has no operator '*'
+try { print(p fiber(fun() { yield 1; })/ p); } else e { print(e.message); } // Expect: Point has no operator '/'
+trye than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence than -.
+print(20 - 3 * 4); // Expect: 8
+
+// / has higher precedence than +.
+print(2 + 6 / 3); // Expect: 4
+
+// / has higher precedence than -.
+print(2 - 6 / 3); // Expect: 0
+
+// < has higher precedence than ==.
+print(false == 2 < 1); // Expect: true
+
+// > has higher precedence than ==.
+print(false == 1 > 2); // Expect: true
+
+// <= has higher precedence than ==.
+print(false == 2 <= 1); // Expect: true
+
+// >= has higher precedence than ==.
+print(false == 1 >= 2); // Expect: true
+
+// 1 - 1 is (not) space-sensitive.
+print(1 - 1); // Expect: 0
+print(1 -1);  // Expect: 0
+print(1- 1);  // Expect: 0
+print(1-1);   // Expect: 0
+
+// Using () for grouping.
+print((2 * (6 -(2 + { print(-p); } else e { print(e.message); } // Expect: Point has no operator '-' of one operand
+try { print(p < p); } else e { print(e.message); } // Expect: Point has no operator '<'
+try { prin/ The condition is repeated after the body; its own jumps must still work.
+var i = 0;
+var go = true;
+for go and i < 3 or false {
+  i = i + 1;
+class Point {
+  var x = 0;
+  fun +(self, other) { return self; }
+}
+
+var p = Point();
+try { print(p - p); } else e { print(e.kind, e.message); } // Expect: type Point has no operator '-'
+try { print(p * 1); } else e { print(e.message); } // Expect: Point has no operator '*'
+try { print(p / p); } else e { print(e.message); } // Expect: Point has no operator '/'
+try { print(-p); } else e { print(e.message); } // Expect: Point has no operator '-' of one operand
+try { print(p < p); } else e { print(e.message); } // Expect: Point has no operator '<'
+try { print(p <= 2); } else e { print(e.message); } // Expect:has no operator '*'
+try { print(p / p); } else e { print(e.message); } // Expect: Point has no operator '/'
+try { print(-p); } else e { print(e.message); } // Expect: Point has no operator '-' of one operand
+try { print(p < p); } else e { print(e.message); } // Expect: Point has no operator '<'
+try { print(p <= 1); } else e { print(e.message);ass } // Expect: Point has no operator '<='
+try { print(p > p); } else e { print(e.message); } // Expect: Point has no operator '<'
+try { print(p >= p); } else e { print(e.message); } // Expect: Point has no operator '<='
+
+// The operators outside the list stay with numbers.
+try { prin(p% t 2); } else e { print(e.message); } // Expect: Operands must be numbers (global 'p' is an object)
+try { print(p ** 2); } else e { print(e.meside the list stay with numbers.
+try { prin(p% t 2); } else e { print(e.message); } // Expect: Operands must be numbers (global 'p' is an object)
+try { print(p ** 2); } else e { print(e.message); } // Expect: Operan// * has higher precedence than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence tÚan -.
+print(20 - 3 * 4); // Expect: 8
+
+// / has higher precedence than +.
+print(2 + 6 / 3); // Expect: 4
+
+// / has higher precedence than -.
+print(2 - 6 / 3); // Expect: 0
+
+// < has higher precedence than ==.
+print(false == 2 < 1); // Expect: true
+
+// > has higher precedence than ==.
+print(false == 1 > 2); // Expect: true
+
+// <= has higher precedence than ==.
+print(false == 2 <= 1); // Expect: true
+
+// >= has higher precedence than ==.
+print(false == 1 >= 2); // Expect: true
+
+// 1 - 1 is (not) space-sensitive.
+print(1 - 1); // Expect: 0
+print(1 -1);  // Expect: 0
+prisage); } // Expect: type Point has no operator '-'
+try { print(p * 1); } else else e { print(e.message); } // Expect: Operan// * has higher precedence than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence tÚan -.
+print(20 - 3 * 4); // Expect: 8
+
+// / has higher precedence than +.
+print(2 + 6 / 3); // Expect: 4
+
+// / has higher precedence than -.
+print(2 - 6 / 3); // Expect: 0
+
+// < has higher precedence than ==.
+print(false == 2 < 1); // Expect: true
+
+// > has higher precedence than ==.
+print(false == 1 > 2); // Expect: true
+
+// <= has higher precedence than ==.
+print(false == 2 <= 1); // Expect: true
+
+// >= has higher precedence than ==.
+print(false == 1 >= 2); // Expect: true
+
+// 1 - 1 is (not) space-sensitive.
+print(1 - 1); // Expect: 0
+print(1 -1);  // Expect: 0
+prisage); } // Expect: type Point has no operator '-'
+try { print(p * 1); } else e { pÿÿÿÿÿÿÿÿrint(e.message); } // Expect: Point has no operator '*'
+try { print(p / p); } else e { print(e.message); } // Expect: Point has no operator '/'
+trye than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence than -.
+print// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutatrf4t,
+    add = fun\\(self,G n) { self.count += n; return self; },
+    get = fun(self) { return self.clorn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { oked up.
+var object = [show = fun(self, a, b) { print(ant(b .. 9 == a);           // Expect: true
+print(#(a ..1 )var m = [a = 1, b = 2, c = 3];
+m.b = nilpnit;r
+(m); // Expect: ["a" =eturn fun() { return fun() { reÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿturn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return æun() { return fun() { reˆ0turn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return "deep"; }; }; }; }; }; }; }; }; }9 }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; };
+print(f()()()()()()()()()()()()()()()()()()()()()()()()()()( 1, "c" = 3]
+print(#m); // Expect: 2
+// Re-adding a removed key putsree at the end.
+m.b = 2;
+print(m); // Expect: ["a" = 2, "c" = 3, "b" = 2]
+// A niprint("" .. "");             ~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2; return self; };
+prin { set) {
+  if n == : {
+    ydeld g[0] == 
+ e { print(e.message); } // Expect: Operan// * has h { pÿÿÿÿÿÿÿÿrint(e.message); } // Expect: Point has no operator '*'
+try { print(p / p); } else e { print(e.message); } // Expect: Point has no operator '/'
+trye than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence than -.
+print// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutatrf4t,
+    add = fun\\(self,G n) { self.count += n; return self; },
+    get = fun(self) { return self.clorn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { oked up.
+var object = [show = fun(self, a, b) { print(ant(b .. 9 == a);           // Expect: true
+print(#(a ..1 )var m = [a = 1, b = 2, c = 3];
+m.b = nilpnit;r
+(m); // Expect: ["a" =eturn fun() { return fun() { reÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿturn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return æun() { return fun() { reˆ0turn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return "deep"; }; }; }; }; }; }; }; }; }9 }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; };
+print(f()()()()()()()()()()()()()()()()()()()()()()()()()()( 1, "c" = 3]
+print(#m); // Expect: 2
+// Re-adding a removed key putsree at the end.
+m.b = 2;
+print(m); // Expect: ["a" = 2, "c" = 3, "b" = 2]
+// A niprint("" .. "");             ~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2; return self; };
+prin { set) {
+  if n == : {
+    ydeld g[0] == 
+ e { print(e.message); } // Expect: Operan// * has higher precedence than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence tÚan -.
+print(20 - 3 * 4); // Expect: 8
+
+// / has higher precedence than +.
+print(2 + 6 / 3); // Expect: 4
+
+// / has higher precedence than -.
+print(2 - 6 / 3); // Expect: 0
+
+// < has higher precedence than ==.
+print(false == 2 < 1); // Expect: true
+
+// > has higher precedence than ==.
+print(false == 1 > 2); // Expect: true
+
+// <= has higher precedence than ==.
+print(false == 2 <= 1); // Expect: true
+
+// >= has higher precedence than ==.
+print(false == 1 >= 2); // Expect: true
+
+// 1 - 1 is (not) space-sensitive.
+print(1 - 1); // Expect: 0
+print(1 -1);  // Expect: 0
+prisage); } // Expect: type Point has no operator '-'
+try { print(p * 1); } else e { pÿÿÿÿÿÿÿÿrint(e.meÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿssage); } // Expect: Point has no operator '*'
+try { print(p / p); } else e { print(e.message); } // Expect: Point has no operator '/'
+trye than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precedence than -.
+print(20 - 3 * 4); // Expect: 8
+
+// / has higher precedence than +.
+print(2 + 6 / 3); // Expect: 4
+
+// / has higher precedence than -.
+print(2 - 6 / 3); // Expect: 0
+
+// < has higher precedence than ==.
+print(false == 2 < 1); // Expect: true
+
+// > has higher precedence than ==.
+print(false == 1 > 2); // Expect: true
+
+// <= has higher precedence than ==.
+print(false == 2 <= 1); // Expect: true
+
+// >= has higher precedence than ==.
+print(false == 1 >= 2); // Expect: true
+
+// 1 - 1 is (not) space-sensitive.
+print(1 - 1); // Expect: 0
+print(1 -1);  // Expect: 0
+print(1- 1); ; : else e { print(e.message); } // Expect: Operands must be two strings, two lists or two maps; a number counts as a string (global Point has no operator '<='
+try { print(p > p); } else e { print(e.message); } // Expect: Point has no operator '<'
+try { print(p >= p); } else e { print(e.message); } // Expect: Point has no operator '<='
+
+// The operators outside the list stay with numbers.
+try { print(p % 2); } else e { print(e.message); } // Expect: Operands must be numbers (global 'p' is an object)
+try { print(p ** 2); } else e { print(e.message); } // Expect: Operands must be numb// A list has an equal item.
+print(2 in [1, 2, 3], 56 / 3); // Expect: 0
+
+// < has higher precedence than ==.
+print(false == 2 < 1); // Expect: t// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutatrf4t,
+    add = fun\\(self,G n) { self.count += n; return self; },
+    get = fun(self) { return self.clorn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { oked up.
+var object = [show = fun(self, a, b) { print(ant(b .. 9 == a);           // Expect: true
+prinrue
+
+// > has higher precedence than ==.
+print(false == 1 > 2); // Expect: true
+
+// <= has higher precedence than ==.
+print(false == 2 <= 1); // Expect: true
+
+// >= has higher precedence than ==.
+print(false == 1 >= 2); // Expect: true
+
+// 1 - 1 is (not) space-sensitive.
+print(1 - 1); // Expect: 0
+print(1 -1);  // Expect: 0
+print(1- 1);  // Expect: 0
+print(1-1);   // Expect: 0
+
+// Using () for grouping.
+print((2 * (6 -(2 + { print(-p); } else e { print(e.message); } // Expect: Point has no operator '-' of one operand
+try { print(p < p); } else e { print(e.message); }ÿÿÿÿÿÿÿÿÿÿÿÿÿt(#(a ..1 )var m = [a = 1, b = 2, c = 3];
+m.b = nilpnit;r
+(m); // Expect: ["a" =eturn fun() { return fun() { reÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ
