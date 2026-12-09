@@ -1,1 +1,0 @@
-done(1); // Expect runtime error: Bad argument #1 to 'done' (fiber expected, got number).

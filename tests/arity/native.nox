@@ -15,7 +15,7 @@ try { map.remove([=]); } else e { print(e.message); } // Expect: Expect 2 argume
 try { type(); } else e { print(e.message); } // Expect: Expect 1 argument to 'type' but got 0
 try { str(1, 2); } else e { print(e.message); } // Expect: Expect 1 argument to 'str' but got 2
 try { range(); } else e { print(e.message); } // Expect: Expect 1 to 3 arguments to 'range' but got 0
-try { done(); } else e { print(e.message); } // Expect: Expect 1 argument to 'done' but got 0
+try { fiber(fun() {})->done(1); } else e { print(e.message); } // Expect: Expect 1 argument to 'done' but got 2
 try { math.random(1, 2, 3); } else e { print(e.message); } // Expect: Expect 0 to 2 arguments to 'math.random' but got 3
 
 // Called with an arrow, the value counts as the first argument.

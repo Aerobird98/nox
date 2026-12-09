@@ -76,7 +76,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | --- | --- |
 | `void nox_open_libs(NoxVM *vm)` | Opens everything below. |
 | `void nox_open_base(NoxVM *vm)` | `print`, `read` and `error` only. |
-| `void nox_open_core(NoxVM *vm)` | The base functions and `type`, `str`, `num`, `assert`, `fiber`, `done`. |
+| `void nox_open_core(NoxVM *vm)` | The base functions and `type`, `str`, `num`, `assert`, `fiber`. |
 | `void nox_open_math(NoxVM *vm)` | The `math` module. |
 | `void nox_open_string(NoxVM *vm)` | The `string` module. |
 | `void nox_open_list(NoxVM *vm)` | The `list` module. |

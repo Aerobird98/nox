@@ -32,7 +32,6 @@ These names are constants: a script cannot assign to them or declare them again 
 | `num(string)` | The number a string spells, or `nil`. |
 | `assert(condition, message)` | Raises an error if the condition is false. |
 | `fiber(fn)` | Makes a fiber from a function. |
-| `done(fiber)` | Whether the fiber has finished. |
 
 ## Modules
 

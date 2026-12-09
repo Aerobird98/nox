@@ -1536,7 +1536,7 @@ static void testFibers(void) {
     // A fiber kept only by the host survives collections between resumes.
     CHECK(nox_eval(vm, "t", "var keep = fiber(fun() { var l = [1, 2, 3]; for x in l { yield x; } }); keep();") == NOX_OK);
     output[0] = '\0';
-    CHECK(nox_eval(vm, "t", "for i in [1, 2, 3, 4, 5, 6, 7, 8] { var junk = [i, str(i), [=]]; } print(keep(), keep(), done(keep));") == NOX_OK);
+    CHECK(nox_eval(vm, "t", "for i in [1, 2, 3, 4, 5, 6, 7, 8] { var junk = [i, str(i), [=]]; } print(keep(), keep(), keep->done());") == NOX_OK);
     CHECK(strcmp(output, "2 3 false\n") == 0);
 
     nox_free(vm);
@@ -1625,7 +1625,7 @@ static void testNativeYield(void) {
     CHECK(nox_eval(vm, "t",
                    "fun deep(n) { if n == 0 { return wait(1); } return deep(n - 1) + 1; }"
                    "var f = fiber(fun() { try { print(deep(3)); wait(2); error(\"x\"); } else e { print(wait(3)); } });"
-                   "print(f(), f(10), f(), f(\"caught\"), done(f));"
+                   "print(f(), f(10), f(), f(\"caught\"), f->done());"
                    "for seconds in fiber(fun() { wait(1); wait(2); }) { print(seconds); }"
                    "var arrow = fiber(fun() { return [w = wait].w(4); });"
                    "print(arrow(), arrow(5));") == NOX_OK);
@@ -1647,7 +1647,7 @@ static void testNativeYield(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "t",
                    "var g = fiber(fun() { try { callIt(pause); } else e { print(e.message); } return 1; });"
-                   "print(g(), done(g));"
+                   "print(g(), g->done());"
                    "import list;"
                    "var h = fiber(fun() { list.sort([2, 1], fun(a, b) { pause(); return a < b; }); });"
                    "try { h(); } else e { print(e.message); }") == NOX_OK);
@@ -1658,7 +1658,7 @@ static void testNativeYield(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "t",
                    "var k = fiber(fun() { try { yieldAndFail(); } else e { print(e.message); } print(type(1)); return 2; });"
-                   "print(k(), done(k));") == NOX_OK);
+                   "print(k(), k->done());") == NOX_OK);
     CHECK(strcmp(output, "failed first\nnumber\n2 true\n") == 0);
 
     // A fiber suspended by a native is collected like any other.
