@@ -143,7 +143,7 @@
         },
         {
           "name": "support.class.nox",
-          "match": "\\b(?:math|string|list|map|gc|time|utf8|io|os)\\b(?=\\s*\\.)"
+          "match": "\\b(?:math|string|list|map|gc|time|utf8|json|io|os)\\b(?=\\s*\\.)"
         }
       ]
     },

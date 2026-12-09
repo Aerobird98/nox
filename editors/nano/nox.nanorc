@@ -5,7 +5,7 @@ syntax nox "\.nox$"
 comment "//"
 
 # Names of built-in modules and functions.
-color cyan "\<(math|string|list|map|gc|time|utf8|io|os)\>"
+color cyan "\<(math|string|list|map|gc|time|utf8|json|io|os)\>"
 color cyan "\<(print|read|error|range|type|str|num|assert|fiber|done)\>"
 
 # Keywords.

@@ -12,7 +12,7 @@ print(string.join(words, ", "));   // brown, fox, quick, the
 ```
 
 - [Base functions](#base-functions)
-- Modules: [math](#math), [string](#string), [list](#list), [map](#map), [gc](#gc), [time](#time), [utf8](#utf8), [io](#io), [os](#os)
+- Modules: [math](#math), [string](#string), [list](#list), [map](#map), [gc](#gc), [time](#time), [utf8](#utf8), [json](#json), [io](#io), [os](#os)
 - [Methods on values](#methods-on-values)
 - [Errors](#errors)
 - [For embedders](#for-embedders)
@@ -126,6 +126,27 @@ A string is bytes, and `#s`, `s[i]` and slices count bytes. In a string that hol
 | `sub(s, start, end)` | The characters from `start` up to but not including `end`, counted as in a slice; the end is optional. |
 | `valid(s)` | Whether the string is UTF-8 at all. |
 
+### json
+
+Values as [JSON](https://www.json.org) text and back: for saved games, settings and data other programs read. A list is an array, a map an object, `nil` is `null`.
+
+| Function | What it does |
+| --- | --- |
+| `encode(value, indent)` | The value as JSON text. On one line, or with every item on a line of its own behind `indent` spaces a level when that is given. |
+| `decode(text)` | The value the text describes. |
+
+```nox
+import json;
+
+var save = [name = "Ada", level = 3, items = ["sword", "lamp"]];
+var text = json.encode(save); // {"name":"Ada","level":3,"items":["sword","lamp"]}
+print(json.decode(text).items[1]); // lamp
+```
+
+A map keeps the order of its keys both ways, and a number comes back as the number it was. An object of a class is written as its fields; what `decode` gives back for it is a plain map. Since storing `nil` in a map removes the key, a key that is `null` in the text is a key the map does not have.
+
+Errors are of kind `"json"`. `encode` raises one for what JSON cannot say: a function, a fiber, a range or a userdata, a map key that is not a string, `nan` and `inf`, and anything nested deeper than 128 levels, which a list that holds itself is. `decode` raises one for text that is not JSON and says where: `Not JSON at byte 5: ',' or ']' expected`. It takes JSON as it is defined, so no comments, no trailing commas and no single quotes.
+
 ### io
 
 Whole files by name. What goes wrong (no such file, no permission) is an error of kind `"io"` with the system’s reason in its message.
@@ -160,6 +181,6 @@ These functions count their arguments like the ones written in Nox do: a call wi
 
 ## For embedders
 
-An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time` and `nox_open_utf8`. It adds modules of its own, written in C, with `nox_register_module`.
+An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8` and `nox_open_json`. It adds modules of its own, written in C, with `nox_register_module`.
 
 The `nox` command also opens `io` and `os`. `nox_open_libs` does not, since they reach outside the VM: an application whose scripts should have them opens them with `nox_open_io` and `nox_open_os`.

@@ -38,7 +38,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
 The source is split into a small library and a command line interpreter:
 
 - `include/nox.h` – the public C API, the only header an embedding application needs.
-- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`lib_base.c`: `print`, `read`, `error`, `range`), the functions every script has (`lib_std.c`) and one file per built-in module (`lib_math.c`, `lib_string.c`, `lib_list.c`, `lib_map.c`, `lib_gc.c`, `lib_time.c`, `lib_utf8.c`, `lib_io.c`, `lib_os.c`; modules use the public header wherever that costs no speed, see CONTRIBUTING.md). Internal names are prefixed with `nox`, public ones with `nox_`.
+- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`lib_base.c`: `print`, `read`, `error`, `range`), the functions every script has (`lib_std.c`) and one file per built-in module (`lib_math.c`, `lib_string.c`, `lib_list.c`, `lib_map.c`, `lib_gc.c`, `lib_time.c`, `lib_utf8.c`, `lib_json.c`, `lib_io.c`, `lib_os.c`; modules use the public header wherever that costs no speed, see CONTRIBUTING.md). Internal names are prefixed with `nox`, public ones with `nox_`.
 - `cli/` – the `nox` executable, built only on top of `nox.h`: `main.c` runs scripts and the REPL, `line.c` is the REPL's line editor.
 - `examples/embed.c` – an embedding example (`make example`).
 - `examples/patterns/` – programs written in Nox after the patterns of Robert Nystrom's *Game Programming Patterns*: Command (with undo and redo), Observer, State, Update Method, Prototype, Flyweight, Event Queue and Type Object. Each prints what its comments expect and `make test` runs them all.
