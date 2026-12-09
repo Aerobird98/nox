@@ -278,6 +278,24 @@ bool noxEnsureStack(VM *vm, int needed);
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
 
+// The name of the kind of value at API [index] as `type` gives it to a
+// script: a class, an object and a module are not called maps.
+const char *noxKindName(VM *vm, int index);
+
+// Whether [a] equals [b] the way `==` says, asking the type of [a] when it
+// has operators: 1 for yes, 0 for no, -1 after an error. This may run
+// script code, so both values must be reachable by the collector.
+int noxEqualValues(VM *vm, Value a, Value b);
+
+// Whether [a] is less than [b] by the `<` of the type of [a]: 1, 0, -1
+// after an error (also when the type has no `<`), -2 if [a] is not of a
+// type with operators.
+int noxLessValues(VM *vm, Value a, Value b);
+
+// The index of the first item of [list] that [value] equals (see
+// noxEqualValues), -1 if there is none, -2 after an error.
+int noxFindInList(VM *vm, ObjList *list, Value value);
+
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.
 int noxGlobalSlot(VM *vm, ObjString *name);

@@ -1,0 +1,8 @@
+// A string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "é"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "é"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print("%(["a\\b"])"); // Expect: ["a\\b"]
+
+// By itself it is printed as it is.
+print("a\"b\\c"); // Expect: a"b\c

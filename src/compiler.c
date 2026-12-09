@@ -108,6 +108,9 @@ struct sCompiler {
     bool isInit;
     // The block of a defer, which is compiled as a function of its own.
     bool isDefer;
+    // Nothing of the body of the function has been compiled yet: an
+    // expression that is the whole body is what the function returns.
+    bool bodyStart;
 };
 
 typedef enum ePrecedence {
@@ -608,6 +611,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->lastReturn = -1;
     compiler->tryDepth = 0;
     compiler->isDefer = false;
+    compiler->bodyStart = false;
     compiler->isInit = false;
 
     // Link the compiler in first, so the GC can find the function as soon as
@@ -1363,7 +1367,7 @@ static void call(Compiler *compiler, bool canAssign) {
             if (argCount == UINT8_MAX) {
                 syntaxError(compiler->parser, "Too many arguments");
             }
-        } while (match(compiler->parser, TOKEN_COMMA));
+        } while (match(compiler->parser, TOKEN_COMMA) && !check(compiler->parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
     consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
     emitOp(compiler, OP_CALL);
@@ -1406,7 +1410,7 @@ static void method(Compiler *compiler, bool canAssign) {
             if (argCount == UINT8_MAX) {
                 syntaxError(parser, "Too many arguments");
             }
-        } while (match(parser, TOKEN_COMMA));
+        } while (match(parser, TOKEN_COMMA) && !check(parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
     consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
     emitOp(compiler, OP_CALL);
@@ -1537,11 +1541,16 @@ static void comparisonChain(Compiler *compiler, TokenType operatorType, int oper
 }
 
 // `value is Class`: whether the value is an object of the class or of a
-// class that inherits from it.
+// class that inherits from it. `value is not Class` is the opposite.
 static void isOperator(Compiler *compiler, bool canAssign) {
     (void)canAssign;
+    // `value is not Class`, as there is `value not in list`.
+    bool negated = match(compiler->parser, TOKEN_NOT);
     parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
     emitOp(compiler, OP_IS);
+    if (negated) {
+        emitOp(compiler, OP_NOT);
+    }
 }
 
 // `value in container`: whether a list has an equal item, a map the key, a
@@ -2409,8 +2418,20 @@ static ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
-static void exprStmt(Compiler *compiler) {
+// [bodyStart]: this is the first thing in the body of a function. If the
+// body ends right after the expression, with no semicolon, the function
+// returns its value: `fun (x) { x * 2 }`.
+static void exprStmt(Compiler *compiler, bool bodyStart) {
     expression(compiler);
+    if (bodyStart && check(compiler->parser, TOKEN_RIGHT_BRACE)) {
+        if (compiler->isInit) {
+            // Nothing is out of step: the body ends here as it should.
+            syntaxErrorAtCurrent(compiler->parser, "Cannot return a value from 'init'");
+            compiler->parser->panic = false;
+        }
+        emitReturnOp(compiler);
+        return;
+    }
     consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
     emitDiscard(compiler);
 }
@@ -2428,6 +2449,47 @@ static void blockStmt(Compiler *compiler) {
     closeScope(compiler);
 }
 
+// Looks ahead, without consuming anything, for a comma among the values of
+// a `return`: one outside any brackets, before the semicolon.
+static bool returnsSeveral(Parser *parser) {
+    Lexer lexer = *parser->lexer;
+    Token token = parser->current;
+    int depth = 0;
+    for (;;) {
+        switch (token.type) {
+            case TOKEN_LEFT_PAREN:
+            case TOKEN_LEFT_BRACKET:
+            case TOKEN_LEFT_BRACE:
+                depth++;
+                break;
+            case TOKEN_RIGHT_PAREN:
+            case TOKEN_RIGHT_BRACKET:
+            case TOKEN_RIGHT_BRACE:
+                if (--depth < 0) {
+                    return false;
+                }
+                break;
+            case TOKEN_ERROR:
+            case TOKEN_EOF:
+                return false;
+            case TOKEN_SEMICOLON:
+                // Inside brackets a semicolon belongs to a function body.
+                if (depth == 0) {
+                    return false;
+                }
+                break;
+            case TOKEN_COMMA:
+                if (depth == 0) {
+                    return true;
+                }
+                break;
+            default:
+                break;
+        }
+        token = noxLexToken(&lexer);
+    }
+}
+
 static void returnStmt(Compiler *compiler) {
     if (compiler->isDefer) {
         syntaxError(compiler->parser, "Cannot return from a defer block");
@@ -2438,7 +2500,16 @@ static void returnStmt(Compiler *compiler) {
         if (compiler->isInit) {
             syntaxErrorAtCurrent(compiler->parser, "Cannot return a value from 'init'");
         }
-        expression(compiler);
+        if (returnsSeveral(compiler->parser)) {
+            // return a, b;  A list of the values, for `var x, y = f();`.
+            emitOp(compiler, OP_NEW_LIST);
+            do {
+                expression(compiler);
+                emitOp(compiler, OP_LIST_APPEND);
+            } while (match(compiler->parser, TOKEN_COMMA));
+        } else {
+            expression(compiler);
+        }
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
         leaveHandlersToReturn(compiler);
         emitReturnOp(compiler);
@@ -3259,13 +3330,14 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
             uint16_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
             defineVariable(&functionCompiler, paramConstant);
             adjustSlots(&functionCompiler, 1);  // The argument is already on the stack.
-        } while (match(functionCompiler.parser, TOKEN_COMMA));
+        } while (match(functionCompiler.parser, TOKEN_COMMA) && !check(functionCompiler.parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
     emitHook(&functionCompiler, NOX_HOOK_CALL, line);  // The first instruction: the parameters are in scope.
 
     // The body.
     consume(functionCompiler.parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after right paren ')'");
+    functionCompiler.bodyStart = true;
     block(&functionCompiler);
     consume(functionCompiler.parser, TOKEN_RIGHT_BRACE, "Unterminated block");
 
@@ -3289,12 +3361,17 @@ static void funLiteral(Compiler *compiler, bool canAssign) {
     function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
 }
 
-static void funStmt(Compiler *compiler) {
+static void funStmt(Compiler *compiler, bool bodyStart) {
     // `fun (` starts an anonymous function used as an expression statement,
     // for example one that is called right away: `fun () { ... }();`.
     if (!check(compiler->parser, TOKEN_IDENTIFIER)) {
         funLiteral(compiler, true);
         parseInfix(compiler, PREC_ASSIGNMENT, true);
+        if (bodyStart && check(compiler->parser, TOKEN_RIGHT_BRACE)) {
+            // The whole body of a function: what it returns.
+            emitReturnOp(compiler);
+            return;
+        }
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
         emitOp(compiler, OP_POP);
         return;
@@ -3591,9 +3668,11 @@ static void statementBody(Compiler *compiler) {
     if (!check(compiler->parser, TOKEN_LEFT_BRACE)) {
         emitLine(compiler, compiler->parser->current.line);
     }
+    bool bodyStart = compiler->bodyStart;
+    compiler->bodyStart = false;
 
     if (match(compiler->parser, TOKEN_FUN)) {
-        funStmt(compiler);
+        funStmt(compiler, bodyStart);
     } else if (match(compiler->parser, TOKEN_CLASS)) {
         classStmt(compiler);
     } else if (match(compiler->parser, TOKEN_VAR)) {
@@ -3633,7 +3712,7 @@ static void statementBody(Compiler *compiler) {
         if (targets > 0) {
             multipleAssignmentStmt(compiler, targets, starts, ends, &values);
         } else {
-            exprStmt(compiler);
+            exprStmt(compiler, bodyStart);
         }
     }
 

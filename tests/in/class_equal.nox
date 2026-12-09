@@ -1,0 +1,31 @@
+// `in` and list.index find an object by the `==` of its class.
+import list;
+
+class Point {
+  var x, y;
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun ==(self, other) { return other is Point and self.x == other.x and self.y == other.y; }
+}
+class Plain { var x = 1; }
+
+var points = [Point(1, 2), 5, "five", nil, Point(3, 4)];
+print(Point(3, 4) in points, Point(9, 9) in points); // Expect: true false
+print(Point(9, 9) not in points, Point(1, 2) not in points); // Expect: true false
+print(points->index(Point(3, 4)), points->index(Point(9, 9))); // Expect: 4 nil
+print(5 in points, "five" in points, nil in points, 6 in points); // Expect: true true true false
+
+// Without `==` only the same object is found.
+var plain = Plain();
+print(plain in [Plain(), plain], Plain() in [Plain()]); // Expect: true false
+
+// An error raised while comparing comes through.
+class Broken { fun ==(self, other) { return self.missing; } }
+try { print(Broken() in [Broken()]); } else e { print(e.message); } // Expect: Broken has no field 'missing'
+try { print([Broken()]->index(Broken())); } else e { print(e.message); } // Expect: Broken has no field 'missing'
+
+// The list may change while it is searched.
+var shrinking = [1, 2, 3, 4];
+class Eater { fun ==(self, other) { shrinking->pop(); return false; } }
+shrinking->push(Eater());
+shrinking->push(Eater());
+print(Eater() in shrinking, #shrinking); // Expect: false 5

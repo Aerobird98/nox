@@ -1,2 +1,2 @@
 var m = [=];
-print(m[1:2]); // Expect runtime error: Only lists and strings can be sliced (global 'm' is a map).
+print(m[1:2]); // Expect runtime error: Only lists, strings and ranges can be sliced (global 'm' is a map).

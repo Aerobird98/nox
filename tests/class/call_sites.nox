@@ -58,5 +58,5 @@ class E { var x = 0; }
 peek(A()); call(A());
 try { peek(E()); } else e { print(e.message); } // Expect: E has no field 'y'
 try { call(E()); } else e { print(e.message); } // Expect: E has no method 'get'
-try { peek(nil); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'o' is nil)
+try { peek(nil); } else e { print(e.message); } // Expect: Only lists, maps, strings, ranges and errors can be indexed (local 'o' is nil)
 print(peek(A()), call(B()), peek([y = "map"]), peek([=])); // Expect: 2 10 map nil

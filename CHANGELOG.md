@@ -5,6 +5,32 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.66.0 (2026-12-09)
+
+- A range is indexed and sliced like a list of its numbers: `range(0, 10, 2)[1]` is `2`, and a slice of a range is a range
+- `..` joins two lists into a new one, as it joins two strings; `list.concat` is gone
+- The error for indexing or slicing something else names ranges among what can be
+
+## 0.65.0 (2026-12-09)
+
+- A function whose body is one expression with no semicolon returns its value: `fun (x) { x * 2 }`
+- Add `value is not Class`, the opposite of `is`, as `not in` is of `in`
+- `return a, b;` returns a list of the values, for `var x, y = f();`
+- Allow a comma after the last parameter and the last argument, as after the last element of a list
+
+## 0.64.0 (2026-12-09)
+
+- Move `join` from the `string` module to `list`, where the value it works on lives: `parts->join(", ")` or `list.join(parts, ", ")`; `string.join` is gone
+
+## 0.63.0 (2026-12-09)
+
+- `in` and `list.index` find an object or a userdata by the `==` of its type, and `list.sort` without a function orders them by their `<`
+- A type with `<` but no `<=` gets `a <= b` as `a < b or a == b` (and `a >= b` as `b <= a`)
+- A number on the left of `+`, `-`, `*` or `/` asks the type of the right operand: `2 * v` calls the `*` of `v` with the operands as written
+- Errors about arguments say `object`, `class` and `module` for those, as `type` does, where they said `map`
+- A string inside a printed list or map is written with its escapes, as a script would write it: `["a\"b", "x\ny"]`
+- Add `nox_test_userdata`: the memory of a userdata of a tag, or `NULL` without an error
+
 ## 0.62.0 (2026-12-09)
 
 - Add `defer { ... }`: the block runs when the block around it ends, by its end, a `return`, `break` or `continue`, or an error passing through; `defer` is a keyword now

@@ -1,0 +1,28 @@
+// A range is indexed and sliced like a list of its numbers.
+var r = range(10, 20, 2);
+print(r[0], r[1], r[4], r[-1], r[-5]); // Expect: 10 12 18 18 10
+print(r[1:3], r[:2], r[3:], r[-2:], r[:]); // Expect: range(12, 16, 2) range(10, 14, 2) range(16, 20, 2) range(16, 20, 2) range(10, 20, 2)
+print(#r[1:3], #r[2:2], #r[4:1], #r[:100], #r[-100:1]); // Expect: 2 0 0 5 1
+
+// A part of a range is a range: it loops, counts and answers `in`.
+for x in r[1:3] { print(x); }
+// Expect: 12
+// Expect: 14
+print(14 in r[1:3], 16 in r[1:3], r[1:3][1]); // Expect: true false 14
+
+// Counting down, and steps that are not whole numbers.
+var down = range(5, 0, -1);
+print(down[0], down[-1], down[1:3], #down[1:3]); // Expect: 5 1 range(4, 2, -1) 2
+var tenths = range(0, 1, 0.1);
+print(#tenths, tenths[3] == 3 * 0.1, #tenths[1:4], #tenths[2:], #tenths[:0]); // Expect: 10 true 3 8 0
+print(for x in range(0, 1, 0.25)[1:3] { x }); // Expect: [0.25, 0.5]
+
+// An empty range has nothing to give.
+print(#range(0), range(0)[0:5]); // Expect: 0 range(0, 0)
+
+try { r[5]; } else e { print(e.kind, e.message); } // Expect: index Range index 5 out of bounds (length 5)
+try { r[-6]; } else e { print(e.kind, e.message); } // Expect: index Range index -6 out of bounds (length 5)
+try { r[0.5]; } else e { print(e.kind, e.message); } // Expect: index Range index must be an integer
+try { r["a"]; } else e { print(e.kind, e.message); } // Expect: index Range index must be an integer
+try { r["a":1]; } else e { print(e.kind, e.message); } // Expect: index Slice bounds must be integers
+try { r[0] = 1; } else e { print(e.kind, e.message); } // Expect: type Only lists and maps support index assignment (global 'r' is a range)

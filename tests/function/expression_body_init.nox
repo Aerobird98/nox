@@ -1,0 +1,4 @@
+class Point {
+  var x;
+  fun init(self, x) { self.x = x } // Expect syntax error: Cannot return a value from 'init' near '}'.
+}
