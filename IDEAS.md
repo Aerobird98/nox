@@ -6,6 +6,12 @@ What Nox might still become, and what it decided not to. Ideas that were done ar
 
 - [ ] A generational collector beside the incremental one.
   - **Status:** Deferred. The pauses are short already; this would be about throughput, and is worth doing once a real program shows the collector is what holds it back.
+- [ ] Saving compiled bytecode and loading it back, to ship a program without its source and start it faster.
+  - **Status:** Deferred.
+- [ ] Weak references, for caches and lists of listeners that should not keep their objects alive.
+  - **Status:** Deferred.
+- [ ] A buffer of bytes as a type of its own, for binary files and data handed to the host.
+  - **Status:** Deferred.
 - [ ] A column beside the line in error messages and traces.
   - **Status:** Deferred. It touches everything from the lexer to the errors.
 
