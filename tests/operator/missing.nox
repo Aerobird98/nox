@@ -16,7 +16,7 @@ try { print(p >= p); } else e { print(e.message); } // Expect: Point has no oper
 // The operators outside the list stay with numbers.
 try { print(p % 2); } else e { print(e.message); } // Expect: Operands must be numbers (global 'p' is an object)
 try { print(p ** 2); } else e { print(e.message); } // Expect: Operands must be numbers (global 'p' is an object)
-try { print(p .. "x"); } else e { print(e.message); } // Expect: Operands must be strings or numbers (global 'p' is an object)
+try { print(p .. "x"); } else e { print(e.message); } // Expect: Operands must be strings or numbers, two lists or two maps (global 'p' is an object)
 
 // Classes and plain maps have no operators.
 try { print(Point + Point); } else e { print(e.message); } // Expect: Operands must be numbers (global 'Point' is a class)

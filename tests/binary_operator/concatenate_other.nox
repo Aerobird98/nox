@@ -2,12 +2,12 @@
 // naming the operand. Interpolation and str() take any value.
 fun report(f) { try { f(); } else e { print(e.kind, e.message); } }
 
-report(fun () { return "a" .. nil; });            // Expect: type Operands must be strings or numbers (right operand is nil)
-report(fun () { return true .. "b"; });           // Expect: type Operands must be strings or numbers (left operand is a bool)
+report(fun () { return "a" .. nil; });            // Expect: type Operands must be strings or numbers, two lists or two maps (right operand is nil)
+report(fun () { return true .. "b"; });           // Expect: type Operands must be strings or numbers, two lists or two maps (left operand is a bool)
 report(fun () { var l = [1, 2]; return "l" .. l; }); // Expect: type A list can only be joined with a list (left operand is a string)
 report(fun () { var s = "x"; s ..= [=]; });       // Expect: type A map can only be joined with a map (left operand is a string)
-report(fun () { return nil .. nil; });            // Expect: type Operands must be strings or numbers (left operand is nil)
-report(fun () { try { error("boom"); } else e { return "caught " .. e; } }); // Expect: type Operands must be strings or numbers (local 'e' is an error)
+report(fun () { return nil .. nil; });            // Expect: type Operands must be strings or numbers, two lists or two maps (left operand is nil)
+report(fun () { try { error("boom"); } else e { return "caught " .. e; } }); // Expect: type Operands must be strings or numbers, two lists or two maps (local 'e' is an error)
 
 print("a" .. str(nil));          // Expect: anil
 print("l%([1, 2])");             // Expect: l[1, 2]

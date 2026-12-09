@@ -799,7 +799,7 @@ static void comparisonError(VM *vm) {
 // The error of `..`: it joins strings and numbers, two lists or two maps,
 // nothing else.
 static void concatError(VM *vm) {
-    static const char message[] = "Operands must be strings or numbers";
+    static const char message[] = "Operands must be strings or numbers, two lists or two maps";
     Value left = vm->stackTop[-2];
     Value right = vm->stackTop[-1];
     // A map is only joined with a map.
