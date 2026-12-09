@@ -1021,6 +1021,16 @@ static void testValues(void) {
     }
     CHECK(IS_UNDEFINED(UNDEFINED_VAL) && !IS_NIL(UNDEFINED_VAL));
 
+    // A pointer from the heap comes back exactly, with any bits the C
+    // library keeps in its top byte (Android tags them). The VM above has
+    // already made the heap fit NaN boxing if it had to.
+    for (int i = 0; i < 64; i++) {
+        size_t size = (size_t)16 << (i % 16);
+        void *block = malloc(size);
+        CHECK(block != NULL && (void *)AS_OBJ(OBJ_VAL((Obj *)block)) == block);
+        free(block);
+    }
+
     // Numbers come back as they went in, the odd ones too.
     double numbers[8];
     numbers[0] = 0.0;

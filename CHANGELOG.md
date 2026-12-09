@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.62.1 (2026-12-09)
+
+- Fix crashes on 64-bit Android (Termux): `nox_new` turns off the pointer tags of Android 11 and later, which NaN boxing cut off; `print` in a loop of the REPL stopped with a segmentation fault
+
 ## 0.62.0 (2026-12-09)
 
 - Add `defer { ... }`: the block runs when the block around it ends, by its end, a `return`, `break` or `continue`, or an error passing through; `defer` is a keyword now
