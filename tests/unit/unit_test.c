@@ -1973,6 +1973,61 @@ static bool atRest(NoxVM *vm) {
            vm->compiler == NULL;
 }
 
+/* The stack check of the compiled code (noxVerifyStack). */
+
+// The offset of the [nth] instruction [op] in [function] (from 0), or -1.
+static int findOp(ObjFunction *function, uint8_t op, int nth) {
+    Chunk *chunk = &function->chunk;
+    for (int offset = 0; offset < chunk->code.count; offset = noxNextInstruction(chunk, offset)) {
+        if (chunk->code.values[offset] == op && nth-- == 0) {
+            return offset;
+        }
+    }
+    return -1;
+}
+
+static void testStackCheck(void) {
+    static const char *source = "var a = 1; if a { a; } a(a, a);";
+    char why[160];
+    NoxVM *vm = openVM();
+    CHECK(nox_load(vm, "check", source) == NOX_OK);
+    ObjFunction *function = AS_CLOSURE(vm->stackTop[-1])->function;
+    Chunk *chunk = &function->chunk;
+    CHECK(noxVerifyStack(function, why, sizeof(why)));
+
+    // Too little room for what the code pushes.
+    int maxSlots = function->maxSlots;
+    function->maxSlots = 2;
+    CHECK(!noxVerifyStack(function, why, sizeof(why)) && strstr(why, "room for 2") != NULL);
+    function->maxSlots = maxSlots;
+
+    // The branch leaves a value behind: the two paths meet with different
+    // numbers of values.
+    int pop = findOp(function, OP_POP, 0);
+    CHECK(pop >= 0);
+    chunk->code.values[pop] = OP_NIL;
+    CHECK(!noxVerifyStack(function, why, sizeof(why)) && strstr(why, "reached with") != NULL);
+    chunk->code.values[pop] = OP_POP;
+
+    // A jump out of the code.
+    int jump = findOp(function, OP_JUMP_IF_FALSE, 0);
+    CHECK(jump >= 0);
+    uint8_t high = chunk->code.values[jump + 1];
+    chunk->code.values[jump + 1] = 0x7f;
+    CHECK(!noxVerifyStack(function, why, sizeof(why)) && strstr(why, "outside the code") != NULL);
+    chunk->code.values[jump + 1] = high;
+
+    // A call of more arguments than there are values.
+    int call = findOp(function, OP_CALL, 0);
+    CHECK(call >= 0);
+    chunk->code.values[call + 1] = 9;
+    CHECK(!noxVerifyStack(function, why, sizeof(why)) && strstr(why, "too few") != NULL);
+    chunk->code.values[call + 1] = 2;
+
+    CHECK(noxVerifyStack(function, why, sizeof(why)));
+    nox_free(vm);
+}
+
 static void testRuns(void) {
     // Scripts that end well, with an error of their own, with an error
     // nothing catches, and with a syntax error: what each leaves behind.
@@ -2151,6 +2206,14 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     free(starts);
     free(listing);
 
+    // Every path through the code finds its values on the stack and stays
+    // within maxSlots.
+    char why[160];
+    if (sound && !noxVerifyStack(function, why, sizeof(why))) {
+        fprintf(stderr, "%s: %s: %s\n", path, function->identifier != NULL ? function->identifier->chars : "?", why);
+        sound = false;
+    }
+
     for (int i = 0; i < chunk->constants.count; i++) {
         if (IS_FUNCTION(chunk->constants.values[i])) {
             sound = checkFunction(vm, path, AS_FUNCTION(chunk->constants.values[i])) && sound;
@@ -2196,6 +2259,7 @@ int main(int argc, char **argv) {
     testMap();
     testCollector();
     testRuns();
+    testStackCheck();
     testLexer();
     testLines();
     testBytecode();

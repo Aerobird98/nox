@@ -846,6 +846,7 @@ ObjClosure *noxNewClosure(VM *vm, ObjFunction *function) {
 }
 
 void noxFreeObject(VM *vm, Obj *object) {
+    NOX_ASSERT(object->type <= OBJ_ERROR);
 #ifdef DEBUG_TRACE_MEMORY
     printf("Free     %ld %p %d.\n", (long int)object->size, (void *)object, object->type);
 #endif

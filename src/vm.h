@@ -170,7 +170,12 @@ struct NoxVM {
     int returnStop;       // max(runBase, gcCleanFrames).
     int gcFinishTries;    // Times the end of marking was put off this cycle.
     bool gcChunked;       // Long objects are marked in pieces (see nextPiece).
-    bool gcVerifying;     // Stress builds: checking the marks, not marking.
+    uint8_t gcVerifying;  // Stress builds: checking (GC_VERIFY_...), not marking.
+#ifdef NOX_STRESS_GC
+    Obj **gcHeapIndex;    // GC_VERIFY_HEAP: every object, sorted by address.
+    int gcHeapCount;
+    int gcHeapTurn;       // Cycles since the heap was last checked.
+#endif
 #ifdef NOX_GC_TRACE
     struct {
         double start, total, longest;

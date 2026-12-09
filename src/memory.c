@@ -339,6 +339,9 @@ void noxFreePools(VM *vm) {
 }
 
 static void *reallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize, bool mayFail) {
+    // What is given back was counted when it was taken.
+    NOX_ASSERT(newSize >= oldSize || vm->bytesAllocated >= oldSize - newSize);
+    NOX_ASSERT(pointer != NULL || oldSize == 0);
     vm->bytesAllocated += newSize - oldSize;
 
     if (newSize > oldSize && !vm->gcStopped && !vm->gcRunning) {
@@ -518,7 +521,32 @@ static void pushGray(VM *vm, Obj *object) {
     vm->grayStack[vm->grayCount++] = object;
 }
 
+#ifdef NOX_STRESS_GC
+static int compareAddresses(const void *a, const void *b) {
+    uintptr_t x = (uintptr_t)*(Obj *const *)a;
+    uintptr_t y = (uintptr_t)*(Obj *const *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+// Stops the program if [object] is not one of the heap's objects: something
+// still refers to an object that was freed, or to memory that never was one.
+static void checkInHeap(VM *vm, Obj *object, const char *what) {
+    if (bsearch(&object, vm->gcHeapIndex, (size_t)vm->gcHeapCount, sizeof(Obj *), compareAddresses) == NULL) {
+        fprintf(stderr, "GC invariant broken: %s refers to %p, which is not an object of the heap.\n", what, (void *)object);
+        abort();
+    }
+}
+#endif
+
 void noxMarkObject(VM *vm, Obj *object) {
+#ifdef NOX_STRESS_GC
+    if (vm->gcVerifying == GC_VERIFY_HEAP) {
+        if (object != NULL) {
+            checkInHeap(vm, object, "a live object or a root");
+        }
+        return;
+    }
+#endif
     if (object == NULL || object->mark == GC_BLACK) {
         return;
     }
@@ -879,7 +907,7 @@ static void markRoots(VM *vm, bool start) {
 // Checks what the write barrier promises: nothing black refers to anything
 // that is not.
 static void verifyMarks(VM *vm) {
-    vm->gcVerifying = true;
+    vm->gcVerifying = GC_VERIFY_MARKS;
     for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
         noxMarkValue(vm, *slot);
     }
@@ -891,7 +919,81 @@ static void verifyMarks(VM *vm) {
             blackenObject(vm, object);
         }
     }
-    vm->gcVerifying = false;
+    vm->gcVerifying = 0;
+}
+
+// Checks the whole heap at the end of a cycle, when everything the sweep
+// kept was reachable: each object has a known type and the color of the
+// living, and every reference from an object or a root, and every string
+// of the interned set, is an object of the heap. A dangling reference shows
+// up here as soon as the object it points to is freed, not when (or if) a
+// program happens to use it.
+static void verifyHeap(VM *vm) {
+    int count = 0;
+    for (Obj *object = vm->objects; object != NULL; object = object->next) {
+        count++;
+    }
+    // A stress build collects on every allocation: checking a big heap
+    // every time would make the cost of a test grow with the square of its
+    // heap, so a heap of n objects is checked every n / 512th cycle.
+    if (++vm->gcHeapTurn < count / 512) {
+        return;
+    }
+    vm->gcHeapTurn = 0;
+    Obj **index = (Obj **)malloc(sizeof(Obj *) * (size_t)(count + 1));
+    if (index == NULL) {
+        return;
+    }
+    count = 0;
+    for (Obj *object = vm->objects; object != NULL; object = object->next) {
+        if (object->type > OBJ_ERROR || object->mark != vm->gcWhite) {
+            fprintf(stderr, "GC invariant broken: an object kept by the sweep has type %d and color %d.\n", (int)object->type,
+                    (int)object->mark);
+            abort();
+        }
+        index[count++] = object;
+    }
+    qsort(index, (size_t)count, sizeof(Obj *), compareAddresses);
+    vm->gcHeapIndex = index;
+    vm->gcHeapCount = count;
+    vm->gcVerifying = GC_VERIFY_HEAP;
+
+    // The roots: the whole of the running stack, then the rest, with the
+    // bookkeeping of the incremental marking left as it was.
+    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+        noxMarkValue(vm, *slot);
+    }
+    for (int i = 0; i < vm->frameCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->frames[i].closure);
+        noxMarkObject(vm, (Obj *)vm->frames[i].module);
+    }
+    int cleanFrames = vm->gcCleanFrames;
+    int framesMarked = vm->gcFramesMarked;
+    int slotsMarked = vm->gcSlotsMarked;
+    int returnStop = vm->returnStop;
+    size_t work = vm->gcWork;
+    markRoots(vm, false);
+    vm->gcCleanFrames = cleanFrames;
+    vm->gcFramesMarked = framesMarked;
+    vm->gcSlotsMarked = slotsMarked;
+    vm->returnStop = returnStop;
+
+    for (int i = 0; i < count; i++) {
+        blackenObject(vm, index[i]);
+    }
+    vm->gcWork = work;
+
+    for (int i = 0; i < vm->strings.capacity; i++) {
+        ObjString *string = noxStringSetAt(&vm->strings, i);
+        if (string != NULL) {
+            checkInHeap(vm, (Obj *)string, "the set of interned strings");
+        }
+    }
+
+    vm->gcVerifying = 0;
+    vm->gcHeapIndex = NULL;
+    vm->gcHeapCount = 0;
+    free(index);
 }
 #endif
 
@@ -991,6 +1093,9 @@ static void collectStep(VM *vm, size_t budget) {
             vm->nextGC = NOX_GC_MIN_HEAP;
         }
         vm->gcState = GC_PAUSE;
+#ifdef NOX_STRESS_GC
+        verifyHeap(vm);
+#endif
     }
 
     traceEnd(vm);

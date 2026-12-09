@@ -27,6 +27,10 @@ typedef enum eObjType {
 #define GC_WHITE1 1
 #define GC_BLACK  2
 
+// What the collector of a stress build is checking instead of marking.
+#define GC_VERIFY_MARKS 1  // Nothing black refers to anything white.
+#define GC_VERIFY_HEAP  2  // Every reference is to an object of the heap.
+
 // The start of every object: 16 bytes where pointers have eight.
 struct sObj {
     struct sObj *next;
@@ -242,19 +246,33 @@ static inline bool isObjType(Value value, ObjType type) {
 #define IS_FIBER(value)    (IS_OBJ_TYPE(value, OBJ_FIBER))
 #define IS_ERROR(value)    (IS_OBJ_TYPE(value, OBJ_ERROR))
 
-#define AS_STRING(value)   ((ObjString *)AS_OBJ(value))
-#define AS_NATIVE(value)   (((ObjNative *)AS_OBJ(value)))
-#define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ(value))
-#define AS_CLOSURE(value)  ((ObjClosure *)AS_OBJ(value))
-#define AS_USERDATA(value) ((ObjUserdata *)AS_OBJ(value))
-#define AS_LIST(value)     ((ObjList *)AS_OBJ(value))
-#define AS_MAP(value)      ((ObjMap *)AS_OBJ(value))
+// In a test build (NOX_ASSERTS) a cast checks that the value is an object
+// of the type it casts to.
+#ifdef NOX_ASSERTS
+static inline Obj *noxCheckObjType(Value value, ObjType type, const char *file, int line) {
+    if (!isObjType(value, type)) {
+        noxAssertFailed("the value is an object of the type cast to", file, line);
+    }
+    return AS_OBJ(value);
+}
+    #define AS_OBJ_OF(value, type) noxCheckObjType(value, type, __FILE__, __LINE__)
+#else
+    #define AS_OBJ_OF(value, type) AS_OBJ(value)
+#endif
+
+#define AS_STRING(value)   ((ObjString *)AS_OBJ_OF(value, OBJ_STRING))
+#define AS_NATIVE(value)   ((ObjNative *)AS_OBJ_OF(value, OBJ_NATIVE))
+#define AS_FUNCTION(value) ((ObjFunction *)AS_OBJ_OF(value, OBJ_FUNCTION))
+#define AS_CLOSURE(value)  ((ObjClosure *)AS_OBJ_OF(value, OBJ_CLOSURE))
+#define AS_USERDATA(value) ((ObjUserdata *)AS_OBJ_OF(value, OBJ_USERDATA))
+#define AS_LIST(value)     ((ObjList *)AS_OBJ_OF(value, OBJ_LIST))
+#define AS_MAP(value)      ((ObjMap *)AS_OBJ_OF(value, OBJ_MAP))
 #define IS_CLASS(value)    (IS_MAP(value) && AS_MAP(value)->kind == MAP_CLASS)
 #define IS_OBJECT(value)   (IS_MAP(value) && AS_MAP(value)->kind == MAP_OBJECT)
-#define AS_CLASS(value)    ((ObjClass *)AS_OBJ(value))
-#define AS_FIBER(value)    ((ObjFiber *)AS_OBJ(value))
-#define AS_RANGE(value)    ((ObjRange *)AS_OBJ(value))
-#define AS_ERROR(value)    ((ObjError *)AS_OBJ(value))
+#define AS_CLASS(value)    ((ObjClass *)AS_OBJ_OF(value, OBJ_MAP))
+#define AS_FIBER(value)    ((ObjFiber *)AS_OBJ_OF(value, OBJ_FIBER))
+#define AS_RANGE(value)    ((ObjRange *)AS_OBJ_OF(value, OBJ_RANGE))
+#define AS_ERROR(value)    ((ObjError *)AS_OBJ_OF(value, OBJ_ERROR))
 
 // A string with a copy of [chars], interned if it is short: for names.
 ObjString *noxCopyString(VM *vm, const char *chars, int length);

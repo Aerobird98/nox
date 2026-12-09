@@ -4,7 +4,7 @@
 #include "memory.h"
 #include "vm.h"
 
-#ifdef DEBUG
+#if defined(DEBUG) || defined(NOX_ASSERTS)
     #include "debug.h"
 #endif
 
@@ -698,6 +698,17 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
 #ifdef DEBUG_PRINT_CODE
     if (!compiler->parser->hadError) {
         noxDisassembleChunk(compiler->vm, &function->chunk, function->identifier->chars);
+    }
+#endif
+#ifdef NOX_ASSERTS
+    // Every function compiled in a test build is checked; the fuzzers
+    // compile scripts no one wrote.
+    if (!compiler->parser->hadError) {
+        char why[160] = "";
+        if (!noxVerifyStack(function, why, sizeof(why))) {
+            fprintf(stderr, "Stack check failed in %s: %s\n", function->identifier != NULL ? function->identifier->chars : "?", why);
+            NOX_ASSERT(!"the stack of the compiled code is sound");
+        }
     }
 #endif
 

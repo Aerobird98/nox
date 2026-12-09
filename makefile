@@ -33,7 +33,7 @@ LDLIBS := -lm
 
 # Append additional compiler flags based on DEBUG level.
 ifneq ($(GG),0)
-	CFLAGS += -Og -g3 -DDEBUG=$(GG)
+	CFLAGS += -Og -g3 -DDEBUG=$(GG) -DNOX_ASSERTS
 else
 	CFLAGS += -O3
 endif
@@ -143,12 +143,14 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit
 # full collection on every allocation, which frees at once anything that is
 # not reachable when it should be; then (NOX_STRESS_GC=N) a sliver of an
 # incremental cycle on every allocation, which checks that nothing the
-# collector has already looked at gets to hide an unmarked object.
-STRESS_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+# collector has already looked at gets to hide an unmarked object. The
+# checks of the whole heap make the slowest scripts slower than the usual
+# timeout allows.
+STRESS_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -DNOX_ASSERTS
 .PHONY: stress
 stress: clean
 	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
-	@ python3 tools/test.py ./$(NM) tests
+	@ NOX_TEST_TIMEOUT=30 python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
@@ -157,7 +159,7 @@ stress: clean
 	@ ./$(OBJDIR)/embed
 	@ $(MAKE) clean
 	@ $(MAKE) CFLAGS="$(STRESS_CFLAGS) -DNOX_STRESS_GC=65" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
-	@ python3 tools/test.py ./$(NM) tests
+	@ NOX_TEST_TIMEOUT=30 python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
@@ -165,10 +167,11 @@ stress: clean
 	@ ./$(OBJDIR)/oom_test 400
 	@ ./$(OBJDIR)/embed
 
-# Build with AddressSanitizer and UndefinedBehaviorSanitizer, then run the tests.
+# Build with AddressSanitizer and UndefinedBehaviorSanitizer and the internal
+# checks (NOX_ASSERT), then run the tests.
 .PHONY: sanitize
 sanitize: clean
-	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
+	@ $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -DNOX_ASSERTS" LDFLAGS="-fsanitize=address,undefined" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
 	@ python3 tools/test.py ./$(NM) tests
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
@@ -184,7 +187,7 @@ sanitize: clean
 # scripts.
 FUZZ_COUNT ?= 100000
 FUZZ_SEED ?= 1
-FUZZ_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fno-omit-frame-pointer -fno-sanitize-recover=undefined $(NOX_FLAGS) -Iinclude
+FUZZ_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fno-omit-frame-pointer -fno-sanitize-recover=undefined -DNOX_ASSERTS $(NOX_FLAGS) -Iinclude
 FUZZ_CORPUS = $(TEST_SCRIPTS) $(wildcard fuzz/corpus/*)
 FUZZ_DICT = fuzz/nox.dict
 .PHONY: fuzz
@@ -225,7 +228,7 @@ fuzz-merge: $(OBJDIR)/libfuzzer
 # Build with MemorySanitizer, which reports a read of memory that was never
 # written, and run the tests. Clang only. A test script may take longer
 # than usual: the biggest ones take a while with every byte shadowed.
-MSAN_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer $(NOX_FLAGS)
+MSAN_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -DNOX_ASSERTS $(NOX_FLAGS)
 .PHONY: msan
 msan: clean
 	@ $(MAKE) CC=clang CFLAGS="$(MSAN_CFLAGS)" LDFLAGS="-fsanitize=memory" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit_test
