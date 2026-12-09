@@ -769,7 +769,7 @@ int nox_yield(NoxVM *vm) {
 const char *noxKindName(VM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
     if (slot != NULL && IS_MAP(*slot) && AS_MAP(*slot)->kind != MAP_PLAIN) {
-        MapKind kind = AS_MAP(*slot)->kind;
+        int kind = AS_MAP(*slot)->kind;
         return kind == MAP_CLASS ? "class" : kind == MAP_OBJECT ? "object" : "module";
     }
     return nox_type_name(nox_type(vm, index));
