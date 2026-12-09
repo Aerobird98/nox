@@ -38,3 +38,15 @@ fun empty(x) { if x {} }
 print(empty(true)); // Expect: nil
 fun declares(x) { if x { fun g() { return 3; } print(g()); } }
 declares(true); // Expect: 3
+
+// The braces of an expression in the condition are not the first branch.
+fun nested(c) { if if c { true } else { false } { "yes" } else { "no" } }
+print(nested(true), nested(false)); // Expect: yes no
+
+// A branch that starts with `fun (` but ends with ';' is a statement.
+var cell = [[1]];
+var other;
+fun store(c) { if c { fun () { cell }()[0], other = 5, 6; } }
+print(store(true), cell, other); // Expect: nil [5] 6
+fun choose(c) { if c { fun () { 1 } } else { fun () { 2 } } }
+print(choose(false)()); // Expect: 2

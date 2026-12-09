@@ -1941,10 +1941,14 @@ static void yield(Compiler *compiler, bool canAssign) {
         syntaxError(compiler->parser, "Cannot yield from top-level code");
     }
 
-    switch (compiler->parser->current.type) {
+    // Without a value where nothing that follows can start one: the end of
+    // a statement, a bracket or an interpolation, or the block of an `if`.
+    Token next = compiler->parser->current;
+    switch (next.type) {
         case TOKEN_SEMICOLON:
         case TOKEN_RIGHT_PAREN:
         case TOKEN_RIGHT_BRACKET:
+        case TOKEN_LEFT_BRACE:
         case TOKEN_RIGHT_BRACE:
         case TOKEN_COMMA:
         case TOKEN_COLON:
@@ -1953,7 +1957,11 @@ static void yield(Compiler *compiler, bool canAssign) {
             break;
         }
         default: {
-            parsePrecedence(compiler, PREC_OR);
+            if ((next.type == TOKEN_STRING || next.type == TOKEN_INTERPOLATION) && next.chars[0] == ')') {
+                emitOp(compiler, OP_NIL);
+            } else {
+                parsePrecedence(compiler, PREC_OR);
+            }
         }
     }
     emitOp(compiler, OP_YIELD);
@@ -2429,12 +2437,101 @@ static ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
-// Skips the tokens up to the left brace that opens a block, outside any
-// parentheses or brackets: the end of a condition or a match subject. False
-// if the source ends first.
-static bool skipToBlock(Lexer *lexer, Token *token) {
+// The token after the current one, without consuming anything.
+static Token peekToken(Parser *parser) {
+    Lexer lexer = *parser->lexer;
+    return noxLexToken(&lexer);
+}
+
+static bool skipToBlock(Lexer *lexer, Token *token);
+
+// How a token of a string changes the nesting of the code around it:
+// `"a %(` opens an interpolation, `) b"` closes one and `) b %(` does both.
+static int interpolationNesting(Token token) {
+    if (token.type == TOKEN_INTERPOLATION && token.chars[0] != ')') {
+        return 1;
+    }
+    if (token.type == TOKEN_STRING && token.chars[0] == ')') {
+        return -1;
+    }
+    return 0;
+}
+
+// Whether [token], after a token of type [before], starts an expression
+// with blocks of its own; [lexer] is just past it. After `.` or `->`, and
+// before the `=` of a map entry, a keyword is a name.
+static bool startsBlockExpression(Token token, TokenType before, Lexer lexer) {
+    if (token.type != TOKEN_IF && token.type != TOKEN_MATCH && token.type != TOKEN_FOR && token.type != TOKEN_FUN) {
+        return false;
+    }
+    return before != TOKEN_DOT && before != TOKEN_ARROW && noxLexToken(&lexer).type != TOKEN_EQUAL;
+}
+
+// Skips a block from its left brace [token] to the token after its right
+// brace. False if the source ends first.
+static bool skipBlock(Lexer *lexer, Token *token) {
     int depth = 0;
     for (;;) {
+        switch (token->type) {
+            case TOKEN_LEFT_BRACE:
+                depth++;
+                break;
+            case TOKEN_RIGHT_BRACE:
+                if (--depth == 0) {
+                    *token = noxLexToken(lexer);
+                    return true;
+                }
+                break;
+            case TOKEN_EOF:
+            case TOKEN_ERROR:
+                return false;
+            default:
+                break;
+        }
+        *token = noxLexToken(lexer);
+    }
+}
+
+// Skips an expression that has blocks of its own, from its first word
+// [token] to the token after it: `if c { a } else { b }`, `match s { ... }
+// else { ... }`, `for ... { ... }` or `fun (...) { ... }`. Their braces
+// must not be taken for the block of the statement around them.
+static bool skipBlockExpression(Lexer *lexer, Token *token) {
+    TokenType type = token->type;
+    *token = noxLexToken(lexer);
+    if (!skipToBlock(lexer, token) || !skipBlock(lexer, token)) {
+        return false;
+    }
+    if (type == TOKEN_FOR || type == TOKEN_FUN) {
+        return true;
+    }
+    // `else` and another `if` or `match`, or the last block.
+    if (token->type != TOKEN_ELSE) {
+        return true;
+    }
+    *token = noxLexToken(lexer);
+    if (token->type == TOKEN_IF || token->type == TOKEN_MATCH) {
+        return skipBlockExpression(lexer, token);
+    }
+    return skipBlock(lexer, token);
+}
+
+// Skips the tokens up to the left brace that opens a block, outside any
+// parentheses or brackets and any expression with blocks of its own: the
+// end of a condition or a match subject. False if the source ends first.
+static bool skipToBlock(Lexer *lexer, Token *token) {
+    int depth = 0;
+    TokenType before = TOKEN_EOF;
+    for (;;) {
+        if (startsBlockExpression(*token, before, *lexer)) {
+            if (!skipBlockExpression(lexer, token)) {
+                return false;
+            }
+            before = TOKEN_RIGHT_BRACE;
+            continue;
+        }
+        before = token->type;
+        depth += interpolationNesting(*token);
         switch (token->type) {
             case TOKEN_LEFT_PAREN:
             case TOKEN_LEFT_BRACKET:
@@ -2498,9 +2595,13 @@ static bool branchesHoldValues(Lexer lexer, Token token) {
         case TOKEN_MATCH:
             return branchesHoldValues(lexer, token);
         case TOKEN_FUN: {
-            // `fun name(` declares; `fun (` is a value.
+            // `fun name(` declares; `fun (` starts a value, or a statement
+            // that does something with one: the semicolon tells.
             Lexer after = lexer;
-            return noxLexToken(&after).type != TOKEN_IDENTIFIER;
+            if (noxLexToken(&after).type == TOKEN_IDENTIFIER) {
+                return false;
+            }
+            break;
         }
         default:
             break;
@@ -2577,7 +2678,19 @@ static bool returnsSeveral(Parser *parser) {
     Lexer lexer = *parser->lexer;
     Token token = parser->current;
     int depth = 0;
+    TokenType before = TOKEN_RETURN;
     for (;;) {
+        // The commas of an expression with blocks are its own: `return
+        // for k, v in m { v };` returns one value.
+        if (startsBlockExpression(token, before, lexer)) {
+            if (!skipBlockExpression(&lexer, &token)) {
+                return false;
+            }
+            before = TOKEN_RIGHT_BRACE;
+            continue;
+        }
+        before = token.type;
+        depth += interpolationNesting(token);
         switch (token.type) {
             case TOKEN_LEFT_PAREN:
             case TOKEN_LEFT_BRACKET:
@@ -3290,7 +3403,19 @@ static int scanMultipleAssignment(Parser *parser, ParseState starts[], const cha
 
     saveParseState(parser, &starts[0]);
 
+    TokenType before = TOKEN_EOF;
     for (;;) {
+        // The commas of an expression with blocks are its own: `a, for k,
+        // v in m { v }[0] = ...` has two targets.
+        if (startsBlockExpression(token, before, lexer)) {
+            if (!skipBlockExpression(&lexer, &token)) {
+                return 0;
+            }
+            before = TOKEN_RIGHT_BRACE;
+            continue;
+        }
+        before = token.type;
+        depth += interpolationNesting(token);
         switch (token.type) {
             case TOKEN_LEFT_PAREN:
             case TOKEN_LEFT_BRACKET:
@@ -3483,22 +3608,9 @@ static void funLiteral(Compiler *compiler, bool canAssign) {
     function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
 }
 
-static void funStmt(Compiler *compiler, bool bodyStart) {
-    // `fun (` starts an anonymous function used as an expression statement,
-    // for example one that is called right away: `fun () { ... }();`.
-    if (!check(compiler->parser, TOKEN_IDENTIFIER)) {
-        funLiteral(compiler, true);
-        parseInfix(compiler, PREC_ASSIGNMENT, true);
-        if (bodyStart && check(compiler->parser, TOKEN_RIGHT_BRACE)) {
-            // The whole body of a function: what it returns.
-            emitReturnOp(compiler);
-            return;
-        }
-        consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-        emitOp(compiler, OP_POP);
-        return;
-    }
-
+// `fun name(...) { ... }`. A `fun` without a name after it starts an
+// expression statement (statementBody): `fun () { ... }();`.
+static void funStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
     uint16_t global = declareVariable(compiler, &compiler->parser->previous);
     initializeVariable(compiler);
@@ -3804,8 +3916,9 @@ static void statementBody(Compiler *compiler) {
         return;
     }
 
-    if (match(compiler->parser, TOKEN_FUN)) {
-        funStmt(compiler, bodyStart);
+    if (check(compiler->parser, TOKEN_FUN) && peekToken(compiler->parser).type == TOKEN_IDENTIFIER) {
+        advance(compiler->parser);
+        funStmt(compiler);
     } else if (match(compiler->parser, TOKEN_CLASS)) {
         classStmt(compiler);
     } else if (match(compiler->parser, TOKEN_VAR)) {
@@ -3836,11 +3949,8 @@ static void statementBody(Compiler *compiler) {
         ParseState starts[MAX_TARGETS];
         ParseState values;
         const char *ends[MAX_TARGETS];
-        int targets = 0;
-
-        if (check(compiler->parser, TOKEN_IDENTIFIER)) {
-            targets = scanMultipleAssignment(compiler->parser, starts, ends, &values);
-        }
+        // Any expression may start a target: `a`, `f()[0]`, `(x).y`.
+        int targets = scanMultipleAssignment(compiler->parser, starts, ends, &values);
 
         if (targets > 0) {
             multipleAssignmentStmt(compiler, targets, starts, ends, &values);

@@ -13,6 +13,15 @@ parameters     -> IDENTIFIER ( "," IDENTIFIER )* ","? ;
 arguments      -> expression ( "," expression )* ","? ;
 ```
 
+The _body_ of a function is a series of *statement*s in braces, or a single _expression_ without a semicolon, whose _value_ it returns:
+
+```
+body           -> "{" ( bodyValue | statement* ) "}" ;
+bodyValue      -> expression ;
+```
+
+A `for` at the start of a body is a loop, so a _body_ _value_ never starts with `for`.
+
 ## Lexical
 
 The lexical grammar is regular and used by the lexer to lex characters into tokens:
@@ -30,6 +39,8 @@ NUMBER         -> DIGITS ( "." DIGITS )? ( ( "e" | "E" ) ( "+" | "-" )? DIGITS )
                 | "0" ( "x" | "X" ) HEX ( "_"? HEX )*
                 | "0" ( "b" | "B" ) BIT ( "_"? BIT )* ;
 DIGITS         -> DIGIT ( "_"? DIGIT )* ;
+HEX            -> DIGIT | "a" ... "f" | "A" ... "F" ;
+BIT            -> "0" | "1" ;
 BOOLEAN        -> "true" | "false" ;
 NIL            -> "nil" ;
 ```
@@ -46,7 +57,9 @@ ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
 matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
 branch         -> "{" expression "}" ;
 forExpr        -> "for" ( IDENTIFIER ( "," IDENTIFIER )? "in" expression | expression )? "{" collect "}" ;
-collect        -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collect ) )? | "break" | expression ;
+collect        -> collectIf | "break" | collectValue ;
+collectValue   -> expression ;
+collectIf      -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collectIf ) )? ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
 map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 mapEntry       -> ( NAME | Logical_or ) "=" Logical_or ;
@@ -70,6 +83,8 @@ assignment     -> ( call "[" expression "]" | call "." NAME | IDENTIFIER ) ( "="
 expression     -> assignment ;
 ```
 
+An `if` at the start of the body of a for expression filters, so a _collect_ _value_ never starts with `if`.
+
 Regular *statement*s produce side effects, but don’t introduce bindings:
 
 ```
@@ -81,6 +96,8 @@ returnStmt     -> "return" ( expression ( "," expression )* )? ";" ;
 breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;
 ```
+
+An _expression_ _statement_ or the first target of an _assignment_ never starts with `if`, `match` or `for`: there those words start the _statement_ of the same name. Put the _expression_ in parentheses to use it as a _statement_: `(if ready { a } else { b })();`.
 
 Branching and looping constructs are *statement*s that _decide_ whether or not to do; or how many times to loop something:
 
