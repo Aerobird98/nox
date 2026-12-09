@@ -835,6 +835,17 @@ enemy is Boss;  // false
 enemy is not Boss; // true: the opposite, as `not in` is of `in`.
 ```
 
+With a string on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
+
+```
+5 is "number";       // true
+items is "list";     // true
+boss is "object";    // true, and boss is "map" is false
+name is not "nil";   // true if there is a name
+```
+
+Any other string is an error and not a quiet `false`, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself.
+
 **Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.
 
 ```

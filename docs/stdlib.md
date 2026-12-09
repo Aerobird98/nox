@@ -27,7 +27,7 @@ These names are constants: a script cannot assign to them or declare them again 
 | `read()` | A line of standard input. |
 | `error(value, kind)` | Raises an error with that value and kind (`"error"` unless given). |
 | `range(start, end, step)` | The numbers from `start` up to but not including `end`. `range(end)` starts at 0; the step is 1 unless given. |
-| `type(value)` | The name of the value’s type, like `"list"`. |
+| `type(value)` | The name of the value’s type, like `"list"`. To ask about one type, `value is "list"` reads better. |
 | `str(value)` | The string form of the value. |
 | `num(string)` | The number a string spells, or `nil`. |
 | `assert(condition, message)` | Raises an error if the condition is false. |

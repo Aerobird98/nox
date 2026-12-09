@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.67.0 (2026-12-09)
+
+- `value is "list"` asks the kind of a value by the name `type` gives; a string that names no type is an error
+
 ## 0.66.0 (2026-12-09)
 
 - A range is indexed and sliced like a list of its numbers: `range(0, 10, 2)[1]` is `2`, and a slice of a range is a range
