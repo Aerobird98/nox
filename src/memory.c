@@ -1,5 +1,7 @@
-#include <limits.h>
 #include "memory.h"
+
+#include <limits.h>
+#include <string.h>
 
 #include "compiler.h"
 #include "object.h"
@@ -65,6 +67,10 @@ static void collectStep(VM *vm, size_t budget);
    Only when the reserve is gone too is there nothing left to do: the host's
    fatal callback is told, and the process ends. */
 
+#if NOX_POOL
+static bool poolTrim(VM *vm);
+#endif
+
 static void *outOfMemory(VM *vm, void *pointer, size_t newSize, bool collect, bool mayFail) {
     void *result;
 
@@ -76,6 +82,15 @@ static void *outOfMemory(VM *vm, void *pointer, size_t newSize, bool collect, bo
             return result;
         }
     }
+#if NOX_POOL
+    // The pools may hold blocks nothing uses.
+    if (poolTrim(vm)) {
+        result = vm->config.reallocate(pointer, newSize, vm->config.userData);
+        if (result != NULL) {
+            return result;
+        }
+    }
+#endif
     if (mayFail) {
         return NULL;
     }
@@ -95,6 +110,232 @@ static void *outOfMemory(VM *vm, void *pointer, size_t newSize, bool collect, bo
     }
     fprintf(stderr, "Out of memory.\n");
     abort();
+}
+
+// From the host's allocator, with what running out of memory takes.
+static void *hostReallocate(VM *vm, void *pointer, size_t newSize, bool mayFail) {
+    void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
+    if (result == NULL && newSize > 0) {
+        result = outOfMemory(vm, pointer, newSize, true, mayFail);
+    }
+    return result;
+}
+
+/* Pools
+
+   Most allocations are small and short-lived: objects, short strings, the
+   first few slots of a list. A general allocator spends a few hundred
+   instructions on each and puts a header in front of it. So allocations of
+   up to NOX_POOL_MAX bytes are served here instead, the way CPython's
+   allocator does it:
+
+   - The host's allocator is asked for a block of NOX_POOL_BLOCK bytes at a
+     time. A block is cut into pages of NOX_POOL_PAGE bytes, which start at
+     multiples of that size: the page of a piece is found from its address.
+   - A page serves one size (sizes are rounded up to a multiple of
+     NOX_POOL_STEP). It hands out its pieces from front to back, then the
+     ones that came back, which it keeps in a list threaded through them.
+     A piece has no header.
+   - A page whose pieces are all free again can serve any other size, and a
+     block whose pages are all free goes back to the host's allocator. One
+     page's worth is kept, so that a program at the edge of needing a block
+     does not ask for it over and over.
+
+   Every caller of noxReallocate passes the old size, which is what tells a
+   pooled piece from an allocation of the host's. A block is no larger than
+   the reserve, so running out of memory works as for any other allocation
+   (see above); before the reserve is touched, the free blocks are returned. */
+
+#if NOX_POOL
+
+    #if NOX_POOL_BLOCK > NOX_MEMORY_RESERVE || NOX_POOL_BLOCK < 3 * NOX_POOL_PAGE
+        #error "NOX_POOL_BLOCK must be at least three pages and at most NOX_MEMORY_RESERVE."
+    #endif
+
+    #define POOL_INDEX(size) (((size) - 1) / NOX_POOL_STEP)
+
+typedef struct sPoolBlock PoolBlock;
+
+// The start of every page. Its size is a multiple of NOX_POOL_STEP, so the
+// pieces after it are aligned for any object.
+typedef struct sPoolPage {
+    // Among the pages of its size that have a free piece, or the pages
+    // that are entirely free.
+    struct sPoolPage *next;
+    struct sPoolPage *prev;
+    PoolBlock *block;
+    void *free;      // Pieces that came back.
+    uint32_t fresh;  // Where the pieces never handed out begin.
+    uint32_t used;   // Pieces handed out.
+    uint32_t size;   // Of a piece.
+    uint32_t padding;
+} PoolPage;
+
+struct sPoolBlock {
+    PoolBlock *next;
+    PoolBlock *prev;
+    char *pages;  // The first page.
+    int pageCount;
+    int freeCount;  // Pages that are entirely free.
+};
+
+    #define PAGE_OF(piece)     ((PoolPage *)((uintptr_t)(piece) & ~(uintptr_t)(NOX_POOL_PAGE - 1)))
+    #define PAGE_IS_FULL(page) ((page)->free == NULL && (page)->fresh + (page)->size > NOX_POOL_PAGE)
+
+static void pageLink(PoolPage **list, PoolPage *page) {
+    page->prev = NULL;
+    page->next = *list;
+    if (*list != NULL) {
+        (*list)->prev = page;
+    }
+    *list = page;
+}
+
+static void pageUnlink(PoolPage **list, PoolPage *page) {
+    if (page->prev != NULL) {
+        page->prev->next = page->next;
+    } else {
+        *list = page->next;
+    }
+    if (page->next != NULL) {
+        page->next->prev = page->prev;
+    }
+}
+
+// Gives a block whose pages are all free back to the host's allocator.
+static void blockFree(VM *vm, PoolBlock *block) {
+    PoolPage **empty = (PoolPage **)&vm->poolEmpty;
+    for (int i = 0; i < block->pageCount; i++) {
+        pageUnlink(empty, (PoolPage *)(block->pages + (size_t)i * NOX_POOL_PAGE));
+    }
+    vm->poolEmptyCount -= block->pageCount;
+
+    if (block->prev != NULL) {
+        block->prev->next = block->next;
+    } else {
+        vm->poolBlocks = block->next;
+    }
+    if (block->next != NULL) {
+        block->next->prev = block->prev;
+    }
+    vm->config.reallocate(block, 0, vm->config.userData);
+}
+
+// Returns every block that is entirely free: there is no memory to spare.
+static bool poolTrim(VM *vm) {
+    bool freed = false;
+    PoolBlock *block = (PoolBlock *)vm->poolBlocks;
+    while (block != NULL) {
+        PoolBlock *next = block->next;
+        if (block->freeCount == block->pageCount) {
+            blockFree(vm, block);
+            freed = true;
+        }
+        block = next;
+    }
+    return freed;
+}
+
+static void *poolAllocate(VM *vm, size_t size, bool mayFail) {
+    size_t index = POOL_INDEX(size);
+    PoolPage **pages = (PoolPage **)&vm->poolPages[index];
+    PoolPage *page = *pages;
+
+    if (page == NULL) {
+        PoolPage **empty = (PoolPage **)&vm->poolEmpty;
+        if (*empty == NULL) {
+            // This may collect, and the collector may free pieces, even
+            // of this very size: the new block is put to use all the same.
+            char *memory = (char *)hostReallocate(vm, NULL, NOX_POOL_BLOCK, mayFail);
+            if (memory == NULL) {
+                return NULL;
+            }
+            PoolBlock *block = (PoolBlock *)memory;
+            uintptr_t first = ((uintptr_t)(memory + sizeof(PoolBlock)) + NOX_POOL_PAGE - 1) & ~(uintptr_t)(NOX_POOL_PAGE - 1);
+            block->pages = (char *)first;
+            block->pageCount = (int)((size_t)(memory + NOX_POOL_BLOCK - block->pages) / NOX_POOL_PAGE);
+            block->freeCount = block->pageCount;
+            block->prev = NULL;
+            block->next = (PoolBlock *)vm->poolBlocks;
+            if (block->next != NULL) {
+                block->next->prev = block;
+            }
+            vm->poolBlocks = block;
+            for (int i = block->pageCount - 1; i >= 0; i--) {
+                PoolPage *fresh = (PoolPage *)(block->pages + (size_t)i * NOX_POOL_PAGE);
+                fresh->block = block;
+                pageLink(empty, fresh);
+            }
+            vm->poolEmptyCount += block->pageCount;
+            // The collection may have given this size a page meanwhile.
+            page = *pages;
+        }
+        if (page == NULL) {
+            page = *empty;
+            pageUnlink(empty, page);
+            vm->poolEmptyCount--;
+            page->block->freeCount--;
+            page->free = NULL;
+            page->fresh = (uint32_t)sizeof(PoolPage);
+            page->used = 0;
+            page->size = (uint32_t)((index + 1) * NOX_POOL_STEP);
+            pageLink(pages, page);
+        }
+    }
+
+    void *piece = page->free;
+    if (piece != NULL) {
+        page->free = *(void **)piece;
+    } else {
+        piece = (char *)page + page->fresh;
+        page->fresh += page->size;
+    }
+    page->used++;
+    if (PAGE_IS_FULL(page)) {
+        pageUnlink(pages, page);
+    }
+    return piece;
+}
+
+static void poolRelease(VM *vm, void *piece) {
+    PoolPage *page = PAGE_OF(piece);
+    PoolPage **pages = (PoolPage **)&vm->poolPages[POOL_INDEX(page->size)];
+
+    if (PAGE_IS_FULL(page)) {
+        pageLink(pages, page);
+    }
+    *(void **)piece = page->free;
+    page->free = piece;
+
+    if (--page->used == 0) {
+        PoolBlock *block = page->block;
+        pageUnlink(pages, page);
+        pageLink((PoolPage **)&vm->poolEmpty, page);
+        vm->poolEmptyCount++;
+        block->freeCount++;
+        if (block->freeCount == block->pageCount && vm->poolEmptyCount > block->pageCount) {
+            blockFree(vm, block);
+        }
+    }
+}
+
+#endif
+
+void noxFreePools(VM *vm) {
+#if NOX_POOL
+    PoolBlock *block = (PoolBlock *)vm->poolBlocks;
+    while (block != NULL) {
+        PoolBlock *next = block->next;
+        vm->config.reallocate(block, 0, vm->config.userData);
+        block = next;
+    }
+#endif
+    for (int i = 0; i < NOX_POOL_MAX / NOX_POOL_STEP; i++) {
+        vm->poolPages[i] = NULL;
+    }
+    vm->poolEmpty = NULL;
+    vm->poolEmptyCount = 0;
+    vm->poolBlocks = NULL;
 }
 
 static void *reallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize, bool mayFail) {
@@ -142,12 +383,43 @@ static void *reallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize, b
         }
     }
 
-    void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
-    if (result == NULL && newSize > 0) {
-        result = outOfMemory(vm, pointer, newSize, true, mayFail);
-        if (result == NULL) {
-            vm->bytesAllocated -= newSize - oldSize;
+#if NOX_POOL
+    bool oldPooled = pointer != NULL && oldSize <= NOX_POOL_MAX;
+    bool newPooled = newSize != 0 && newSize <= NOX_POOL_MAX;
+    if (oldPooled || newPooled) {
+        if (oldPooled && newPooled && POOL_INDEX(oldSize) == POOL_INDEX(newSize)) {
+            return pointer;
         }
+
+        // Between two pools, or a pool and the allocator: a new piece, the
+        // bytes copied over, and the old piece back where it came from.
+        void *result = NULL;
+        if (newPooled) {
+            result = poolAllocate(vm, newSize, mayFail);
+        } else if (newSize != 0) {
+            result = hostReallocate(vm, NULL, newSize, mayFail);
+        }
+        if (result == NULL && newSize != 0) {
+            vm->bytesAllocated -= newSize - oldSize;
+            return NULL;
+        }
+        if (pointer != NULL) {
+            if (result != NULL) {
+                memcpy(result, pointer, oldSize < newSize ? oldSize : newSize);
+            }
+            if (oldPooled) {
+                poolRelease(vm, pointer);
+            } else {
+                vm->config.reallocate(pointer, 0, vm->config.userData);
+            }
+        }
+        return result;
+    }
+#endif
+
+    void *result = hostReallocate(vm, pointer, newSize, mayFail);
+    if (result == NULL && newSize > 0) {
+        vm->bytesAllocated -= newSize - oldSize;
     }
     return result;
 }

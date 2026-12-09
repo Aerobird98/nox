@@ -1202,6 +1202,8 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
 
     // Every field the garbage collector looks at must be valid before the
     // first allocation, since any allocation may start a collection.
+    vm->poolBlocks = NULL;
+    noxFreePools(vm);  // No blocks yet: this only sets the pools up.
     vm->compiler = NULL;
     vm->objects = NULL;
     vm->bytesAllocated = 0;
@@ -1338,6 +1340,7 @@ void noxFreeVM(VM *vm) {
 
     noxRawReallocate(vm, vm->grayStack, 0);
     FREE_ARRAY(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCapacity);
+    noxFreePools(vm);
     noxReleaseReserve(vm);
 }
 

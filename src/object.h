@@ -27,11 +27,15 @@ typedef enum eObjType {
 #define GC_WHITE1 1
 #define GC_BLACK  2
 
+// The start of every object: 16 bytes where pointers have eight.
 struct sObj {
-    ObjType type;
-    uint8_t mark;  // GC_WHITE0, GC_WHITE1 or GC_BLACK.
-    size_t size;
     struct sObj *next;
+    // The bytes of the allocation, for the collector's pacing and for
+    // freeing a short string; an object of 4 GB or more (only a userdata
+    // can be one) says the most this holds.
+    uint32_t size;
+    uint8_t type;  // An ObjType.
+    uint8_t mark;  // GC_WHITE0, GC_WHITE1 or GC_BLACK.
 };
 
 // Strings of up to NOX_SHORT_STRING bytes are interned: one object per
@@ -44,21 +48,21 @@ struct sObj {
 struct sObjString {
     Obj obj;
     int length;
-    char *chars;
     uint32_t hash;
-    bool hashed;
-    // Starts with an underscore: as a member of a class, private to the code
-    // written inside classes (see OP_GET_GUARDED).
-    bool isPrivate;
+    char *chars;
     // Appending in place: a long string made by `..` gets a buffer with room
     // to spare. Concatenating onto it again writes into that room, and the
     // new string takes the buffer over: the old one becomes a view of its
     // first [length] bytes, kept valid by [owner] (the string that has the
     // buffer now, or a later view of it). A view's bytes are not followed by
     // a NUL; noxCString gives it its own buffer when C needs one.
-    int capacity;      // Bytes in the buffer, if this string owns it.
     ObjString *owner;  // NULL when this string owns its buffer.
-    bool exposed;      // C code holds its chars: never append in place.
+    int capacity;      // Bytes in the buffer, if this string owns it.
+    bool hashed;
+    // Starts with an underscore: as a member of a class, private to the code
+    // written inside classes (see OP_GET_GUARDED).
+    bool isPrivate;
+    bool exposed;  // C code holds its chars: never append in place.
 };
 
 typedef struct sObjNative {

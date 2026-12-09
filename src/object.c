@@ -10,9 +10,9 @@
 
 Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)noxReallocate(vm, NULL, 0, size);
-    object->type = type;
+    object->type = (uint8_t)type;
     object->mark = vm->gcWhite;
-    object->size = size;
+    object->size = (uint32_t)(size < 0xffffffffu ? size : 0xffffffffu);
     object->next = vm->objects;
     vm->objects = object;
 
@@ -256,13 +256,14 @@ ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b) {
 const char *noxCString(VM *vm, ObjString *string) {
     string->exposed = true;
     if (string->owner != NULL) {
-        size_t size = (size_t)string->length + 1;
+        // Freed through noxReallocate later, so not of a pooled size.
+        size_t size = RAW_SIZE((size_t)string->length + 1);
         char *chars = (char *)noxRawReallocate(vm, NULL, size);
         vm->bytesAllocated += size;
         memcpy(chars, string->chars, (size_t)string->length);
         chars[string->length] = '\0';
         string->chars = chars;
-        string->capacity = string->length + 1;
+        string->capacity = (int)size;
         string->owner = NULL;
     }
     return string->chars;

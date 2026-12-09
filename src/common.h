@@ -62,6 +62,32 @@ typedef struct NoxVM VM;
 #endif
 #define NOX_LARGE_ALLOCATION (8 * 1024)
 
+// Small allocations (objects, short strings, small arrays) are served from
+// pools the VM carves out of larger blocks of the host's allocator (see
+// memory.c). 0 sends every allocation to the host's allocator, which is what
+// a memory checker needs to see each of them: the address sanitizer turns
+// the pools off by itself.
+#ifndef NOX_POOL
+    #if defined(__SANITIZE_ADDRESS__)
+        #define NOX_POOL 0
+    #elif defined(__has_feature)
+        #if __has_feature(address_sanitizer)
+            #define NOX_POOL 0
+        #else
+            #define NOX_POOL 1
+        #endif
+    #else
+        #define NOX_POOL 1
+    #endif
+#endif
+// The largest pooled allocation, the step between pooled sizes, the size
+// of a page (a power of two) and of the blocks of pages taken from the
+// host's allocator, which the reserve must cover.
+#define NOX_POOL_MAX   256
+#define NOX_POOL_STEP  16
+#define NOX_POOL_PAGE  1024
+#define NOX_POOL_BLOCK (16 * 1024)
+
 // Tells the compiler which way a branch rarely goes.
 #if defined(__GNUC__) || defined(__clang__)
     #define NOX_UNLIKELY(condition) __builtin_expect(!!(condition), 0)
