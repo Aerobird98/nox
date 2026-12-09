@@ -10,7 +10,8 @@ typedef struct sObjString ObjString;
 // stored as themselves, and everything else hides in the unused payload of
 // a quiet NaN. Values are half the size of a tagged union, which makes the
 // stack, lists and maps smaller and faster. Pointers must fit in 48 bits
-// (true on today's 64-bit platforms, and trivially on 32-bit ones). Build
+// (true on today's 64-bit platforms, and trivially on 32-bit ones; on
+// Android, nox_new turns off the tag Bionic puts in the top byte). Build
 // with NOX_NAN_BOXING=0 for the portable tagged union.
 #ifndef NOX_NAN_BOXING
     #define NOX_NAN_BOXING 1

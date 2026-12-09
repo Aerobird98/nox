@@ -65,7 +65,36 @@ void nox_init_config(NoxConfig *config) {
 
 /* Lifetime */
 
+#if NOX_NAN_BOXING && defined(__ANDROID__) && defined(__aarch64__)
+// Android 11 and later tag the pointers malloc returns: their top byte is
+// 0xb4, and free() stops the program when the tag is missing. NaN boxing
+// keeps only the low 48 bits of a pointer, so every object would lose its
+// tag on the way through a Value. Turn the tags off for the process before
+// the first allocation; Bionic allows that at any time, and still frees the
+// blocks it tagged earlier. mallopt() is weak because Bionic has it only
+// from Android 8 (API 26) on, older ones have no tags either.
+#ifdef __cplusplus
+extern "C" {
+#endif
+int mallopt(int option, int value) __attribute__((weak));
+#ifdef __cplusplus
+}
+#endif
+
+static void untagHeap(void) {
+    const int setHeapTaggingLevel = -204;  // M_BIONIC_SET_HEAP_TAGGING_LEVEL
+    const int heapTaggingLevelNone = 0;    // M_HEAP_TAGGING_LEVEL_NONE
+    if (mallopt != NULL) {
+        mallopt(setHeapTaggingLevel, heapTaggingLevelNone);
+    }
+}
+#else
+static void untagHeap(void) {}
+#endif
+
 NoxVM *nox_new(const NoxConfig *config) {
+    untagHeap();
+
     NoxConfig defaults;
     nox_init_config(&defaults);
 
