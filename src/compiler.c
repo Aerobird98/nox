@@ -3385,7 +3385,11 @@ static void saveParseState(Parser *parser, ParseState *state) {
     state->previous = parser->previous;
 }
 
+// A parse that was given up stays at its end.
 static void restoreParseState(Parser *parser, ParseState *state) {
+    if (parser->aborted) {
+        return;
+    }
     *parser->lexer = state->lexer;
     parser->current = state->current;
     parser->previous = state->previous;
@@ -3508,9 +3512,9 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
         emitDiscard(compiler);
     }
 
-    if (!parser->panic) {
-        restoreParseState(parser, &end);
-    }
+    // Even after an error: going on from inside a target would compile the
+    // values again, and the values of every such statement inside them.
+    restoreParseState(parser, &end);
     for (int i = 0; i < count; i++) {
         emitOp(compiler, OP_POP);
     }
