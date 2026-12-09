@@ -1,0 +1,9 @@
+// `+` adds numbers; given a string it says what joins strings.
+var s = "a";
+try { s + "b"; } else e { print(e.kind, e.message); } // Expect: type Operands must be numbers, '..' joins strings (global 's' is a string)
+try { 1 + s; } else e { print(e.message); } // Expect: Operands must be numbers, '..' joins strings (global 's' is a string)
+try { s += 1; } else e { print(e.message); } // Expect: Operands must be numbers, '..' joins strings (global 's' is a string)
+print(s .. "b", s .. 1); // Expect: ab a1
+// Anything else gets the plain message.
+try { s - "b"; } else e { print(e.message); } // Expect: Operands must be numbers (global 's' is a string)
+try { s + nil; } else e { print(e.message); } // Expect: Operands must be numbers (global 's' is a string)

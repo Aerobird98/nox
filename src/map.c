@@ -56,6 +56,18 @@ static uint32_t hashValue(Value key) {
         if (IS_STRING(key)) {
             return noxStringHash(AS_STRING(key));
         }
+        if (IS_RANGE(key)) {
+            // By its numbers, as ranges are equal by them; -0 is 0.
+            ObjRange *range = AS_RANGE(key);
+            double parts[3] = {range->start + 0.0, range->end + 0.0, range->step + 0.0};
+            uint64_t hash = 0;
+            for (int i = 0; i < 3; i++) {
+                uint64_t bits;
+                memcpy(&bits, &parts[i], sizeof(bits));
+                hash = hash * 31 + hashBits(bits);
+            }
+            return (uint32_t)hash;
+        }
         return hashBits((uint64_t)(uintptr_t)AS_OBJ(key));
     }
     if (IS_NUMBER(key)) {
@@ -81,11 +93,11 @@ static uint32_t hashValue(Value key) {
     #define SAME_VALUE(a, b) noxValuesEqual(a, b)
 #endif
 
-// Whether [key] can equal a key with other bits: a number (-0 and 0) or a
-// string that is not interned. (The short strings among a map's keys all
+// Whether [key] can equal a key with other bits: a number (-0 and 0), a
+// string that is not interned or a range. (The short strings among a map's keys all
 // are, see noxMapSet; so an interned string is found by its bits.)
 static inline bool needsDeepCompare(Value key) {
-    return IS_NUMBER(key) || (IS_STRING(key) && !AS_STRING(key)->interned);
+    return IS_NUMBER(key) || (IS_STRING(key) && !AS_STRING(key)->interned) || IS_RANGE(key);
 }
 
 // The index slot for a key: the one holding it, or else the slot where it

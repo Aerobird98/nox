@@ -71,10 +71,10 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 
 | Function | What it does |
 | --- | --- |
-| `push(list, value, ...)`, `pop(list)` | Add to and take from the end. |
+| `push(list, value, ...)`, `pop(list)` | Add to and take from the end; `pop` on an empty list is an error, as `nil` could be an item. |
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
 | `reverse(list)` | Reverses it. |
-| `index(list, value)` | The position of the first item `value` is `==` to, or `nil`. |
+| `find(list, value, start)` | The position of the first item at or after `start` (0 if left out) that `value` is `==` to, or `nil`: what `string.find` is for a string. |
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
 | `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |

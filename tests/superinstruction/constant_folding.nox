@@ -23,7 +23,7 @@ print((if t { 1 } else { 2 }) + 3, (if n { 1 } else { 2 }) + 3); // Expect: 4 5
 print((n or 1) + 2, (t and 1) + 2, -(n or 1), -(if t { 1 } else { 2 })); // Expect: 3 3 -1 -1
 
 // What is not a number is still an error where it is used.
-try { print(1 + "a"); } else e { print(e.message); } // Expect: Operands must be numbers (right operand is a string)
+try { print(1 + "a"); } else e { print(e.message); } // Expect: Operands must be numbers, '..' joins strings (right operand is a string)
 try { print("a" * 2); } else e { print(e.message); } // Expect: Operands must be numbers (left operand is a string)
 try { print(-"a"); } else e { print(e.message); }    // Expect: Operand must be a number (got a string)
 try { print(-nil); } else e { print(e.message); }    // Expect: Operand must be a number (got nil)

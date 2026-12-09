@@ -9,7 +9,7 @@ print(1 < 2 == true);           // Expect: true
 // A string constant on the right is not fused: still an error to add.
 var r = nil;
 try { r = a + "1"; } else e { r = e; }
-print(r);                       // Expect: Operands must be numbers (right operand is a string)
+print(r);                       // Expect: Operands must be numbers, '..' joins strings (right operand is a string)
 
 // Compound assignment on locals, globals, upvalues and fields.
 var g = 1;

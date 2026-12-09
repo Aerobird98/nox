@@ -1,0 +1,40 @@
+// A body that is one `if` or `match` with values in its branches returns
+// the value, like any other body of a single expression.
+fun sign(x) { if x < 0 { -1 } else if x == 0 { 0 } else { 1 } }
+print(sign(-5), sign(0), sign(3)); // Expect: -1 0 1
+
+var abs = fun(x) { if x < 0 { -x } else { x } };
+print(abs(-4), abs(4)); // Expect: 4 4
+
+fun name(n) { match n { 1 { "one" } 2, 3 { "few" } } else { "many" } }
+print(name(1), name(3), name(9)); // Expect: one few many
+
+fun grade(s) { match { s >= 90 { "A" } s >= 50 { "B" } } else { "C" } }
+print(grade(95), grade(60), grade(1)); // Expect: A B C
+
+fun both(a, b) { if a { if b { "ab" } else { "a" } } else { "-" } }
+print(both(true, true), both(true, false), both(false, true)); // Expect: ab a -
+
+fun adder(on) { if on { fun(y) { y + 1 } } else { nil } }
+print(adder(true)(1)); // Expect: 2
+
+// The conditional may go on as an expression.
+fun more(x) { if x { 1 } else { 2 } + 10 }
+print(more(true), more(false)); // Expect: 11 12
+
+// Branches of statements keep the `if` and the `match` a statement.
+fun say(x) { if x { print("yes"); } }
+say(true); // Expect: yes
+print(say(false)); // Expect: nil
+fun loop(x) { if x { for y in [1, 2] { print(y); } } else { print("no"); } }
+loop(true);
+// Expect: 1
+// Expect: 2
+loop(false); // Expect: no
+fun pick(x) { match x { 1 { print("m1"); } } else { print("m?"); } }
+pick(1); // Expect: m1
+pick(2); // Expect: m?
+fun empty(x) { if x {} }
+print(empty(true)); // Expect: nil
+fun declares(x) { if x { fun g() { return 3; } print(g()); } }
+declares(true); // Expect: 3

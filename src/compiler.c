@@ -2418,6 +2418,117 @@ static ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
+// Skips the tokens up to the left brace that opens a block, outside any
+// parentheses or brackets: the end of a condition or a match subject. False
+// if the source ends first.
+static bool skipToBlock(Lexer *lexer, Token *token) {
+    int depth = 0;
+    for (;;) {
+        switch (token->type) {
+            case TOKEN_LEFT_PAREN:
+            case TOKEN_LEFT_BRACKET:
+                depth++;
+                break;
+            case TOKEN_RIGHT_PAREN:
+            case TOKEN_RIGHT_BRACKET:
+                depth--;
+                break;
+            case TOKEN_LEFT_BRACE:
+                if (depth <= 0) {
+                    return true;
+                }
+                break;
+            case TOKEN_EOF:
+            case TOKEN_ERROR:
+            case TOKEN_SEMICOLON:
+                return false;
+            default:
+                break;
+        }
+        *token = noxLexToken(lexer);
+    }
+}
+
+// Looks ahead, without consuming anything, at the `if` or `match` that is
+// [token]: whether its first branch holds a value (`{ x * 2 }`) and not
+// statements. Only then can it be a value at all, so a function whose whole
+// body it is returns it: `fun (x) { if x < 0 { -x } else { x } }`.
+static bool branchesHoldValues(Lexer lexer, Token token) {
+    bool isMatch = token.type == TOKEN_MATCH;
+    token = noxLexToken(&lexer);
+    if (!skipToBlock(&lexer, &token)) {
+        return false;
+    }
+    if (isMatch) {
+        // Past the brace of the match, up to the block of its first case.
+        token = noxLexToken(&lexer);
+        if (token.type == TOKEN_RIGHT_BRACE || !skipToBlock(&lexer, &token)) {
+            return false;
+        }
+    }
+
+    // [token] is the left brace of the first branch.
+    token = noxLexToken(&lexer);
+    switch (token.type) {
+        case TOKEN_RIGHT_BRACE:
+        case TOKEN_LEFT_BRACE:
+        case TOKEN_VAR:
+        case TOKEN_DEF:
+        case TOKEN_FOR:
+        case TOKEN_TRY:
+        case TOKEN_DEFER:
+        case TOKEN_CLASS:
+        case TOKEN_RETURN:
+        case TOKEN_BREAK:
+        case TOKEN_CONTINUE:
+        case TOKEN_IMPORT:
+            return false;
+        case TOKEN_IF:
+        case TOKEN_MATCH:
+            return branchesHoldValues(lexer, token);
+        case TOKEN_FUN: {
+            // `fun name(` declares; `fun (` is a value.
+            Lexer after = lexer;
+            return noxLexToken(&after).type != TOKEN_IDENTIFIER;
+        }
+        default:
+            break;
+    }
+
+    // A statement ends with a semicolon; a value has none of its own.
+    int depth = 0;
+    for (;;) {
+        switch (token.type) {
+            case TOKEN_LEFT_PAREN:
+            case TOKEN_LEFT_BRACKET:
+            case TOKEN_LEFT_BRACE:
+                depth++;
+                break;
+            case TOKEN_RIGHT_PAREN:
+            case TOKEN_RIGHT_BRACKET:
+                depth--;
+                break;
+            case TOKEN_RIGHT_BRACE:
+                if (depth == 0) {
+                    return true;
+                }
+                depth--;
+                break;
+            case TOKEN_SEMICOLON:
+                if (depth == 0) {
+                    return false;
+                }
+                break;
+            case TOKEN_EOF:
+            case TOKEN_ERROR:
+                return false;
+            default:
+                break;
+        }
+        token = noxLexToken(&lexer);
+    }
+}
+
 // [bodyStart]: this is the first thing in the body of a function. If the
 // body ends right after the expression, with no semicolon, the function
 // returns its value: `fun (x) { x * 2 }`.
@@ -3670,6 +3781,17 @@ static void statementBody(Compiler *compiler) {
     }
     bool bodyStart = compiler->bodyStart;
     compiler->bodyStart = false;
+
+    // A function whose body is one `if` or `match` with values in its
+    // branches returns the value, as with any other single expression.
+    if (bodyStart && (check(compiler->parser, TOKEN_IF) || check(compiler->parser, TOKEN_MATCH)) &&
+        branchesHoldValues(*compiler->parser->lexer, compiler->parser->current)) {
+        exprStmt(compiler, true);
+        if (compiler->parser->panic) {
+            synchronize(compiler->parser);
+        }
+        return;
+    }
 
     if (match(compiler->parser, TOKEN_FUN)) {
         funStmt(compiler, bodyStart);

@@ -766,6 +766,24 @@ static void numberOperandsError(VM *vm) {
     }
 }
 
+// What `+` says to a string, the likely slip of `"a" + "b"`.
+static const char addStringMessage[] = "Operands must be numbers, '..' joins strings";
+
+// The error of `+`: as numberOperandsError, but a string with a string or
+// a number is told what joins them.
+static void addOperandsError(VM *vm) {
+    Value left = vm->stackTop[-2];
+    Value right = vm->stackTop[-1];
+    bool text = (IS_STRING(left) || IS_STRING(right)) && (IS_STRING(left) || IS_NUMBER(left)) && (IS_STRING(right) || IS_NUMBER(right));
+    if (!text) {
+        numberOperandsError(vm);
+    } else if (!IS_NUMBER(left)) {
+        operandError(vm, addStringMessage, left, 1, "left operand");
+    } else {
+        operandError(vm, addStringMessage, right, 0, "right operand");
+    }
+}
+
 // The error of an ordering comparison: it takes two numbers or two strings.
 static void comparisonError(VM *vm) {
     static const char message[] = "Operands must be two numbers or two strings";
@@ -778,12 +796,24 @@ static void comparisonError(VM *vm) {
     }
 }
 
-// The error of `..`: it joins strings and numbers, or two lists, nothing
-// else.
+// The error of `..`: it joins strings and numbers, two lists or two maps,
+// nothing else.
 static void concatError(VM *vm) {
     static const char message[] = "Operands must be strings or numbers";
     Value left = vm->stackTop[-2];
     Value right = vm->stackTop[-1];
+    // A map is only joined with a map.
+    bool leftMap = IS_MAP(left) && AS_MAP(left)->kind == MAP_PLAIN;
+    bool rightMap = IS_MAP(right) && AS_MAP(right)->kind == MAP_PLAIN;
+    if ((leftMap || rightMap) && !IS_LIST(left) && !IS_LIST(right)) {
+        static const char mapMessage[] = "A map can only be joined with a map";
+        if (leftMap) {
+            operandError(vm, mapMessage, right, 0, "right operand");
+        } else {
+            operandError(vm, mapMessage, left, 1, "left operand");
+        }
+        return;
+    }
     // A list is only joined with a list.
     if (IS_LIST(left) || IS_LIST(right)) {
         static const char listMessage[] = "A list can only be joined with a list";
@@ -799,6 +829,29 @@ static void concatError(VM *vm) {
     } else {
         operandError(vm, message, right, 0, "right operand");
     }
+}
+
+// `a .. b` for two plain maps, which stay on the stack meanwhile: a new map
+// with the keys of both, in order, the value of [b] where both have a key.
+// NULL after raising an error.
+static ObjMap *concatMaps(VM *vm, ObjMap *a, ObjMap *b) {
+    ObjMap *result = noxNewMap(vm);
+    noxPush(vm, OBJ_VAL(result));  // Growing the map may collect.
+    ObjMap *sources[2] = {a, b};
+    for (int i = 0; i < 2; i++) {
+        int position = 0;
+        Value key, value;
+        while (noxMapNext(sources[i], &position, &key, &value)) {
+            if (result->entryCount == result->entryCapacity && !noxMapRoom(vm, result)) {
+                noxPop(vm);
+                runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                return NULL;
+            }
+            noxMapSet(vm, result, key, value);
+        }
+    }
+    noxPop(vm);
+    return result;
 }
 
 // `a .. b` for two lists, which stay on the stack meanwhile: a new list
@@ -1188,10 +1241,10 @@ int noxLessValues(VM *vm, Value a, Value b) {
     return askOperator(vm, OPERATOR_LESS, a, b);
 }
 
-int noxFindInList(VM *vm, ObjList *list, Value value) {
+int noxFindInList(VM *vm, ObjList *list, Value value, int start) {
     // The list may change under a function that compares, so nothing of it
     // is kept across a call.
-    for (int i = 0; i < list->items.count; i++) {
+    for (int i = start; i < list->items.count; i++) {
         int equal = noxEqualValues(vm, value, list->items.values[i]);
         if (equal < 0) {
             return -2;
@@ -2200,7 +2253,7 @@ dispatch:
             CASE(OP_ADD) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     OPERATOR(OPERATOR_ADD, 2, NULL, false);
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), addOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2358,6 +2411,17 @@ dispatch:
                     DISPATCH();
                 }
 
+                if (IS_MAP(PEEK1()) && IS_MAP(PEEK2()) && AS_MAP(PEEK1())->kind == MAP_PLAIN && AS_MAP(PEEK2())->kind == MAP_PLAIN) {
+                    // Two maps: a new one with the keys of both.
+                    SYNC_IP();
+                    ObjMap *merged = concatMaps(vm, AS_MAP(PEEK2()), AS_MAP(PEEK1()));
+                    if (merged == NULL) {
+                        goto handleError;
+                    }
+                    DROP();
+                    vm->stackTop[-1] = OBJ_VAL(merged);
+                    DISPATCH();
+                }
                 if (IS_LIST(PEEK1()) && IS_LIST(PEEK2())) {
                     // Two lists: a new one with the items of both.
                     SYNC_IP();
@@ -2922,7 +2986,7 @@ dispatch:
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_ADD, 2, &constant, false);
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), operandError(vm, IS_STRING(PEEK1()) ? addStringMessage : "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) + AS_NUMBER(constant));
@@ -3328,7 +3392,7 @@ dispatch:
                     if (!found && IS_OBJ(value) && HAS_OPERATORS(value)) {
                         // The `==` of its type may find an equal one.
                         SYNC_IP();
-                        int index = noxFindInList(vm, AS_LIST(container), value);
+                        int index = noxFindInList(vm, AS_LIST(container), value, 0);
                         if (index == -2) {
                             goto handleError;
                         }
