@@ -426,8 +426,7 @@ static void foldInto(Compiler *compiler, int offset, int pushed, Number number, 
             chunk->constants.count--;
         }
     }
-    chunk->code.count = offset;
-    chunk->lines.count = offset;
+    noxTruncateChunk(chunk, offset);
     adjustSlots(compiler, -pushed);
 
     uint16_t constant = makeConstant(compiler, NUMBER_VAL(number));
@@ -489,9 +488,7 @@ static void emitBinaryOp(Compiler *compiler, OpCode op, int line, int rightStart
         if (IS_NUMBER(chunk->constants.values[constant])) {
             chunk->code.values[rightStart] = (uint8_t)fused;
             // Errors are reported at the operator, as without the fusion.
-            for (int i = 0; i < 3; i++) {
-                chunk->lines.values[rightStart + i] = line;
-            }
+            noxSetChunkLine(compiler->vm, chunk, rightStart, line);
             adjustSlots(compiler, -1);  // The constant is no longer pushed.
             return;
         }
@@ -2436,7 +2433,7 @@ static void copyCode(Compiler *compiler, int start, int end) {
     Chunk *chunk = &compiler->function->chunk;
     for (int i = start; i < end; i++) {
         // Read through the chunk each time: writing may reallocate it.
-        noxWriteChunk(compiler->vm, chunk, chunk->code.values[i], chunk->lines.values[i]);
+        noxWriteChunk(compiler->vm, chunk, chunk->code.values[i], noxChunkLine(chunk, i));
     }
 }
 

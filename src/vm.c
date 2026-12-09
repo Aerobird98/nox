@@ -69,7 +69,7 @@ static int traceFrames(VM *vm, ObjFiber *fiber, CallFrame *frames, int frameCoun
             // first: making an object sets up the frame of init and those
             // of the field initializers before the first of them runs.
             ptrdiff_t offset = frames[i].ip - function->chunk.code.values;
-            out[count].line = function->chunk.lines.values[offset > 0 ? offset - 1 : 0];
+            out[count].line = noxChunkLine(&function->chunk, offset > 0 ? (int)offset - 1 : 0);
         }
         count++;
     }
@@ -1162,27 +1162,19 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 }
 
 static ObjUpvalue *captureUpvalue(VM *vm, Value *local) {
-    ObjUpvalue *prevUpvalue = NULL;
-    ObjUpvalue *upvalue = vm->upvalues;
-
-    while (upvalue != NULL && upvalue->location > local) {
-        prevUpvalue = upvalue;
-        upvalue = upvalue->next;
+    // The link to change: the head of the list or the next of an upvalue.
+    ObjUpvalue **link = &vm->upvalues;
+    while (*link != NULL && (*link)->location > local) {
+        link = &(*link)->next;
     }
 
-    if (upvalue != NULL && upvalue->location == local) {
-        return upvalue;
+    if (*link != NULL && (*link)->location == local) {
+        return *link;
     }
 
     ObjUpvalue *createdUpvalue = noxNewUpvalue(vm, local);
-    createdUpvalue->next = upvalue;
-
-    if (prevUpvalue == NULL) {
-        vm->upvalues = createdUpvalue;
-    } else {
-        prevUpvalue->next = createdUpvalue;
-    }
-
+    createdUpvalue->next = *link;
+    *link = createdUpvalue;
     return createdUpvalue;
 }
 
@@ -1748,7 +1740,7 @@ static void runHook(VM *vm, int event) {
     }
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
     Chunk *chunk = &frame->closure->function->chunk;
-    int line = chunk->lines.values[frame->ip - chunk->code.values - 1];
+    int line = noxChunkLine(chunk, (int)(frame->ip - chunk->code.values) - 1);
 
     // The hook gets an empty window above everything the script has.
     int top = (int)(vm->stackTop - vm->stack);
@@ -3423,7 +3415,7 @@ bool nox_get_frame(NoxVM *vm, int level, NoxFrame *out) {
     ObjFunction *function = frame->closure->function;
     out->function = function->identifier != NULL ? function->identifier->chars : "?";
     out->module = function->module != NULL ? function->module->chars : out->function;
-    out->line = function->chunk.lines.values[frameOffset(frame)];
+    out->line = noxChunkLine(&function->chunk, frameOffset(frame));
     return true;
 }
 

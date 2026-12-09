@@ -101,10 +101,11 @@ static int closureInstruction(Listing *out, const char *identifier, Chunk *chunk
 
 static int disassembleInstruction(Listing *out, Chunk *chunk, int offset) {
     emit(out, "%04d ", offset);
-    if (offset > 0 && chunk->lines.values[offset] == chunk->lines.values[offset - 1]) {
+    int line = noxChunkLine(chunk, offset);
+    if (offset > 0 && line == noxChunkLine(chunk, offset - 1)) {
         emit(out, "   | ");
     } else {
-        emit(out, "%4d ", chunk->lines.values[offset]);
+        emit(out, "%4d ", line);
     }
 
     uint8_t instruction = chunk->code.values[offset];

@@ -182,6 +182,56 @@ static void checkListing(const char *file, int line, const char *source, const c
 #define LISTING(source, expected) checkListing(__FILE__, __LINE__, source, "", true, expected)
 #define LISTING_IN(source, name, expected) checkListing(__FILE__, __LINE__, source, name, true, expected)
 
+// The line table of a chunk: runs of an offset and a line.
+static void testLines(void) {
+    NoxVM *vm = openVM();
+    Chunk chunk;
+    noxInitChunk(&chunk);
+    CHECK(noxChunkLine(&chunk, 0) == 0);
+
+    // Three bytes on line 1, two on line 2, one on line 7, one on line 2.
+    static const int lines[] = {1, 1, 1, 2, 2, 7, 2};
+    for (int i = 0; i < 7; i++) {
+        noxWriteChunk(vm, &chunk, (uint8_t)i, lines[i]);
+    }
+    CHECK(chunk.lines.count == 8);
+    for (int i = 0; i < 7; i++) {
+        CHECK(noxChunkLine(&chunk, i) == lines[i]);
+    }
+
+    // Dropping the end drops the runs that start there, and only those.
+    noxTruncateChunk(&chunk, 4);
+    CHECK(chunk.code.count == 4 && chunk.lines.count == 4);
+    CHECK(noxChunkLine(&chunk, 2) == 1 && noxChunkLine(&chunk, 3) == 2);
+    noxTruncateChunk(&chunk, 3);
+    CHECK(chunk.lines.count == 2);
+
+    // Moving the end to another line splits a run, or joins the one before.
+    noxWriteChunk(vm, &chunk, 0, 1);
+    noxWriteChunk(vm, &chunk, 0, 1);
+    noxSetChunkLine(vm, &chunk, 2, 5);
+    CHECK(chunk.code.count == 5 && chunk.lines.count == 4);
+    CHECK(noxChunkLine(&chunk, 1) == 1 && noxChunkLine(&chunk, 2) == 5 && noxChunkLine(&chunk, 4) == 5);
+    noxSetChunkLine(vm, &chunk, 2, 1);
+    CHECK(chunk.lines.count == 2 && noxChunkLine(&chunk, 4) == 1);
+    noxWriteChunk(vm, &chunk, 0, 9);
+    CHECK(noxChunkLine(&chunk, 4) == 1 && noxChunkLine(&chunk, 5) == 9);
+
+    // Many runs: found by halving.
+    for (int i = 0; i < 1000; i++) {
+        noxWriteChunk(vm, &chunk, 0, 10 + i);
+        noxWriteChunk(vm, &chunk, 0, 10 + i);
+    }
+    bool found = true;
+    for (int i = 0; i < 1000; i++) {
+        found = found && noxChunkLine(&chunk, 6 + i * 2) == 10 + i && noxChunkLine(&chunk, 7 + i * 2) == 10 + i;
+    }
+    CHECK(found);
+
+    noxFreeChunk(vm, &chunk);
+    nox_free(vm);
+}
+
 static void testBytecode(void) {
     // Literals and expression statements.
     LISTING("1;",
@@ -2031,7 +2081,13 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     noxListChunk(vm, chunk, listing, size);
 
     SOUND(count > 0);
-    SOUND(chunk->lines.count == count);
+    // The runs of lines: pairs, in order, the first at the start of the code
+    // and no two neighbours on the same line.
+    SOUND(chunk->lines.count >= 2 && chunk->lines.count % 2 == 0 && chunk->lines.values[0] == 0);
+    for (int i = 2; sound && i < chunk->lines.count; i += 2) {
+        SOUND(chunk->lines.values[i] > chunk->lines.values[i - 2] && chunk->lines.values[i] < count);
+        SOUND(chunk->lines.values[i + 1] != chunk->lines.values[i - 1]);
+    }
     SOUND(strlen(listing) < size - 1);
     SOUND(strstr(listing, "Unknown opcode") == NULL);
     SOUND(function->arity >= 0 && function->maxSlots > function->arity);
@@ -2064,7 +2120,7 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
         }
     }
     for (int i = 0; sound && i < count; i++) {
-        SOUND(chunk->lines.values[i] >= 1);
+        SOUND(noxChunkLine(chunk, i) >= 1);
     }
 
     free(starts);
@@ -2116,6 +2172,7 @@ int main(int argc, char **argv) {
     testCollector();
     testRuns();
     testLexer();
+    testLines();
     testBytecode();
     testScripts(argc - 1, argv + 1);
 
