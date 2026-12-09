@@ -242,6 +242,11 @@ msan: clean
 # a summary goes to $(OBJDIR)/coverage/summary.txt and a report to browse to
 # $(OBJDIR)/coverage/html/index.html.
 COVERAGE_CFLAGS = -std=c99 -Wall -Wextra -Wno-unused-parameter -O0 -g -fprofile-instr-generate -fcoverage-mapping $(NOX_FLAGS)
+# The LLVM tools of the Clang that builds: some systems (Ubuntu) only have
+# them under a versioned name.
+CLANG_MAJOR = $(shell clang -dumpversion 2>/dev/null | cut -d. -f1)
+LLVM_PROFDATA ?= $(if $(shell command -v llvm-profdata-$(CLANG_MAJOR) 2>/dev/null),llvm-profdata-$(CLANG_MAJOR),llvm-profdata)
+LLVM_COV ?= $(if $(shell command -v llvm-cov-$(CLANG_MAJOR) 2>/dev/null),llvm-cov-$(CLANG_MAJOR),llvm-cov)
 COVERAGE_OBJECTS = -object $(OBJDIR)/api_test -object $(OBJDIR)/unit_test -object $(OBJDIR)/oom_test -object $(OBJDIR)/embed
 .PHONY: coverage
 coverage: clean
@@ -256,9 +261,9 @@ coverage: clean
 	  ./$(OBJDIR)/unit_test $(TEST_SCRIPTS) && \
 	  ./$(OBJDIR)/oom_test 10 && \
 	  ./$(OBJDIR)/embed
-	@ llvm-profdata merge -sparse $(OBJDIR)/coverage/raw/*.profraw -o $(OBJDIR)/coverage/nox.profdata
-	@ llvm-cov report ./$(NM) $(COVERAGE_OBJECTS) -instr-profile=$(OBJDIR)/coverage/nox.profdata $(LIB_SOURCES) > $(OBJDIR)/coverage/summary.txt
-	@ llvm-cov show ./$(NM) $(COVERAGE_OBJECTS) -instr-profile=$(OBJDIR)/coverage/nox.profdata -format=html -output-dir=$(OBJDIR)/coverage/html $(LIB_SOURCES)
+	@ $(LLVM_PROFDATA) merge -sparse $(OBJDIR)/coverage/raw/*.profraw -o $(OBJDIR)/coverage/nox.profdata
+	@ $(LLVM_COV) report ./$(NM) $(COVERAGE_OBJECTS) -instr-profile=$(OBJDIR)/coverage/nox.profdata $(LIB_SOURCES) > $(OBJDIR)/coverage/summary.txt
+	@ $(LLVM_COV) show ./$(NM) $(COVERAGE_OBJECTS) -instr-profile=$(OBJDIR)/coverage/nox.profdata -format=html -output-dir=$(OBJDIR)/coverage/html $(LIB_SOURCES)
 	@ tail -n 1 $(OBJDIR)/coverage/summary.txt
 
 # Build the library, the interpreter and the API tests as C++98 and run the
