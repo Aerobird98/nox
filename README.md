@@ -102,20 +102,20 @@ More in [Embedding](docs/embedding.md).
 
 ## Performance
 
-The best of ten runs, in seconds, of the programs in `bench/` (Linux x86-64, GCC 13 at `-O3`; Nox 0.58.0, Lua 5.4.6, Wren 0.4.0, Python 3.13):
+The best of ten runs, in seconds, of the programs in `bench/` (Linux x86-64, GCC 13 at `-O3`; Nox 0.58.5, Lua 5.4.6, Wren 0.4.0, Python 3.13):
 
 | benchmark | Nox   | Lua   | Wren  | Python |
 | --------- | ----- | ----- | ----- | ------ |
-| closure   | 0.023 | 0.024 | 0.043 | 0.093  |
-| fib       | 0.039 | 0.042 | 0.076 | 0.082  |
-| fiber     | 0.031 | 0.110 | 0.050 | 0.072  |
-| instances | 0.067 | 0.099 | 0.079 | 0.102  |
-| list      | 0.039 | 0.113 | 0.543 | 0.117  |
-| loop      | 0.059 | 0.073 | 0.122 | 0.248  |
-| map       | 0.034 | 0.044 | 0.364 | 0.081  |
-| method    | 0.080 | 0.144 | 0.085 | 0.185  |
-| objects   | 0.026 | 0.032 | 0.102 | 0.074  |
-| string    | 0.040 | 0.054 | –     | 0.033  |
+| closure   | 0.022 | 0.025 | 0.043 | 0.094  |
+| fib       | 0.039 | 0.042 | 0.076 | 0.084  |
+| fiber     | 0.032 | 0.089 | 0.050 | 0.076  |
+| instances | 0.059 | 0.100 | 0.079 | 0.100  |
+| list      | 0.037 | 0.117 | 0.543 | 0.124  |
+| loop      | 0.061 | 0.067 | 0.122 | 0.248  |
+| map       | 0.033 | 0.042 | 0.364 | 0.078  |
+| method    | 0.079 | 0.150 | 0.085 | 0.182  |
+| objects   | 0.026 | 0.032 | 0.102 | 0.077  |
+| string    | 0.021 | 0.046 | –     | 0.031  |
 
 What each one measures, and how to run them yourself, is in [Performance](docs/performance.md).
 
