@@ -8,7 +8,7 @@ import list;
 
 var words = string.split("the quick brown fox", " ");
 list.sort(words);
-print(string.join(words, ", "));   // brown, fox, quick, the
+print(words->join(", "));          // brown, fox, quick, the
 ```
 
 - [Base functions](#base-functions)
@@ -61,7 +61,7 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | --- | --- |
 | `find(s, part, start)` | The position of the first `part` at or after `start`, or `nil`. |
 | `upper`, `lower`, `trim` | Change case, strip whitespace. |
-| `split(s, separator)`, `join(list, separator)` | Split a string into a list and back. |
+| `split(s, separator)` | Split a string into a list; `list.join` puts one back together. |
 | `rep(s, n)` | `s` repeated `n` times. |
 | `starts(s, prefix)`, `ends(s, suffix)` | Whether `s` starts or ends with it. |
 | `replace(s, old, new)` | Every `old` replaced by `new`. |
@@ -80,6 +80,7 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
 | `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |
+| `join(list, separator)` | One string of the items, each written as `str` would, with `separator` (nothing if left out) between them: `[1, 2]->join(", ")` is `"1, 2"`. |
 
 ### map
 

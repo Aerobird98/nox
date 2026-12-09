@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.64.0 (2026-12-09)
+
+- Move `join` from the `string` module to `list`, where the value it works on lives: `parts->join(", ")` or `list.join(parts, ", ")`; `string.join` is gone
+
 ## 0.63.0 (2026-12-09)
 
 - `in` and `list.index` find an object or a userdata by the `==` of its type, and `list.sort` without a function orders them by their `<`

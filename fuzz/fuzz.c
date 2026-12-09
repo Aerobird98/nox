@@ -126,7 +126,7 @@ static const char *const pieces[] = {
     "9007199254740993", "math.nan", "math.inf", "print", "error", "range", "type", "str", "num",
     "assert", "fiber", "done", "math", "string", "list", "map", "gc", "gc.collect()", "gc.step(1)", "time", "time.clock()", "utf8", "utf8.len(", "utf8.sub(", "utf8.chars(", "utf8.char(", "json", "json.encode(", "json.decode(", "\"[1, {\\\"a\\\": null}]\"", "time.format(\"%Y\", 0)",
     "list.sort", "list.push", "list.pop", "list.insert", "list.remove", "list.concat", "list.copy",
-    "map.keys", "map.values", "map.remove", "map.copy", "string.rep", "string.split", "string.join",
+    "map.keys", "map.values", "map.remove", "map.copy", "string.rep", "string.split", "list.join",
     "string.replace", "string.find", "string.char", "string.byte", "string.format", "[=]", "[]",
     "[:]", "[0]", "[-1]", "fun() { }", "fun(a) { return a; }", "fiber(fun() { yield 1; })",
     "try { ", " } else e { ", "class A { var x; fun init(self) { } } ", "for i in range(3) { ",

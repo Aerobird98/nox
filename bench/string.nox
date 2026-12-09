@@ -5,7 +5,7 @@ for i < 100000 {
   parts[#parts] = str(i);
   i += 1;
 }
-var joined = string.join(parts, ",");
+var joined = parts->join(",");
 var back = string.split(joined, ",");
 var s = "";
 i = 0;

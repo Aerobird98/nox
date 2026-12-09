@@ -23,7 +23,7 @@ try { "a"->upper(1); } else e { print(e.message); } // Expect: Expect 1 argument
 try { [1]->insert(0); } else e { print(e.message); } // Expect: Expect 3 arguments to 'list.insert' but got 2
 
 // The optional and the open-ended ones still are.
-print(string.find("hello", "l"), string.find("hello", "l", 3), string.join(["a", "b"]), string.join(["a", "b"], "-")); // Expect: 2 3 ab a-b
+print(string.find("hello", "l"), string.find("hello", "l", 3), list.join(["a", "b"]), list.join(["a", "b"], "-")); // Expect: 2 3 ab a-b
 print(math.max(1, 5, 3), math.log(8, 2), #list.push([], 1, 2, 3), string.char(), list.sort([3, 1, 2])); // Expect: 5 3 3  [1, 2, 3]
 print(); // Expect:
 print(1, 2, 3); // Expect: 1 2 3

@@ -49,7 +49,7 @@ static const char *script =
     "    text ..= \"chunk %(i) \";\n"
     "}\n"
     "var parts = string.split(text, \" \");\n"
-    "var joined = string.join(parts, \",\");\n"
+    "var joined = list.join(parts, \",\");\n"
     "var next = counter();\n"
     "next(); next();\n"
     "var object = [value = [1], get = fun(self) { return self.value; }];\n"
