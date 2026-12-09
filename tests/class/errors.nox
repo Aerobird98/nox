@@ -13,7 +13,7 @@ try { enemy.hit = 1; } else error { print(error.message); } // Expect: Enemy has
 try { Enemy.speed = 1; } else error { print(error.kind); } // Expect: type
 try { map.remove(enemy, "hp"); } else error { print(error.kind); } // Expect: argument
 try { enemy(); } else error { print(error.message); } // Expect: Can only call functions and fibers (global 'enemy' is an object)
-try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is' must be a class (got a number)
+try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is' must be a class or the name of a type (got a number)
 
 // The map module reads an object like a map, and a copy is a plain map.
 print(map.keys(enemy), "hp" in enemy); // Expect: ["hp"] true

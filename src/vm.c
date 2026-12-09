@@ -3283,8 +3283,27 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_IS) {
+                if (IS_STRING(PEEK1())) {
+                    // The name of a kind of value, as `type` gives it. A
+                    // name it never gives is a mistake, not a "no".
+                    static const char *const kinds[] = {"nil", "bool", "number", "string", "function", "userdata", "list", "map",
+                                                        "fiber", "range", "error", "class", "object", "module", NULL};
+                    const char *name = AS_STRING(PEEK1())->chars;
+                    const char *const *kind = kinds;
+                    while (*kind != NULL && strcmp(*kind, name) != 0) {
+                        kind++;
+                    }
+                    if (*kind == NULL || strlen(name) != (size_t)AS_STRING(PEEK1())->length) {
+                        SYNC_IP(), runtimeError(vm, "type", "'%s' is not the name of a type", name);
+                        goto handleError;
+                    }
+                    bool is = strcmp(noxKindName(vm, -2), name) == 0;
+                    DROP();
+                    vm->stackTop[-1] = BOOL_VAL(is);
+                    DISPATCH();
+                }
                 if (!IS_CLASS(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "The right side of 'is' must be a class", PEEK1(), 0, NULL);
+                    SYNC_IP(), operandError(vm, "The right side of 'is' must be a class or the name of a type", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 bool is = false;
