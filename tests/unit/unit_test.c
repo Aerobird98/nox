@@ -1116,6 +1116,179 @@ static void testStrings(void) {
     nox_free(vm);
 }
 
+// Whether [set] finds exactly [string] by its bytes.
+static bool setHas(StringSet *set, ObjString *string) {
+    return noxStringSetFind(set, string->chars, string->length, noxStringHash(string)) == string;
+}
+
+// The strings the set under test is filled from.
+static ObjString *setKeys[1000];
+
+// What must hold after any call: a power of two entries, at least one of
+// them empty (a search ends there), and the counts true. An entry that is
+// not one of the strings is the mark a removed string leaves.
+static bool setSound(StringSet *set) {
+    int live = 0;
+    int tombstones = 0;
+    int empty = 0;
+    for (int i = 0; i < set->capacity; i++) {
+        if (set->entries[i] == NULL) {
+            empty++;
+            continue;
+        }
+        bool isKey = false;
+        for (int k = 0; k < 1000 && !isKey; k++) {
+            isKey = set->entries[i] == setKeys[k];
+        }
+        if (isKey) {
+            live++;
+        } else {
+            tombstones++;
+        }
+    }
+    return (set->capacity == 0 || (isPowerOfTwo(set->capacity) && empty > 0)) && live == set->count &&
+           tombstones == set->tombstones;
+}
+
+static void testStringSet(void) {
+    NoxVM *vm = openQuietVM();
+    ObjString **keys = setKeys;
+    for (int i = 0; i < 1000; i++) {
+        keys[i] = numbered(vm, "name", i);
+    }
+    ObjString *missing = str(vm, "name1000");
+    size_t before = vm->bytesAllocated;
+    StringSet set;
+    noxInitStringSet(&set);
+
+    // Empty.
+    CHECK(set.count == 0 && set.capacity == 0 && setSound(&set));
+    CHECK(!setHas(&set, keys[0]));
+    noxStringSetRemove(&set, keys[0]);
+    CHECK(set.count == 0 && set.tombstones == 0);
+
+    // Many strings: each found by its bytes, through every growth.
+    bool sound = true;
+    for (int i = 0; i < 1000; i++) {
+        noxStringSetAdd(vm, &set, keys[i]);
+        sound = set.count == i + 1 && setHas(&set, keys[i / 2]) && set.count <= set.capacity * TABLE_MAX_LOAD && sound;
+    }
+    CHECK(sound);
+    CHECK(set.tombstones == 0 && setSound(&set));
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = setHas(&set, keys[i]) && sound;
+    }
+    CHECK(sound);
+    CHECK(!setHas(&set, missing));
+    // The bytes decide, not the object asked with, and not a part of them.
+    CHECK(noxStringSetFind(&set, "name7", 5, noxHashChars("name7", 5)) == keys[7]);
+    CHECK(noxStringSetFind(&set, "name77", 5, noxHashChars("name7", 5)) == keys[7]);
+    CHECK(noxStringSetFind(&set, "name7", 4, noxHashChars("name", 4)) == NULL);
+    CHECK(vm->bytesAllocated == before + (size_t)set.capacity * sizeof(ObjString *));
+
+    // Removing leaves the others findable (the mark a removed string
+    // leaves must not end a search), once: again, or a string that is not
+    // there, changes nothing.
+    int capacity = set.capacity;
+    for (int i = 0; i < 1000; i += 2) {
+        noxStringSetRemove(&set, keys[i]);
+    }
+    CHECK(set.count == 500 && set.tombstones == 500 && set.capacity == capacity && setSound(&set));
+    noxStringSetRemove(&set, keys[0]);
+    noxStringSetRemove(&set, missing);
+    CHECK(set.count == 500 && set.tombstones == 500);
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = setHas(&set, keys[i]) == (i % 2 == 1) && sound;
+    }
+    CHECK(sound);
+
+    // A string that comes back is found again, and the set has not grown
+    // for it.
+    for (int i = 0; i < 1000; i += 2) {
+        noxStringSetAdd(vm, &set, keys[i]);
+    }
+    CHECK(set.count == 1000 && set.capacity <= capacity && setSound(&set));
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = setHas(&set, keys[i]) && sound;
+    }
+    CHECK(sound);
+
+    // Nearly all of them gone. Strings that pass through after that, the
+    // same few again and again, never fill the set up, so it would keep
+    // its size for good; asked to, it becomes small, with the strings left
+    // still in it.
+    for (int i = 10; i < 1000; i++) {
+        noxStringSetRemove(&set, keys[i]);
+    }
+    CHECK(set.count == 10 && set.capacity == capacity && setSound(&set));
+    for (int i = 0; i < 100000; i++) {
+        noxStringSetAdd(vm, &set, keys[500 + i % 500]);
+        noxStringSetRemove(&set, keys[500 + i % 500]);
+    }
+    CHECK(set.capacity == capacity && set.count == 10 && setSound(&set));
+    noxStringSetShrink(vm, &set);
+    CHECK(set.capacity == 64 && set.tombstones == 0);
+    // Not smaller than that, and a set that is not nearly empty is left
+    // alone.
+    noxStringSetShrink(vm, &set);
+    CHECK(set.capacity == 64);
+    CHECK(set.count == 10 && setSound(&set));
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = setHas(&set, keys[i]) == (i < 10) && sound;
+    }
+    CHECK(sound);
+    CHECK(vm->bytesAllocated == before + (size_t)set.capacity * sizeof(ObjString *));
+
+    // Strings that come and go for a long time: the set stays small, sound
+    // and right about which are in it.
+    sound = true;
+    int largest = 0;
+    for (int i = 0; i < 100000; i++) {
+        ObjString *key = keys[10 + i % 990];
+        noxStringSetAdd(vm, &set, key);
+        sound = setHas(&set, key) && sound;
+        noxStringSetRemove(&set, key);
+        sound = !setHas(&set, key) && set.count + set.tombstones < set.capacity && sound;
+        if (set.capacity > largest) {
+            largest = set.capacity;
+        }
+        if (i % 997 == 0) {
+            sound = setSound(&set) && setHas(&set, keys[i % 10]) && sound;
+        }
+    }
+    CHECK(sound);
+    CHECK(largest <= 256 && set.count == 10);
+
+    // Growing again after shrinking.
+    for (int i = 10; i < 1000; i++) {
+        noxStringSetAdd(vm, &set, keys[i]);
+    }
+    CHECK(set.count == 1000 && setSound(&set));
+    sound = true;
+    for (int i = 0; i < 1000; i++) {
+        sound = setHas(&set, keys[i]) && sound;
+    }
+    CHECK(sound);
+
+    // Emptied to the last string and filled again from nothing.
+    for (int i = 0; i < 1000; i++) {
+        noxStringSetRemove(&set, keys[i]);
+    }
+    CHECK(set.count == 0 && !setHas(&set, keys[0]) && setSound(&set));
+    noxStringSetAdd(vm, &set, keys[0]);
+    CHECK(set.count == 1 && setHas(&set, keys[0]) && !setHas(&set, keys[1]) && setSound(&set));
+
+    noxFreeStringSet(vm, &set);
+    CHECK(set.count == 0 && set.tombstones == 0 && set.capacity == 0 && set.entries == NULL);
+    CHECK(vm->bytesAllocated == before);
+
+    nox_free(vm);
+}
+
 static void testTable(void) {
     NoxVM *vm = openQuietVM();
     size_t before = vm->bytesAllocated;
@@ -1545,11 +1718,17 @@ static void testCollector(void) {
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
 
     // The set grows for a burst of strings, and is small again once they
-    // are gone and later strings have made it rehash.
+    // are gone.
+    int small = vm->strings.capacity;
     for (int i = 0; i < 20000; i++) {
         numbered(vm, "burst", i);
     }
+    CHECK(vm->strings.capacity >= 20000);
     noxCollectGarbage(vm);
+    // By the collection itself: no later string has to come for it.
+    CHECK(vm->strings.capacity <= small && vm->strings.tombstones == 0);
+    CHECK(noxStringSetFind(&vm->strings, "burst7", 6, noxHashChars("burst7", 6)) == NULL);
+    CHECK(str(vm, "made after the set shrank") == str(vm, "made after the set shrank"));
     for (int round = 0; round < 40; round++) {
         for (int i = 0; i < 1000; i++) {
             numbered(vm, "later", round * 1000 + i);
@@ -1931,6 +2110,7 @@ static void testScripts(int count, char **paths) {
 int main(int argc, char **argv) {
     testValues();
     testStrings();
+    testStringSet();
     testTable();
     testMap();
     testCollector();

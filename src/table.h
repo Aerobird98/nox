@@ -33,6 +33,10 @@ ObjString *noxStringSetFind(StringSet *set, const char *chars, int length, uint3
 // reachable: growing the set allocates.
 void noxStringSetAdd(VM *vm, StringSet *set, ObjString *string);
 void noxStringSetRemove(StringSet *set, ObjString *string);
+// Makes a set that has lost most of its strings small again, without
+// waiting for the next string to be added (there may be none for long).
+// Does nothing when there is no memory for the smaller set.
+void noxStringSetShrink(VM *vm, StringSet *set);
 
 void noxInitTable(Table *table);
 void noxFreeTable(VM *vm, Table *table);

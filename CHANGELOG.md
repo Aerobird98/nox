@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.6 (2026-12-09)
+
+- Shrink the set of interned strings at the end of a collection, not only when a later string fills it up
+
 ## 0.58.5 (2026-12-09)
 
 - Stop interning the strings a program computes (str(), split, slices, concatenation); a short one is interned when it becomes the key of a map, so names are still found by comparing pointers
