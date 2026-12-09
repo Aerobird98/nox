@@ -1,21 +1,23 @@
 # Performance
 
-Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin. The best of ten runs of the whole process, in seconds, measured in December 2026 on Linux x86-64 with GCC 13 at `-O3`:
+Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin. The best of ten runs of the whole process, in seconds, measured in December 2026 on Linux x86-64 with GCC 13 at `-O3`. LuaJIT runs the Lua programs unchanged, once with its JIT compiler and once as a plain interpreter (`-joff`); the Wren column was measured with Nox 0.58.5 on a similar machine:
 
-| benchmark | what it stresses                        | Nox 0.58.5 | Lua 5.4.6 | Wren 0.4.0 | Python 3.13 |
-| --------- | --------------------------------------- | ---------- | --------- | ---------- | ----------- |
-| closure   | closure calls and upvalues              | 0.022      | 0.025     | 0.043      | 0.094       |
-| fib       | recursive function calls                | 0.039      | 0.042     | 0.076      | 0.084       |
-| fiber     | fiber switches                          | 0.032      | 0.089     | 0.050      | 0.076       |
-| instances | short-lived objects with three methods  | 0.059      | 0.100     | 0.079      | 0.100       |
-| list      | list append, read, write                | 0.037      | 0.117     | 0.543      | 0.124       |
-| loop      | arithmetic in nested loops              | 0.061      | 0.067     | 0.122      | 0.248       |
-| map       | maps with many string keys              | 0.033      | 0.042     | 0.364      | 0.078       |
-| method    | method calls on two long-lived objects  | 0.079      | 0.150     | 0.085      | 0.182       |
-| objects   | maps used as records                    | 0.026      | 0.032     | 0.102      | 0.077       |
-| string    | split, join and appending               | 0.021      | 0.046     | –          | 0.031       |
+| benchmark | what it stresses                       | Nox 0.62.0 | Lua 5.4.6 | LuaJIT 2.1 | LuaJIT 2.1 -joff | Wren 0.4.0 | Python 3.13 |
+| --------- | -------------------------------------- | ---------- | --------- | ---------- | ---------------- | ---------- | ----------- |
+| closure   | closure calls and upvalues             | 0.021      | 0.023     | 0.002      | 0.014            | 0.043      | 0.093       |
+| fib       | recursive function calls               | 0.038      | 0.041     | 0.005      | 0.035            | 0.076      | 0.079       |
+| fiber     | fiber switches                         | 0.030      | 0.089     | 0.046      | 0.023            | 0.050      | 0.071       |
+| instances | short-lived objects with three methods | 0.058      | 0.100     | 0.002      | 0.060            | 0.079      | 0.100       |
+| list      | list append, read, write               | 0.036      | 0.117     | 0.085      | 0.103            | 0.543      | 0.128       |
+| loop      | arithmetic in nested loops             | 0.059      | 0.065     | 0.005      | 0.045            | 0.122      | 0.233       |
+| map       | maps with many string keys             | 0.033      | 0.042     | 0.017      | 0.022            | 0.364      | 0.077       |
+| method    | method calls on two long-lived objects | 0.078      | 0.136     | 0.002      | 0.086            | 0.085      | 0.187       |
+| objects   | maps used as records                   | 0.024      | 0.032     | 0.001      | 0.020            | 0.102      | 0.074       |
+| string    | split, join and appending              | 0.019      | 0.043     | 0.103      | 0.129            | –          | 0.028       |
 
 Wren has no string number: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
+
+With its JIT compiler LuaJIT is in another league: most of its times are a few milliseconds, about one of which is starting the process, so these programs are too short to say by how much. Its interpreter is the fairer match for the Nox virtual machine. LuaJIT loses list and string even with the JIT on, because `table.sort` and appending to a string with `s = s .. "x"` are slow there, while Nox appends in place.
 
 Classes are where Wren is hardest to match. Its fields are numbered slots and its methods are found by a number the compiler worked out, while a Nox object is a map whose parent is its class. Nox makes up for it by having each `object->name(...)` and `object.name` remember the class it saw last and what it found there.
 
@@ -24,6 +26,7 @@ These are small programs, and the numbers move with the machine and the compiler
 ```
 make bench                                    # Nox alone
 python3 tools/bench.py --lua --wren --python  # with the others (--lua-bin, --wren-bin name them)
+python3 tools/bench.py --lua --lua-bin luajit # LuaJIT (a script running `luajit -joff "$@"` for its interpreter)
 python3 tools/bench.py --save before.json     # then, after a change:
 python3 tools/bench.py --compare before.json
 ```
