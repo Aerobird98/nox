@@ -1429,7 +1429,12 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->gcStepMultiplier = NOX_GC_STEP_MULTIPLIER;
     vm->gcStopped = false;
     vm->gcRunning = false;
-    vm->gcVerifying = false;
+    vm->gcVerifying = 0;
+#ifdef NOX_STRESS_GC
+    vm->gcHeapIndex = NULL;
+    vm->gcHeapCount = 0;
+    vm->gcHeapTurn = 0;
+#endif
     vm->gcChunked = true;
     vm->gcFinishTries = 0;
     vm->gcCleanFrames = 0;
@@ -2003,12 +2008,15 @@ static void runHook(VM *vm, int event) {
 }
 
 static NoxResult runLoop(VM *vm, int baseFrame) {
-#define PUSH(value)     (*vm->stackTop++ = value)
-#define POP()           (*(--vm->stackTop))
-#define DROP()          (vm->stackTop--)
-#define PEEK1()         (*(vm->stackTop - 1))
-#define PEEK2()         (*(vm->stackTop - 2))
-#define PEEKN(n)        (*(vm->stackTop - 1 - n))
+// In a test build every push checks that there is room (the compiler's
+// maxSlots and the VM's growing of the stack promise it) and every pop and
+// peek that it stays within the running frame.
+#define PUSH(value)     (NOX_ASSERT(vm->stackTop < vm->stack + vm->stackCapacity), *vm->stackTop++ = value)
+#define POP()           (NOX_ASSERT(vm->stackTop > slots), *(--vm->stackTop))
+#define DROP()          (NOX_ASSERT(vm->stackTop > slots), vm->stackTop--)
+#define PEEK1()         (NOX_ASSERT(vm->stackTop - 1 >= slots), *(vm->stackTop - 1))
+#define PEEK2()         (NOX_ASSERT(vm->stackTop - 2 >= slots), *(vm->stackTop - 2))
+#define PEEKN(n)        (NOX_ASSERT(vm->stackTop - 1 - (n) >= slots), *(vm->stackTop - 1 - (n)))
 #define READ_BYTE()     (*ip++)
 #define READ_SHORT()    (ip += 2, (uint16_t)((ip[-2] << 8) | ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_SHORT()])
@@ -2962,6 +2970,8 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_END_TRY) {
+                // The try block that ends is this frame's latest.
+                NOX_ASSERT(vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount == vm->frameCount);
                 vm->handlerCount--;
                 DISPATCH();
             }

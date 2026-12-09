@@ -240,6 +240,7 @@ bool noxMapRoom(VM *vm, ObjMap *map) {
 }
 
 void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
+    NOX_ASSERT(map->entryCount <= map->entryCapacity);
     if (IS_NIL(value)) {
         noxMapDelete(map, key);
         return;

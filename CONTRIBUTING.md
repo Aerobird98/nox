@@ -116,6 +116,11 @@ Example:
 - `make test` must pass. `make sanitize` (ASan and UBSan), `make msan`
   (MemorySanitizer) and `make stress` (a collection on every allocation)
   must pass for changes to the VM, the compiler or the garbage collector.
+- A condition that holds whatever a script or a host does is written down
+  as `NOX_ASSERT(condition)` (`src/common.h`): it is checked in the test
+  builds and costs nothing in a release build. A new instruction with an
+  unusual effect on the stack is taught to `noxVerifyStack` in
+  `src/debug.c` as well.
 - `make fuzz` must pass for changes to the lexer, the compiler or the VM. A
   script it finds goes into `tests/fuzz/`, cut down to what matters, in the
   commit that fixes it. New syntax or a new built-in name goes into

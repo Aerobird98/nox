@@ -37,6 +37,8 @@ void noxStringSetRemove(StringSet *set, ObjString *string);
 // waiting for the next string to be added (there may be none for long).
 // Does nothing when there is no memory for the smaller set.
 void noxStringSetShrink(VM *vm, StringSet *set);
+// The string in entry [index] of the set, or NULL if there is none.
+ObjString *noxStringSetAt(StringSet *set, int index);
 
 void noxInitTable(Table *table);
 void noxFreeTable(VM *vm, Table *table);

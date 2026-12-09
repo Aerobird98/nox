@@ -233,6 +233,11 @@ void noxStringSetAdd(VM *vm, StringSet *set, ObjString *string) {
     set->count++;
 }
 
+ObjString *noxStringSetAt(StringSet *set, int index) {
+    ObjString *entry = set->entries[index];
+    return entry == STRING_TOMBSTONE ? NULL : entry;
+}
+
 void noxStringSetRemove(StringSet *set, ObjString *string) {
     if (set->count == 0)
         return;

@@ -89,6 +89,18 @@ typedef struct NoxVM VM;
 #define NOX_POOL_PAGE  1024
 #define NOX_POOL_BLOCK (16 * 1024)
 
+// Internal invariants: conditions that hold whatever a script or a host
+// does, so a failure is a bug in Nox. They are checked in the builds that
+// test Nox (-DNOX_ASSERTS: make sanitize, stress, msan, fuzz and the debug
+// build) and cost nothing elsewhere. A failure prints where it was and
+// aborts.
+#ifdef NOX_ASSERTS
+void noxAssertFailed(const char *condition, const char *file, int line);
+    #define NOX_ASSERT(condition) ((condition) ? (void)0 : noxAssertFailed(#condition, __FILE__, __LINE__))
+#else
+    #define NOX_ASSERT(condition) ((void)0)
+#endif
+
 // Tells the compiler which way a branch rarely goes.
 #if defined(__GNUC__) || defined(__clang__)
     #define NOX_UNLIKELY(condition) __builtin_expect(!!(condition), 0)

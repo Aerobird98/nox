@@ -416,3 +416,161 @@ void noxPrintStack(VM *vm) {
     }
     printf("\n");
 }
+
+#ifdef NOX_ASSERTS
+void noxAssertFailed(const char *condition, const char *file, int line) {
+    fprintf(stderr, "%s:%d: internal check failed: %s\n", file, line, condition);
+    fflush(stderr);
+    abort();
+}
+#endif
+
+// How many values each instruction pushes or pops, as the compiler counts.
+static const int verifyEffects[] = {
+#define X(name, effect) effect,
+    NOX_OPCODES(X)
+#undef X
+};
+
+typedef struct {
+    int *depth;  // Values on the stack before each instruction; -1: not seen.
+    int *work;   // Instructions whose successors are still to be looked at.
+    int workCount;
+    int count;
+    int maxSlots;
+    char *message;
+    size_t size;
+} StackCheck;
+
+// A path reaches [offset] with [depth] values on the stack.
+static bool reach(StackCheck *check, int from, int offset, int depth) {
+    if (offset < 0 || offset >= check->count) {
+        snprintf(check->message, check->size, "%04d: goes to %d, outside the code", from, offset);
+        return false;
+    }
+    if (depth < 1 || depth > check->maxSlots) {
+        snprintf(check->message, check->size, "%04d: leaves %d values on the stack (room for %d)", from, depth, check->maxSlots);
+        return false;
+    }
+    if (check->depth[offset] < 0) {
+        check->depth[offset] = depth;
+        check->work[check->workCount++] = offset;
+        return true;
+    }
+    if (check->depth[offset] != depth) {
+        snprintf(check->message, check->size, "%04d: reached with %d values from %04d but %d from elsewhere", offset, depth, from,
+                 check->depth[offset]);
+        return false;
+    }
+    return true;
+}
+
+bool noxVerifyStack(ObjFunction *function, char *message, size_t size) {
+    if (size > 0) {
+        message[0] = '\0';
+    }
+    Chunk *chunk = &function->chunk;
+    uint8_t *code = chunk->code.values;
+    StackCheck check;
+    check.count = chunk->code.count;
+    check.maxSlots = function->maxSlots;
+    check.message = message;
+    check.size = size;
+    check.workCount = 0;
+    check.depth = (int *)malloc(sizeof(int) * (size_t)(check.count + 1));
+    check.work = (int *)malloc(sizeof(int) * (size_t)(check.count + 1));
+    if (check.depth == NULL || check.work == NULL) {
+        free(check.depth);
+        free(check.work);
+        snprintf(message, size, "no memory for the check");
+        return false;
+    }
+    for (int i = 0; i < check.count; i++) {
+        check.depth[i] = -1;
+    }
+
+    // The function being called and its arguments are there from the start.
+    bool sound = check.count > 0 && reach(&check, 0, 0, function->arity + 1);
+    while (sound && check.workCount > 0) {
+        int offset = check.work[--check.workCount];
+        int depth = check.depth[offset];
+        uint8_t op = code[offset];
+        if (op >= OP_COUNT) {
+            snprintf(message, size, "%04d: unknown instruction %d", offset, op);
+            sound = false;
+            break;
+        }
+        int next = noxNextInstruction(chunk, offset);
+        if (next > check.count) {
+            snprintf(message, size, "%04d: runs past the end of the code", offset);
+            sound = false;
+            break;
+        }
+        int jump = 0;
+        if (op == OP_FOR_ITER) {
+            jump = (code[offset + 3] << 8) | code[offset + 4];
+        } else if (next == offset + 3) {
+            jump = (code[offset + 1] << 8) | code[offset + 2];
+        }
+
+        switch (op) {
+            case OP_CALL: {
+                // The callee and its arguments become the result.
+                int arguments = code[offset + 1];
+                sound = depth > arguments && reach(&check, offset, next, depth - arguments);
+                break;
+            }
+            case OP_UNPACK: {
+                sound = reach(&check, offset, next, depth - 1 + code[offset + 1]);
+                break;
+            }
+            case OP_JUMP: {
+                sound = reach(&check, offset, next + jump, depth);
+                break;
+            }
+            case OP_LOOP: {
+                sound = reach(&check, offset, next - jump, depth);
+                break;
+            }
+            case OP_JUMP_IF_FALSE: {
+                sound = reach(&check, offset, next, depth - 1) && reach(&check, offset, next + jump, depth - 1);
+                break;
+            }
+            case OP_AND:
+            case OP_OR: {
+                sound = reach(&check, offset, next, depth) && reach(&check, offset, next + jump, depth);
+                break;
+            }
+            case OP_TRY: {
+                // The handler starts with the stack as it is here and the
+                // error on top.
+                sound = reach(&check, offset, next, depth) && reach(&check, offset, next + jump, depth + 1);
+                break;
+            }
+            case OP_FOR_ITER: {
+                sound = reach(&check, offset, next, depth + code[offset + 2]) && reach(&check, offset, next + jump, depth);
+                break;
+            }
+            case OP_RETURN:
+            case OP_RAISE: {
+                // Take the value on top, and the path ends.
+                sound = depth >= 2;
+                break;
+            }
+            case OP_FIELDS_END: {
+                break;
+            }
+            default: {
+                sound = reach(&check, offset, next, depth + verifyEffects[op]);
+                break;
+            }
+        }
+        if (!sound && message[0] == '\0') {
+            snprintf(message, size, "%04d: finds %d values on the stack, too few", offset, depth);
+        }
+    }
+
+    free(check.depth);
+    free(check.work);
+    return sound;
+}

@@ -42,7 +42,11 @@ typedef uint64_t Value;
 #define IS_OBJ(value)       (((value) & (NOX_QNAN | NOX_SIGN_BIT)) == (NOX_QNAN | NOX_SIGN_BIT))
 #define IS_UNDEFINED(value) ((value) == UNDEFINED_VAL)
 
-#define AS_NUMBER(value) noxValueToNumber(value)
+#ifdef NOX_ASSERTS
+    #define AS_NUMBER(value) noxCheckNumber(value, __FILE__, __LINE__)
+#else
+    #define AS_NUMBER(value) noxValueToNumber(value)
+#endif
 #define AS_BOOL(value)   ((value) == TRUE_VAL)
 #define AS_OBJ(value)    ((Obj *)(uintptr_t)((value) & ~(NOX_SIGN_BIT | NOX_QNAN)))
 
@@ -87,7 +91,11 @@ typedef struct sValue {
 #define IS_OBJ(value)       ((value).type == VAL_OBJ)
 #define IS_UNDEFINED(value) ((value).type == VAL_UNDEFINED)
 
-#define AS_NUMBER(value) ((value).As.number)
+#ifdef NOX_ASSERTS
+    #define AS_NUMBER(value) noxCheckNumber(value, __FILE__, __LINE__)
+#else
+    #define AS_NUMBER(value) ((value).As.number)
+#endif
 #define AS_BOOL(value)   ((value).As.boolean)
 #define AS_OBJ(value)    ((value).As.obj)
 
@@ -97,6 +105,20 @@ typedef struct sValue {
 #define OBJ_VAL(object)   ((Value){VAL_OBJ, {.obj = (Obj *)object}})
 #define UNDEFINED_VAL     ((Value){VAL_UNDEFINED, {.number = 0}})
 
+#endif
+
+#ifdef NOX_ASSERTS
+// AS_NUMBER of a test build: the value must be a number.
+static inline double noxCheckNumber(Value value, const char *file, int line) {
+    if (!IS_NUMBER(value)) {
+        noxAssertFailed("the value is a number", file, line);
+    }
+    #if NOX_NAN_BOXING
+    return noxValueToNumber(value);
+    #else
+    return value.As.number;
+    #endif
+}
 #endif
 
 typedef struct sValueArray {
