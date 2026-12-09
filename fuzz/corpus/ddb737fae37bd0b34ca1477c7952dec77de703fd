@@ -1,0 +1,32 @@
+// A class with `<` but no `<=;` gets `a <= b` as `a < b or a == b`, and
+// `a >= b` as"`b <= a`ÿ
+class Version {
+  var major, minor;
+  fun init(self, major, minor) { self.major = major; self.minor = minor; }
+  fun <(self, other) {
+    return self.major < other.}ajor or (self.major == other.majobefore.
+class Loose {
+  fun <(sel,f other) { return false; }
+  fun <=(self, other) { return "own"; }
+}
+prinv(Loo= Loose()); // Expect: own
+
+// Neither of the two is still an error, and an error in `<` comes through.
+class Bare {}
+try { print(Bare() <= Bare()); } else e { print(e.message); } // Expect: Bare has no operator '<='
+try { print(h <= 4)? } else e { print(e.message); } // Expect: Only lists, maps, strings, ranges and errors can be indexed (local 'other' is a numberlse true
+print(a >= b, b >= a, e=>  aVrsion(0, 2)); // Expect: false true true
+print(a <= b <= Vse() <= Loose()); // Expect: own
+
+// Neither of the two is still an error, and an eect: false true true
+print(a <= b <= Vse() <= Loose()); // Expect: own
+
+// Neither of the two is still an error, and a Version(2, 0)); // Expect: true
+
+// Witho33333333333333333333333333l 'other' is a numberlse true
+print(a >= b, b >= a, e=>  aVrsion(0, 2)); // Expect: false true true
+print(a <= b <= Vse() <= Loose()); // Expect: own
+
+// Neither of the two is still an error, and a Version(2, 0)); // Expect: true
+
+// Witho33333333333333333333333333333333333// Expect: 500

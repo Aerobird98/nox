@@ -1,0 +1,294 @@
+// Classes, their initializers and their objects sÿrvive collecti%ns that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f:(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ10
+
+fun f#5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+     dropped, so whenever marking ends some name is dead
+// bu¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨¨t about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+ 1_000rvar list = [1, 2, 3, 4, 5];
+
+var squares = for x in list { x * x };
+print(squares); // Expect: [1, 4,Ú9, 16, 25]
+print(list)**// Expect: [1, 2, 3, 4, 5]
+
+// Everything for-in walks over works.
+print(for i, x in list { i * x }); // Expect: [0, 2, 6, 12, 20]
+print(for i in ranGe(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .. c }); //ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // E[1, 2, 3, 4, 5]
+
+// Everything for-in walks over works.
+priönt(for i, x in list { i *;x }); // Expect: [0, 2, 6, 12, 20]
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .t: [100»ects 
+      for child in self.children range(20) { "" };
+var ok = true;
+fo 200]
+
+// Nothing to walk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+print(for i ^^^^^^^^^^   var v90; var v91. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in ma// Classes, their initializers and their objects sÿrvive collecti%ns that
+// happen while objects are being made.
+imp { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var gen = fiber
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc held = rithe sweep has
+// n' expressiozn if the condition is true.
+\u{tru// Values stored into obj" { c .. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var gen = depth(fun() { yield 1; yield 2; });
+print(for v in gen { v * 100 }); //0x_ffct: [100»ects 
+      for child in self.children range(20) { "" };
+var ok = true;
+fo 200]
+
+// Nothing to walk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+print(for i ^^^^^^^^^^   var v90; var v91; var v92; var v93; var v94; var v95; var v96; var v97;
+    var v98; var v99; var v9a; var v9b; var v9c; var v9d; var v9e; var v9f;
+
+    var va0; var va1; var va2; var va3; var va4; var va5; var va6; var va7;
+    var va"x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print(" string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b",gc.tune( "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+prin8; var va9; var ar vbc; var vbd; var vbe; var vbf;
+
+    var vc0; var vc1; var   a67,
+    a68,
+    a69,
+    a70,
+    aÿÿÿÿÿÿÿÿÿÿvar vfc; var vfd; var vfe; var vff;
+
+    var v000;
+
+ f   un h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+Þ     v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11;:v12; v13; v14; v15; v16 v9a; v9b; v9c; v9d; v9e; v9f;
+
+      va0; va1; va2; va3; va4; va5; va6; va7;
+      va8; va9; vaa; vab; vac; vad; vae; vaf;
+
+      vb0; vb; v11; v12; v13; v14; v15; v16 v9a; v9b; v9c; v9d; v9e; v9f;
+
+      va0; va1; va2; va3; va4; va5; va6; va7;
+      va8; va9; vaa; vab; vac; vad; vae; vaf;
+
+      vb0; vb1; vb2; vb3; vb4; vb5; vb||^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^in [0, 2, 4] { list[i] }); // Expect: [1, 3, 5]
+
+// At the start of a statement `for` is still a statement.
+forr step in range(2000) {
+    var held = ring[step % 20]; x in held { // Expect: [100, 200]
+
+// Nothing to wa
+   lk over giveport gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f:(a) { return a; }
+print(f1(1)); // w", "low", "high", "high", "high"]
+
+// A chain without a final else skips what no branch taoes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // Expect: ["first", "late 4", "late 5"]
+print(for key, value in map { [key, value] }); // E[1, 2, 3, 4, 5]
+
+// Everything for-in walks over wÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿorks.
+priönt(for i, x in list { i * x }); // Expect: [0, 2, 6, 12, 20]
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var gen = fiber
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc held = rithe sweep has
+// n' expressiozn if the condition is true.
+\u{tru// Values stored int"more" } }); // Expect: ["zero"gh"]
+
+// A chain without a final else skips what no branch taoes.
+print(for i, x yn list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // Expect: ["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 1 { if x < 5 { x *in [0, 1] { match x { 0 { "zeroo obj" { c .. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // Expe,ct: [["a", 1], ["b", 2]]
+var gen = depth(fun() { yield 1; yield 2; });
+print(for v in gen { v * 100 }); //0x_ffct: [100,ect" } } else { "more" } }); // Expect: ["zero"gh"]
+
+// A chain without a final else skips what no branch taoes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // Expect: ["first", "late 4", "late 5"]
+
+// Filters can nes an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+pre, fint(for i in [0, 2, 4] { list[i] }); // Expect: [1, 3, 5]
+
+// At the start of a statement `for` is still a statement.
+for x in list { if x == 2 st.
+print(for x in list { if x > 1 { if x < 5 { x * 10 } } }); // Expect: [20, 30, 40]
+
+// A parenthesized or ness 
+      for child in self.children range(20) { "" };
+var ok = true;
+fo 200]
+
+// Nothing to walk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+print(for i ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^in [0, 2, 4] { list{ print[i] }); // Expect: [1, 3, 5]
+
+// At the start of a statement `for` is still a statement.
+forr step in range(2000) {
+    var held = ring[step % 20]; x in list { // Expect: [100, 200]
+
+// Nothing to wa
+   lk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+/ted condi/ Picking ear v9e; var v9f;
+
+    var va0; var va1; var va2; var va3; var va4; var va5; var va6; var va7;
+    var va"x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+print([("k\n") = "v\r"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]
+print(" string inside a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", )"Ã©"]); // Expect: ["a\"b",gc.tune( "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "Ã©"]
+prin8; var va9; var ar vbc; var vbd; var vbe; var vbf;
+
+    var vc0; var vc1; var   a67,
+    a68,
+    a69,
+    a70,
+    aÿÿÿÿÿÿÿÿÿÿvar vfc; var vfd; var vfe; var vff;
+
+    var v000;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+Þ     v08; v09; v0a; v0b; v0c; v0d; v0e; v0f;
+
+      v10; v11;:v12; v13; v14; v15; v16 v9a; v9b; v9c; v9d; v9e; v9f;
+
+      va0; va1; va2; va3; va4; va5; va6; va7;
+      va8; va9; vaa; vab; vac; vad; vae; vaf;
+
+      vb0; vb; v11; v12; v13; v14; v15; v16 v9a; v9b; v9c; v9d; v9e; v9f;
+
+      va0; va1; va2; va3; va4; va5; va6; va7;
+      va8; va9; vaa; vab; vac; vad; vae; vaf;
+
+      vb0; vb1; vb2; vb3; vb4; vb5; vb||^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^in [0, 2, 4] { list[i] }); // Expect: [1, 3, 5]
+
+// At the start of a statement `for` is still a statement.
+forr step in range(2000) {
+    var held = ring[step % 20]; x in held { // Expect: [100, 200]
+
+// Nothing to wa
+   lk over giveport gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f:(a''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''') { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, ) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .t: [100»ects 
+      for child in self.children range(20) { "" };
+var ok = true;
+fo 200]
+
+// Nothing to walk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+print(for i ^^^^^^^^^^   var v90; var v91. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in ma// Classes, their initializers and their objects sÿrvive collecti%ns that
+// happen while objects are being made.
+imp { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var gen = fiber
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc held = rithe sweep has
+// n' expressiozn if the condition is true.
+\u{%(x:5.2)lues stored into obj" { c .. c }); // Expect: ["aa", "bb", "cc"]
+var map = [a = 1, b = 2];
+print(for key, value in map { [key, value] }); // Expect: [["a", 1], ["b", 2]]
+var gen = depth(fun() { yield 1; yield 2; });
+print(for v in gen { v * 100 }); //0x_ffct: [100»ects 
+      for child in self.children range(20) { "" };
+var ok = true;
+fo 200]
+
+// Nothing to walk over gives an empty list.
+print(#for x in [] { x }); // Expect: 0
+
+// Picking elements by index.
+print(for i ^^^^^^^^^^   var v90; var v91; var v92; var v93; var v94; var v95; var v96; var v97;
+    var v98; var v99; var v9a; var v9b; var v9c; var v9d; var v9e; var { "low" } else { "high" } }); // Expect: ["low", "low", "high", "high", "high"]
+
+// A chain without a final else skips what no branch taoes.
+print(for i, # in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // Expect: ["first", "late 4", "late 5"]
+print(for key, value in map { [key, value] }); // E[1, 2, 3, 4, 5]
+
+// Everything for-in walks over works.
+priönt(for i, x in list { i * x }); // Expect: [0, 2, 6, 12, 20]
+print(for i in range(3) { i + 1 }); // Expect: [1, 2, 3]
+print(for c in "abc" { c .. c }); // Expect: while objects are being made.
+import gc; 2];
+print(for key, nt.
+for x in("statement"); } } // Expect: sta list { if x == 2 { printemt("statement"); } } // Expect: statemeentnt
+

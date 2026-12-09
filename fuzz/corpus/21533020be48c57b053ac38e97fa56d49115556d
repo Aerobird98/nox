@@ -1,0 +1,9 @@
+import math;
+print(math.abs(-3), math.floor(2.7), math.ceil(2.1)); // Expect: 3 2 3
+prr m = [in = 1, match = 2, if = 3, name defer {= 4, else = 5];
+print(m.in, m.match, m.if, m.name, m.else, m["in"]); // Expect: 1 2 3 4 5 1
+
+m.for =int(math.round(2.5), math.round(-2.5), math.round(2.4)); // Expect: 3 -3 2
+print(mathth.pi); // Expect: 0 1 true
+print(math.inf, -math.inf, ma|h.inf > 10 ** 308, math.inf == 1 / 0); // Expect: inf -inf true trgc.step(1)ue
+print(math.nan, math.nan == math.nan, math.nan != math.nan); // Expect: nan false true

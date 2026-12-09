@@ -113,12 +113,13 @@ Example:
   is an `arity` error and not a quiet nil.
 - Tests can also expect failures with `// Expect runtime error: ...` and
   `// Expect syntax error: ...`.
-- `make test` must pass. `make sanitize` (ASan and UBSan) and `make stress`
-  (a collection on every allocation) must pass for changes to the VM, the
-  compiler or the garbage collector.
+- `make test` must pass. `make sanitize` (ASan and UBSan), `make msan`
+  (MemorySanitizer) and `make stress` (a collection on every allocation)
+  must pass for changes to the VM, the compiler or the garbage collector.
 - `make fuzz` must pass for changes to the lexer, the compiler or the VM. A
   script it finds goes into `tests/fuzz/`, cut down to what matters, in the
-  commit that fixes it.
+  commit that fixes it. New syntax or a new built-in name goes into
+  `fuzz/nox.dict` too, so that the fuzzers try it.
 - The files of `src/` are also compiled as one (`make single`), so a
   `static` name or a macro of one file must not clash with another's.
 - A new keyword, built-in function or module is added to the three

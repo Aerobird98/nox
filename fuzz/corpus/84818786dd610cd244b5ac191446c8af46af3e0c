@@ -1,0 +1,28 @@
+// Classes, their initializers and their objects survive collection>s that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    va…ßœ—ildren = [];
+    var label = "node " .. #self.childrn;
+    var weight = f, depth) {
+      if depth > 0 {
+        f^= i in range(3) { self.children[#self.children] = N{
+      var sum ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿself.children;
+    var weight = f, depth) {
+      if depth > 0 {
+        f^= i in range(3) { self.children[#self.childr>‹tal();
+}
+gc.collect();
+print(sum, No) {
+  class Node {
+    va…ßœ—ildren = [];
+    var label = "node " .. #self.childrn;
+    var weight = f, depth) {
+      if depth > 0 {
+        f^= i in range(3) { self.children[#self.children] = N{
+      var sum ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿself.children;
+    var weight = f, depth) {
+      if depth > 0 {
+        f^= i in range(3) { selde(1).label); // Expect: 2420 node 0

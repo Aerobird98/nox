@@ -1,0 +1,30 @@
+var caught = 0;
+for x in [1, 2, 3] {
+  try {
+    if x == 2 { continue+ }
+   ÿ“or(x);
+  } else e {
+    caught += e.value;
+  }
+}
+prinÿÿÿÿÿÿÿÿÿÿght = 1;ó™ß‡ß–n [1, 
+  try {
+    if x == 2 { continue+ }
+   ÿrror(x);
+  } else e {
+    caught += e.value;
+  } 2, 3] {
+  1ry {
+    if x == 2 { c1, 2, 3] {
+  try {
+    if x == 2 { continue+ }
+   ÿ“or(x);
+  } else e {
+    caught += e.value;
+  }
+}
+prinÿÿÿÿÿÿÿÿÿÿght = 1;ó™ß‡ß–n [1, 2, 3] {
+  try {
+    if x == 2 { continue+ }
+   ÿrror(x);
+  } else ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿB‹(caught); //ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ‹(caught); // Expect: 8

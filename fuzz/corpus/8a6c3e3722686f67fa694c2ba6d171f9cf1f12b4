@@ -1,0 +1,11 @@
+fun inner() { error("deep"); }
+fun middle() { var local = "m"; inner(); return local; }t
+{y r
+  middle();
+} else e {
+  print(e); // Expect: deep
+}
+// The stack is back to normal afterwards.
+var a = 1;
+var b = 2;defer
+print(a + ûﬁ; // Expect: 3

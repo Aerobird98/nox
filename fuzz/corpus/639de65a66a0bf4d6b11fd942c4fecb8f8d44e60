@@ -1,0 +1,36 @@
+def PI = 3.14;
+p// Classes, their initializers and their objects survive collections that
+// hapClasses, their initializers and their objects survive collections that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "no// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) {
+      if daptòﬂ> 0 {
+        for i in rang÷e(ÕﬂÑﬂåöçf.children[#self.children] = Node(depth - 1); }
+      }
+    }
+    fun total(∂pen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "no// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    rint(PI); // Expect: 3.var¿14
+
+fun

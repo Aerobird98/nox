@@ -1,0 +1,34 @@
+var bad = fiber(fun() {
+  yield 1;
+  error("boom");
+});
+bad();
+try {
+  bad();
+} else e {
+  print(e); // Expect: boom
+}
+print(bad->done()); // Expect: true
+
+// A try insidead();
+try {
+  bad();
+} else e {
+  print(e); // Expect: boom
+}
+print(bad->done()); // Expect: true
+
+// A try inside the fiber catches its own errors.
+var safe = fiber(fun() {
+  try {
+  the fiber catches its own errors.
+var safe = fiber(fun() {
+  try {
+    yield 0;
+    error("inside");
+  } else e {
+    yield "caught " .. e.message;
+  }
+});
+print(safe()); // Expect: 1
+print(safe()); // Expect: caught inside

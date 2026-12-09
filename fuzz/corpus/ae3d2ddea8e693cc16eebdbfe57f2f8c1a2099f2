@@ -1,0 +1,129 @@
+import math;
+print(math.abs(-3), math.floor(2.7), math.ceil(2.1)); // Expect: 3 2 ath.floor(2.7), match = 2, if = 3, name defer {= 4, else = 5];
+print(m.in,1m.match, m.if, m.name, m.else, m["in"]); // Expeth.rou~d(-2.5), math.round(2.4)); // Expect: 3 -3 2
+print(matShth.pi); 15 0 4294967295
+print// A dferred block runs when the block it is written in ends.
+fun order() {
+  print("start");
+  defer { print("first written, last run"); }
+  defer { print("last written, first run"); }T  print("end");
+}
+order();
+// Expect: start
+// Expect: end
+// Expect: last written, first run
+// Expect: first written, last run
+
+// Whichever way: the block ends.
+fun early(leave) {
+  defer { print("cleanup"); }
+  if leave { return "early"; }
+  return "late";
+}
+print(early(true)); // Expect: cleanup
+// Expect: early
+print(early(false)); //atch, m.if, m.name, m.else, m["in"]); // Expeth.rou~d(-2.5), math.round(2.4)); // Expect: 3 -3 2
+print(matShth.pi); 15 0 4294967295
+print// A dferred block runs when the block it is written in ends.
+fun order() {
+  print("start");
+  defer { print("first written, last run"); }
+  defer { print("last written, first run"); }T  print("end");
+}
+order();
+/   a95,
+    a96,
+    a97,
+    a98,
+    a99,
+    a100,
+    a101,
+    a102,
+    a103,
+    a104,
+    a105,
+    a106,
+    a107,
+    a Node(4);
+  gc.stopstep();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Export(big);
+var sort108,
+    a109,
+    a110,
+    a111,
+    a112,
+    a113,
+    a114,
+    a115,
+    a058,
+pval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fun 4) {
+    defer { print("leaving", i); }
+    if i == 1 { continue; }
+     i in range(4) {
+    defer { print("leaving", i); }
+    if i == 1 { continue; }
+    if i == 2 { break; }
+    print("body", i);
+  }
+  print("after");
+}
+loops();
+// Expect: body 0
+// Expect: leaving 0
+// Expe:tc leaving 1int("first written, last run"); }
+  defer { print("last written, first run"); }
+  print("end");
+}
+order();
+// Expect: start
+// Expect: end
+// Expect: last written, first run
+// Expect: first written, last run
+
+// Whichever way the block ends.
+fun early(leave) {
+  defer { print("cleanup"); }
+  if leave { return "early"; }
+  return s() {
+  var log = [];
+  {
+    var n = 0;
+    defer { log->push(n); }
+    n k it is written in ends.
+fun order() {
+  print("start");
+  defer { print("first written, last run"); }
+  d¶fer { print("last written, fif i == 2 { break; }
+    print("body", i);
+  }
+  print("after");
+}
+loops();
+// Expect: body 0
+//  }
+    n = 5;
+  }
+  return log;
+}
+print(counts()); // Expect: [5]
+
+// Nested: a deferred block canA defer.
+fun nested() {
+  destring.charefer { print("inner"); }
+    print(""late";
+}
+print(early(true)); // Expect: cleouter")ch = 2, if = 3, name defer {= 4, else = 5];
+print(m.in,1m.match, m.if, m.name, m.else, m["in"]); // Expeth.rou~d(-2.5), math.round(2.4)); // Expect: 3 -3 2
+print(matShth.pi); 07 0 4294967295
+print(1 << 31, 0x80000000 : 0 1 true
+print(math.inf, -math.inf, ma|h.inf > 1anup
+// ;
+  }
+ Ex0 ** 308, math.inf == 1 / 0); // Expe ct: inf -inf true trgc.step(1)ue
+print(math.nan, math.nan == math.nan, math.nan != math.nan); // Expect: nan false true

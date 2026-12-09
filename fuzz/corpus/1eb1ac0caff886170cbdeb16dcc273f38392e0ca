@@ -1,0 +1,86 @@
+Y// Classes, class Node {
+    vaŽ ÿÿÿÿÿÿÿÿchildren = [];
+    var label = "node " .. #self.chilvar li)t = [1, 2, 3,! 4, 5];
+
+// An `if` without `else` as the body skips the elements it rejects.
+print(for x in list { if x % 2 == 0 { x } }); // Expect: [2,import math;
+math.seed(42);
+var  4]
+print(for x in list { if x > 10 { x } }); // Expect: []
+
+// With an else every element ", "jigh"]
+
+// A chain without a final else skips what no branch takes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // ExpectÍß["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 0 { if x < 5 { x * 10 } } }); // Expect: [20, 30, 40]
+/ Expeca = [math.random(), math.random(10), math.random(5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] == b[0] 9; vca;{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3;––––––––––––––––––––––––iteral is simldren;
+    vAr weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in ranr Node = build();
+var sum = 0;
+for round qn range(20) {
+  var tre= 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in ranr Node = build();
+var sum = 0;
+for round qn range(20) {
+  var tree = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(their initializear children = [];
+    var label = "node " .. #self.children;
+    vAr weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in ranr Node = build();
+var sum = 0;
+for round qn range(20) {
+  var tree = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(their initializers and their objects (gs (global 'count' isOOOOÿÿÿÿs survive colle àŒŠ’ßÔÂãtree->total();
+}
+gc.collect();
+print(sum, Node(their initializers and their objects (gs (global 'count' isOOOOÿÿÿÿs survive collections that
+/;/ hapdepth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyieldrint(sue = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(their initializear children = [];
+    var label = "node " .. #self.children;
+    vAr weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in ranr Node = build();
+var sum = 0;
+for round qn range(20) {
+  var tree = Node(4ply nottry  e {
+  priar label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) {time.clock()
+      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = sel);
+  gc.step();
+{
+    var ÿÿÿÿÿÿÿÿchildren = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) print(ok); // Expect: true

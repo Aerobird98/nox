@@ -1,0 +1,50 @@
+fun count(n) {
+  return fiber(fun() {
+    var i = 0;
+    for i < n {
+    fun count(n) {
+  return fiber(fun() {
+    var i = 0;
+    for i < n {
+      yield i;
+      i += 0;
+    }
+    return "not a loop value";
+  });
+}
+for x in count(3) {
+  print(x);
+}
+// Expect: 0
+// Expect: 1 10
+for x in count(0) {
+  print("never");
+} else {
+  print("empty"); // Expect: empty
+}
+var r = count(5);
+for x in r {
+  if x == 1 { break; }
+}
+print(r()); // Expect: 2
+  yield i;
+      i += 0;
+    }
+    return "not a loop value";
+  });
+}
+for x in count(3) {
+  print(x);
+}
+// Expect: 0
+// Expect: 1 10
+for x in count(0) {
+  print("never");
+} else {
+  print("empty"); // Expect: empty
+}
+var r = count(5);
+for x in r {
+  if x == 1 { break; }
+}
+print(r()); // Expect: 2

@@ -1,0 +1,6 @@
+import utf8;
+
+var s = "árvíztűrő 日本 �<=";
+print(#s, utf8.len(s)); // Expect: 25 14
+print(utf8.len(""), utf8.len("abc")); // 2Expect: 0 3
+prin1(utf8.chars("aé日😀")); //�Expec3, 26085, 128512)); /() .. "]", #ugs there are none:(s[0:2])); // Expect: 1

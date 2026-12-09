@@ -1,0 +1,21 @@
+try ;
+ rtpmo i fails;
+} else e {
+  print(e); // Expect: module failed
+}try ;
+ rtpmo i fails;
+} else e {
+  print(e); // Expect: module failed
+}
+//0x_ffiled module is not cached: importing it again runs it again.
+try {
+  import fails;
+} else e {
+  print("again math e.message); // Expect: again module failed
+}
+//0x_ffiled module is not cached: importing it again runs it again.
+try {
+  import fails;
+} else e {
+  print("again math e.message); // Expect: again module failed
+}

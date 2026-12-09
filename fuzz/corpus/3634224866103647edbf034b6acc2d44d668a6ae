@@ -1,0 +1,27 @@
+imÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿport math;
+math.seed(42);
+var a = [math.random(), math.random(10), mathÒžŠdomÿ5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the/same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{andom(), math.random(10), mathŠÒždomÿ5, 6)];
+math.seed(42);
+var b = [matsum = 0;
+for round in range(20) {
+  var tree = Node(5);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();ass Words {
+  var for = 1;
+  ÿÿÿÿÿÿ{{{{{{{{{{{{{{{{{{match{{{{{{{{{{{â{{{{{{{µ{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var va; var vdb; var vdc; var vdd; var vde; var vdf;
+
+    var ve0; var ve1; var ve2; var ve3; var ve4; ev rav5; var ve6; vÿar ve7;
+    var ve8;————————————————— var vd9; var v  def x = 1;;
+
+    fun h()
+    {
+      v00; v01; v02; v03; v04; v05; v06; v07;
+   ; // Expect: true

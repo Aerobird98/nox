@@ -1,0 +1,34 @@
+// A p// class and is-are keywords, and likg the others fine as n iS are keywords, and like the others fine as names of fields.
+var map = [class = 1, is = 2];
+print(map.class + map.is); // Expect: 3
+class Words {
+  var for = 1;
+  fun in(self) {class + map.is); // Expect: 3
+class Words {
+  var for = 1;
+  fun in(self) { return self.for; }
+}
+print(Words()->in());+ map.is); // Expect: 3
+class Words {
+  var for@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@he others fine as n iS are keywords, and liklain 3
+class Words {
+  var for = 1;
+  fun in(self) {class + map.is); // Expect: 3
+class Words {
+  var for = 1;
+  fun in(self) { return self.for; }
+}
+print(Words()->in());+ map.is); // Expect: 3
+class Wors names of fields.
+var map = [class = 1, is = 2];
+print(map.class + map.is); // Expect: 3
+class Words {
+  var for = 1;
+  fun in(self) {class + map.is); // Expect: 3
+class Words {
+  var for = 1;
+  fun in(self) { return self.for; }
+}
+print(Words()->in());+ map.is); // Expect: 3
+class Words {
+  va

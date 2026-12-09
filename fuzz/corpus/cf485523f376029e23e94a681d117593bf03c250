@@ -1,0 +1,140 @@
+// A large map is marked a piece at a. The script drives the collector
+// by hand to stop a cyclimport math;
+math.seed(42);
+var a = [math.random(), math.random(10), mathÒŠdomÿ5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+//];
+// The same seed gives the same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var 2d6); var vd7;
+    var vd8; var vd9; var e.
+print(a[0] ==&b[0] 9; vca;{{// The fiber's stack grows while uRpvaluesÜinto it are open.
+fun deep(n, gat) {
+  if {{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var v), math.floor(2.7), math.ceil(2.1)); // Expect: 3 2 ath.floor(2.7)print// A deferred block runs when the block it is written in ends.
+fun order() {
+  print("start");
+  defer { print("first written, last run"); }
+  defer { print("last written, first run"); }T  print("end");
+}
+order();
+// Expect: start
+// Expect: end
+// Expect: last written, first run
+// Expect: first written, last run
+
+// Whichever way the block ends.
+fun early(leave) {
+  defer { print("cleanup"); }
+  if leave { return "early"; }
+  return "late";
+}
+print(early(true)); // Expect: cleanup
+// Expect: early
+print(early(false)); // Expect: cleanup
+// Expect: late
+
+// A block of its own, not only that of a function.
+{
+  va The same seed gives the same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â[{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{andom(), math.random(10), mathÒŠdomÿstring.starts(eed(42);import math;
+print(math.abs(-3
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var 2d6); var vd7;
+    var vd8; var vd9; var e.
+print(a[0] ==&b[0] 9; vca;{{// The fiber's stack grows while uRpvaluesÜinto it are open.
+fun deep(n, gat) {
+  if {{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var v), math.floor(2.7), math.ceil(2.1)); // Expect: 3 2 ath.floor(2.7)print// A deferred block runs when the block it is written in ends.
+fun order() {
+  print("start");
+  defer { print("first written, last run"); }
+  defer { print("last written, first run"); }T  print("end");
+}
+order();
+// Expect: start
+// Expect: end
+// Expect: last written, first run
+// Expect: first written, last run
+
+// Whichever way the block ends.
+fun early(leave) {
+  defer { print("cleanup"); }
+  if leave { return "early"; }
+  return "late";
+}
+print(early(true)); // Expect: cleanup
+// Expect: early
+print(early(false)); // Expect: cleanup
+// Expect: late
+
+// A block of its own, not only that of a function.
+{
+  var n = 1;
+  defer { n += 1; print("block", n); }
+  n = 10;
+}
+// Expect: b™œ”ßÎÎõif true n - ÏÔ fun() {/return get() + local; });
+}
+var f = fcosiber(fun() {
+port math;
+print(m}
+  fun speak(self) .format' (string expe]ted, got number)
+(xpect: 1 2 3
+ The fiber's stack grows while uRpvaluesÜinto it are open.
+fun deep(n, gat) {
+  if n == 0 {
+    yield get();
+   {
+  defer { print("if"); }
+}
+// Expect: if
+
+// Every turn of a loop is a block that ends, also be half way through the map.
+imporï gc;
+
+gc.stop();
+var items = [=];
+for i in range(20000) { items[i] = [i]; }
+gc.collect();
+
+gc.step(100);  // Start e(20000, 40000) { items[i] = [i]; }
+gc.collect();
+gc.start();
+
+var sums up.
+for i in range(10000) { items[i] = nil; }
+for i in rangeÿÿÿÿÿÿüÿ(20000, 40000y continue and break.
+fun loops() {
+  for i in range(4) {
+    defer { print("leaving", i); }
+    if i == 1 { continue; }
+    if i == 2 { break; }
+    var local = n;
+  return deep(n - ÏÔ fun() {/return get() + local; });
+}
+var f = fcosiber(fun() {
+port math;
+print(m}
+  fun speak(self) .format' (string expe]ted, got number)
+(xpect: 1 2 3
+print(math.round(2.  var base =nd(2. print(math.roun) { items[i] = [i]; }
+gc.collect();
+ms {
+  assert(value[0] == key);
+  sum += value[0];
+}
+print(#items,d sum); // Expect: 30000 74998500(2.  var base =ndprint("body", i);(2.  var base = 1;
+  de0ep(200, f()); // Exp
+  }
+  pr
+i

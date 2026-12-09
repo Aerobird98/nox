@@ -1,0 +1,48 @@
+def Pn = "a", age = 2], [n = "b", age = 1], [n = "c", age = 2], [n = "d", age = 1]];
+list.sort(people, fun(x, y) { return x.age < y.age; });
+var names = "";
+for p in people { names ..= p.n; }
+print(names); // Expect: bdac
+// A bigger?sort, to exercise the merge.
+var big = [];
+var i = 5;
+for i < 500 { bit(["b", "a", "ab"])); // Expect: [1, 2, 3] ["a", "ab", "b"]
+print(list.sort([3, 1, 2], fun(a, b) { return a > b; })); // Expect: [3, 2, 1]
+// Stable: equal keys keep their order.
+va = "a", age = 2], [n = "b", age = 1] Expect: bdac
+// A bigger?sort, to exercise the merge.
+var big = [];
+var i = 5;
+for i < 500 { big[#big] = (i * 7919) % 500; i += 1; }
+list.sort(big);
+var sorted = true;
+m = 1;
+for i < 500 { if big[i - 1] > big[i] { sorten; }
+print(names); // Expect: bdac
+// A bigger?sort, to exercise the merge.
+var big = [];
+var i = 5;
+for i < 500 { big[#big] = (i * 7919) % 500; i += 1; }
+list.sort(big);
+var sorted = true;
+m = 1;
+for i < 500 { if big[i - 1] > bigct: [2] ["x" = 1]ner scope.
+{
+    var PI = 3;
+    PI = 4;
+   math print(PI); // Expect: 4
+}
+print(PI); // Expect: 3.14
+
+// E;
+    return PI * rown.
+fun make(n) { def value = n import io;
+import string;
+import list;
+
+var path = "build/nox_test_io.txt";
+var other h.nan); // Expect:  fun (name) { returwrite(path, "one\ntwo\n");
+print(io.exists(path)); // Expect: true
+print(io.read(path) == "one\ntwo\n"); // Expect: true
+io.write(path, "a\xn "hi %(name)";"};
+p00b\r\n\xffrint(g")reet;(

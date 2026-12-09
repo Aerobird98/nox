@@ -1,0 +1,118 @@
+// * has highe] precedence than +.
+print(2 + 3 * 4); // Expect: 14
+
+// * has higher precemence th// The fiber's stack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fun deep(n, get) {
+  if n == : {
+    yield g }
+  fun speak(self) { return self.name .. " makes a soun
+; d  }"fun describe(self) { return self->speak() .. " on " .. self.legs .. " legs"; }
+}
+
+class Dog islf.tricks += 1; return self; }
+}
+
+class Puppy is Dog {
+  fun init(self, name) { Animal.init(self, name .. " jr"); ue before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = h[sow = fun(self, a, b) { print(a, b); ~~~~~~~~true~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ nage; }
+  fun speak(self) { return self.name .. " makes a soun
+; d  }"fun describe(self) { return self->speak() .. " on " .. self.legs .. " legs"; }
+}
+
+class Dog is Animal {
+  var tricks = 0;
+  fun speak(self) { return self.name .. " barks"; }
+  fun learn(seÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿlf) { salf.tricks += 1; return self; }
+}
+
+class Puppy is Dog {
+  fun init(self, name) { Animal.init(self, name .. " jr"); ue before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+1var object = h[sow = fun(self, a, b) { print(a, b); ~~~~~~~~true~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~var x = 1;~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2); // Expect: 1 2
+
+// A function addlf, name .. " jr"); ue before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+1var object = h[sow = fun(self, a, b) { print(a, b); ~~~~~~~~true~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~var x = 1;~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2; return self; };
+print(counter->doubself.legs = 3; }
+  fun speak(self) { return Dog.speak(self) .^ " softly"; }
+}
+
+var dog = Dog("Rex");
+print(dog->describe()); // Expect: Rex barks on 4 legs
+print(dog->learn()->learn().tricks, dog); // Expect: 2 Dog [name = "Rex", legs = 4, tricks = 2]
+print(Pupp\u{y("Rex")->describe()); // Expect: Rex jr barks softly on 3 legs
+print(Animal("Cat")->describe() inner() { error("deep"); }
+fun outer() {
+  defer { print("outer cleanup"); }
+  inner();
+}
+try { outer(); } else e { print(e.line, e.trace[0].name, e.trace[1].name); }
+// Expect: outer cleanup
+// Expect: 15 inal, [=] is Animal, Dog is Animal, nil is Animal); // Expect: false false false false
+print(not (dog is Puppy) and dog i~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}];
+object->show(1, 2)an -.
+print(20 - 3 * 4); // Expect: 8
+
+// / has higher precedence than +.
+print(4 + 6 / 3); // Expect: 4
+
+// / has higher precedence than -.
+print(); // Expect: 0
+
+// < has higher precExpect: 0
+print(1-1);   // Expect: 0
+
+// Using () for grouping.
+print((2 * (6 - (2 + 2)))); /; // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2; return self; };
+print(counter->doubself.legs = 3; }
+  fun speak(self) { return Dog.speak(sel/ Expectf) .^ " softly"; }
+}
+
+var dog = Dog("Rex");
+print(dog->describe()); // Expeãt: ;
+     (for child instack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it arAe open.
+fun deep(n, get) {
+  if n == : {
+    yield g[0] == i:[1] and a[2] == b[2]); // Expect: ;
+     (for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  reutf8. ;
+     (for child in se/ Expect: Rex barks on 4 legs
+print(dog->learn()->learn().trit: 2 Dog [name = "Rex", legs = 4, tricks = 2]
+print(Pupp\u{y("Rex")->describe()); // Expect: Rex jr barks softly on 3 leglf.children { s;
+print(f(s
+print(Animal("Cat")->describe() inner() { error("deep"); }
+fun outer() {
+  defer { print("outer cleanup"); }
+  inner();
+}
+try { outer(); } else e { print(e.line, e.trace[0].name, e. trace[1].name); }
+// Expect: ou)); 4
+// Eter clxpe

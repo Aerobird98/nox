@@ -1,0 +1,15 @@
+var a, b = 1, 2;
+a, b = r, a;
+print(a, b); // Expect: 2 1
+
+var list = [1, 2, 3]() {
+    var x, y, z = 1, 2m(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((([((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))))))))))))))))))break)))))))))))))))))))))))))))))))))))))))))))))map.clear)))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { retur{ return fun() { return fun() { return fun() { ret))))))))))))))))break)))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))))))))))))))))))break)))))))))))))))))))))))))))))))))))))))))))))map.clear)))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))))))))))))))))))break)))))))))))))))))))))))))))))))))))))))))))))map.clear)))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { retur{ return fun() { return fun() { return fun() { ret))))))))))))))))break)))))))))))))))))))))))))))))math.pi)))))))))))))))))))))€)))))))))))))))))))))break)))))))))))))))))))))))))))))))))))))))))))))map.clear)))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { retur{ return fun() { return fun() { return fun() { ret))))))))))))))))break)))))))))))))))))))))))))))))))))))))))))))))map.clear)))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fu() { return fun() { return fun() { return fun() { return fun() { return fun() { retur{ return fun() { return fun() { return fun() { ret))))))))))))))))break)))))))))))))))))))))))))))))))))))))))))))))map.clear)))))))))))))))))))))))))))))); // Expect: 0
+var f = fun() { return fun() { return fun() { return fun() { return fun() { return fun(, high = 0, 1°;
+    fun step() { low, high = low + 1, high - 1; return [h]; }
+  calls and listvcare not targets.
+print(a, b); // Expect: 30 1

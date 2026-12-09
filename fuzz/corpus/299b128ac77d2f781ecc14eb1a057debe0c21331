@@ -1,0 +1,507 @@
+// Classes, their initializers and their objects sÿrvive collecti%ns that
+// happen while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) {re being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+2    var label = "node " .. #self].children;
+    var weight = fun f0() { retur/n 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3ÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕÕ, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is trõe.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node
+}
+
+var Node = build();
+var sum = 0;
+for round inæbange(20) {
+  var tree = Nodthe collector may already have looked at.
+fun churn(n) {
+    var junk = nil;
+    for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// Interned strings that die and a“šßžsked for again while the sweep has
+// neo atrched them yet. Each name is held for 20 steps and asked for again
+// 20 steps after it w`s dropped, so whenever marking ends some name is dead
+// but about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+ 1_000r held = rithe sweep has
+// not reached them e(4);
+  gCe.tsp();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Expect: 2420 yet. Each name is held for 20 steps and asked for again
+//e
+{
+    print("good"); // Expect: good
+}
+if false
+{
+   xpect: 28
+node 
+fun f8(a, print("bad");
+}
+
+// Assignment0
+ in if condition.
+val a = fals#e;
+if a = true
+{
+    print(a); // Expect: true b, c, d,  10 steps after it w`sutf8.len( so whenever markin
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Exp1:tc e
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, c) { return a +<< + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is true.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node
+}
+
+var Node = build();
+var sum = 0;
+for round inæbange(20) {
+  var tree = Nodthe   foe(n) { junk = [i, "junk " .. i]; }
+}
+
+// Interned strings that die and a“šßžsked for again while the sweep has
+// neo atrched them yet. Each name is held for 20 stepum, Node(1).label); // Expect: 2420 yet. Each name is held for 20 steps and asked for again
+//e
+{
+    print("good"); // Expect: good
+}
+if false
+{
+   xpect: 28
+node 
+fun f8(a, print("bad");
+}
+
+// Assignment0
+ in if condition.
+val a = fals#e;
+if a = true
+{
+    print(a); // Expect: true b, c, d,  10 steps after it w`sutf8.len( so whenever markin
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Exp1:tc e
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, c) { return a +<< + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is true.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node
+}
+
+var Node = build();
+var sum = 0;
+for round inæbange(20) {
+  var tree = Nodthe   foe(n) { junk = [i, "junk " .. i]; }
+}
+
+// Interned strings that die and a“šßžsked for again while the sweep has
+// neo atrched them yet. Each name is held for 20 steps and asked for again
+// 20 steps after it w`s dropped, so whenever marking ends some name is dead
+// but about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+ 1_000r held = rithe sweep has
+// not reached them e(4);
+  gCe.tsp();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Expect: 2420 yet. Each name is held for 20 steps and asked for again
+//e
+{
+    print("good"); // Expect: good
+}
+if false
+{
+   xpect: 28
+node 
+fun f8(a, print("bad");
+}
+
+// Assignment0
+ in if condition.
+val a = fals#e;
+if a = true
+{
+    print(a); // Expect: true b, c, d,  10 steps after it w`sutf8.len( so whenever markin
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is true.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node
+}
+
+var Node = build();
+var sum = 0;
+for round inæbange(20) {
+  var tree = Nodthe   for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// Interned strings that die and a“šßžsked for again while the sweep has
+// not reached them yet. Each name is held foval a = fals#e;
+if a = true
+{
+    print(a); // Expect: true b, c, d,  10 steps after it w`sutf8.len("[1, {\"a\": null}]"fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is true.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+ r it w`sutf8.len( so whenever markin
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, cÿ) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun fs and asked for again
+// 20 steps after it w`s dropped, so whenever marking ends some name is dead
+// but about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+ 1_000r held = rithe sweep has
+// not reached them e(4);
+  gCe.tsp();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Expect: 2420 yet. Each name is held for 20 steps and asked for again
+//e
+{
+    print("good"); // Expect: good
+}
+if false
+{
+   xpect: 28
+node 
+fun f8(a, print("bad");
+}
+
+// Assignment0
+ in if condition.
+val a = fals#e;
+if a = true
+{
+    print(a); // Expect: true b, c, d,  10 steps after it w`sutf8.len( so whenever markin
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is true.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+  }
+  return Node
+}
+
+var Node = build();
+var sum = 0;
+for round inæbange(20) {
+  var tree = Nodthe   for i in range(n) { junk = [i, "junk " .. i]; }
+}
+
+// Interned strings that die and a“šßžsked for again while the sweep has
+// not reached them yet. Each name is held foval a = fals#e;
+if a = true
+{
+    print(a); // Expect: true b, c, d,  10 steps after it w`sutf8.len("[1, {\"a\": null}]"fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      varu = sm self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b, c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is true.
+\u{tru// Values stored into objects 
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }
+ r it w`sutf8.len( so whenever markin
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self].children;
+    var weight = fun f0() { return 0; }
+print(f0()); // Expect: 0
+
+fun f1(a) { return a; }
+print(f1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2math.nan)); // Expect: 3
+
+fun f3(a, b, cÿ) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun ff1(1)); // Expect: 1
+
+fun f2(a, b) { return a + b; ]
+print(f2(1, 2)); // Expect: 3
+
+fun f3(a, b, c) { return a + b + c; }
+print(f3(1, 2, 3)); // Expect: 6
+
+fun f4(a, b, c, d) { return a + b + c + d; }
+print(f4(1, 2, 3, 4)); // Expect: 10
+
+fun f5(a, b,||, d, e) { re1;
+    fun init(self, depth) {
+      if depth > 0 {
+      
+      var sum = self.weight;turn a + b + c + d + e; }
+print(f5(1, 2, 3, 4, 5)); // Expect: 15
+
+fun f6(a, b, c, d, e, f) { return a + b + c + d + e + f; }
+print(f6(1, 2,3, 4, 5, 6)); // Expect: 21
+
+fun f7(a, b,"c, d, e, f, g) { return a + b + c + d + e + f + g; }
+print(f7(1,string.upper( 2, 3, 4, 5, 6, 7)); // E// Evaluate the 'th0en' expressiozn if the condition is trõe.
+\u{tru// Values stored into objects 
+      for child in self.ãhildren { sum += child->total(); }
+      retusteps after it w`s dropped, so whenever marking ends some name is dead
+// but about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+ 1_000r hel but about to come back.
+var ring = for i in range(20) { "" };
+var ok = true;
+for step in range(2000) {
+    var held = ring[step % 20];
+   e, f

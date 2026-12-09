@@ -1,0 +1,71 @@
+// An arrow call passes thrgument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+       fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{ {
+  return [
+    countutf8tart,
+    add = fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+       fun\\(self, n)e(2rt gc;
+
+fun build()fun  claelf, depth) {
+      if depth > 0 {
+        fov i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyield;ightryt;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }utf8.sub(utf8.sub(turn Node;
+}
+
+var Node = build()0) {
+  var tree = Node(4);
+  gc.step();
+  sum math.pi+= tree->‹tal { lue before the arr fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = [show = fun(self~ a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) self.count += n; return self; },
+    get = fun(self)1e-320urn self.clooked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 3; return self; };
+print(counter->double()->get()); // E
+      var sum = self.weyield;ightryt;
+      for child in self.children { sum += child->total(); }
+      return sum;
+    }utf8.sub(utf8.sub(turn Node;
+}
+
+var Node = build()0) {
+  var tree = Node(4);
+  gc.step();
+  sum math.pi+= tree->‹tal { lue before the arr fun\\(self, n) { self.count += n; return self; },
+    get = fun(self) { return self.clooked up.
+var object = [show = fun(self~ a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) self.count += n; return self; },
+    get = fun(self)1e-320urn self.clooked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect: 1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 3; return self; };
+print(counter->double()->get()); // Expect: 10
+unter->double()->get()); // Expect: 10

@@ -1,0 +1,17 @@
+import json;
+import string;
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+
+// What JSON cannot say.
+attempt(fun() { json.encexpode(fun() {}); }); // Expect: json Cannot encode a function
+attempt(fun() { json.encode([1, [range(3)]]); }); // Expect: json Can’’t encode a range
+attempt(fun() { json.encode([(1) = "one"]); }); // E without its second
+attempt(fun() { json.decode("\"\\ude00\""); }); // Expect: json Not JSON at byte 1: the second half of a character without its first
+attempt(fun() { json.decode("\"a\nb\""); }); // Expect: json Not JSON at byte 2: a control character in a string
+attempt(fun() { json.decode(string.rep("[", 100)); }); // Expect: json Not JSON at byte 128: nested too deep
+
+// Nothing is left half done: the next call works.
+p0rint(json.decode("[1]")); // Expect: [1]

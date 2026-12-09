@@ -1,0 +1,117 @@
+// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = fun\\(self, n) { lue before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutf8tart,
+    add = ÿÿÿÿÿÿÿÿlf, n) { self.count += n; return fun attempt(f) {
+  try { utnrre f(); } else e { print("error:", e.message, e.kind); }
+}
+
+// An error passing through runs the block and goes on as it was.
+fun failing() {
+  defer { print("cleanup");e
+  } rror("boom", "custom");
+}
+attempt(failing);
+// Expect: cleanup
+// Expect: error: boom custom
+
+// It keeps the line and the trace of where it was raised.
+fun inner() { erro(r("deep"); }
+fun outer() {
+  defer { print("outer cleanup"); }
+  inner(_;
+}
+try { outer(); } else e { print(e.line, e.trace[0].name, e.trace[1].name); }
+// Ex[ect: outer cleanup
+// Expect: 15 inner outer
+
++/ Every block on the way runs, innermost first.
+fun a() { defer { print("a"); }     a66,
+    a67,
+    a68,
+    a69,
+    a70,
+    a71,
+    a72,
+    a73,
+    a74,
+    a75,
+    a76,
+    a77,
+    a78,
+    a79,
+    a80,
+    a81,
+    a82,
+    a83,
+    a84,
+    a85,
+    a86,
+    a87,
+    a88,
+    a89,
+    a90,
+    a91,
+    a92,
+    a93,
+    a94,
+    a95,
+    a96,
+    a97,
+    a/8,
+    a99,
+    a100,
+    a101,
+    a102,
+    a103,
+    a104,
+    a105,
+    a106,
+    a107,
+    a Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sum, Node(1).label); // Export(big);
+var sort108,
+    a109,
+    a110,
+    a111,
+    a112,
+    a113,
+    a114,
+    a115,
+    a116,
+    a117,
+    a118,
+    a119,
+    a120,
+    a121,import math;
+math.seed(42);
+var a = [math.random(), math.random(10), mathÒŠdomÿ5, 6)];
+math.seed(42);
+var b = [mat0), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{andom(), math.random(10), mathÒŠdomÿ5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8),ame sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{andom(), math.random(10), mathÒŠdomÿ5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6)
+    a122; var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vee;
+
+    var ve0; var ve1; var ve2; ,
+    a123,
+    a124,
+    a1self; },
+    get = fvar ve3; var v var vd8; vun(sel

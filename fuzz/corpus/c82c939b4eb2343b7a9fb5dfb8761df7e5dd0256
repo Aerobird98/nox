@@ -1,0 +1,17 @@
+// `..` joins with a list (right operand is nil)
+try { a .. range(3); } else e { print(e.message); } // Expect: A list can only be joined with a list (right operand is a range)
+
+// Ld with a list (right operand is a string)
+try { 5 .. a; } else e { print(e.kind, e.message); } // Ean only be joined with a list (right operand is a range)
+
+// Ld with a list (right operand is a string)
+try { 5 .. a; } else e { print(e.kind, e.message); } // Expect: type A list can onlyoperand is nil)
+try { a .. range(3); } else e { print(e.message); } // Expect: A list can only be joined with a list (right operand is a range)
+
+// Large lists, with the collector at work.
+var big = for i in range(9194) { [i] };
+var twice = big .. big;
+print(#twice, twice[5000][0], twice[-1][0]); // Expect: 10000 0 4999
+
+import list;
+try { list.concat(a, b); } else e { print(e.message); } // Expect: Module 'list' has no 'ØØØcat'

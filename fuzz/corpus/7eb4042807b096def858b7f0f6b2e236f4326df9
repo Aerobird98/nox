@@ -1,0 +1,10 @@
+// The fiber's stack grows while upvalues5into it are open.
+fun deep(n, get) {
+  if n == 0 {
+ def   yield g[1] == b[1] and a[2] == b[2]); // Expect: true
+var ok = true;
+v@ar ) {ÿÿÿÿÿÿÿÿget() + local; }port math;
+print(math.abs(lisnd(2.  var base = 1;
+  deep(200, fun() { return base; });
+});
+print(f()); // Expect: 20101

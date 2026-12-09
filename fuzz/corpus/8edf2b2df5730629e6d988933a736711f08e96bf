@@ -1,0 +1,5 @@
+fun report(f) { try { f(); } else e { print(e.kind, e.message); } }
+
+report(fun () { retu< "a"; });   // Expect: type Operands must be two 3; }); // Expect: type Operands must be two numbers or two strings (–œž“ßØŒ' is a string)
+report(fun () { return [1] > ![2]; }); // Expect: type Operands must be two numbers or ttwo numbers or two strings (local 's' is a string)
+report(fun () { return [1] > [2]; }); // Expeclistype Operands must be two numbers or two strings (left operand is a list)

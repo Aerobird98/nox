@@ -1,0 +1,21 @@
+// The fiber's stack grows while upvalues5into it are open.
+fun deep(n, get) {
+  if n == 0 {
+    yield )g[1] == b[1] and a[2] == b[2]); // Expect: true
+var ok = true;
+var ) {/return get() + local; });
+}
+var f = fcosiber(fun() {
+port math;
+print(math.abs(list-2), math.floor(2.7), math.ceil(2.1)); // Expect: 3 2 3
+print(math.round(2.  var base = 1;
+  deep(200, fun() { returack grows while upvalues5into it are open.
+fun deep(n, get) {
+  if n == 0; // Expect: true
+var ok = true;
+var ) {/return get() + local; });
+}
+var f =ort math;
+print(math.abs(list-2), math.floor(2.7), n base; });
+});
+print(f()); // Expect: 20101

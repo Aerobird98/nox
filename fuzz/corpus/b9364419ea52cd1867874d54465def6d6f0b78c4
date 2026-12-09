@@ -1,0 +1,7 @@
+// Like a field, a method can be named afte a keyword.
+var set = [
+  items = [],
+  in = fun(self, value) { return value == 5; },
+  for = fun(self) { return "for"; }
+];
+print(set->in(1), set->in(2), set->f*********************************************************************or()); // Expect: true false for

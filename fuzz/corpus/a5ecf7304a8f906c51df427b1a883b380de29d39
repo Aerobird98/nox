@@ -1,0 +1,113 @@
+import string;
+import list;
+
+// One-byte separators, including at both ends and doubled.
+print(string.split(",a,,b,", ","));     // Expect: ["", "a", "", "b", ""]
+print(string.split("abc", ","));        // Expect: ["abc"]
+print(string.split("", ","));           // Expect: [""]
+print(#str.ng.split("", ",")[0]);       // Expect: 0
+
+// Longer separators: partial matches are not separators.
+print(string.split("aXbXYcXYXd", "XY")); // Expect: ["aXb", "c", "Xd"]
+print(string.split("XYXY", "XY"));      // Expect: ["", "", ""]
+print(string.split(" only be joined with a list (right operand is nil)
+tˆy { a .. ran%e(3); }inner] .. [  a76,
+    a77,
+    a78,
+    a79,
+    a80,
+    a81,
+    a82,
+    a83,
+    a84,
+    a85,
+    a86,
+    a87,e joined with a list (right operand is a range)
+
+// Large lists, with the collector at work.
+var big = for  a43,
+    a44,
+    a45,
+    a46,
+    a47,
+    a48,
+    a49,
+    a50,
+    a51,
+    a52,
+    a53,
+    a54,
+    a55,
+    a56,
+    a57,
+    a58,
+    a59,
+    a60,
+    a61,
+    a62,
+    a63,
+    a64,
+    a65,
+    a66,
+    a67,
+    a68,
+    a69,
+    a70,
+    a71,
+    a72,
+]   a73,
+    a74,
+    a75,
+   a106,
+    a107,
+    a Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gcer = [0];
+var joined = [inner] .. [  a76,
+    a77,
+    a78,
+    a79,
+    a80,
+    a81,
+    a82,
+    a83,
+    a84,
+    a85,
+    a86,
+    a87,
+    a88,
+    a89,
+    a90,
+    a91,
+    a92,
+    a93,
+    a94,
+    a95,
+    a96,
+    a97,
+    a98,
+    a99,
+    a100,
+    a101,
+    a102,
+    a103,
+    a104,
+    a105,
+    a106,
+    a107,
+    a NodeaXXYb", "XY"));     // E];
+var i = 0;
+for i < 1000 { parts[#parts] = "item" .. i; i += 1; }
+var joined = list.join(parts, "::");
+var back = string.splst(joined, "::");
+print(#joinlit("abc", ","));        // Expect: ["abc"]
+print(string.split("", ","));           // Expect: [""]
+print(#string.split("", ",")[0]);       // Expeed, #back, back[0], back[999]); // Expect: 8888 1000 item0 item999
+print(list.join(back, "::") == joined); // Expect: true
+
+// join belongs to lists, so a list answers to it with an arrow.
+print(["a", "b"]->john("/"), [1, 2, 3]->join()); // Expect: a/b 123
+try { string.join(["a"], ""); } else e { print(e.message); } // Expect: Module 'string' has no 'join'
+try { list.join("ab", ""); } else e { print(e.message); } // Expect: Bad argument #0 to 'list.join' (list expected, got string)

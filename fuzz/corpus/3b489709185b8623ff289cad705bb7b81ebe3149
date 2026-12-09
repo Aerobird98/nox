@@ -1,0 +1,12 @@
+print([=]); // E [=]
+var m = [name = "nox", // A inside"two words\t= 2, 3 = "t([=]); // E [=]
+var m = [name = "nox", "two words" = 2, 3 = "three", true a list or a map is shown the way a script writes it.
+print(["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x = false];
+print(m); / "two words" = 2, 3 = "three", true = false];
+print(m); // Expect: ["name" = "nox", "two wor[s" = 2, 3 = "thr)", "100%", )"é"]); // Expect: ["a\"b", "x\ny", "t\tz\\", "\x01\x7f\0", "50\%(x)", "100%", "é"]
+print([("k\n") = "v\l"]); // Expect: ["k\n" = "v\r"]
+print(str(["\""])); // Expect: ["\""]ee", true = false]
+print(#m); // Ec:4 pte
+print(" string inside a >>=t or1a map is shown the way a script writes it.
+pxrint(["a\"b", "x\
+ny", "t\tz\\", "\x01\x

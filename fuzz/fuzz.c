@@ -8,7 +8,9 @@
 // Without it, define NOX_FUZZ_STANDALONE for a main() that runs the files it
 // is given, or mutates them on its own:
 //     fuzz-nox FILE...                  run each file once
-//     fuzz-nox -n COUNT [-s SEED] FILE...   run COUNT mutations of the files
+//     fuzz-nox -n COUNT [-s SEED] [-d DICT] FILE...
+//                                       run COUNT mutations of the files,
+//                                       with the pieces of the dictionary
 // The standalone program writes each input to fuzz-last.nox before running
 // it, so the one that crashed is there afterwards.
 
@@ -115,26 +117,61 @@ static size_t randomBelow(size_t n) {
     return n == 0 ? 0 : (size_t)(randomNext() % n);
 }
 
-// Pieces of the language to drop into a script: a random byte almost always
-// ends at the lexer, a token gets as far as the compiler and the VM.
-static const char *const pieces[] = {
-    "and", "break", "class", "continue", "def", "else", "false", "for", "fun", "if", "import", "in",
-    "is", "match", "nil", "not", "or", "return", "true", "try", "defer", "defer {", "var", "yield", "self", "init",
-    "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "->", ":", "=", "==", "!=", "<", "<=", ">",
-    ">=", "+", "-", "*", "/", "%", "\\", "**", "#", "~", "&", "|", "^", "<<", ">>", "+=", "..=",
-    "\"", "\"%(", ")\"", "\\x", "\\u{", "0", "1", "-1", "0x7fffffff", "1e308", "1e-320", "0.5",
-    "9007199254740993", "math.nan", "math.inf", "print", "error", "range", "type", "str", "num",
-    "assert", "fiber", "->done()", "math", "string", "list", "map", "gc", "gc.collect()", "gc.step(1)", "time", "time.clock()", "utf8", "utf8.len(", "utf8.sub(", "utf8.chars(", "utf8.char(", "json", "json.encode(", "json.decode(", "\"[1, {\\\"a\\\": null}]\"", "time.format(\"%Y\", 0)",
-    "list.sort", "list.push", "list.pop", "list.insert", "list.remove", "list.copy",
-    "map.keys", "map.values", "map.remove", "map.copy", "string.rep", "string.split", "list.join",
-    "string.replace", "string.find", "string.char", "string.byte", "string.format", "[=]", "[]",
-    "[:]", "[0]", "[-1]", "fun() { }", "fun(a) { return a; }", "fiber(fun() { yield 1; })",
-    "try { ", " } else e { ", "class A { var x; fun init(self) { } } ", "for i in range(3) { ",
-    " x ", " a ", " e ", " i ", "\n",
-};
+// Pieces of the language to drop into a script, read from a libFuzzer
+// dictionary (fuzz/nox.dict) so that both fuzzers use the same ones.
+static char **pieces = NULL;
+static size_t pieceTotal = 0;
 
 static size_t pieceCount(void) {
-    return sizeof(pieces) / sizeof(pieces[0]);
+    return pieceTotal;
+}
+
+static int hexDigit(int c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// Reads the "..." entries of a dictionary, one per line, with the \\, \"
+// and \xNN escapes libFuzzer knows. Lines starting with # are comments, and
+// a name before the quote (name="...") is allowed and ignored.
+static bool readDictionary(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) return false;
+    char line[1024];
+    size_t capacity = 0;
+    while (fgets(line, sizeof(line), file) != NULL) {
+        const char *at = line;
+        while (*at == ' ' || *at == '\t') at++;
+        if (*at == '#' || *at == '\n' || *at == '\0') continue;
+        at = strchr(at, '"');
+        if (at == NULL) continue;
+        at++;
+        char *piece = (char *)malloc(strlen(at) + 1);
+        if (piece == NULL) exit(2);
+        size_t length = 0;
+        while (*at != '"' && *at != '\0') {
+            if (*at == '\\' && at[1] == 'x' && hexDigit(at[2]) >= 0 && hexDigit(at[3]) >= 0) {
+                piece[length++] = (char)(hexDigit(at[2]) * 16 + hexDigit(at[3]));
+                at += 4;
+            } else if (*at == '\\' && at[1] != '\0') {
+                piece[length++] = at[1];
+                at += 2;
+            } else {
+                piece[length++] = *at++;
+            }
+        }
+        piece[length] = '\0';
+        if (pieceTotal == capacity) {
+            capacity = capacity == 0 ? 256 : capacity * 2;
+            pieces = (char **)realloc(pieces, sizeof(char *) * capacity);
+            if (pieces == NULL) exit(2);
+        }
+        pieces[pieceTotal++] = piece;
+    }
+    fclose(file);
+    return pieceTotal > 0;
 }
 
 static void splice(Input *input, size_t at, size_t removed, const char *text, size_t length) {
@@ -161,11 +198,13 @@ static void mutate(Input *input, const Input *corpus, int corpusCount) {
             }
             case 1:
             case 2: {  // Insert a piece of the language.
+                if (pieceCount() == 0) break;
                 const char *piece = pieces[randomBelow(pieceCount())];
                 splice(input, at, 0, piece, strlen(piece));
                 break;
             }
             case 3: {  // Replace a stretch with a piece.
+                if (pieceCount() == 0) break;
                 const char *piece = pieces[randomBelow(pieceCount())];
                 splice(input, at, randomBelow(rest < 8 ? rest + 1 : 8), piece, strlen(piece));
                 break;
@@ -228,6 +267,11 @@ int main(int argc, char **argv) {
     while (first + 1 < argc && argv[first][0] == '-') {
         if (strcmp(argv[first], "-n") == 0) {
             count = strtol(argv[first + 1], NULL, 10);
+        } else if (strcmp(argv[first], "-d") == 0) {
+            if (!readDictionary(argv[first + 1])) {
+                fprintf(stderr, "Cannot read the dictionary %s.\n", argv[first + 1]);
+                return 66;
+            }
         } else if (strcmp(argv[first], "-s") == 0) {
             randomState ^= (uint64_t)strtol(argv[first + 1], NULL, 10) * 0x2545f4914f6cdd1dULL;
         } else {
@@ -236,7 +280,7 @@ int main(int argc, char **argv) {
         first += 2;
     }
     if (first >= argc) {
-        fprintf(stderr, "Usage: %s [-n COUNT] [-s SEED] FILE...\n", argv[0]);
+        fprintf(stderr, "Usage: %s [-n COUNT] [-s SEED] [-d DICT] FILE...\n", argv[0]);
         return 64;
     }
 
@@ -270,6 +314,8 @@ int main(int argc, char **argv) {
 
     for (int i = 0; i < corpusCount; i++) free(corpus[i].data);
     free(corpus);
+    for (size_t i = 0; i < pieceTotal; i++) free(pieces[i]);
+    free(pieces);
     remove("fuzz-last.nox");
     printf("Fuzz: %ld mutations of %d scripts ran clean\n", count, corpusCount);
     return 0;

@@ -1,0 +1,14 @@
+vd;
+    self.health = breed.health;
+max  }
+
+  fu“ßacatk(tself) { re’Šrn "The %(self.breed.name) %(self.breed.aŒ‹žœ”ÖÝ¾ }
+}
+
+1 { pri  fun ame) %(self.breed.aŒ‹žœ”ÖÝ¾ }
+}
+
+1 {  Expect:(b2
+} else {
+  print("none");
+}

@@ -2,3 +2,5 @@
 # behave the same on Windows checkouts (core.autocrlf).
 * text=auto eol=lf
 *.bat text eol=crlf
+# Fuzz inputs are bytes, whatever they hold: never converted or diffed.
+fuzz/corpus/* binary

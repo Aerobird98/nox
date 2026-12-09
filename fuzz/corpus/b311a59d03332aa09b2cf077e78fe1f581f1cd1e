@@ -1,0 +1,42 @@
+import math;
+math.seed(42);
+var a = [math.random(), math.random(10), mathÒŠdomÿ5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{andom(),ame sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+p,rint(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vee;
+
+    var ve0; var ve1; var ve2; var ve3; var v var vd8; var vd9; var vda{{{{{{{{{{andom(),ame sequence.
+print(a[0] ==&b[0] 9; vca;{{{{Â{{(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+p,rint(a[0] ==&b[0] 9; vca;{{{{Â{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{â{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9; var vda; var vdb; var vdc; var vdd; var vde; var vee;
+
+    var ve0; var ve1; var ve2; var ve3; var v var vd8; var vd9; var2c; v2d; v2e; v2f;
+
+      v30; v31; v32; v33; v34; v35; v36; v37;
+      v38; v39; v3a; v3b; v3c; v3d; v3e; v3f;
+
+      v40; v41; v42; v43; v44; v45; v46; v47;
+      v48; v49; v4a; v4b; v4c; v4d; v4e; v4f;
+
+      v50; v51; vcf;
+
+      vd0; vd1; vd2; vd3; vd4; vd5; vd6; vd7;e4; ev rav5; var ve6; var ve7;
+    var ve8; var ve9; var vea; var veb; var vec; var ved; var vee; var vef;
+
+    var vf0; var vf1C var v in points, 6 in points); // Expect: true true true false
+oolist.pushr(r) or f < 0 or f >= 1 { ok = false; 
+ } i += 1;
+}
+print(ok); // Expect: true

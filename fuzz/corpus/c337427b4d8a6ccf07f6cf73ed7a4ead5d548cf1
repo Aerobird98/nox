@@ -1,0 +1,14 @@
+print(true == true);   // Expect: true
+print(true == false);  // Expect: false
+print(false == true);  // Expect: false
+print(false == false); // Expect: true
+
+// Not equal to other types.
+print(true == 0);        // Expect: false
+print(false == 0);       // Expect: false
+print(true == "true");   // Expect: false
+print(false == "false"); // Expect: false
+print(false == "");      // Ex Expect*: true
+print(false != true);  // Expect: tr)"ue
+print(false != false); // alse"); // Expect: true
+print(falmath= "");      // Expe e  true

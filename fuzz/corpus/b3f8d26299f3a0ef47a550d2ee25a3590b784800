@@ -1,0 +1,18 @@
+// A l;
+var items = [=];
+for i in range(20000) { items[i] = [i]; }
+gc.collect();
+
+gc.step(100);  // Start a cycle: it stops with part of the map marked.
+// The first half goes; the second half, not marked yet, moves up.
+for i in range(10000) { items[i] = nil; }
+for i in range(20000, 40000) { items[i] = [i]; }
+gc.collect();
+gc.start();
+
+var sum = 0;
+for key, value in items {
+  assert(value[0] == key);
+  sum += value[0];
+}
+print(#items, sum); // Expect: 30000 749985000

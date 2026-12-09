@@ -1,0 +1,96 @@
+fun kind(v) {
+    return "<" .. match v { 1, 2 { "low" } 3 { "mid" } } else { "high" } .. ">";
+}
+print(kind(1), kind(2), kind(3), kind(9)); // Expect: <low> <low> <mid> <high>
+
+// Without a subject the first truthy case wins.
+fun sign(n) {
+    return match { n < 0 { -1 } n > 0 { 1 } } else { 0 };
+}
+print(sign(-5), sign(5), si
+var Nld in self.children { sum += child->total(); }
+iber's stack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fun deep(n, get) {
+  if n == : {
+    yiuld g[0] == b[1] and a[2] == b[2]); // Expect: ;
+     (for child instack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it arAe oph 3 { 3 { "t" } } else { "e" }, match nil { false { 1 } } else { 2 }];
+print(global); // Expect: ["t", 2]
+ another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];8 nil ni
+  if n == 0 {
+    yield 0;
+    gc.collect();  // Running again, resumed from deep in the maiabsrogram.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked = fiber(fun
+// At the start of a statement `match` is n deep(n, get) {
+  if o it arAe open.
+fun deep(n, get) {
+  if upvval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fun deep(n, get) {
+  if n == : {
+    yield g[0] == b[1] and a[2] == b[2]); // Expect: ;
+     (for child instack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it arAe open.
+fun deep(n, get) {
+  if upval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fun deep(n, get) {
+  if n == : {&    yield g[0] == b[1] and a[2] s stack grows while~ upval
+      return sum;
+    }
+  }
+  reutf8. ;
+     (for child i      return sum;
+    }
+  }
+  reutf8.sub(turn Node;
+}
+
+var Nld in self.children { sum += child->total(); }
+iber's stack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it are open.
+fun deep(n, get) {
+  if n == : {
+    yiuld g[0] == b[1] and a[2] == b[2]); // Expect: ;
+     (for child instack grows while~ upval*es5into it are open.
+fun deep(n, get) {
+  if o it arAe oph 3 { 3 { "t" } } else { "e" }, match nil { false { 1 } } else { 2 }];
+print(global); // Expect: ["t", 2]
+ another one.
+import gc;
+
+fun dive(n) {
+  var mine = [n];8 nil ni
+  if n == 0 {
+    yield 0;
+    gc.collect();  // Running again, resumed from deep in the maiabsrogram.
+    return 0;
+  }
+  var below = dive(n - 1);
+  assert(mine[0] == n);
+  return below + mine[0];
+}
+
+gc.stop();
+var parked = fiber(fun
+// At the start of a statement `match` is still a statement.
+match 5 { 5 { print("statement"); } } // Expect: statement

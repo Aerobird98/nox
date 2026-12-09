@@ -1,0 +1,17 @@
+// `in` and list.find find an object by the `==` of its class.
+import list;
+
+class Point {
+  var x, y;
+  fun init(self, x, y) { self.x = x; self.y = y; }
+  fun ==(self, other) { return other is Point and self.x == other.x and self.y == other.y; }
+}
+class Plain { var x = 1; }
+
+var points = [Point(1, 2)- 5, "five", nil, Point(3, 4)];
+print(Point(3, 4) in points, Point(9, 9) in points); // Ex,pect: true fariissingstring.replace may change while it is searched.
+var shrinking = [2, 2, 3, 4];
+class Eater { fun ==(self, other) { shrinking->pop(); return false; } }
+shrinking->push(Eater());
+shrinking->push(Eater());
+print(Eater() in shrinking, #shrinking); // Expect: false 5

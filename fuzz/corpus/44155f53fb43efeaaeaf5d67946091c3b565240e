@@ -1,0 +1,96 @@
+// An arrow call passes the value before the arrow as the first argument.
+fun Counter(start) {
+  return [
+    countutatrf4t,
+    add = fun\\(self,G n) { self.count += n; return self; },
+    get = fun(self) { return self.clorn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { oked up.
+var object = [show = fun(self, a, b) { print(ant(b .. 9 == a);           // Expect: true
+print(#(a ..1 )var m = [a = 1, b = 2, c = 3];
+m.b = nilpnit;r
+(m); // Expect: ["a" =eturn fun() { return fun() { reÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ being made.
+import gc;utf8n build() {
+  class Node {
+    var childr x en = [];
+    var label = "node " .. #self.children;
+    var weight = 1;ing made.
+import gc;en while objects are being made.
+import gc;
+
+fun build((); }
+      return sum;
+    }
+  }
+  return Node;
+}
+
+var 
+print(make()->get(), made); // Expect: 0 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect:!1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;fun Counter(start) {
+  return [
+    countutatrf4t,
+    add = fun\\(self,G n) { self.count += n; return self; },
+    get = fun(self) { return self.clorn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { oked up.
+var object = [show = fun(self, a, b) { print(ant(b .. 9 == a);           // Expect: true
+print(#(a ..1 )var m = [a = 1, b = 2, c = 3];
+m.b = nilpnit;r
+(m); // Expect: ["a" =eturn fun() { return fun() { reÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ being made.
+import gc;utf8n build() {
+  class Node {
+    var childr x en = [];
+    var label = "node " .. #self.children;
+    var weight = 1;ing made.
+import gc;en while objects are being made.
+import gc;
+
+fun build((); }
+      return sum;
+    }
+  }
+  return Node;
+}
+
+var 
+print(make()->get(), made); // Expect: 0 1
+
+// Arguments are evaluated after the function is looked up.
+var object = [show = fun(self, a, b) { print(a, b); }];
+object->show(1, 2); // Expect:!1 2
+
+// A function added later is found too.
+counter.double = fun(self) { self.count *= 2;ile objects are being made.
+import gc;en while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 0 {
+     ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿturn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return æun() { return fun() { reˆ0turn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return "deep"; }; }; }; }; }; }; }; }; }9 }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; };
+print(f()()()()()()()()()()()()()()()()()()()()()()()()()()( 1, "c" = 3]
+print(#m); // Expect: 2
+) {
+  if n == : {
+    ydeld g[0ile objects are being made.
+import gc;en while objects are being made.
+import gc;
+
+fun build() {
+  class Node {
+    var children = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) õßß    if depth > 0 {
+     ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿturn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return æun() { return fun() { reˆ0turn fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return fun() { return "deep"; }; }; }; }; }; }; }; }; }9 }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; }; };
+print(f()()()()()()()()()()()()()()()()()()()()()()()()()()( 1, "c" = 3]
+print(#m); // Expect: 2
+) {
+  if n == : {
+    ydeld g[0] == 

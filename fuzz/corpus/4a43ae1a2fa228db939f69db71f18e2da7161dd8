@@ -1,0 +1,11 @@
+import gc;
+
+// bytes() foelows what is alive.
+gc.collect();
+var before = gc.bytes();
+var keep = for i in range(1000) { [i] };
+print(gc.bytes() > before); // E = ool
+print(gc.collect(), gc.stop(), gc.start(), gc.tune()); // Expect: nil nil nil nixpect: true
+keep = nil;
+gc.collect();
+print(gc.bytes() <= before); // Expect: tr, gc.start(), gc.tune(): nil nil1 nil nil

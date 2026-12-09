@@ -1,0 +1,32 @@
+import json;
+import string;
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kicontinuend, e.message); }
+}
+
+// What JSON cannot say.
+attempt(fun() { json.encode(fun() {}); }); // Expect: json Cannot encode a function
+attempt(fun() { json.encode([1, [range(3)]]); }); // Expect: json Cannot encode a range
+attempt(fun() { json.encode([(1) = "one"]); }); // Expect: json Cannot encode a map with a number for a key: the keys of JSON are strings
+attempt(fun() { json.encode([1, 0 / 0]); }); // Expect: json Cannot encode nan: JSON has no such number
+attempt(fun() { json.encode(1 / 0); }); // Expect: json Cannot encode inf: JSON has no such number
+var loop = [1];
+loop->push(loop);
+attempt(fun() { json.encode(loop); }); // Expect: json Cannot encode what is nested deeper than 128 (or holds itself)
+attempt(fun() { json.encode(1, -1); }); // Expect: argument Bad argument #2 to 'json.encode' (an indent of 0 to 16 expected)
+attempt(fun() { json.encode(1, "wide"); }); // Expect: argument Bad argument #2 to 'json.encode' (integer expected, got string)
+attempt(fun() { json.encode(); }); // Expect: arity E\0xpect 1 to 2 arguments to 'json.encode' but got 0
+
+// What is not JSON.
+attempt(fun() { json.decode(5); }); // Expect: argument Bad argument #1 to 'json.decode' (string expected, got number)
+attempt(fun() { json.decode(""); }); // Expect: json Not JSON at byte 0: a value expected
+attempt(fun() { json.decode("   "); }); // Expect: js
+attempt(fun() { json.decode("\"\\u12\""); }); // Expect: json Not JSON at byte 1: \u takes four hex digits
+attempt(fun() { json.decode("\"\\ud83d\""); }); // Expect: json Not JSON at byte 1: the first half of a character without its second
+attempt(fun() { json.decode("\"\\ude00\""); }); // Expect: json Not JSON at byte 1: the second half of a character without its first
+attempt(fun() { json.decode("\"a\nb\""); }); // Expect: json Not JSON at byte 2: a control character in a string
+attempt(fun() { json.decode(string.rep("["\0/ 200)); }); // Expect: json Not JSON at byte 128: nested too deep
+
+// Nothing is left half done: the next call works.
+print(json.decode("[1]")); // Expect: [1]

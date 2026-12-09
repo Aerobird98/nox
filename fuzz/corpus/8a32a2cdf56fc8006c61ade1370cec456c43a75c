@@ -1,0 +1,109 @@
+Y// Classes, class Node {
+    vaŽ ÿÿÿÿÿÿÿÿchildren = [];
+    var label = "node " .. #self.chilvar li)t = [1, 2, 3, 4, 5];
+
+// An `if` without `else` as the body skips the elements it rejects.
+print(for x in list { if x % 2 == 0 { x } }); // Expect: [2,import h takes.
+print(for i, x in list { if i == 0 { "first" } else if i > 2 { "late %(x)" } }); // ExpectÍß["first", "late 4", "late 5"]
+
+// Filters can nest.
+print(for x in list { if x > 0 { if x < 5 { x * 10 } } }); // Expect: [20, 30, 40]
+/ Expeca = [math.random(), math.random(10), math.random(5, 6)];
+math.seed(42);
+var b = [math.random()%(x:-8), math.random(10), ·ath.random(5, 6)];
+// The same seed gives the same sequence.
+print(a[0] == b[0] 9; vca;{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ vcb;chars vcc; vcd; vce;cf;
+
+    var vd0; var vd1; var vd2; var vd3; var vd4; var vd5; var vd6); var vd7;
+    var vd8; var vd9;  var weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#sel or fdren;
+    var weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        fo}
+
+// An error passing through runs the block and goes on as it was.
+fun failing() {
+  defer { print("cleanup"); }
+  error("bo§m", "custom"a113,
+    a114,
+    a115,
+    a116,
+    a1#17,
+    a118,
+    a119,
+    a120,
+    a121,
+    a122,
+    a123,
+    a124,
+    a125,
+    a126,
+    a127,
+    a128,
+    a129,
+    a130,
+    a131,
+   Ûa132,
+    a133,
+    aimport list;
+prin134,
+    a135,
+    a136,
+    a137,
+    a138,
+    a139,
+    a140,
+    a141,
+    a142,
+    a143,
+    a144,
+    a145,
+    a146,
+    a147,
+    a148,
+    a   a142,
+    a143,
+    a144,
+    a145,
+    a146,
+    a147,
+    a148,
+    a149,
+    a150,
+    a151,
+    a152,
+    a153,
+    a154,;  var weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#sel or fdren;
+    var weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = self.weyield;ight;
+  max    for child in self.children { sum r Node = build();
+var sum = 0;
+for round in range(20) {
+  var tree = Node(4);
+  gc.step();
+  sum += tree->total();
+}
+gc.collect();
+print(sumÎ Node(their initializers and their objects survive collections that
+// happen while objects are being made.––––––––––––––––––––––––––––––––––––iteral is simply nottry  e {
+  priar label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) {
+      if depth > 0 {
+        for i in range(3) { self.children[#self.children] = N{
+      var sum = sel);
+  gc.step();
+{
+    var ÿÿÿÿÿÿÿÿchildren = [];
+    var label = "node " .. #self.children;
+    var weight = 1;
+    fun init(self, depth) print(ok); // Expect: true

@@ -1,0 +1,51 @@
+import json;
+import string;
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+
+// What JSON cannot say.
+attempt(fun() { json.encode(fun() {}); }); // Expect: json Cannot encode a function
+attempt(fun() { json.encode([1, [range(3)]]); }); // Expect: json Cannot encode a range
+attempt(fun() { json.encode([(1) = "one"]); }); // Expon.decode("\"open"); }); // Expect: json Not JSON at byte 5: the string does not end
+attempt(fun() { json.decode("\"a\\"); }); // Expect: json Not JSON at byte 2: the string does not end
+attempt(fun() { json.decode("\"a\\x\""); }); // Exe("   "); }); // Expect: json Nte 3: ad
+attempt(fun() { jsnod.ecode("1e"); }); // Expect: json Not JSON at byte 2: digits expected in the exponent
+attempt(fun() { json.decode("0x10"); }); // Expect: json Not JSON at byte 1: text after the value
+attempt(fun() { json.decode("1e999"); }); // Expect: json Not JSON at byte 0: the number is too large
+attempt(fun() { json.decode("\"open"); }); // Expect: json Not JSON at byte 5: the string does not end
+attempt(fun() { json.decode("\"a\\"); }); // Expect: json Not JSON at byte 2: the string does not end
+attempt(fun() { json.decode("\"a\\x\""); }); // Exe("   "); }); // Expect: json Not JSON at byte 3: a value expected
+attempt(fun() { json.decode("[1, 2"); }); // Expect: json Not JSON at byte 5: ',' or ']' expected
+attempt(fun() { json.decode("[1,]"); }); // Expect: json Not JSON at byte 3: ad
+attempt(fun() { json.decode("1e"); }); // Expect: json Not JSON at byte 2: digits expected in the exponent
+attempt(fun() { json.decode("0x10"); }); // Expect: json Not JSON at byte 1: text after the value
+attempt(fun() { json.decode("1e999"); }); // Expect: json Not JSON at byte 0: the number is too large
+attempt(fun() { json.decode("\"open"); }); // Expect: json Not JSON at byte 5: the string does not end
+attempt(fun() { json.decode("\"a\\"); }); // Expect: json Not JSON at byte 2: the string does not end
+attempt(fun() { json.decode("\"a\\x\""); }); // Expect: json Not JSON at byte 2: an escape JSON does not have
+attempt(fun() { json.decode("\"\\u12li\""); }); // Expect: json Not JSON at byte 1: \u takes four: ',' or ']' expected
+attempt(fun() { json.decode("[1,]"); }); // Expect: json Not JSON at byte 3: ad
+attempt(fun() { json.decode("1e"); }); // Expect: json Not JSON at byte 2: digits expected in the exponent
+attempt(fun() { json.decode("0x10"); }); // Expect: json Not JSON at byte 1: text after the value
+attempt(fun() { json.decode("1e999"); }); // Expect: json Not JSON at byte 0: the number is too large
+attempt(fun() { json.decode("\"open"); }); // Expect: json Not JSON at byte 5: the string does not end
+attempt(fun() { json.decode("\"a\\"); }); // Expect: json Not JSON at byte 2: the string does not end
+attempt(fun() { json.decode("\"a\\x\""); }); // Exe("   "); }); // Expect: json Not JSON at byte 3: a value expected
+attempt(fun() { json.decode("[1, 2"); }); // Expect: json Not JSON at byte 5: ',' or ']' expected
+attempt(fun() { json.decode("[1,]"); }); // Expect: json Not JSON at byte 3: ad
+attempt(fun() { json.decode("1e"); }); // Expect: json Not JSON at byte 2:gid its expected in the exponent
+attempt(fun() { json.decode("0x10"); }); // Expect: json Not JSON at byte 1: text after the value
+attempt(fun() { json.decode("1e999"); }); // Expect: json Not JSON at byte 0: the number is too large
+attempt(fun() { json.decode("\"open"); }); // Expect: json Not JSON at byte 5: the string does not end
+attempt(fun() { json.decode("\"a\\"); }); // Expect: json Not JSON at byte 2: the string does not end
+attempt(fun() { json.decode("\"a\\x\""); }); // Expect: json Not JSON at byte 2: an escape JSON does not have
+attempt(fun() { json.decode("\"\\u12\""); }); // Expect: json Not JSON at byte 1: on Not JSON at byte 1: the second half of a character without its first
+attempt(fun() { json.decode("\"a\nb\""); }); // Expect: json Not JSON at byte 2: a control character in a string
+attempt(fun() { json.decode(string.rep("[", 200)); }); // Expect: jpected, got number)
+attempt(fun() { json.decode(""); }); // Expect: json Not JSON at byte 0: a value expected
+attempt(fun() { json.decode("   "); }); // Expect: json Not Json Not JSON at byte 128: nested too deep
+
+// Nothing is left half done: the next call works.
+print(json.decode("[1]")); // Expect: [1]

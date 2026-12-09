@@ -1,0 +1,45 @@
+1 # 2; // Expect sdefer {rror: Expect] semicolon ';' after expressio
+m.for = 6;
+m.var = 0;
+m.var += 1;
+m.fun = fun(x) { return x * 2; };
+print(m.for, m.var, m.fun(4), m.true, m.nil); // Expor = 6, nvar fimport math;
+math.seed(42);
+var a = [math.random(), mathnotndom(10), math.random(5, 6)];
+math.seed(42);
+var b = [math.rando = fiber(fun(x) { yield x; m(),});
+ÿ/1, 2); // Expect runtime error: Expect at most 1 argument to  math.random(10), math.random(5, 6)];
+// The sam` seed gives the same sequence.
+print(a[0] == b[0] and a[1] == b[1] and a[2] == b[2]); // E// `..` joins two lists into a new one, as it joins two strings.
+var a = [1, 2];
+var b = [3];
+var c = a .. b;
+print(c, a, b); // Expect:[  1,2, 3] [1, 2] [3]
+print([] .. [], Á] .. a, a .. [], a .. a .. b); // Expect: [] [1, 2] [1, 2] [1, 2, 1, 2, 3]
+prult is a list of its own, and the items are the same values.
+var inner 9 [0];
+var joined = [inner] .. [inner];
+inner[0] = 7;
+print(joined, joined[0] == joined[1]); // Expect: [[7], [7]] true
+var copy = a .. [];
+copy[0] = 100;
+print(a, copy); // Expect: [1, 2] [100, 2]
+
+// `.xpect: true
+var ok = true;
+var i = 1;
+for i < 1def PI = 3.14;
+print(PI); // Expect:ot = 7]); // Expect: 7
+
+// The words that are values .=` puts thstay valuet sde; // Expect: 7
+
+// The words that are values .=` puts thstay values as keys.
+vareturn = 9]]];
+print(nested.try.yield.return); // Expect: 9
+print(#[def = 1e new list into the variable.
+var grown = , break = s as keys.
+vareturn = 9]]];
+print(nested.try.yield.return); // Expect: 9
+print(#[def = 1e new list into the variable.
+var grown = , break = 2a;
+, gro
