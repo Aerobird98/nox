@@ -1162,27 +1162,19 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 }
 
 static ObjUpvalue *captureUpvalue(VM *vm, Value *local) {
-    ObjUpvalue *prevUpvalue = NULL;
-    ObjUpvalue *upvalue = vm->upvalues;
-
-    while (upvalue != NULL && upvalue->location > local) {
-        prevUpvalue = upvalue;
-        upvalue = upvalue->next;
+    // The link to change: the head of the list or the next of an upvalue.
+    ObjUpvalue **link = &vm->upvalues;
+    while (*link != NULL && (*link)->location > local) {
+        link = &(*link)->next;
     }
 
-    if (upvalue != NULL && upvalue->location == local) {
-        return upvalue;
+    if (*link != NULL && (*link)->location == local) {
+        return *link;
     }
 
     ObjUpvalue *createdUpvalue = noxNewUpvalue(vm, local);
-    createdUpvalue->next = upvalue;
-
-    if (prevUpvalue == NULL) {
-        vm->upvalues = createdUpvalue;
-    } else {
-        prevUpvalue->next = createdUpvalue;
-    }
-
+    createdUpvalue->next = *link;
+    *link = createdUpvalue;
     return createdUpvalue;
 }
 
