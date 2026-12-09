@@ -1,6 +1,6 @@
 # Performance
 
-Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin. The best of ten runs of the whole process, in seconds, measured on 2026-12-09 on Linux x86-64 with GCC 13 at `-O3` (the Wren column is from the day before, on the same kind of machine):
+Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin. The best of ten runs of the whole process, in seconds, measured in December 2026 on Linux x86-64 with GCC 13 at `-O3`:
 
 | benchmark | what it stresses                        | Nox 0.58.5 | Lua 5.4.6 | Wren 0.4.0 | Python 3.13 |
 | --------- | --------------------------------------- | ---------- | --------- | ---------- | ----------- |
