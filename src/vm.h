@@ -132,7 +132,7 @@ struct NoxVM {
     IntArray globalDeclared;  // The compilation that last declared each global.
     char indexMessage[80];  // The last "index out of bounds" message.
     int compilations;  // How many compilations have started.
-    Table strings;
+    StringSet strings;
     Table modules;  // Imported modules: name -> the value the module returned.
 
     // Where `value->name(...)` finds `name` for a value that is not an

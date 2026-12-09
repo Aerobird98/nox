@@ -1021,7 +1021,7 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
     ObjClass *klass = noxClassOf(AS_MAP(receiver));
     const char *name = operatorNames[op];
     int length = (int)strlen(name);
-    ObjString *key = noxTableFindString(&vm->strings, name, length, noxHashChars(name, length));
+    ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
     Value function;
     if (key == NULL || !noxMapLookup(&klass->map, OBJ_VAL(key), &function)) {
         if (op == OPERATOR_EQUAL) {
@@ -1282,7 +1282,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxInitByteArray(&vm->globalAssigned);
     noxInitIntArray(&vm->globalDeclared);
     vm->compilations = 0;
-    noxInitTable(&vm->strings);
+    noxInitStringSet(&vm->strings);
     noxInitTable(&vm->modules);
     for (int i = 0; i < NOX_TYPE_METHODS; i++) {
         vm->typeMethods[i] = NULL;
@@ -1326,7 +1326,7 @@ void noxFreeVM(VM *vm) {
     noxFreeIntArray(vm, &vm->globalConstants);
     noxFreeByteArray(vm, &vm->globalAssigned);
     noxFreeIntArray(vm, &vm->globalDeclared);
-    noxFreeTable(vm, &vm->strings);
+    noxFreeStringSet(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
 
     Obj *objects = vm->objects;
