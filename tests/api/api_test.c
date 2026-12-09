@@ -2023,7 +2023,15 @@ static void testHostProtection(void) {
     nox_free(vm);
 }
 
+// The version is written twice in nox.h: as numbers and as a string.
+static void testVersion(void) {
+    char version[64];
+    sprintf(version, "%d.%d.%d", NOX_VERSION_MAJOR, NOX_VERSION_MINOR, NOX_VERSION_PATCH);
+    CHECK(strcmp(version, NOX_VERSION_STRING) == 0);
+}
+
 int main(void) {
+    testVersion();
     testOutputAndErrors();
     testNatives();
     testCallFromC();
