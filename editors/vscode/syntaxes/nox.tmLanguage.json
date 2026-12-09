@@ -111,7 +111,7 @@
       "patterns": [
         {
           "name": "keyword.control.nox",
-          "match": "\\b(?:if|else|for|match|break|continue|return|try|yield|import)\\b"
+          "match": "\\b(?:if|else|for|match|break|continue|return|try|defer|yield|import)\\b"
         },
         {
           "name": "storage.type.nox",

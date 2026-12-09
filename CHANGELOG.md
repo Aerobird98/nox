@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.62.0 (2026-12-09)
+
+- Add `defer { ... }`: the block runs when the block around it ends, by its end, a `return`, `break` or `continue`, or an error passing through; `defer` is a keyword now
+- Raise `NOX_MAX_TRY`, the `try` blocks and `defer`s open at once, from 256 to 65536, the depth of calls
+
 ## 0.61.0 (2026-12-09)
 
 - Add the `json` module: `json.encode(value, indent)` and `json.decode(text)`, opened by `nox_open_libs` or `nox_open_json`

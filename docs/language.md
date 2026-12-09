@@ -42,7 +42,7 @@ This is handy because it lets us easily comment out an entire block of code, eve
 One way to get a quick feel for a language’s style is to see what keywords it reserves. The following are all of the reserved keywords. They can’t name a variable or a function, but they are fine as the name of a field: `event.in`, `[match = 1, else = 2]`.
 
 ```
-and break class continue def else false for fun if import in is match nil not or return true try var yield
+and break class continue def defer else false for fun if import in is match nil not or return true try var yield
 ```
 
 ## Identifiers
@@ -917,6 +917,28 @@ line 4 in 'main'
 ```
 
 The message of a runtime error says what the offending _value_ was and, when it was read straight from a variable or a field, which one: `local 'count'`, `global 'config'`, `upvalue 'total'` or `field 'volume'`. Calling `settings.missing()` reports `Can only call functions and fibers (field 'missing' is nil)`.
+
+### defer
+
+A `defer` block is set aside and runs when the block it is written in ends, whichever way that happens: by reaching its end, by a `return`, a `break` or a `continue`, or by an error passing through. It keeps what has to be undone next to what did it:
+
+```nox
+fun draw(canvas, sprite) {
+    canvas->push();
+    defer { canvas->pop(); }
+
+    if sprite.hidden {
+        return;              // pop() runs here,
+    }
+    canvas->blit(sprite);    // and here if blit raises an error,
+}                            // and here otherwise.
+```
+
+Several deferred blocks run last one first, so things are undone in the opposite order they were done. The block the `defer` is written in can be any block: the body of a loop ends on every turn, and its deferred blocks run each time.
+
+The value of a `return` is worked out before the deferred blocks run, so they cannot change what is returned. An error passing through runs them and then goes on as it was, with its trace; an error raised in a deferred block is an error of the function, and when that happens on the way of another error, the later one is the one that goes on. The blocks further out run either way.
+
+A deferred block can't `return`, and a `break` or `continue` in it can't reach a loop around the `defer`. Outside of any block, at the top of a script, there is nothing for a `defer` to wait for and it is an error. Two things end a block without running what it deferred: a host stopping the script (an interrupt, a step or memory limit), and a fiber that is dropped while it waits at a `yield` inside the block.
 
 ### Modules
 

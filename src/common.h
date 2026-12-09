@@ -40,9 +40,10 @@ typedef struct NoxVM VM;
     #define NOX_MAX_NATIVE_DEPTH 200
 #endif
 
-// How many try blocks can be open at once.
+// How many try blocks and defers can be open at once. As many as calls, so
+// that a function with one of them can call itself as deep as any other.
 #ifndef NOX_MAX_TRY
-    #define NOX_MAX_TRY 256
+    #define NOX_MAX_TRY (1 << 16)
 #endif
 
 #define ARRAY_MAX_CAPACITY 8

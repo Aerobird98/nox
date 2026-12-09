@@ -727,6 +727,20 @@ static void testBytecode(void) {
             "0015 POP; "
             "0016 NIL; "
             "0017 RETURN");
+    // defer: the block is a closure in a hidden local, called at the end of
+    // the enclosing block and by the handler that raises the error again.
+    CODE("{ defer { 1; } 2; }",
+            "CLOSURE TRY CONSTANT POP END_TRY GET_LOCAL CALL POP JUMP GET_LOCAL CALL POP RAISE POP NIL RETURN");
+    // A return runs it with the value on the stack; the end of the function
+    // is not reached, so only the handler is left there.
+    CODE_IN("fun f() { defer { 1; } return 2; }", "f",
+            "CLOSURE TRY CONSTANT END_TRY GET_LOCAL CALL POP RETURN GET_LOCAL CALL POP RAISE");
+    // A return from a try block alone still leaves its handler to the VM.
+    CODE_IN("fun f() { try { return 1; } else { } }", "f",
+            "TRY CONSTANT RETURN END_TRY JUMP POP NIL RETURN");
+    // break ends the handlers of the loop's body before its locals go.
+    CODE_IN("fun f() { for true { defer { } break; } }", "f",
+            "TRUE JUMP_IF_FALSE CLOSURE TRY END_TRY GET_LOCAL CALL POP POP JUMP END_TRY GET_LOCAL CALL POP JUMP GET_LOCAL CALL POP RAISE POP LOOP NIL RETURN");
     LISTING("import math;",
             "0000 IMPORT 0 'math'; "
             "0003 DEFINE_GLOBAL 0 'math'; "
@@ -784,7 +798,7 @@ static const char *const tokenNames[] = {
     "PIPE_EQUAL", "CARET_EQUAL", "LESS_LESS_EQUAL", "GREATER_GREATER_EQUAL", "BACKSLASH",
     "BACKSLASH_EQUAL", "IDENTIFIER", "STRING", "INTERPOLATION", "NUMBER", "AND", "ELSE", "FALSE",
     "FOR", "FUN", "IF", "NIL", "OR", "RETURN", "TRUE", "VAR", "DEF", "BREAK", "CONTINUE", "MATCH",
-    "IN", "TRY", "IMPORT", "CLASS", "IS", "YIELD", "ERROR", "EOF",
+    "IN", "TRY", "DEFER", "IMPORT", "CLASS", "IS", "YIELD", "ERROR", "EOF",
 };
 
 static char lexed[4096];
@@ -2092,7 +2106,7 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     SOUND(strstr(listing, "Unknown opcode") == NULL);
     SOUND(function->arity >= 0 && function->maxSlots > function->arity);
 
-    // First where the instructions start, and that the last one returns.
+    // First where the instructions start, and how the last one ends.
     const char *last = NULL;
     for (const char *line = listing; sound && *line != '\0'; line = strchr(line, '\n') + 1) {
         const char *end = strchr(line, '\n');
@@ -2107,7 +2121,8 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
             last = name;
         }
     }
-    SOUND(last != NULL && strncmp(last, "OP_RETURN ", 10) == 0);
+    // The last one returns, or raises again the error a defer caught.
+    SOUND(last != NULL && (strncmp(last, "OP_RETURN ", 10) == 0 || strncmp(last, "OP_RAISE ", 9) == 0));
 
     // Then that every jump lands on one of them, and every line number is
     // one of the source.

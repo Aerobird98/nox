@@ -104,6 +104,7 @@
     X(OP_JUMP_IF_FALSE, -1)         /* Pops the condition; jumps if it was falsey. */ \
     /* Only under nox_set_debug: the event (NOX_HOOK_...) that happens here. Kept    \
        last: put among the others it cost method calls four instructions each. */   \
+    X(OP_RAISE, -1)                                                                   \
     X(OP_HOOK, 0)
 
 typedef enum eOpCode {

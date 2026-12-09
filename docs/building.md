@@ -20,7 +20,7 @@ Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3
   | `NOX_FRAMES_INITIAL` | 16 | Nested calls there is room for at first (a power of two). |
   | `NOX_FRAMES_MAX` | 1 << 16 | Nested calls allowed (a power of two); past it is "Too many nested calls". |
   | `NOX_MAX_NATIVE_DEPTH` | 200 | How deeply C functions and scripts may call each other. |
-  | `NOX_MAX_TRY` | 256 | `try` blocks open at once. |
+  | `NOX_MAX_TRY` | 65536 | `try` blocks and `defer`s open at once. |
   | `NOX_MAX_STRING` | 1 << 30 | Bytes in a string (no more than the default). |
   | `NOX_MAX_PRINT_DEPTH` | 64 | Nested collections printed before `[...]`. |
   | `NOX_MEMORY_RESERVE` | 64 KB | The block kept back for running out of memory (at least 16 KB). |

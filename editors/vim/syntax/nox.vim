@@ -10,7 +10,7 @@ syn case match
 
 syn keyword noxConditional if else match
 syn keyword noxRepeat for
-syn keyword noxStatement break continue return yield try
+syn keyword noxStatement break continue return yield try defer
 syn keyword noxInclude import as
 syn keyword noxDeclaration var def
 syn keyword noxOperatorWord and or not in is

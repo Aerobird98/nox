@@ -243,6 +243,9 @@ static int disassembleInstruction(Listing *out, Chunk *chunk, int offset) {
         case OP_END_TRY: {
             return simpleInstruction(out, "OP_END_TRY", offset);
         }
+        case OP_RAISE: {
+            return simpleInstruction(out, "OP_RAISE", offset);
+        }
         case OP_YIELD: {
             return simpleInstruction(out, "OP_YIELD", offset);
         }

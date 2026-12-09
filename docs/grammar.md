@@ -21,7 +21,7 @@ The lexical grammar is regular and used by the lexer to lex characters into toke
 DIGIT          -> "0" ... "9" ;
 ALPHA          -> "a" ... "z" | "A" ... "Z" | "_" ;
 IDENTIFIER     -> ALPHA ( ALPHA | DIGIT )* ;
-KEYWORD        -> "and" | "break" | "class" | "continue" | "def" | "else" | "false" | "for" | "fun" | "if" | "import" | "in" | "is" | "match" | "nil" | "not" | "or" | "return" | "true" | "try" | "var" | "yield" ;
+KEYWORD        -> "and" | "break" | "class" | "continue" | "def" | "defer" | "else" | "false" | "for" | "fun" | "if" | "import" | "in" | "is" | "match" | "nil" | "not" | "or" | "return" | "true" | "try" | "var" | "yield" ;
 NAME           -> IDENTIFIER | KEYWORD ;
 
 STRING         -> "\"" ( <any char except "\""> | "%(" expression ( ":" FORMAT )? ")" )* "\"" ;
@@ -90,6 +90,7 @@ forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expre
                   ( "else" ( forStmt | blockStmt ) )? ;
 importStmt     -> "import" IDENTIFIER ( "." IDENTIFIER )* ( "as" IDENTIFIER )? ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
+deferStmt      -> "defer" blockStmt ;
 matchStmt      -> "match" expression? "{" matchCase+ "}" ( "else" ( matchStmt | blockStmt ) )? ;
 matchCase      -> expression ( "," expression )* blockStmt ;
 ```
@@ -112,7 +113,7 @@ A script is simply a series of *statement*s:
 
 ```
 statement      -> exprStmt | assignStmt | blockStmt | returnStmt | breakStmt | continueStmt
-               | ifStmt | forStmt | matchStmt | tryStmt | importStmt | varStmt | defStmt | funStmt | classStmt ;
+               | ifStmt | forStmt | matchStmt | tryStmt | deferStmt | importStmt | varStmt | defStmt | funStmt | classStmt ;
 
 script         -> statement* EOF ;
 ```

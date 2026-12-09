@@ -119,7 +119,7 @@ static size_t randomBelow(size_t n) {
 // ends at the lexer, a token gets as far as the compiler and the VM.
 static const char *const pieces[] = {
     "and", "break", "class", "continue", "def", "else", "false", "for", "fun", "if", "import", "in",
-    "is", "match", "nil", "not", "or", "return", "true", "try", "var", "yield", "self", "init",
+    "is", "match", "nil", "not", "or", "return", "true", "try", "defer", "defer {", "var", "yield", "self", "init",
     "(", ")", "{", "}", "[", "]", ",", ";", ".", "..", "->", ":", "=", "==", "!=", "<", "<=", ">",
     ">=", "+", "-", "*", "/", "%", "\\", "**", "#", "~", "&", "|", "^", "<<", ">>", "+=", "..=",
     "\"", "\"%(", ")\"", "\\x", "\\u{", "0", "1", "-1", "0x7fffffff", "1e308", "1e-320", "0.5",

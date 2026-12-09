@@ -2704,7 +2704,7 @@ dispatch:
                 uint16_t offset = READ_SHORT();
                 if (vm->handlerCount == vm->handlerCapacity) {
                     if (vm->handlerCount == NOX_MAX_TRY) {
-                        SYNC_IP(), runtimeError(vm, "overflow", "Too many nested try blocks");
+                        SYNC_IP(), runtimeError(vm, "overflow", "Too many try blocks and defers open at once");
                         goto handleError;
                     }
                     int capacity = vm->handlerCapacity < 8 ? 8 : vm->handlerCapacity * 2;
@@ -3067,6 +3067,12 @@ dispatch:
                 noxWriteValueArray(vm, &klass->initializers, PEEK1());
                 DROP();
                 DISPATCH();
+            }
+            CASE(OP_RAISE) {
+                // The error a defer caught, raised again as it was.
+                SYNC_IP();
+                raiseValue(vm, PEEK1(), "error");
+                goto handleError;
             }
             CASE(OP_HOOK) {
                 // Only in scripts compiled under nox_set_debug: a function

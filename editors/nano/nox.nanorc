@@ -10,7 +10,7 @@ color cyan "\<(print|read|error|range|type|str|num|assert|fiber|done)\>"
 
 # Keywords.
 color brightblue "\<(var|def|fun|class|import|as)\>"
-color brightmagenta "\<(if|else|for|match|break|continue|return|try|yield)\>"
+color brightmagenta "\<(if|else|for|match|break|continue|return|try|defer|yield)\>"
 color magenta "\<(and|or|not|in|is)\>"
 color brightred "\<(true|false|nil|self)\>"
 

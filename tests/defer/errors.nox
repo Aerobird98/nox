@@ -1,0 +1,62 @@
+fun attempt(f) {
+  try { return f(); } else e { print("error:", e.message, e.kind); }
+}
+
+// An error passing through runs the block and goes on as it was.
+fun failing() {
+  defer { print("cleanup"); }
+  error("boom", "custom");
+}
+attempt(failing);
+// Expect: cleanup
+// Expect: error: boom custom
+
+// It keeps the line and the trace of where it was raised.
+fun inner() { error("deep"); }
+fun outer() {
+  defer { print("outer cleanup"); }
+  inner();
+}
+try { outer(); } else e { print(e.line, e.trace[0].name, e.trace[1].name); }
+// Expect: outer cleanup
+// Expect: 15 inner outer
+
+// Every block on the way runs, innermost first.
+fun a() { defer { print("a"); } b(); }
+fun b() { defer { print("b1"); } defer { print("b2"); } error("x"); }
+attempt(a);
+// Expect: b2
+// Expect: b1
+// Expect: a
+// Expect: error: x error
+
+// An error in the block itself is an error of the function.
+attempt(fun() { defer { error("in defer"); } print("body"); });
+// Expect: body
+// Expect: error: in defer error
+
+// When that happens on the way of another error, the later one is the one
+// that goes on, and the blocks further out still run.
+attempt(fun() {
+  defer { print("outer ran"); }
+  defer { error("second"); }
+  error("first");
+});
+// Expect: outer ran
+// Expect: error: second error
+
+// Runtime errors are errors like any other.
+attempt(fun() { defer { print("after a type error"); } return 1 + nil; });
+// Expect: after a type error
+// Expect: error: Operands must be numbers (right operand is nil) type
+
+// An error caught inside does not run the block early.
+fun caught() {
+  defer { print("at the end"); }
+  try { error("handled"); } else e { print("caught", e.message); }
+  print("going on");
+}
+caught();
+// Expect: caught handled
+// Expect: going on
+// Expect: at the end
