@@ -196,6 +196,18 @@ fuzz:
 	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined -DNOX_FUZZ_STANDALONE $(LIB_SOURCES) fuzz/fuzz.c $(LDLIBS) -o $(OBJDIR)/fuzz
 	@ ./$(OBJDIR)/fuzz -n $(FUZZ_COUNT) -s $(FUZZ_SEED) -d $(FUZZ_DICT) $(FUZZ_CORPUS)
 
+# Make GRAMMAR_COUNT scripts from the rules of docs/grammar.md
+# (fuzz/grammar.c), then compile and run each with the sanitizers on. A
+# syntax error the grammar does not explain means that it and the compiler
+# disagree: the script is left in grammar-fail.nox. One that breaks Nox is
+# left in grammar-last.nox. FUZZ_SEED picks another series.
+GRAMMAR_COUNT ?= 3000
+.PHONY: grammar
+grammar:
+	@ $(MKDIR) $(OBJDIR)
+	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined $(LIB_SOURCES) fuzz/grammar.c $(LDLIBS) -o $(OBJDIR)/grammar
+	@ ./$(OBJDIR)/grammar -n $(GRAMMAR_COUNT) -s $(FUZZ_SEED) docs/grammar.md
+
 # The same target driven by libFuzzer, which looks at what each script made
 # the code do and keeps the ones that got somewhere new in FUZZ_DIR. It
 # starts from that folder, the seeds in fuzz/corpus/ and the test scripts.

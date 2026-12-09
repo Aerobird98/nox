@@ -3,6 +3,8 @@ nox
 nox.exe
 build/
 fuzz-last.nox
+grammar-last.nox
+grammar-fail.nox
 crash-*
 timeout-*
 oom-*

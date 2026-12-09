@@ -125,6 +125,9 @@ Example:
   script it finds goes into `tests/fuzz/`, cut down to what matters, in the
   commit that fixes it. New syntax or a new built-in name goes into
   `fuzz/nox.dict` too, so that the fuzzers try it.
+- `docs/grammar.md` is the grammar the fuzzers make scripts from: a change
+  to the syntax changes it in the same commit, and `make grammar` must
+  pass.
 - The files of `src/` are also compiled as one (`make single`), so a
   `static` name or a macro of one file must not clash with another's.
 - A new keyword, built-in function or module is added to the three
