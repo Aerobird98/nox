@@ -7,27 +7,22 @@ Each case pipes some input to the REPL and compares everything it printed
 after the banner, prompts included, with what is expected. Standard error is
 merged into the output, as on a terminal.
 
-Where there are pseudo-terminals (not on Windows), the line editor the REPL
-uses on a terminal is tested too: each of those cases types keys into a
-terminal and looks for what must, and must not, show up on it.
+Where there is a pseudo-terminal (a pty, or ConPTY on Windows 10 and later),
+the line editor the REPL uses on a terminal is tested too: each of those
+cases types keys into a terminal and compares what its screen shows (the
+text and the colors) with what is expected. tools/terminal.py drives the
+terminal.
 """
 
 import os
 import re
-import select
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
-try:
-    import fcntl
-    import pty
-    import struct
-    import termios
-except ImportError:
-    pty = None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from terminal import Terminal, terminal_available  # noqa: E402
 
 CASES = [
     # (name, input, expected output)
@@ -83,97 +78,137 @@ CTRL_U = "\x15"
 CTRL_W = "\x17"
 BACKSPACE = "\x7f"
 
-# A line of output on a terminal: on a row of its own.
-def line(text):
-    return "\r\n" + text + "\r\n"
+# The colors of the palette the editor uses.
+RED, GREEN, YELLOW, MAGENTA, CYAN, GRAY = 1, 2, 3, 5, 6, 8
+
+# Stands in [unexpected] for any colored character on the screen.
+COLORED = object()
+
+
+def lines(*texts):
+    return list(texts)
 
 
 # (name, sessions, expected, unexpected, colors). A session is a list of
 # pieces typed one after the other; the editor takes a piece that arrives at
 # once as pasted text, so the keys that act (Enter, Tab) are pieces of their
 # own. Every session ends with Ctrl+D and sessions share a home directory.
-# [expected] must all be in the output of the last session, in this order.
+#
+# [expected] are lines the screen of the last session must show, in this
+# order (others may come between them): a string is a whole line, a regular
+# expression matches a whole line, and (line, {part: color}) also wants the
+# first [part] of the line in that color. [unexpected] must not be anywhere
+# on the screen.
 TERMINAL_CASES = [
-    ("insert in the middle", [["12", LEFT, "0", ENTER]], [line("102")], [], False),
-    ("home and end", [["+ 1", HOME, "41 ", END, "0", ENTER]], [line("51")], [], False),
-    ("ctrl+a and ctrl+e", [["+ 1", CTRL_A, "41 ", CTRL_E, "0", ENTER]], [line("51")], [], False),
-    ("backspace and delete", [["1239", LEFT, BACKSPACE, LEFT, DELETE, ENTER]], [line("19")], [], False),
-    ("delete to the start and the end", [["99 + 12 + 77", CTRL_LEFT, CTRL_LEFT, CTRL_U, RIGHT, RIGHT, CTRL_K, ENTER]], [line("12")], [], False),
-    ("delete a word", [["1 + abc", CTRL_W, "2", ENTER]], [line("3")], [], False),
-    ("utf-8", [['"\u00e1\u00e9"', LEFT, LEFT, BACKSPACE, ENTER]], [line('"\u00e9"')], [], False),
-    ("history", [["7 * 6", ENTER, "1", ENTER, UP, UP, ENTER]], [line("42"), line("1"), line("42")], [], False),
-    ("history keeps the draft", [["5", ENTER, "8", UP, DOWN, ENTER]], [line("5"), line("8")], [], False),
+    ("insert in the middle", [["12", LEFT, "0", ENTER]], lines("x> 102", "102"), [], False),
+    ("home and end", [["+ 1", HOME, "41 ", END, "0", ENTER]], lines("x> 41 + 10", "51"), [], False),
+    ("ctrl+a and ctrl+e", [["+ 1", CTRL_A, "41 ", CTRL_E, "0", ENTER]], lines("x> 41 + 10", "51"), [], False),
+    ("backspace and delete", [["1239", LEFT, BACKSPACE, LEFT, DELETE, ENTER]], lines("x> 19", "19"), [], False),
     (
-        "history is kept between sessions",
-        [["40 + 2", ENTER], [UP, ENTER]],
-        [line("42")],
+        "delete to the start and the end",
+        [["99 + 12 + 77", CTRL_LEFT, CTRL_LEFT, CTRL_U, RIGHT, RIGHT, CTRL_K, ENTER]],
+        lines("x> 12", "12"),
         [],
         False,
     ),
+    ("delete a word", [["1 + abc", CTRL_W, "2", ENTER]], lines("x> 1 + 2", "3"), [], False),
+    ("utf-8", [['"áé"', LEFT, LEFT, BACKSPACE, ENTER]], lines('x> "é"', '"é"'), [], False),
+    (
+        "history",
+        [["7 * 6", ENTER, "1", ENTER, UP, UP, ENTER]],
+        lines("x> 7 * 6", "42", "x> 1", "1", "x> 7 * 6", "42"),
+        [],
+        False,
+    ),
+    ("history keeps the draft", [["5", ENTER, "8", UP, DOWN, ENTER]], lines("x> 5", "5", "x> 8", "8"), [], False),
+    ("history is kept between sessions", [["40 + 2", ENTER], [UP, ENTER]], lines("x> 40 + 2", "42"), [], False),
     (
         "block continues, indented",
         [["fun f(a) {", ENTER, "return a + 1;", ENTER, "}", ENTER, "f(1)", ENTER]],
-        ["..     return a + 1;", "\r\n.. }", line("2")],
+        lines("x> fun f(a) {", "..     return a + 1;", ".. }", "x> f(1)", "2"),
         ["Error", "line 1"],
         False,
     ),
     (
         "up moves inside the input",
         [["[1,", ENTER, "3]", UP, END, " 2,", ENTER]],
-        [line("[1, 2, 3]")],
+        lines("x> [1, 2,", ".. 3]", "[1, 2, 3]"),
         [],
         False,
     ),
     (
         "input of several lines comes back whole",
         [["fun g() {", ENTER, "return 9;", ENTER, "}", ENTER, "1", ENTER, UP, UP, ENTER, "g()", ENTER]],
-        [line("1"), "..     return 9;", line("9")],
+        lines("x> fun g() {", "..     return 9;", ".. }", "x> 1", "1", "x> fun g() {", "..     return 9;", ".. }", "x> g()", "9"),
         ["Error"],
         False,
     ),
-    ("empty line gives up", [["if true {", ENTER, ENTER, "3", ENTER]], ["line 2: Unterminated block near end.", line("3")], [], False),
-    ("pasted lines stay together", [["var a = [\n  1,\n  2\n];", ENTER, "a", ENTER]], [line("[1, 2]")], ["Error"], False),
-    ("ctrl+c abandons the input", [["1 +", CTRL_C, "5", ENTER]], ["^C", line("5")], [], False),
-    ("ctrl+c stops a script", [["for {}", ENTER, CTRL_C, "6", ENTER]], ["(interrupt)", line("6")], [], False),
-    ("tab completes a name", [["pri", TAB, "(4);", ENTER]], [line("4")], [], False),
-    ("tab completes a module and a member", [["import mat", TAB, ";", ENTER, "math.fl", TAB, "(2.5)", ENTER]], [line("2")], ["Error"], False),
-    ("tab lists what fits", [["import math;", ENTER, "math.s", TAB, "qrt(9)", ENTER]], [line("seed  sign  sin  sqrt"), line("3")], [], False),
-    ("tab completes a name typed before", [["var counter = 7;", ENTER, "cou", TAB, ENTER]], [line("7")], [], False),
-    ("tab indents at the start of a line", [[TAB, "8", ENTER]], ["x>     8", line("8")], [], False),
-    ("long line wraps", [['#"' + "a" * 150 + '"', CTRL_A, "1 + ", ENTER]], [line("151")], [], False),
+    (
+        "empty line gives up",
+        [["if true {", ENTER, ENTER, "3", ENTER]],
+        lines("x> if true {", "..", "line 2: Unterminated block near end.", "x> 3", "3"),
+        [],
+        False,
+    ),
+    (
+        "pasted lines stay together",
+        [["var a = [\n  1,\n  2\n];", ENTER, "a", ENTER]],
+        lines("x> var a = [", "..   1,", "..   2", ".. ];", "x> a", "[1, 2]"),
+        ["Error"],
+        False,
+    ),
+    ("ctrl+c abandons the input", [["1 +", CTRL_C, "5", ENTER]], lines("x> 1 +^C", "x> 5", "5"), [], False),
+    (
+        "ctrl+c stops a script",
+        [["for {}", ENTER, CTRL_C, "6", ENTER]],
+        lines("x> for {}", re.compile(r"(\^C)?Error \(interrupt\).*"), "x> 6", "6"),
+        [],
+        False,
+    ),
+    ("tab completes a name", [["pri", TAB, "(4);", ENTER]], lines("x> print(4);", "4"), [], False),
+    (
+        "tab completes a module and a member",
+        [["import mat", TAB, ";", ENTER, "math.fl", TAB, "(2.5)", ENTER]],
+        lines("x> import math;", "x> math.floor(2.5)", "2"),
+        ["Error"],
+        False,
+    ),
+    (
+        "tab lists what fits",
+        [["import math;", ENTER, "math.s", TAB, "qrt(9)", ENTER]],
+        lines("x> math.s", "seed  sign  sin  sqrt", "x> math.sqrt(9)", "3"),
+        [],
+        False,
+    ),
+    (
+        "tab completes a name typed before",
+        [["var counter = 7;", ENTER, "cou", TAB, ENTER]],
+        lines("x> var counter = 7;", "x> counter", "7"),
+        [],
+        False,
+    ),
+    ("tab indents at the start of a line", [[TAB, "8", ENTER]], lines("x>     8", "8"), [], False),
+    (
+        "long line wraps",
+        [['#"' + "a" * 150 + '"', CTRL_A, "1 + ", ENTER]],
+        lines('x> 1 + #"' + "a" * 71, "a" * 79 + '"', "151"),
+        [],
+        False,
+    ),
     (
         "colors",
-        [['var s = "a"; // c', ENTER, "s", ENTER, "1 +* 2", ENTER]],
-        ["\x1b[0;36mx> ", "\x1b[0;35mvar", '\x1b[0;32m"a"', "\x1b[0;90m// c", '\x1b[0;32m"a"\x1b[0m', "\x1b[0;31mline 1"],
+        [['var s = "a"; // c', ENTER, "s", ENTER, "[1, nil]", ENTER, "1 +* 2", ENTER]],
+        lines(
+            ('x> var s = "a"; // c', {"x>": CYAN, "var": MAGENTA, '"a"': GREEN, "// c": GRAY, "s =": None}),
+            ('"a"', {'"a"': GREEN}),
+            ("[1, nil]", {"1": YELLOW, "nil": YELLOW}),
+            ("line 1: Expect expression near '*'.", {"line 1: Expect expression near '*'.": RED}),
+        ),
         [],
         True,
     ),
-    ("no colors", [['var s = "a";', ENTER]], ['x> var s = "a";'], ["\x1b[0;3"], False),
+    ("no colors", [['var s = "a";', ENTER]], lines('x> var s = "a";'), [COLORED], False),
 ]
-
-
-# What the editor writes last when it has drawn the input: the cursor's column.
-DRAWN = re.compile(rb"\r(\x1b\[\d+C)?$")
-
-
-# Reads what the terminal shows until the editor has drawn its input and
-# nothing more has come for [quiet] seconds, or nothing comes for a second
-# (a script that keeps running draws no prompt).
-def read_drawn(fd, quiet):
-    output = b""
-    while True:
-        drawn = DRAWN.search(output) is not None
-        ready, _, _ = select.select([fd], [], [], quiet if drawn else (1.0 if output else 20.0))
-        if not ready:
-            break
-        try:
-            data = os.read(fd, 65536)
-        except OSError:
-            break
-        if not data:
-            break
-        output += data
-    return output
 
 
 def run_session(nox, pieces, home, colors):
@@ -182,33 +217,46 @@ def run_session(nox, pieces, home, colors):
     if not colors:
         env["NO_COLOR"] = "1"
 
-    pid, fd = pty.fork()
-    if pid == 0:
-        try:
-            os.execve(nox, [nox], env)
-        finally:
-            os._exit(127)
-
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
-    output = read_drawn(fd, 0.1)
+    # Windows draws its pseudo console's screen on a timer: give it longer.
+    slow = 3 if os.name == "nt" else 1
+    terminal = Terminal(nox, env)
+    terminal.settle(0.3 * slow, first=True)
     for piece in pieces + [CTRL_D]:
-        os.write(fd, piece.encode())
+        terminal.write(piece)
         # Longer after the keys that run something: what comes next must
         # not arrive before the editor is back, or it would count as pasted.
-        output += read_drawn(fd, 0.1 if piece in (ENTER, TAB, CTRL_C) else 0.02)
+        terminal.settle((0.15 if piece in (ENTER, TAB, CTRL_C) else 0.03) * slow)
+    return terminal.finish()
 
-    # The end of the output, then the exit code.
-    while True:
-        try:
-            data = os.read(fd, 65536)
-        except OSError:
-            break
-        if not data:
-            break
-        output += data
-    os.close(fd)
-    _, status = os.waitpid(pid, 0)
-    return output.decode(errors="replace"), status
+
+def check_screen(screen, expected, unexpected):
+    """Returns what is wrong with the screen, or None."""
+    rows = screen.rows()
+    position = 0
+    for item in expected:
+        text, parts = item if isinstance(item, tuple) else (item, {})
+        for index in range(position, len(rows)):
+            row = rows[index][0]
+            if text.fullmatch(row) if isinstance(text, re.Pattern) else row == text:
+                break
+        else:
+            return "missing line %r" % (text.pattern if isinstance(text, re.Pattern) else text)
+        position = index + 1
+        row, row_colors = rows[index]
+        for part, color in parts.items():
+            start = row.find(part)
+            shown = set(row_colors[start + i] for i in range(len(part)) if part[i] != " ")
+            if start < 0 or shown != {color}:
+                return "in line %r, %r is in color %r, not %r" % (row, part, sorted(shown, key=str), color)
+
+    whole = "\n".join(row for row, _ in rows)
+    for item in unexpected:
+        if item is COLORED:
+            if any(color is not None for _, row_colors in rows for color in row_colors):
+                return "has colors"
+        elif item in whole:
+            return "has %r" % item
+    return None
 
 
 def run_terminal_cases(nox):
@@ -217,21 +265,11 @@ def run_terminal_cases(nox):
         home = tempfile.mkdtemp()
         try:
             for pieces in sessions:
-                output, status = run_session(nox, pieces, home, colors)
+                status, screen, output = run_session(nox, pieces, home, colors)
         finally:
             shutil.rmtree(home, ignore_errors=True)
 
-        problem = None
-        position = 0
-        for text in expected:
-            found = output.find(text, position)
-            if found < 0:
-                problem = "missing %r" % text
-                break
-            position = found + len(text)
-        for text in unexpected:
-            if problem is None and text in output:
-                problem = "has %r" % text
+        problem = check_screen(screen, expected, unexpected)
         if problem is None and status != 0:
             problem = "exit status %d" % status
 
@@ -239,7 +277,10 @@ def run_terminal_cases(nox):
             failed += 1
             print("FAIL repl on a terminal: %s" % name)
             print("  %s" % problem)
-            print("  output: %r" % output)
+            print("  screen:")
+            for row, _ in screen.rows():
+                print("    |%s" % row)
+            print("  output: %r" % output[-3000:])
 
     return failed
 
@@ -268,7 +309,7 @@ def main():
             print("  actual:   %r (exit code %d)" % (output, result.returncode))
 
     count = len(CASES)
-    if pty is not None:
+    if terminal_available():
         failed += run_terminal_cases(os.path.abspath(sys.argv[1]))
         count += len(TERMINAL_CASES)
 
