@@ -453,12 +453,14 @@ With a single _value_ on the right, it must be a list holding exactly one elemen
 
 ```
 fun divide(a, b) {
-    return [(a - a % b) / b, a % b];
+    return a \ b, a % b;
 }
 
 var quotient, remainder = divide(17, 5);
 print(quotient, remainder); // 3 2
 ```
+
+`return a, b;` is short for `return [a, b];`: the *value*s are put into a list, so the same function can also be used as one _value_, `divide(17, 5)[0]`.
 
 Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
 
@@ -680,6 +682,28 @@ fun counter() {
 fun() { print("called right away"); }();
 ```
 
+A body that is nothing but one _expression_, with no semicolon after it, returns the _value_ of that _expression_. It is the short way to write the small functions that get passed around:
+
+```
+var double = fun(x) { x * 2 };
+print(double(21));                    // 42
+
+fun area(w, h) { w * h }
+names->sort(fun(a, b) { #a < #b });
+```
+
+This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that starts with `if` or `match` is a _statement_ too; put the conditional in parentheses to return its _value_: `fun(x) { (if x < 0 { -x } else { x }) }`.
+
+A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
+
+```
+window.open(
+  "Nox",
+  800,
+  600,
+);
+```
+
 ### Method calls
 
 A function kept in a map needs the map it works on, so it takes it as its first parameter, by convention named `self`:
@@ -789,6 +813,7 @@ boss is Boss;   // true
 boss is Enemy;  // true
 enemy is Boss;  // false
 5 is Enemy;     // false
+enemy is not Boss; // true: the opposite, as `not in` is of `in`.
 ```
 
 **Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.

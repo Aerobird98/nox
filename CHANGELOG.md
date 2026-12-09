@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.65.0 (2026-12-09)
+
+- A function whose body is one expression with no semicolon returns its value: `fun (x) { x * 2 }`
+- Add `value is not Class`, the opposite of `is`, as `not in` is of `in`
+- `return a, b;` returns a list of the values, for `var x, y = f();`
+- Allow a comma after the last parameter and the last argument, as after the last element of a list
+
 ## 0.64.0 (2026-12-09)
 
 - Move `join` from the `string` module to `list`, where the value it works on lives: `parts->join(", ")` or `list.join(parts, ", ")`; `string.join` is gone

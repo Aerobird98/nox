@@ -1,0 +1,19 @@
+// `return a, b;` returns a list of the values.
+fun divide(a, b) { return a \ b, a % b; }
+var quotient, rest = divide(17, 5);
+print(quotient, rest, divide(17, 5)); // Expect: 3 2 [3, 2]
+
+// Commas inside brackets belong to what they are in.
+fun one() { return [1, 2]; }
+fun call() { return divide(9, 2); }
+fun nested() { return [1, 2], fun(a, b) { return a, b; }, (3 + 4), divide(1, 1); }
+print(one(), call(), #nested(), nested()[1](5, 6)); // Expect: [1, 2] [4, 1] 4 [5, 6]
+
+// Through a defer and a try the values are computed first.
+fun guarded() {
+  var log = [];
+  defer { log->push("closed"); }
+  try { return log, #log; } else { }
+}
+import list;
+print(guarded()); // Expect: [["closed"], 0]

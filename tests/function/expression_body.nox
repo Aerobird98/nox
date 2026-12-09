@@ -1,0 +1,47 @@
+// A body that is one expression, with no semicolon, returns its value.
+import list;
+
+var double = fun(x) { x * 2 };
+print(double(21)); // Expect: 42
+
+fun area(w, h) { w * h }
+print(area(3, 4)); // Expect: 12
+
+var words = ["ccc", "a", "bb"];
+words->sort(fun(a, b) { #a < #b });
+print(words); // Expect: ["a", "bb", "ccc"]
+
+// Any expression: a call, a literal, a conditional in parentheses, another
+// function.
+fun wrapped(x) { double(x) }
+fun pair(a, b) { [a, b] }
+fun sign(x) { (if x < 0 { -1 } else { 1 }) }
+fun adder(n) { fun(x) { x + n } }
+print(wrapped(2), pair(1, 2), sign(-5), adder(10)(5)); // Expect: 4 [1, 2] -1 15
+
+// An assignment is an expression too, and its value is what was stored.
+var total = 0;
+fun add(n) { total += n }
+print(add(5), add(2), total); // Expect: 5 7 7
+
+// With a semicolon it is a statement, whose value is dropped.
+fun dropped(x) { x * 2; }
+fun empty() {}
+print(dropped(1), empty()); // Expect: nil nil
+
+// Functions of a class and fibers are functions like any other.
+class Circle {
+  var r;
+  fun init(self, r) { self.r = r; }
+  fun area(self) { 3 * self.r * self.r }
+  fun <(a, b) { a.r < b.r }
+}
+print(Circle(2)->area(), Circle(1) < Circle(2)); // Expect: 12 true
+var f = fiber(fun() { yield 1; return 2; });
+var g = fiber(fun() { yield 3 });
+print(f(), f(), done(f), g(), g()); // Expect: 1 2 true 3 nil
+
+// The value survives the defers and the locals of the function.
+fun closing(x) { x->upper() }
+import string;
+print(closing("up")); // Expect: UP

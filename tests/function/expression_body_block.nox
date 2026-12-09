@@ -1,0 +1,3 @@
+// A block is not a function body: its expression still needs a semicolon.
+fun f(x) { { x * 2 } } // Expect syntax error: Expect semicolon ';' after expression near '}'.
+// Expect syntax error: Unterminated block near end.

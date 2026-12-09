@@ -1,0 +1,12 @@
+// `value is not Class` is the opposite of `value is Class`.
+class Animal {}
+class Dog is Animal {}
+class Rock {}
+var dog = Dog();
+print(dog is not Rock, dog is not Dog, dog is not Animal); // Expect: true false false
+print(5 is not Animal, nil is not Animal); // Expect: true true
+// `not` in front still belongs to the value.
+try { print(not dog is Dog); } else e { print("false is asked"); } // Expect: false
+// It reads like the other comparisons.
+print(dog is not Rock and dog is Animal, dog is not Rock == true); // Expect: true true
+if dog is not Rock { print("not a rock"); } // Expect: not a rock

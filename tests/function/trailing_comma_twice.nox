@@ -1,0 +1,2 @@
+fun f(a) {}
+f(1,,); // Expect syntax error: Expect expression near ','.
