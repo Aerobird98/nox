@@ -766,9 +766,18 @@ int nox_yield(NoxVM *vm) {
     return 1;
 }
 
+const char *noxKindName(VM *vm, int index) {
+    Value *slot = noxApiSlot(vm, index);
+    if (slot != NULL && IS_MAP(*slot) && AS_MAP(*slot)->kind != MAP_PLAIN) {
+        MapKind kind = AS_MAP(*slot)->kind;
+        return kind == MAP_CLASS ? "class" : kind == MAP_OBJECT ? "object" : "module";
+    }
+    return nox_type_name(nox_type(vm, index));
+}
+
 static void argumentError(VM *vm, int arg, const char *expected) {
     const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
-    nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, nox_type_name(nox_type(vm, arg)));
+    nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, noxKindName(vm, arg));
 }
 
 double nox_check_number(NoxVM *vm, int arg) {
@@ -824,6 +833,15 @@ void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
     Value *slot = noxApiSlot(vm, arg);
     if (slot == NULL || !IS_USERDATA(*slot) || AS_USERDATA(*slot)->tag == NULL || strcmp(AS_USERDATA(*slot)->tag, tag) != 0) {
         argumentError(vm, arg, tag);
+        return NULL;
+    }
+
+    return AS_USERDATA(*slot)->data;
+}
+
+void *nox_test_userdata(NoxVM *vm, int index, const char *tag) {
+    Value *slot = noxApiSlot(vm, index);
+    if (slot == NULL || !IS_USERDATA(*slot) || AS_USERDATA(*slot)->tag == NULL || strcmp(AS_USERDATA(*slot)->tag, tag) != 0) {
         return NULL;
     }
 

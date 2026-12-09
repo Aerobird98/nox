@@ -1,0 +1,42 @@
+// A class with `<` but no `<=` gets `a <= b` as `a < b or a == b`, and
+// `a >= b` as `b <= a`.
+class Version {
+  var major, minor;
+  fun init(self, major, minor) { self.major = major; self.minor = minor; }
+  fun <(self, other) {
+    return self.major < other.major or (self.major == other.major and self.minor < other.minor);
+  }
+  fun ==(self, other) { return self.major == other.major and self.minor == other.minor; }
+}
+
+var a = Version(1, 2);
+var b = Version(1, 10);
+print(a <= b, b <= a, a <= Version(1, 2)); // Expect: true false true
+print(a >= b, b >= a, a >= Version(1, 2)); // Expect: false true true
+print(a <= b <= Version(2, 0)); // Expect: true
+
+// Without `==` only the same object is equal.
+class Height {
+  var cm;
+  fun init(self, cm) { self.cm = cm; }
+  fun <(self, other) { return self.cm < other.cm; }
+}
+var h = Height(180);
+print(h <= Height(190), h <= h, h <= Height(180), h >= Height(170)); // Expect: true true false true
+
+// A `<=` of its own is used as before.
+class Loose {
+  fun <(self, other) { return false; }
+  fun <=(self, other) { return "own"; }
+}
+print(Loose() <= Loose()); // Expect: own
+
+// Neither of the two is still an error, and an error in `<` comes through.
+class Bare {}
+try { print(Bare() <= Bare()); } else e { print(e.message); } // Expect: Bare has no operator '<='
+try { print(h <= 5); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'other' is a number)
+
+// The answer is ready when the next instruction runs, in a loop too.
+var count = 0;
+for i in range(1000) { if Height(i) <= Height(500) { count += 1; } }
+print(count); // Expect: 500

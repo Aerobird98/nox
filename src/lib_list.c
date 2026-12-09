@@ -146,22 +146,16 @@ static int listReverse(NoxVM *vm, int argc) {
     return 1;
 }
 
-static int findIndex(ObjList *list, Value value) {
-    for (int i = 0; i < list->items.count; i++) {
-        if (noxValuesEqual(list->items.values[i], value)) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 // index(list, value): the position of the first equal item, or nil.
 static int listIndex(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
     if (list == NULL) {
         return 0;
     }
-    int index = findIndex(list, noxLibArgument(vm, 2));
+    int index = noxFindInList(vm, list, noxLibArgument(vm, 2));
+    if (index == -2) {
+        return 0;
+    }
     if (index < 0) {
         nox_push_nil(vm);
     } else {
@@ -212,9 +206,15 @@ static int lessThan(NoxVM *vm, Value a, Value b, bool hasComparator) {
         return order < 0 || (order == 0 && x->length < y->length) ? 1 : 0;
     }
 
+    // An object or a userdata is asked through the `<` of its type.
+    int less = noxLessValues(vm, a, b);
+    if (less != -2) {
+        return less;
+    }
+
     noxLibPushValue(vm, b);  // Merge sort asks whether the right one goes first.
     noxLibPushValue(vm, a);
-    nox_error_kind(vm, "type", "Cannot compare %s with %s (pass a comparison function to sort)", nox_type_name(nox_type(vm, -2)), nox_type_name(nox_type(vm, -1)));
+    nox_error_kind(vm, "type", "Cannot compare %s with %s (pass a comparison function to sort)", noxKindName(vm, -2), noxKindName(vm, -1));
     return -1;
 }
 

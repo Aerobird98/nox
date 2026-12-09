@@ -193,6 +193,8 @@ The `in` operator asks whether something is in a container, and `not in` whether
 5 not in [1, 2, 3];      // true
 ```
 
+An item of a list is found if it `==` what is looked for, which a [class](#classes) can decide for its objects.
+
 Write `x not in list` and not `not x in list`: `not` on its own belongs to `x`. A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
 
 ### Logical
@@ -830,10 +832,12 @@ print(v == Vec(7, 10));  // true
 
 The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function with only `self`), `==`, `<` and `<=`. Each takes exactly its operands. The rules are few:
 
-- The class of the **left** operand decides. `v * 2` calls the function with `2` as `other`; `2 * v` is the same error it always was, because a number has no such function.
+- The class of the **left** operand decides: `v * 2` calls the function with `2` as `other`. A number on the left of `+`, `-`, `*` or `/` has nothing to say, so there the class of the right operand is asked, and its function gets the operands in the order they were written: `2 * v` calls it with `2` first and `v` second. A function that wants to allow both looks at which of the two is the number.
 - An object whose class lacks the operator gives an error that says so: `Vec has no operator '/'`.
 - `a != b` is always the opposite of `a == b`. Without a `==` function two objects are equal only if they are the same object. The function is called only with another object: `v == nil` or `v == 5` is `false` without asking it, and an object always equals itself.
 - `a > b` is `b < a`, and `a >= b` is `b <= a`, so here the class of `b` decides.
+- A class with `<` but no `<=` gets it for free: `a <= b` is then `a < b or a == b`.
+- `in`, `list.index` and `list.sort` ask the same functions: `Vec(1, 2) in list` finds an item its `==` calls equal, and a list of objects sorts by their `<` when `sort` is given no function of its own.
 - `x += y` and the other compound assignments use the same functions.
 
 Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.

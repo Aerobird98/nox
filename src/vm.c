@@ -1018,18 +1018,32 @@ static ObjMap *operatorHome(VM *vm, Value value, const char **name) {
     return NULL;
 }
 
+// Finds the function [home] gives [op]. A name no type uses is not among
+// the interned strings at all.
+static bool findOperator(VM *vm, ObjMap *home, Operator op, Value *function) {
+    const char *name = operatorNames[op];
+    int length = (int)strlen(name);
+    ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
+    return key != NULL && noxMapLookup(home, OBJ_VAL(key), function);
+}
+
 // Looks for the function the type of an operand gives [op], with the
 // operands on top of the stack (or the left one there and the right one in
 // [constant]). The type is the class of an object or the shared fields of a
 // userdata, and the operand asked is the left one; the right one if
-// [swapped], which is how `a > b` becomes `b < a`. When found, the function
-// is put below its arguments, ready to be called, and the result is 1. The
-// result is 0 if the operand has no such type (or no `==`, which has a
-// meaning without one), and -1 after raising an error.
+// [swapped], which is how `a > b` becomes `b < a`. A number on the left of
+// `+`, `-`, `*` or `/` has nothing to say, so there the right operand is
+// asked: `2 * v` calls the function of `v` with the operands as written.
+// When found, the function is put below its arguments, ready to be called,
+// and the result is 1. The result is 0 if the operand has no such type (or
+// no `==`, which has a meaning without one), and -1 after raising an error.
 static int prepareOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
     Value receiver = constant != NULL || swapped ? vm->stackTop[-1] : vm->stackTop[-argCount];
     const char *typeName = NULL;
     ObjMap *home = operatorHome(vm, receiver, &typeName);
+    if (home == NULL && op <= OPERATOR_DIVIDE && constant == NULL && IS_NUMBER(receiver)) {
+        home = operatorHome(vm, vm->stackTop[-1], &typeName);
+    }
     if (home == NULL) {
         return 0;
     }
@@ -1046,19 +1060,15 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
         }
     }
 
-    // A name no type uses is not among the interned strings at all.
-    const char *name = operatorNames[op];
-    int length = (int)strlen(name);
-    ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
     Value function;
-    if (key == NULL || !noxMapLookup(home, OBJ_VAL(key), &function)) {
+    if (!findOperator(vm, home, op, &function)) {
         if (op == OPERATOR_EQUAL) {
             return 0;
         }
         if (op == OPERATOR_NEGATE) {
             runtimeError(vm, "type", "%s has no operator '-' of one operand", typeName);
         } else {
-            runtimeError(vm, "type", "%s has no operator '%s'", typeName, name);
+            runtimeError(vm, "type", "%s has no operator '%s'", typeName, operatorNames[op]);
         }
         return -1;
     }
@@ -1080,20 +1090,9 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
     return 1;
 }
 
-// Calls the operator function of an object's class, if there is one, as a
-// frame for the running loop to go on with: its result takes the place of
-// the operands. The result is that of prepareOperator.
-static int callOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
-    int found = prepareOperator(vm, op, argCount, constant, swapped);
-    if (found > 0 && !callValue(vm, vm->stackTop[-argCount - 1], argCount)) {
-        return -1;
-    }
-    return found;
-}
-
-// Like callOperator, but the function has returned when this does, so its
-// result can be looked at. Asked from the running loop, the call nests like
-// a native one.
+// Like callOperator below, but the function has returned when this does, so
+// its result can be looked at. Asked from the running loop, the call nests
+// like a native one.
 static int runOperator(VM *vm, Operator op, int argCount) {
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
         runtimeError(vm, "overflow", "Too many nested native calls");
@@ -1107,6 +1106,103 @@ static int runOperator(VM *vm, Operator op, int argCount) {
         if (result != NOX_OK) {
             return -1;
         }
+    }
+    return found;
+}
+
+// Asks the type of [a] an ordering or equality question about [b] and waits
+// for the answer: 1 for yes, 0 for no, -1 after an error, and -2 if the
+// type has nothing to say ([a] has no operators, or no `==`).
+static int askOperator(VM *vm, Operator op, Value a, Value b) {
+    const char *typeName = NULL;
+    if (!IS_OBJ(a) || operatorHome(vm, a, &typeName) == NULL) {
+        return -2;
+    }
+    if (!noxEnsureStack(vm, 2)) {
+        return -1;
+    }
+    *vm->stackTop++ = a;
+    *vm->stackTop++ = b;
+    int found = runOperator(vm, op, 2);
+    if (found < 0) {
+        return -1;
+    }
+    if (found == 0) {
+        vm->stackTop -= 2;
+        return -2;
+    }
+    return noxValueFalsey(*--vm->stackTop) ? 0 : 1;
+}
+
+int noxEqualValues(VM *vm, Value a, Value b) {
+    if (noxValuesEqual(a, b)) {
+        return 1;
+    }
+    int answer = askOperator(vm, OPERATOR_EQUAL, a, b);
+    return answer == -2 ? 0 : answer;
+}
+
+int noxLessValues(VM *vm, Value a, Value b) {
+    return askOperator(vm, OPERATOR_LESS, a, b);
+}
+
+int noxFindInList(VM *vm, ObjList *list, Value value) {
+    // The list may change under a function that compares, so nothing of it
+    // is kept across a call.
+    for (int i = 0; i < list->items.count; i++) {
+        int equal = noxEqualValues(vm, value, list->items.values[i]);
+        if (equal < 0) {
+            return -2;
+        }
+        if (equal > 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// `a <= b` for a type that defines `<` but not `<=`: `a < b or a == b`,
+// asked of the same operand `<=` would have been. The answer takes the
+// place of the operands. The result is 1 when answered, 0 when this is not
+// such a type, and -1 after an error.
+static int deriveLessEqual(VM *vm, const Value *constant, bool swapped) {
+    Value left = constant != NULL ? vm->stackTop[-1] : swapped ? vm->stackTop[-1] : vm->stackTop[-2];
+    Value right = constant != NULL ? *constant : swapped ? vm->stackTop[-2] : vm->stackTop[-1];
+    const char *typeName = NULL;
+    ObjMap *home = IS_OBJ(left) ? operatorHome(vm, left, &typeName) : NULL;
+    Value function;
+    if (home == NULL || findOperator(vm, home, OPERATOR_LESS_EQUAL, &function) || !findOperator(vm, home, OPERATOR_LESS, &function)) {
+        return 0;
+    }
+
+    // The operands stay on the stack meanwhile, which keeps them alive.
+    int answer = askOperator(vm, OPERATOR_LESS, left, right);
+    if (answer == 0) {
+        answer = noxEqualValues(vm, left, right);
+    }
+    if (answer < 0) {
+        return -1;
+    }
+    if (constant == NULL) {
+        vm->stackTop--;
+    }
+    vm->stackTop[-1] = BOOL_VAL(answer == 1);
+    return 1;
+}
+
+// Calls the operator function of an object's class, if there is one, as a
+// frame for the running loop to go on with: its result takes the place of
+// the operands. The result is that of prepareOperator.
+static int callOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
+    if (op == OPERATOR_LESS_EQUAL) {
+        int derived = deriveLessEqual(vm, constant, swapped);
+        if (derived != 0) {
+            return derived;
+        }
+    }
+    int found = prepareOperator(vm, op, argCount, constant, swapped);
+    if (found > 0 && !callValue(vm, vm->stackTop[-argCount - 1], argCount)) {
+        return -1;
     }
     return found;
 }
@@ -3125,6 +3221,16 @@ dispatch:
                     ValueArray *items = &AS_LIST(container)->items;
                     for (int i = 0; i < items->count && !found; i++) {
                         found = noxValuesEqual(items->values[i], value);
+                    }
+                    if (!found && IS_OBJ(value) && HAS_OPERATORS(value)) {
+                        // The `==` of its type may find an equal one.
+                        SYNC_IP();
+                        int index = noxFindInList(vm, AS_LIST(container), value);
+                        if (index == -2) {
+                            goto handleError;
+                        }
+                        LOAD_FRAME();
+                        found = index >= 0;
                     }
                 } else if (IS_MAP(container)) {
                     Value ignored;

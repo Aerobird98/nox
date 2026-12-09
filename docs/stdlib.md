@@ -76,10 +76,10 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
 | `concat(a, b)` | A new list of both. |
 | `reverse(list)` | Reverses it. |
-| `index(list, value)` | The position of the first equal item, or `nil`. |
+| `index(list, value)` | The position of the first item `value` is `==` to, or `nil`. |
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
-| `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order. |
+| `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |
 
 ### map
 
