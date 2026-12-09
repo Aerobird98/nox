@@ -257,6 +257,21 @@ void noxStringSetRemove(StringSet *set, ObjString *string) {
     }
 }
 
+void noxStringSetShrink(VM *vm, StringSet *set) {
+    // The same measure as in noxStringSetAdd: under an eighth of what a
+    // set this size may hold.
+    int capacity = set->capacity;
+    while (capacity > ARRAY_MAX_CAPACITY && set->count + 1 <= capacity * TABLE_MAX_LOAD / 8) {
+        capacity /= 2;
+    }
+    // Only while an entry is empty: stringSetResize then gives up quietly
+    // if it gets no memory. A set full of marks is rehashed by the next
+    // string anyway.
+    if (capacity < set->capacity && set->count + set->tombstones + 1 < set->capacity) {
+        stringSetResize(vm, set, capacity);
+    }
+}
+
 void noxFreeTable(VM *vm, Table *table) {
     FREE_ARRAY(vm, Field, table->fields, table->capacity);
     noxInitTable(table);
