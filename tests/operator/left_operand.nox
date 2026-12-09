@@ -34,5 +34,5 @@ try { print(2 % m); } else e { print(e.message); } // Expect: Operands must be n
 try { print(2 < m); } else e { print(e.message); } // Expect: Operands must be two numbers or two strings (global 'm' is an object)
 
 // What the function does with the other operand is its own business.
-try { print(m + 1); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'other' is a number)
-try { print(1 + m); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'self' is a number)
+try { print(m + 1); } else e { print(e.message); } // Expect: Only lists, maps, strings, ranges and errors can be indexed (local 'other' is a number)
+try { print(1 + m); } else e { print(e.message); } // Expect: Only lists, maps, strings, ranges and errors can be indexed (local 'self' is a number)

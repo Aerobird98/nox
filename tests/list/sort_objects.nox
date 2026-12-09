@@ -19,7 +19,7 @@ class Plain {}
 try { [Plain(), Plain()]->sort(); } else e { print(e.message); } // Expect: Plain has no operator '<'
 try { [[=], [=]]->sort(); } else e { print(e.message); } // Expect: Cannot compare map with map (pass a comparison function to sort)
 try { [1, Plain]->sort(); } else e { print(e.message); } // Expect: Cannot compare number with class (pass a comparison function to sort)
-try { [1, Card(1, "a")]->sort(); } else e { print(e.kind, e.message); } // Expect: type Only lists, maps, strings and errors can be indexed (local 'other' is a number)
+try { [1, Card(1, "a")]->sort(); } else e { print(e.kind, e.message); } // Expect: type Only lists, maps, strings, ranges and errors can be indexed (local 'other' is a number)
 
 // The library names what it got the way `type` does.
 try { list.push(Card(1, "a"), 1); } else e { print(e.message); } // Expect: Bad argument #1 to 'list.push' (list expected, got object)

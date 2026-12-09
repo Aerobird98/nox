@@ -74,7 +74,6 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | --- | --- |
 | `push(list, value, ...)`, `pop(list)` | Add to and take from the end. |
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
-| `concat(a, b)` | A new list of both. |
 | `reverse(list)` | Reverses it. |
 | `index(list, value)` | The position of the first item `value` is `==` to, or `nil`. |
 | `copy(list)` | A shallow copy. |

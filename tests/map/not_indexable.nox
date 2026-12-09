@@ -1,2 +1,2 @@
 var n = 1;
-print(n.x); // Expect runtime error: Only lists, maps, strings and errors can be indexed.
+print(n.x); // Expect runtime error: Only lists, maps, strings, ranges and errors can be indexed.

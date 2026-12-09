@@ -5,6 +5,12 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.66.0 (2026-12-09)
+
+- A range is indexed and sliced like a list of its numbers: `range(0, 10, 2)[1]` is `2`, and a slice of a range is a range
+- `..` joins two lists into a new one, as it joins two strings; `list.concat` is gone
+- The error for indexing or slicing something else names ranges among what can be
+
 ## 0.65.0 (2026-12-09)
 
 - A function whose body is one expression with no semicolon returns its value: `fun (x) { x * 2 }`

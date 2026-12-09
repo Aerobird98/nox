@@ -1,0 +1,38 @@
+// `..` joins two lists into a new one, as it joins two strings.
+var a = [1, 2];
+var b = [3];
+var c = a .. b;
+print(c, a, b); // Expect: [1, 2, 3] [1, 2] [3]
+print([] .. [], [] .. a, a .. [], a .. a .. b); // Expect: [] [1, 2] [1, 2] [1, 2, 1, 2, 3]
+print(#(a .. b), (a .. b)[-1], a .. b == a .. b); // Expect: 3 3 false
+
+// The result is a list of its own, and the items are the same values.
+var inner = [0];
+var joined = [inner] .. [inner];
+inner[0] = 7;
+print(joined, joined[0] == joined[1]); // Expect: [[7], [7]] true
+var copy = a .. [];
+copy[0] = 100;
+print(a, copy); // Expect: [1, 2] [100, 2]
+
+// `..=` puts the new list into the variable.
+var grown = a;
+grown ..= [9];
+print(grown, a); // Expect: [1, 2, 9] [1, 2]
+
+// It binds as it does for strings: tighter than a comparison.
+print(3 in a .. b, #a .. #b); // Expect: true 21
+
+// A list is only joined with a list.
+try { a .. "x"; } else e { print(e.kind, e.message); } // Expect: type A list can only be joined with a list (right operand is a string)
+try { 5 .. a; } else e { print(e.kind, e.message); } // Expect: type A list can only be joined with a list (left operand is a number)
+try { a .. nil; } else e { print(e.message); } // Expect: A list can only be joined with a list (right operand is nil)
+try { a .. range(3); } else e { print(e.message); } // Expect: A list can only be joined with a list (right operand is a range)
+
+// Large lists, with the collector at work.
+var big = for i in range(5000) { [i] };
+var twice = big .. big;
+print(#twice, twice[5000][0], twice[-1][0]); // Expect: 10000 0 4999
+
+import list;
+try { list.concat(a, b); } else e { print(e.message); } // Expect: Module 'list' has no 'concat'

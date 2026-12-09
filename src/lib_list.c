@@ -93,31 +93,6 @@ static int listRemove(NoxVM *vm, int argc) {
     return 1;
 }
 
-// concat(a, b): a new list with the items of both.
-static int listConcat(NoxVM *vm, int argc) {
-    ObjList *a = noxLibCheckList(vm, 1);
-    ObjList *b = noxLibCheckList(vm, 2);
-    if (a == NULL || b == NULL) {
-        return 0;
-    }
-    nox_new_list(vm);
-    ObjList *result = AS_LIST(vm->stackTop[-1]);
-    int countA = a->items.count, countB = b->items.count;
-    if ((int64_t)countA + countB > INT_MAX) {
-        return nox_error_kind(vm, "overflow", "Resulting list too large");
-    }
-    if (!noxLibListRoom(vm, result, countA + countB)) {
-        return 0;
-    }
-    for (int i = 0; i < countA; i++) {
-        noxWriteValueArray(vm, &result->items, a->items.values[i]);
-    }
-    for (int i = 0; i < countB; i++) {
-        noxWriteValueArray(vm, &result->items, b->items.values[i]);
-    }
-    return 1;
-}
-
 // clear(list) takes every item out and returns the list.
 static int listClear(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
@@ -382,7 +357,6 @@ static const NoxFunction listFunctions[] = {
     {"pop", listPop, 1, 1},
     {"insert", listInsert, 3, 3},
     {"remove", listRemove, 2, 2},
-    {"concat", listConcat, 2, 2},
     {"reverse", listReverse, 1, 1},
     {"index", listIndex, 2, 2},
     {"copy", listCopy, 1, 1},

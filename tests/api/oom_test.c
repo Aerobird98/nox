@@ -94,7 +94,7 @@ static const char *script =
     "for i in range(0, 30000) { list.push(big, i); }\n"
     "var wide = for i in range(0, 30000) { i * 2 };\n"
     "big[#big] = 1;\n"
-    "var copy = list.concat(list.copy(big), big[100:20000]);\n"
+    "var copy = list.copy(big) .. big[100:20000];\n"
     "list.sort(copy);\n"
     "var long = string.rep(\"abcdefgh\", 20000);\n"
     "long ..= long;\n"

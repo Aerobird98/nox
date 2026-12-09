@@ -116,6 +116,16 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   range(10, 0, -2); // 10, 8, 6, 4, 2: the third argument is the step.
   ```
 
+  A range has a length, can be asked with `in`, and is indexed and sliced like a list of its numbers would be; a slice of a range is a range:
+
+  ```
+  var evens = range(0, 10, 2);
+  #evens;      // 5
+  evens[1];    // 2
+  evens[-1];   // 8
+  evens[1:3];  // range(2, 6, 2)
+  ```
+
 - **Nil** – There’s one last built-in _value_, it represents “no value”. It’s called “null” in many other languages. In Nox we spell it `nil`.
 
 All values in Nox are first-class values. This means that all values can be stored in variables, passed as arguments to other functions, and returned as results. Any _value_ can be used in places where a Boolean is expected. The rule is: `false` and `nil` are _falsey_ and everything else is _truthy_. This means `0` and empty strings are all considered “true” *value*s.
@@ -256,6 +266,15 @@ concatenate .. me;
 
 Anything else is an error, so that a `nil` that shouldn’t be there doesn’t quietly end up in the text. To put any *value* in a string, interpolate it or pass it to `str`.
 
+The same dots join two lists into a new list with the elements of both; neither list is changed, and a list is only joined with a list:
+
+```
+[1, 2] .. [3];     // [1, 2, 3]
+var all = defaults .. extras;
+```
+
+`list ..= more` makes a new list each time, so to grow one list in place use `list->push(item)`.
+
 A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
 
 ```
@@ -312,7 +331,7 @@ map.version = 2;
 map.name = nil;    // Remove the key.
 ```
 
-A **slice** copies a part of a list or a string: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
+A **slice** copies a part of a list or a string, or gives a part of a range: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
 
 ```
 var list = [10, 20, 30, 40];

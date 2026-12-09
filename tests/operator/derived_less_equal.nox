@@ -34,7 +34,7 @@ print(Loose() <= Loose()); // Expect: own
 // Neither of the two is still an error, and an error in `<` comes through.
 class Bare {}
 try { print(Bare() <= Bare()); } else e { print(e.message); } // Expect: Bare has no operator '<='
-try { print(h <= 5); } else e { print(e.message); } // Expect: Only lists, maps, strings and errors can be indexed (local 'other' is a number)
+try { print(h <= 5); } else e { print(e.message); } // Expect: Only lists, maps, strings, ranges and errors can be indexed (local 'other' is a number)
 
 // The answer is ready when the next instruction runs, in a loop too.
 var count = 0;
