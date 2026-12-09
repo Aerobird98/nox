@@ -137,6 +137,9 @@ typedef struct sLocalInfo {
 
 typedef struct sChunk {
     ByteArray code;
+    // The source line of each byte of the code, as runs: pairs of the offset
+    // a run starts at and its line, in the order of the code. Read it with
+    // noxChunkLine.
     IntArray lines;
     ValueArray constants;
 
@@ -158,6 +161,12 @@ void noxFreeIntArray(VM *vm, IntArray *array);
 
 void noxInitChunk(Chunk *chunk);
 void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line);
+// The source line of the byte at [offset].
+int noxChunkLine(const Chunk *chunk, int offset);
+// Drops the code from [offset] on, and its lines.
+void noxTruncateChunk(Chunk *chunk, int offset);
+// Moves the code from [offset] to the end of the chunk to [line].
+void noxSetChunkLine(VM *vm, Chunk *chunk, int offset, int line);
 int noxAddConstant(VM *vm, Chunk *chunk, Value value);
 void noxFreeChunk(VM *vm, Chunk *chunk);
 

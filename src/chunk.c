@@ -64,9 +64,51 @@ void noxInitChunk(Chunk *chunk) {
     noxInitValueArray(&chunk->upvalueNames);
 }
 
+// Notes that the code from [offset] on, the end of the chunk, is on [line].
+static void startLine(VM *vm, Chunk *chunk, int offset, int line) {
+    IntArray *lines = &chunk->lines;
+    if (lines->count > 0 && lines->values[lines->count - 1] == line) {
+        return;
+    }
+    noxWriteIntArray(vm, lines, offset);
+    noxWriteIntArray(vm, lines, line);
+}
+
 void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line) {
+    int offset = chunk->code.count;
     noxWriteByteArray(vm, &chunk->code, byte);
-    noxWriteIntArray(vm, &chunk->lines, line);
+    startLine(vm, chunk, offset, line);
+}
+
+int noxChunkLine(const Chunk *chunk, int offset) {
+    // The last run that starts at or before the offset.
+    int low = 0;
+    int high = chunk->lines.count / 2 - 1;
+    while (low < high) {
+        int middle = low + (high - low + 1) / 2;
+        if (chunk->lines.values[middle * 2] <= offset) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    return high < 0 ? 0 : chunk->lines.values[low * 2 + 1];
+}
+
+void noxTruncateChunk(Chunk *chunk, int offset) {
+    chunk->code.count = offset;
+    while (chunk->lines.count > 0 && chunk->lines.values[chunk->lines.count - 2] >= offset) {
+        chunk->lines.count -= 2;
+    }
+}
+
+void noxSetChunkLine(VM *vm, Chunk *chunk, int offset, int line) {
+    int count = chunk->code.count;
+    noxTruncateChunk(chunk, offset);
+    chunk->code.count = count;
+    if (offset < count) {
+        startLine(vm, chunk, offset, line);
+    }
 }
 
 int noxAddConstant(VM *vm, Chunk *chunk, Value value) {

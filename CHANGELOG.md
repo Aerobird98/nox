@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.7 (2026-12-09)
+
+- Store the line numbers of the bytecode as runs, not one number a byte: a script of many small functions takes about a seventh less memory
+
 ## 0.58.6 (2026-12-09)
 
 - Shrink the set of interned strings at the end of a collection, not only when a later string fills it up
