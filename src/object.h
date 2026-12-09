@@ -38,11 +38,19 @@ struct sObj {
     uint8_t mark;  // GC_WHITE0, GC_WHITE1 or GC_BLACK.
 };
 
-// Strings of up to NOX_SHORT_STRING bytes are interned: one object per
-// content, so comparing them is comparing pointers. Longer ones (built by
-// concatenation, read from files) are not: hashing them all just to intern
-// them made building strings slow. Their hash is computed the first time it
-// is needed, and they compare by content (see noxStringsEqual).
+// An interned string is the one object with its content, so two of them
+// are equal only if they are the same object. Interned are the short
+// strings (up to NOX_SHORT_STRING bytes) that work as names: those in the
+// source, those the host names things by, and every short string that
+// becomes the key of a map (noxInternString). Looking a name up is then
+// comparing pointers.
+//
+// The strings a program computes (str(i), a .. b, the pieces of a split)
+// are not interned when they are made: most are never a key, and putting
+// each into the set of interned strings, and taking it out again when it
+// dies, cost more than making it. They compare by content (see
+// noxStringsEqual), and their hash is computed the first time it is needed.
+// Long strings are never interned.
 #define NOX_SHORT_STRING 40
 
 struct sObjString {
@@ -63,6 +71,7 @@ struct sObjString {
     // written inside classes (see OP_GET_GUARDED).
     bool isPrivate;
     bool exposed;  // C code holds its chars: never append in place.
+    bool interned;
 };
 
 typedef struct sObjNative {
@@ -247,8 +256,18 @@ static inline bool isObjType(Value value, ObjType type) {
 #define AS_RANGE(value)    ((ObjRange *)AS_OBJ(value))
 #define AS_ERROR(value)    ((ObjError *)AS_OBJ(value))
 
+// A string with a copy of [chars], interned if it is short: for names.
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
+// A string with a copy of [chars] that is not interned: for what a program
+// computes.
+ObjString *noxNewString(VM *vm, const char *chars, int length);
+// Like noxNewString, but takes over the buffer [chars] (of length + 1
+// bytes, from ALLOCATE_ARRAY).
 ObjString *noxTakeString(VM *vm, char *chars, int length);
+// The interned string with the content of the short string [string]:
+// itself, interned by this if there was none. [string] must be reachable:
+// this may allocate.
+ObjString *noxInternString(VM *vm, ObjString *string);
 uint32_t noxHashChars(const char *chars, int length);
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
 size_t noxConcatSize(ObjString *a, ObjString *b);
@@ -267,8 +286,7 @@ static inline uint32_t noxStringHash(ObjString *string) {
 // Equal content. Short strings are interned, so different objects differ.
 static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
     return a == b ||
-           (a->length > NOX_SHORT_STRING && a->length == b->length && noxStringHash(a) == noxStringHash(b) &&
-            memcmp(a->chars, b->chars, (size_t)a->length) == 0);
+           (!(a->interned && b->interned) && a->length == b->length && memcmp(a->chars, b->chars, (size_t)a->length) == 0);
 }
 /* The string form of a value, as print shows it. NULL when it is too long
    for a string or for the memory there is. */

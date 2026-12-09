@@ -74,7 +74,7 @@ static uint32_t hashValue(Value key) {
 }
 
 // The same value, bit for bit: enough for everything but numbers (-0 and 0)
-// and long strings, which are not interned.
+// and strings that are not interned.
 #if NOX_NAN_BOXING
     #define SAME_VALUE(a, b) ((a) == (b))
 #else
@@ -82,9 +82,10 @@ static uint32_t hashValue(Value key) {
 #endif
 
 // Whether [key] can equal a key with other bits: a number (-0 and 0) or a
-// long string (not interned).
+// string that is not interned. (The short strings among a map's keys all
+// are, see noxMapSet; so an interned string is found by its bits.)
 static inline bool needsDeepCompare(Value key) {
-    return IS_NUMBER(key) || (IS_STRING(key) && AS_STRING(key)->length > NOX_SHORT_STRING);
+    return IS_NUMBER(key) || (IS_STRING(key) && !AS_STRING(key)->interned);
 }
 
 // The index slot for a key: the one holding it, or else the slot where it
@@ -240,6 +241,13 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
     if (position >= 0) {
         map->entries[position].value = value;
         return;
+    }
+
+    // A new key. A short string is interned to be one, which is what lets
+    // the names in the source find it by comparing pointers.
+    if (IS_STRING(key) && !AS_STRING(key)->interned) {
+        key = OBJ_VAL(noxInternString(vm, AS_STRING(key)));
+        noxBarrier(vm, key);
     }
 
     if (map->index == NULL && map->entryCount == MAP_SMALL) {

@@ -237,7 +237,7 @@ void nox_push_string(NoxVM *vm, const char *chars) {
 }
 
 void nox_push_lstring(NoxVM *vm, const char *chars, size_t length) {
-    noxPush(vm, OBJ_VAL(noxCopyString(vm, chars, (int)length)));
+    noxPush(vm, OBJ_VAL(noxNewString(vm, chars, (int)length)));
 }
 
 void nox_push_cfunction(NoxVM *vm, NoxCFunction function, const char *name) {

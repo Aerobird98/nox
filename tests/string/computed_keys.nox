@@ -1,0 +1,55 @@
+// A string a program computes is equal to the same text written in the
+// source, as a value and as the key of a map, whichever of the two the map
+// saw first.
+import string;
+
+print(str(1) == "1", "1" == str(1), str(12) == str(12)); // Expect: true true true
+print(str(1) != "2", "ab" .. "c" == "abc", "a" .. 1 == "a1"); // Expect: true true true
+
+var m = [=];
+m[str(1)] = "computed first";
+print(m["1"], m[str(1)], m["" .. 1]); // Expect: computed first computed first computed first
+m["1"] = "replaced";
+print(#m, m[str(1)]); // Expect: 1 replaced
+
+m["two"] = 2;
+print(m["t" .. "wo"], m[string.lower("TWO")], m["xtwox"[1:4]]); // Expect: 2 2 2
+m["t" .. "wo"] = 22;
+print(#m, m["two"], m.two); // Expect: 2 22 22
+
+// Pieces of a split, and keys that come and go.
+var counts = [=];
+for word in string.split("a b a c b a", " ") {
+  counts[word] = if counts[word] == nil { 1 } else { counts[word] + 1 };
+}
+print(counts.a, counts.b, counts.c, counts["a"], #counts); // Expect: 3 2 1 3 3
+counts[string.upper("A")] = nil;
+counts["a" .. ""] = nil;
+print(counts.a, counts["a"], #counts); // Expect: nil nil 2
+
+// Fields set by a computed name are found by the name, and the other way.
+var object = [=];
+object["na" .. "me"] = "nox";
+object.size = 3;
+print(object.name, object["si" .. "ze"], object[string.join(["s", "ize"], "")]); // Expect: nox 3 3
+
+// Computed strings in a list, and in match.
+var found = false;
+for item in ["x", "y"] {
+  if item == string.lower("Y") { found = true; }
+}
+print(found); // Expect: true
+match str(7) {
+  "7" { print("seven"); } // Expect: seven
+} else {
+  print("other");
+}
+
+// Many keys: the map grows and every one is still found both ways.
+var big = [=];
+var i = 0;
+for i < 2000 { big["key" .. i] = i; i += 1; }
+var sum = 0;
+i = 0;
+for i < 2000 { sum += big[string.join(["key", str(i)], "")]; i += 1; }
+print(#big, sum, big.key1999, big["key" .. 2000]); // Expect: 2000 1999000 1999 nil

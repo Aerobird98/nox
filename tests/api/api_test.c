@@ -1790,6 +1790,44 @@ static void testStringViews(void) {
     nox_free(vm);
 }
 
+/* A string the host pushes is the same key as that text anywhere else. */
+static void testStringKeys(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+
+    // Set by a pushed string, found by a name in C and in a script.
+    nox_new_map(vm);
+    nox_push_string(vm, "pushed");
+    nox_push_number(vm, 1);
+    CHECK(nox_set_index(vm, -3));
+    CHECK(nox_get_field(vm, -1, "pushed") == NOX_TYPE_NUMBER && nox_to_number(vm, -1) == 1);
+    nox_pop(vm, 1);
+    nox_set_global(vm, "fromHost");
+    CHECK(nox_eval(vm, "t", "assert(fromHost.pushed == 1 and fromHost[\"push\" .. \"ed\"] == 1);"
+                            "var fromScript = [=]; fromScript[\"comp\" .. \"uted\"] = 2; fromScript.named = 3;") == NOX_OK);
+
+    // Set by a script, by a computed string and by a name; found by a
+    // pushed string.
+    nox_get_global(vm, "fromScript");
+    nox_push_lstring(vm, "computed and more", 8);
+    CHECK(nox_get_index(vm, -2) && nox_to_number(vm, -1) == 2);
+    nox_pop(vm, 1);
+    nox_push_string(vm, "named");
+    CHECK(nox_get_index(vm, -2) && nox_to_number(vm, -1) == 3);
+    nox_pop(vm, 1);
+    CHECK(nox_get_field(vm, -1, "computed") == NOX_TYPE_NUMBER);
+    nox_pop(vm, 2);
+
+    // Two pushed strings with the same text are equal values.
+    nox_push_string(vm, "twice");
+    nox_set_global(vm, "one");
+    nox_push_string(vm, "twice");
+    nox_set_global(vm, "other");
+    CHECK(nox_eval(vm, "t", "var byOne = [=]; byOne[one] = 1; assert(one == other and one == \"twice\" and byOne[other] == 1 and byOne.twice == 1);") == NOX_OK);
+
+    nox_free(vm);
+}
+
 static void testCollector(void) {
     NoxVM *vm = newTestVM();
     nox_register(vm, "Point", newPoint);
@@ -2013,6 +2051,7 @@ int main(void) {
     testNativeYield();
     testHook();
     testStringViews();
+    testStringKeys();
     testCollector();
     testHostProtection();
     testSeparateVMs();

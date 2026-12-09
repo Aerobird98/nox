@@ -1659,7 +1659,7 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
         if (!noxCanAllocate(vm, (size_t)length + 1)) {
             return noxOutOfMemory;
         }
-        *result = OBJ_VAL(noxCopyString(vm, AS_STRING(object)->chars + from, length));
+        *result = OBJ_VAL(noxNewString(vm, AS_STRING(object)->chars + from, length));
         return NULL;
     }
 
