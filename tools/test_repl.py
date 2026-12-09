@@ -72,6 +72,8 @@ TAB = "\t"
 CTRL_A = "\x01"
 CTRL_C = "\x03"
 CTRL_D = "\x04"
+# How the editor ends drawing a line: the cursor put in its column.
+PROMPT_DRAWN = re.compile(rb"\r(\x1b\[\d+C)?$")
 CTRL_E = "\x05"
 CTRL_K = "\x0b"
 CTRL_U = "\x15"
@@ -226,6 +228,14 @@ def run_session(nox, pieces, home, colors):
         # Longer after the keys that run something: what comes next must
         # not arrive before the editor is back, or it would count as pasted.
         terminal.settle((0.15 if piece in (ENTER, TAB, CTRL_C) else 0.03) * slow)
+        if piece == ENTER and os.name != "nt":
+            # A busy machine may stay quiet that long while the line still
+            # runs, and the terminal would echo the next key itself. The
+            # editor is back once the last thing drawn is its cursor.
+            waited = 0
+            while waited < 5 and not PROMPT_DRAWN.search(terminal.impl.output[-16:]):
+                terminal.settle(0.05)
+                waited += 0.05
     return terminal.finish()
 
 
