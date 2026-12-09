@@ -88,6 +88,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `void nox_open_os(NoxVM *vm)` | The `os` module (environment, commands). Not opened by `nox_open_libs`. |
 | `void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions)` | Pushes a map of the functions in a table that ends with a `NULL` name. |
 | `NoxType nox_get_module(NoxVM *vm, const char *name)` | Pushes a module that was registered or imported (nil otherwise) and returns its type. |
+| `bool nox_forget_module(NoxVM *vm, const char *name)` | Forgets a module, so the next `import` of it loads it again. False if there is none. |
 | `void nox_register_module(NoxVM *vm, const char *name)` | Pops a value and makes it what `import name;` gives. A map registered so is closed to scripts. The modules `string`, `list`, `map` and `math` also hold the methods of those types. |
 
 ## Running code

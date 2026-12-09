@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.60.0 (2026-12-09)
+
+- Add `nox_forget_module`: the next `import` of a forgotten module loads it again, for a host that reloads scripts while it runs
+
 ## 0.59.0 (2026-12-09)
 
 - Let a userdata type define operators: functions named `+`, `-`, `*`, `/`, `unary -`, `==`, `<` and `<=` in the map given to `nox_set_userdata_fields` are called as those of a class are

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  59
+#define NOX_VERSION_MINOR  60
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.59.0"
+#define NOX_VERSION_STRING "0.60.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -186,6 +186,12 @@ void nox_register_module(NoxVM *vm, const char *name);
    the loader, for a module that is neither. For the host to call a
    module's functions or read what it holds. */
 NoxType nox_get_module(NoxVM *vm, const char *name);
+/* Forget the module [name], so that the next `import name;` asks the loader
+   again and runs what it gives: how a host reloads a script that changed
+   on disk while the program runs. Whoever imported the module before keeps
+   the value they got; run those scripts again for them to see the new one.
+   False if there is no such module. */
+bool nox_forget_module(NoxVM *vm, const char *name);
 
 /*
  * Compile and run [source]. [name] identifies the chunk in error messages.

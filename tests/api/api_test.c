@@ -1339,6 +1339,11 @@ static int loads = 0;
 
 static bool memoryLoader(NoxVM *vm, const char *name) {
     loads++;
+    if (strcmp(name, "greet") == 0 && loads > 1) {
+        // The file changed on disk since it was first loaded.
+        nox_push_string(vm, "return [say = fun(who) { return \"hello \" .. who; }];");
+        return true;
+    }
     if (strcmp(name, "greet") == 0) {
         nox_push_string(vm, "var greeting = \"hi\"; return [say = fun(who) { return greeting .. \" \" .. who; }];");
         return true;
@@ -1368,6 +1373,21 @@ static void testImport(void) {
     CHECK(strcmp(output, "hi nox\n") == 0);
     CHECK(nox_eval(vm, "t", "import greet;") == NOX_OK);
     CHECK(loads == 1);  // Cached.
+
+    // A forgotten module is loaded again by the next import. A script that
+    // holds the old one keeps it.
+    CHECK(nox_eval(vm, "t", "import greet; var old = greet;") == NOX_OK);
+    CHECK(nox_forget_module(vm, "greet"));
+    CHECK(!nox_forget_module(vm, "greet"));
+    CHECK(!nox_forget_module(vm, "never_loaded"));
+    CHECK(nox_get_module(vm, "greet") == NOX_TYPE_NIL);
+    nox_pop(vm, 1);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t", "import greet; print(greet.say(\"nox\"), old.say(\"nox\"));") == NOX_OK);
+    CHECK(strcmp(output, "hello nox hi nox\n") == 0);
+    CHECK(loads == 2);
+    CHECK(nox_eval(vm, "t", "import greet;") == NOX_OK);
+    CHECK(loads == 2);
 
     CHECK(nox_eval(vm, "t", "import nothing;") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Cannot find module 'nothing'.") != NULL);

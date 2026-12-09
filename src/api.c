@@ -842,6 +842,11 @@ NoxType nox_get_module(NoxVM *vm, const char *name) {
     return nox_type(vm, -1);
 }
 
+bool nox_forget_module(NoxVM *vm, const char *name) {
+    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
+    return noxTableDel(&vm->modules, identifier);
+}
+
 NoxType nox_get_global(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
 
