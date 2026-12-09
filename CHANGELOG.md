@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.69.3 (2026-12-10)
+
+Fixes found by comparing builds and changed scripts (`make differential`, `make metamorphic`):
+
+- Comparing a string with a number names the string in the error, on either side, whether the number is a constant or not; it named the right operand when neither was a constant
+- Dates before 1901 and after 2038 work on 32-bit Linux too: `time` asks for a 64-bit `time_t` where the C library has one
+
 ## 0.69.2 (2026-12-09)
 
 Fixes found by making scripts from the grammar (`make grammar`):

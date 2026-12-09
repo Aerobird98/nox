@@ -12,12 +12,14 @@
 // - Nothing a valid script does breaks Nox: it runs under the same limits
 //   as the fuzz target (fuzz/fuzz.c).
 //
-//     grammar-nox [-n COUNT] [-s SEED] [-d DEPTH] [-p] [-v] GRAMMAR
+//     grammar-nox [-n COUNT] [-s SEED] [-d DEPTH] [-m] [-p] [-o FOLDER] [-v] GRAMMAR
 //
 // -n how many scripts (default 1000), -s which ones, -d how deep the
 // derivations go before they take the shortest way out (default 12), -p
-// prints the scripts instead of running them, -v names each expected
-// error. A script that breaks Nox is left in grammar-last.nox, the first
+// prints the scripts instead of running them and -o writes them to files
+// in FOLDER (for the differential tests), -v names each expected
+// error. -m runs each script twice, plain and with changes that must not
+// change what it does (metamorphic testing), and compares what they write. A script that breaks Nox is left in grammar-last.nox, the first
 // one the compiler refuses against the grammar in grammar-fail.nox.
 //
 // IDENTIFIER, STRING and EOF are made here, not from their rules:
@@ -382,6 +384,20 @@ static bool verbose = false;
 // the shortest way out.
 #define MAX_SCRIPT (32 * 1024)
 
+// Metamorphic testing (-m): every script is made twice from the same
+// random choices, the second time with changes that must not change what
+// it does: `gc.collect();` before each statement and a block around each
+// expression or assignment statement. They add no line, so the line of
+// every error stays the same. [extra] counts what they added, and every
+// choice looks at the length without it.
+static bool metamorphic = false;
+static bool transforming = false;
+static size_t extra = 0;
+
+static size_t scriptLength(void) {
+    return out.length - extra;
+}
+
 static void append(const char *text, size_t length) {
     if (out.length + length + 1 > out.capacity) {
         out.capacity = (out.length + length + 1) * 2;
@@ -395,6 +411,14 @@ static void append(const char *text, size_t length) {
 
 static void appendText(const char *text) {
     append(text, strlen(text));
+}
+
+// Text that only the changed script of a metamorphic test has.
+static void appendExtra(const char *text) {
+    size_t before = out.length;
+    if (out.length > 0 && out.text[out.length - 1] != '\n') appendText(" ");
+    appendText(text);
+    extra += out.length - before;
 }
 
 // A token of the syntactic rules: spaced from the one before, and a line
@@ -439,7 +463,7 @@ static void derive(Node *node, int depth, bool lexical);
 
 static void deriveRule(Node *node, int depth, bool lexical) {
     const char *name = node->text;
-    bool shallow = depth >= maxDepth || out.length > MAX_SCRIPT;
+    bool shallow = depth >= maxDepth || scriptLength() > MAX_SCRIPT;
     if (strcmp(name, "IDENTIFIER") == 0) {
         // Names being declared are mostly new ones, so that a declaration
         // of several is seldom refused for naming one twice.
@@ -481,6 +505,9 @@ static void deriveRule(Node *node, int depth, bool lexical) {
     }
 
     Rule *rule = &rules[node->rule];
+    if (transforming && strcmp(name, "statement") == 0) {
+        appendExtra("gc.collect();");
+    }
     if (strcmp(name, "forStmt") == 0 || strcmp(name, "forExpr") == 0) {
         loopDepth++;
         derive(rule->body, depth + 1, lexical);
@@ -495,18 +522,27 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         // and the value a for expression collects never with `if`. Made
         // again until they do not.
         size_t start = out.length;
+        size_t startExtra = extra;
+        bool wrap = transforming && statement;
         for (int tries = 0; tries < 8; tries++) {
             out.length = start;
             out.text[start] = '\0';
+            extra = startExtra;
+            if (wrap) appendExtra("{");
+            size_t made = out.length;
             derive(rule->body, depth + 1, lexical);
-            const char *first = out.text + start;
+            const char *first = out.text + made;
             while (*first == ' ' || *first == '\n') first++;
             bool startsIf = strncmp(first, "if ", 3) == 0;
             bool wrong = collected ? startsIf : strncmp(first, "for ", 4) == 0 || (statement && (startsIf || strncmp(first, "match ", 6) == 0));
-            if (!wrong) return;
+            if (!wrong) {
+                if (wrap) appendExtra("}");
+                return;
+            }
         }
         out.length = start;
         out.text[start] = '\0';
+        extra = startExtra;
         appendToken("nil");
         if (statement) appendToken(";");
         return;
@@ -528,7 +564,7 @@ static void deriveRule(Node *node, int depth, bool lexical) {
 }
 
 static void derive(Node *node, int depth, bool lexical) {
-    bool shallow = depth >= maxDepth || out.length > MAX_SCRIPT;
+    bool shallow = depth >= maxDepth || scriptLength() > MAX_SCRIPT;
     switch (node->kind) {
         case NODE_TERMINAL: {
             if (lexical) appendText(node->text);
@@ -680,13 +716,159 @@ static bool run(const char *source, Counts *counts) {
     return agreed;
 }
 
+/* Metamorphic testing */
+
+// What a script wrote and the errors it met, with the place an error was
+// read from left out: "(local 'x' is a string)" may be "(left operand is
+// a string)" when the instructions before it differ. Only the type stays.
+static Buffer captured;
+static bool limited;
+static bool limitedToCompile;
+
+static void captureText(const char *text) {
+    size_t length = strlen(text);
+    if (captured.length + length + 1 > captured.capacity) {
+        captured.capacity = (captured.length + length + 1) * 2;
+        captured.text = (char *)realloc(captured.text, captured.capacity);
+        if (captured.text == NULL) fail("out of memory", NULL);
+    }
+    memcpy(captured.text + captured.length, text, length + 1);
+    captured.length += length;
+}
+
+static void captureOutput(NoxVM *vm, const char *text) {
+    (void)vm;
+    captureText(text);
+}
+
+// Errors that come from a limit: the changed script does more work and
+// needs more room, so it may meet one where the other does not.
+static const char *const limits[] = {
+    "Out of memory", "Stack overflow", "Too many", "Too much", "too large", "Step limit reached",
+};
+
+static bool syntaxSeen;
+
+static void captureError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    (void)vm;
+    (void)chunk;
+    // After the first syntax error the parser finds its way on through
+    // the braces, which the changes add: only the first one is the same.
+    if (type == NOX_ERROR_SYNTAX) {
+        if (syntaxSeen) return;
+        syntaxSeen = true;
+    }
+    char text[64];
+    snprintf(text, sizeof(text), "\n!%s %d ", type == NOX_ERROR_SYNTAX ? "syntax" : type == NOX_ERROR_RUNTIME ? "error" : "trace", line);
+    captureText(text);
+    for (const char *c = message; *c != '\0'; c++) {
+        const char *close = *c == '(' ? strchr(c, ')') : NULL;
+        const char *is = close != NULL ? strstr(c, " is ") : NULL;
+        if (is != NULL && is < close) {
+            c = is + 3;
+            captureText("(");
+            continue;
+        }
+        char one[2] = {*c, '\0'};
+        captureText(one);
+    }
+    captureText("\n");
+    for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
+        if (strstr(message, limits[i]) != NULL) {
+            limited = true;
+            if (type == NOX_ERROR_SYNTAX) limitedToCompile = true;
+        }
+    }
+}
+
+typedef struct {
+    char *text;
+    bool limited;
+    bool refused;  // by a limit of the compiler
+} Outcome;
+
+static Outcome runCaptured(const char *source) {
+    captured.length = 0;
+    captureText("");
+    limited = false;
+    limitedToCompile = false;
+    syntaxSeen = false;
+
+    NoxConfig config;
+    nox_init_config(&config);
+    config.write = captureOutput;
+    config.error = captureError;
+    config.maxHeap = 8 * 1024 * 1024;
+    NoxVM *vm = nox_new(&config);
+    if (vm != NULL) {
+        nox_open_libs(vm);
+        nox_set_step_limit(vm, 20000);
+        if (nox_load(vm, "grammar", source) == NOX_OK) nox_call(vm, 0);
+        nox_free(vm);
+    }
+    Outcome outcome = {copyText(captured.text, captured.length), limited, limitedToCompile};
+    return outcome;
+}
+
+// Whether two outcomes agree: the same, or, after a limit stopped one of
+// them, the same up to the error of either.
+static bool sameOutcome(Outcome plain, Outcome changed) {
+    if (plain.refused || changed.refused) return true;
+    if (!plain.limited && !changed.limited) return strcmp(plain.text, changed.text) == 0;
+    const char *a = plain.text, *b = changed.text;
+    for (;;) {
+        const char *endA = strchr(a, '\n'), *endB = strchr(b, '\n');
+        if (a[0] == '!' || b[0] == '!') return true;
+        if (endA == NULL || endB == NULL) {
+            // The last line of one may be cut short by the limit.
+            size_t lengthA = endA != NULL ? (size_t)(endA - a) : strlen(a);
+            size_t lengthB = endB != NULL ? (size_t)(endB - b) : strlen(b);
+            size_t shorter = lengthA < lengthB ? lengthA : lengthB;
+            return memcmp(a, b, shorter) == 0;
+        }
+        if (endA - a != endB - b || memcmp(a, b, (size_t)(endA - a)) != 0) {
+            // A line the limit cut short is a prefix of the other one.
+            size_t lengthA = (size_t)(endA - a), lengthB = (size_t)(endB - b);
+            size_t shorter = lengthA < lengthB ? lengthA : lengthB;
+            if (memcmp(a, b, shorter) != 0) return false;
+            const char *nextA = endA + 1, *nextB = endB + 1;
+            return lengthA < lengthB ? nextA[0] == '!' : nextB[0] == '!';
+        }
+        a = endA + 1;
+        b = endB + 1;
+    }
+}
+
+// Makes a script from the random state [state], plain or changed.
+static void makeScript(uint64_t state, Node *script, bool changed) {
+    randomState = state;
+    transforming = changed;
+    extra = 0;
+    out.length = 0;
+    if (metamorphic) appendText("import gc; ");
+    appendText(prelude);
+    loopDepth = 0;
+    freshNames = 0;
+    derive(script, 0, false);
+    appendText(postlude);
+    // What the script left in the names of the prelude is compared too.
+    if (metamorphic) appendText("print(a, b, f, l, m, o, C);\n");
+    transforming = false;
+}
+
 int main(int argc, char **argv) {
     long count = 1000;
     bool print = false;
+    const char *folder = NULL;
     int first = 1;
     while (first < argc && argv[first][0] == '-') {
         if (strcmp(argv[first], "-v") == 0) {
             verbose = true;
+            first++;
+            continue;
+        }
+        if (strcmp(argv[first], "-m") == 0) {
+            metamorphic = true;
             first++;
             continue;
         }
@@ -696,7 +878,9 @@ int main(int argc, char **argv) {
             continue;
         }
         if (first + 1 >= argc) break;
-        if (strcmp(argv[first], "-n") == 0) {
+        if (strcmp(argv[first], "-o") == 0) {
+            folder = argv[first + 1];
+        } else if (strcmp(argv[first], "-n") == 0) {
             count = strtol(argv[first + 1], NULL, 10);
         } else if (strcmp(argv[first], "-s") == 0) {
             randomState ^= (uint64_t)strtol(argv[first + 1], NULL, 10) * 0x2545f4914f6cdd1dULL;
@@ -708,7 +892,7 @@ int main(int argc, char **argv) {
         first += 2;
     }
     if (first + 1 != argc) {
-        fprintf(stderr, "Usage: %s [-n COUNT] [-s SEED] [-d DEPTH] [-p] [-v] GRAMMAR\n", argv[0]);
+        fprintf(stderr, "Usage: %s [-n COUNT] [-s SEED] [-d DEPTH] [-m] [-p] [-o FOLDER] [-v] GRAMMAR\n", argv[0]);
         return 64;
     }
 
@@ -721,15 +905,53 @@ int main(int argc, char **argv) {
 
     Counts counts = {0, 0, 0};
     long disagreements = 0;
+    long differences = 0, compared = 0, compiled = 0;
     for (long i = 0; i < count; i++) {
-        out.length = 0;
-        appendText(prelude);
-        loopDepth = 0;
-        freshNames = 0;
-        derive(rules[script].body, 0, false);
-        appendText(postlude);
+        uint64_t state = randomState;
+        makeScript(state, rules[script].body, false);
+        if (metamorphic) {
+            uint64_t next = randomState;
+            char *plainText = copyText(out.text, out.length);
+            makeScript(state, rules[script].body, true);
+            if (randomState != next) fail("the changed script took other choices", NULL);
+            if (print) {
+                printf("// Script %ld\n%s\n// Changed\n%s\n", i + 1, plainText, out.text);
+                free(plainText);
+                continue;
+            }
+            Outcome plain = runCaptured(plainText);
+            Outcome changed = runCaptured(out.text);
+            if (!plain.refused && !changed.refused) compared++;
+            if (!syntaxSeen) compiled++;
+            if (!sameOutcome(plain, changed)) {
+                differences++;
+                if (differences == 1) {
+                    FILE *file = fopen("grammar-fail.nox", "wb");
+                    if (file != NULL) {
+                        fprintf(file, "%s\n// Changed:\n%s", plainText, out.text);
+                        fclose(file);
+                    }
+                }
+                if (differences <= 3) {
+                    fprintf(stderr, "A change that must not matter did:\n%s\n--- writes:\n%s\n--- changed:\n%s\n--- writes:\n%s\n\n", plainText, plain.text, out.text, changed.text);
+                }
+            }
+            free(plainText);
+            free(plain.text);
+            free(changed.text);
+            continue;
+        }
         if (print) {
             printf("// Script %ld\n%s\n", i + 1, out.text);
+            continue;
+        }
+        if (folder != NULL) {
+            char path[4096];
+            snprintf(path, sizeof(path), "%s/%05ld.nox", folder, i + 1);
+            FILE *file = fopen(path, "wb");
+            if (file == NULL) fail("cannot write ", path);
+            fputs(out.text, file);
+            fclose(file);
             continue;
         }
         if (!run(out.text, &counts)) {
@@ -748,7 +970,14 @@ int main(int argc, char **argv) {
         }
     }
     free(out.text);
-    if (print) return 0;
+    free(captured.text);
+    if (metamorphic) {
+        if (print) return 0;
+        printf("Metamorphic: %ld scripts, %ld compared (%ld compiled), %ld changed by what must not change them\n", count, compared, compiled,
+               differences);
+        return differences > 0 ? 1 : 0;
+    }
+    if (print || folder != NULL) return 0;
 
     remove("grammar-last.nox");
     printf("Grammar: %ld scripts, %ld compiled (%ld ran to the end), %ld refused for what the grammar does not say, %ld refused against it\n",

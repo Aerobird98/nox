@@ -273,6 +273,9 @@ jobs:
       # must agree, and nothing a valid script does may break Nox.
       - name: Fuzz with scripts made from the grammar
         run: make CC=clang FUZZ_SEED=${{ github.run_number }} grammar || { cat grammar-fail.nox grammar-last.nox 2>/dev/null; exit 1; }
+      # The same scripts plain and with changes that must not matter.
+      - name: Compare scripts with changes that must not matter
+        run: make CC=clang FUZZ_SEED=${{ github.run_number }} metamorphic || { cat grammar-fail.nox 2>/dev/null; exit 1; }
       # The scripts libFuzzer found interesting are kept between runs (and
       # grown by the daily job, fuzz.yml), so that every run starts where
       # the last ones got to.
@@ -305,6 +308,17 @@ jobs:
             timeout-*
             oom-*
           if-no-files-found: ignore
+
+  # Builds that must print the same: NaN boxing or not, computed goto or
+  # a switch, with and without the compiler's optimizations, 64 and 32 bits.
+  differential:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install 32-bit libraries
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - name: Compare the builds
+        run: make DIFF_M32=1 FUZZ_SEED=${{ github.run_number }} differential
 
   msvc:
     runs-on: windows-latest

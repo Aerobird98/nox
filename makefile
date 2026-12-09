@@ -208,6 +208,40 @@ grammar:
 	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined $(LIB_SOURCES) fuzz/grammar.c $(LDLIBS) -o $(OBJDIR)/grammar
 	@ ./$(OBJDIR)/grammar -n $(GRAMMAR_COUNT) -s $(FUZZ_SEED) docs/grammar.md
 
+# Metamorphic tests: METAMORPHIC_COUNT scripts made from the grammar run
+# twice, plain and with changes that must not change what they write
+# (`gc.collect();` before every statement, a block around every expression
+# statement). A script whose two runs differ is left in grammar-fail.nox.
+METAMORPHIC_COUNT ?= 2000
+.PHONY: metamorphic
+metamorphic:
+	@ $(MKDIR) $(OBJDIR)
+	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined $(LIB_SOURCES) fuzz/grammar.c $(LDLIBS) -o $(OBJDIR)/grammar
+	@ ./$(OBJDIR)/grammar -m -n $(METAMORPHIC_COUNT) -s $(FUZZ_SEED) docs/grammar.md
+
+# Differential tests: fuzz/run.c built in several ways runs the test
+# scripts, the fuzz seeds and DIFF_COUNT scripts made from the grammar, and
+# every build must print the same as the first (tools/differential.py).
+# The builds: the default one, the portable one (no NaN boxing, a switch
+# for dispatch), one without the compiler's optimizations
+# (NOX_NO_OPTIMIZE) and, with DIFF_M32=1, a 32-bit one (gcc-multilib).
+DIFF_COUNT ?= 2000
+DIFF_DIR = $(OBJDIR)/differential
+DIFF_CFLAGS = -std=c99 -O1 -g -Iinclude -DNOX_ASSERTS
+DIFF_RUNNERS = $(DIFF_DIR)/run-default $(DIFF_DIR)/run-portable $(DIFF_DIR)/run-unoptimized $(if $(DIFF_M32),$(DIFF_DIR)/run-32)
+.PHONY: differential
+differential:
+	@ $(RM) -r $(DIFF_DIR)
+	@ $(MKDIR) $(DIFF_DIR)/scripts
+	@ $(CC) $(DIFF_CFLAGS) $(LIB_SOURCES) fuzz/grammar.c $(LDLIBS) -o $(DIFF_DIR)/grammar
+	@ ./$(DIFF_DIR)/grammar -n $(DIFF_COUNT) -s $(FUZZ_SEED) -o $(DIFF_DIR)/scripts docs/grammar.md
+	@ $(CC) $(DIFF_CFLAGS) $(LIB_SOURCES) fuzz/run.c $(LDLIBS) -o $(DIFF_DIR)/run-default
+	@ $(CC) $(DIFF_CFLAGS) -DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0 $(LIB_SOURCES) fuzz/run.c $(LDLIBS) -o $(DIFF_DIR)/run-portable
+	@ $(CC) $(DIFF_CFLAGS) -DNOX_NO_OPTIMIZE=1 $(LIB_SOURCES) fuzz/run.c $(LDLIBS) -o $(DIFF_DIR)/run-unoptimized
+	@ $(if $(DIFF_M32),$(CC) $(DIFF_CFLAGS) -m32 $(LIB_SOURCES) fuzz/run.c $(LDLIBS) -o $(DIFF_DIR)/run-32,true)
+	@ { find tests examples -name '*.nox' | sort; ls fuzz/corpus/* $(DIFF_DIR)/scripts/*.nox; } > $(DIFF_DIR)/scripts.txt
+	@ python3 tools/differential.py $(DIFF_DIR)/scripts.txt $(DIFF_RUNNERS)
+
 # The same target driven by libFuzzer, which looks at what each script made
 # the code do and keeps the ones that got somewhere new in FUZZ_DIR. It
 # starts from that folder, the seeds in fuzz/corpus/ and the test scripts.

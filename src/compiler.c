@@ -420,6 +420,9 @@ static void patchJump(Compiler *compiler, int offset) {
 // then that constant whichever way the code got there.
 static bool endsWithNumber(Compiler *compiler, int offset, Number *number) {
     Chunk *chunk = &compiler->function->chunk;
+    if (NOX_NO_OPTIMIZE) {
+        return false;  // Nothing is folded.
+    }
     // The instruction may have been made into another since (OP_ADD_CONST).
     if (offset < 0 || offset != compiler->lastConstant || chunk->code.count != offset + 3 ||
         chunk->code.values[offset] != OP_CONSTANT || compiler->jumpTarget == chunk->code.count) {
@@ -504,7 +507,7 @@ static void emitBinaryOp(Compiler *compiler, OpCode op, int line, int rightStart
     }
 
     // An instruction that starts the operand and is all of it.
-    if (rightStart >= 0 && chunk->code.count == rightStart + 3 && chunk->code.values[rightStart] == OP_CONSTANT) {
+    if (!NOX_NO_OPTIMIZE && rightStart >= 0 && chunk->code.count == rightStart + 3 && chunk->code.values[rightStart] == OP_CONSTANT) {
         int constant = (chunk->code.values[rightStart + 1] << 8) | chunk->code.values[rightStart + 2];
         if (IS_NUMBER(chunk->constants.values[constant])) {
             chunk->code.values[rightStart] = (uint8_t)fused;
@@ -524,7 +527,7 @@ static void emitDiscard(Compiler *compiler) {
     Chunk *chunk = &compiler->function->chunk;
     int offset = compiler->lastSet;
 
-    if (offset >= 0 && compiler->jumpTarget != chunk->code.count) {
+    if (!NOX_NO_OPTIMIZE && offset >= 0 && compiler->jumpTarget != chunk->code.count) {
         OpCode op = (OpCode)chunk->code.values[offset];
         int size = op == OP_SET_GLOBAL ? 3 : 2;
         if (offset + size == chunk->code.count) {

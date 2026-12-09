@@ -2262,7 +2262,10 @@ int main(int argc, char **argv) {
     testStackCheck();
     testLexer();
     testLines();
-    testBytecode();
+    // What the compiler emits is pinned down for the optimizing compiler.
+    if (!NOX_NO_OPTIMIZE) {
+        testBytecode();
+    }
     testScripts(argc - 1, argv + 1);
 
     if (failures > 0) {

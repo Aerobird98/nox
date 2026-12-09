@@ -101,6 +101,14 @@ void noxAssertFailed(const char *condition, const char *file, int line);
     #define NOX_ASSERT(condition) ((void)0)
 #endif
 
+// 1 turns off what the compiler does to make code faster without changing
+// what it does: folding constants (`1 + 2` -> 3) and fusing instructions
+// (OP_ADD_CONST, OP_SET_LOCAL_POP). The differential tests run scripts both
+// ways and compare (make differential).
+#ifndef NOX_NO_OPTIMIZE
+    #define NOX_NO_OPTIMIZE 0
+#endif
+
 // Tells the compiler which way a branch rarely goes.
 #if defined(__GNUC__) || defined(__clang__)
     #define NOX_UNLIKELY(condition) __builtin_expect(!!(condition), 0)
