@@ -10,9 +10,9 @@
 
 Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
     Obj *object = (Obj *)noxReallocate(vm, NULL, 0, size);
-    object->type = type;
+    object->type = (uint8_t)type;
     object->mark = vm->gcWhite;
-    object->size = size;
+    object->size = (uint32_t)(size < 0xffffffffu ? size : 0xffffffffu);
     object->next = vm->objects;
     vm->objects = object;
 

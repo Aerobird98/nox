@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.58.4 (2026-12-09)
+
+- Shrink the header of every object from 24 to 16 bytes and a string from 64 to 48
+
 ## 0.58.3 (2026-12-09)
 
 - Serve small allocations from pools inside the VM instead of the host's allocator for each: programs that make many objects or strings run about 15% fewer instructions (`-DNOX_POOL=0` turns it off)
