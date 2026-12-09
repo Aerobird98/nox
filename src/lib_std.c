@@ -1,5 +1,5 @@
 /* The standard library: the functions every script has (type, str, num,
-   assert, fiber, done) and what the built-in modules share. Each module
+   assert, fiber) and what the built-in modules share. Each module
    is a file of its own: lib_math.c, lib_string.c, lib_list.c, lib_map.c
    and lib_gc.c.
 
@@ -128,7 +128,7 @@ static int fiberNative(NoxVM *vm, int argc) {
     return 1;
 }
 
-// done(fiber): whether the fiber has finished.
+// fiber->done(): whether the fiber has finished.
 static int doneNative(NoxVM *vm, int argc) {
     if (!nox_is_fiber(vm, 1)) {
         return nox_error_kind(vm, "argument", "Bad argument #1 to 'done' (fiber expected, got %s)", noxKindName(vm, 1));
@@ -142,7 +142,7 @@ void nox_open_core(NoxVM *vm) {
 
     static const NoxFunction globals[] = {
         {"type", typeNative, 1, 1},     {"str", strNative, 1, 1},     {"num", numNative, 1, 1},
-        {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1}, {"done", doneNative, 1, 1},
+        {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1},
         {NULL, NULL, 0, 0},
     };
     for (const NoxFunction *f = globals; f->name != NULL; f++) {

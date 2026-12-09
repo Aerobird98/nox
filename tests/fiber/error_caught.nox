@@ -8,7 +8,7 @@ try {
 } else e {
   print(e); // Expect: boom
 }
-print(done(bad)); // Expect: true
+print(bad->done()); // Expect: true
 
 // A try inside the fiber catches its own errors.
 var safe = fiber(fun() {

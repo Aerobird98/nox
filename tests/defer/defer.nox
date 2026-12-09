@@ -142,7 +142,7 @@ var steps = fiber(fun() {
   yield 2;
 });
 print(steps(), steps()); // Expect: 1 2
-print(steps(), done(steps)); // Expect: fiber done
+print(steps(), steps->done()); // Expect: fiber done
 // Expect: nil true
 
 // defer is a word of the language, but still a name after a dot or as a key.

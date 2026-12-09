@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.68.0 (2026-12-09)
+
+- Remove the global `done(f)`: a fiber is asked with `f->done()`, the one spelling left; `done` is free to name a variable
+
 ## 0.67.0 (2026-12-09)
 
 - `value is "list"` asks the kind of a value by the name `type` gives; a string that names no type is an error

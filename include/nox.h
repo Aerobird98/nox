@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  67
+#define NOX_VERSION_MINOR  68
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.67.0"
+#define NOX_VERSION_STRING "0.68.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -141,8 +141,8 @@ void nox_open_base(NoxVM *vm);
    `import math;` etc.). */
 void nox_open_libs(NoxVM *vm);
 /* The parts nox_open_libs is made of, for a host that wants only some:
-   nox_open_core opens the base functions and type, str, num, assert, fiber
-   and done; each of the others registers one module. A script that imports
+   nox_open_core opens the base functions and type, str, num, assert and
+   fiber; each of the others registers one module. A script that imports
    a module the host left out gets the error of a module that is not there. */
 void nox_open_core(NoxVM *vm);
 void nox_open_math(NoxVM *vm);

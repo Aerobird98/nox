@@ -5,9 +5,9 @@ var gen = fiber(fun() {
 });
 print(type(gen)); // Expect: fiber
 print(gen); // Expect: fiber
-print(done(gen)); // Expect: false
+print(gen->done()); // Expect: false
 print(gen()); // Expect: 1
 print(gen()); // Expect: 2
-print(done(gen)); // Expect: false
+print(gen->done()); // Expect: false
 print(gen()); // Expect: 3
-print(done(gen)); // Expect: true
+print(gen->done()); // Expect: true

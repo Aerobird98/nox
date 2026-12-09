@@ -1098,7 +1098,7 @@ Here, `inner()` accesses a variable declared outside of its body in the surround
 
 ## Fibers
 
-A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `done(fiber)` tells whether that has happened:
+A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `fiber->done()` tells whether that has happened:
 
 ```
 var gen = fiber(fun() {
@@ -1107,7 +1107,7 @@ var gen = fiber(fun() {
   return 3;
 });
 print(gen(), gen(), gen());   // 1 2 3
-print(done(gen));             // true
+print(gen->done());           // true
 
 var echo = fiber(fun(x) {      // The first call's argument goes to x.
   for true {

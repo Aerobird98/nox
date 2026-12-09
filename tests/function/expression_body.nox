@@ -39,7 +39,7 @@ class Circle {
 print(Circle(2)->area(), Circle(1) < Circle(2)); // Expect: 12 true
 var f = fiber(fun() { yield 1; return 2; });
 var g = fiber(fun() { yield 3 });
-print(f(), f(), done(f), g(), g()); // Expect: 1 2 true 3 nil
+print(f(), f(), f->done(), g(), g()); // Expect: 1 2 true 3 nil
 
 // The value survives the defers and the locals of the function.
 fun closing(x) { x->upper() }

@@ -455,7 +455,7 @@ static struct {
 } replNames;
 
 static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", "time", "utf8", "io", "os", NULL};
-static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", "done", NULL};
+static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", NULL};
 
 static void rememberName(const char *name, size_t length) {
     if (length == 0 || length > 255 || replNames.count >= 4096) {
