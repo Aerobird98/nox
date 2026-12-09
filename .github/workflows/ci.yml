@@ -114,8 +114,20 @@ jobs:
             make clean && make CC="$tools/$target-clang" AR="$tools/llvm-ar"
           done
 
+  # Both the x86_64 container and the aarch64 one, on an ARM runner, since
+  # phones are aarch64. The container's C library does not tag heap
+  # pointers as Android 11 and later do, so it cannot catch that kind of
+  # bug (see untagHeap in src/api.c).
   termux:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       # Termux itself, in the container its project publishes: the build
@@ -126,7 +138,7 @@ jobs:
       # (served through Cloudflare) and the download is retried.
       - name: Build and test in Termux
         run: |
-          docker run --rm -v "$PWD":/source:ro termux/termux-docker:x86_64 bash -c '
+          docker run --rm -v "$PWD":/source:ro termux/termux-docker:${{ matrix.arch }} bash -c '
             set -e
             echo "deb https://packages-cf.termux.dev/apt/termux-main stable main" \
               > /data/data/com.termux/files/usr/etc/apt/sources.list
