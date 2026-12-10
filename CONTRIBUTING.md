@@ -116,6 +116,9 @@ Example:
 - `make test` must pass. `make sanitize` (ASan and UBSan), `make msan`
   (MemorySanitizer) and `make stress` (a collection on every allocation)
   must pass for changes to the VM, the compiler or the garbage collector.
+- `make analyze` (Clang's static analyzer and cppcheck) must pass. A
+  finding that is wrong is silenced where it is, with a comment that says
+  why, not for the whole project.
 - A condition that holds whatever a script or a host does is written down
   as `NOX_ASSERT(condition)` (`src/common.h`): it is checked in the test
   builds and costs nothing in a release build. A new instruction with an

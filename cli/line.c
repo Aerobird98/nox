@@ -574,7 +574,12 @@ void lineHistoryLoad(const char *path) {
         if (c == '\\') {
             c = fgetc(file);
             if (c == EOF) {
-                continue;
+                // A backslash at the very end: the last entry ends there.
+                if (length > 0) {
+                    historyKeep(copyText(entry, length));
+                    lines++;
+                }
+                break;
             }
             if (c == 'n') {
                 c = '\n';
@@ -1017,7 +1022,8 @@ static void showHistory(Editor *editor, int index) {
         editor->draft = copyText(editor->text, editor->length);
     }
     editor->historyIndex = index;
-    setText(editor, index == history.count ? editor->draft : history.entries[index]);
+    const char *text = index == history.count ? editor->draft : history.entries[index];
+    setText(editor, text != NULL ? text : "");
 }
 
 static void moveUp(Editor *editor) {

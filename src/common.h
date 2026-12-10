@@ -95,6 +95,9 @@ typedef struct NoxVM VM;
 // build) and cost nothing elsewhere. A failure prints where it was and
 // aborts.
 #ifdef NOX_ASSERTS
+    #if defined(__GNUC__) || defined(__clang__)
+__attribute__((noreturn))
+    #endif
 void noxAssertFailed(const char *condition, const char *file, int line);
     #define NOX_ASSERT(condition) ((condition) ? (void)0 : noxAssertFailed(#condition, __FILE__, __LINE__))
 #else

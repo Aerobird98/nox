@@ -192,6 +192,7 @@ void nox_set_step_limit(NoxVM *vm, long steps) {
 // The slot for an API index, or NULL if there is no value there.
 Value *noxApiSlot(VM *vm, int index) {
     Value *start = vm->stack + vm->apiStart;
+    NOX_ASSERT(vm->stackTop != NULL && vm->stackTop >= start);
 
     if (index > 0) {
         Value *slot = start + index - 1;

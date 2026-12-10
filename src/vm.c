@@ -2035,7 +2035,7 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
 #undef X
     };
     #define CASE(op)   case op: op_##op:
-    #define DISPATCH() goto *dispatchTable[instruction = READ_BYTE()]
+    #define DISPATCH() goto *dispatchTable[READ_BYTE()]
 #else
     #define CASE(op)   case op:
     #define DISPATCH() break
@@ -2081,7 +2081,6 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
     // 1 while a fused field instruction borrows the code of the general
     // one: the key was not pushed by an instruction of its own.
     int fused = 0;
-    uint8_t instruction;
     LOAD_FRAME();
 
 dispatch:
@@ -2093,7 +2092,7 @@ dispatch:
         noxDisassembleInstruction(vm, &frame->closure->function->chunk, (int)(ip - frame->closure->function->chunk.code.values));
 #endif
 
-        switch (instruction = READ_BYTE()) {
+        switch (READ_BYTE()) {
             CASE(OP_CONSTANT) {
                 PUSH(READ_CONSTANT());
                 DISPATCH();
@@ -2595,7 +2594,7 @@ dispatch:
                 goto getIndex;
             }
             CASE(OP_GET_FIELD) {
-                Value *site = &frame->closure->function->chunk.constants.values[READ_SHORT()];
+                Value *site = frame->closure->function->chunk.constants.values + READ_SHORT();
                 if (IS_MAP(PEEK1())) {
                     ObjMap *map = AS_MAP(PEEK1());
                     if (map->kind == MAP_OBJECT) {
@@ -2696,7 +2695,7 @@ dispatch:
                 goto setIndex;
             }
             CASE(OP_SET_FIELD) {
-                Value *site = &frame->closure->function->chunk.constants.values[READ_SHORT()];
+                Value *site = frame->closure->function->chunk.constants.values + READ_SHORT();
                 if (IS_MAP(PEEK2())) {
                     ObjMap *map = AS_MAP(PEEK2());
                     if (map->kind == MAP_OBJECT) {
@@ -2815,17 +2814,17 @@ dispatch:
                     // The position counts steps; multiplying, not adding up,
                     // keeps fractional steps from drifting.
                     ObjRange *range = AS_RANGE(*iterable);
-                    double position = AS_NUMBER(*state);
-                    double number = range->start + position * range->step;
+                    double steps = AS_NUMBER(*state);
+                    double number = range->start + steps * range->step;
                     if (range->step > 0 ? !(number < range->end) : !(number > range->end)) {
                         ip += offset;
                         DISPATCH();
                     }
                     if (names == 2) {
-                        PUSH(NUMBER_VAL(position));
+                        PUSH(NUMBER_VAL(steps));
                     }
                     PUSH(NUMBER_VAL(number));
-                    *state = NUMBER_VAL(position + 1);
+                    *state = NUMBER_VAL(steps + 1);
                 } else if (IS_LIST(*iterable)) {
                     ObjList *list = AS_LIST(*iterable);
                     if (position >= list->items.count) {
@@ -3138,7 +3137,7 @@ dispatch:
                 // an object had here and the function it found: classes do
                 // not change and a field is in every object of its class,
                 // so the same class gives the same function again.
-                Value *site = &frame->closure->function->chunk.constants.values[READ_SHORT()];
+                Value *site = frame->closure->function->chunk.constants.values + READ_SHORT();
                 Value name = site[0];
                 Value receiver = PEEK1();
                 Value function = NIL_VAL;

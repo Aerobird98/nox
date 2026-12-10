@@ -66,7 +66,8 @@ static bool pushContents(NoxVM *vm, const char *path) {
         }
         size_t count = fread(chars + length, 1, capacity - 1 - length, file);
         length += count;
-        if (count == 0) {
+        // A short read is the end of the file or an error: nothing more.
+        if (feof(file) || ferror(file)) {
             break;
         }
     }
@@ -135,9 +136,19 @@ static int writeFile(NoxVM *vm, const char *mode) {
     if (file == NULL) {
         return ioError(vm, "open", path);
     }
+    // The error of the first call that failed: a close that works may
+    // still change errno.
     bool failed = fwrite(text, 1, length, file) != length;
-    failed = fclose(file) != 0 || failed;
-    return failed ? ioError(vm, "write", path) : 0;
+    int error = failed ? errno : 0;
+    if (fclose(file) != 0 && !failed) {
+        failed = true;
+        error = errno;
+    }
+    if (failed) {
+        errno = error;
+        return ioError(vm, "write", path);
+    }
+    return 0;
 }
 
 // write(path, text) makes the file hold exactly [text], whether it was
