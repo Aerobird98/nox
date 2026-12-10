@@ -316,7 +316,8 @@ jobs:
 
   # Clang's static analyzer and cppcheck: any finding fails.
   analyze:
-    runs-on: ubuntu-latest
+    # Pinned: the packages it installs are not in every newer image.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install cppcheck
@@ -327,7 +328,8 @@ jobs:
   # Builds that must print the same: NaN boxing or not, computed goto or
   # a switch, with and without the compiler's optimizations, 64 and 32 bits.
   differential:
-    runs-on: ubuntu-latest
+    # Pinned: the packages it installs are not in every newer image.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install 32-bit libraries
