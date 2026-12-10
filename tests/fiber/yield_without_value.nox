@@ -1,0 +1,13 @@
+// `yield` with nothing after it that could be a value yields nil, also
+// before the block of an `if` and at the end of an interpolation.
+var g = fiber(fun() {
+  if yield {
+    print("resumed with true");
+  }
+  print("got %(yield)");
+});
+print(g()); // Expect: nil
+print(g(true)); // Expect: resumed with true
+// Expect: nil
+g(5); // Expect: got 5
+

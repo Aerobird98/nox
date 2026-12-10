@@ -1,0 +1,35 @@
+// Several targets may start with any expression, not only a name.
+var l = [[1], [2]];
+(l)[0], l[1][0] = 3, 4;
+print(l); // Expect: [3, [4]]
+fun pick() { return l; }
+pick()[1], pick()[0] = 5, 6;
+print(l); // Expect: [6, 5]
+
+// A target may hold commas of its own, and may start with `fun`.
+var nested = [[1]];
+var first;
+first, for i, v in nested { v }[0][0] = 7, 8;
+print(first, nested); // Expect: 7 [[8]]
+var m = [=];
+fun (a, b) { m }(1, 2).x, m.y = 1, 2;
+print(m); // Expect: ["x" = 1, "y" = 2]
+
+// After '.' or '->' a keyword is a name, not the start of an expression.
+var r = [=];
+var o = [fun = fun (self, a) { r }];
+var x;
+o->fun(1).k, x = 1, 2;
+print(r, x); // Expect: ["k" = 1] 2
+
+// So is a keyword before the '=' of a map entry.
+var y;
+[for = 1, fun = 2].for, y = 3, 4;
+print(y); // Expect: 4
+
+// And an '=' inside an interpolation is the interpolation's own.
+var keys = [=];
+var k = "a";
+var z;
+keys["%(k = "b")"], z = 1, 2;
+print(keys, k, z); // Expect: ["b" = 1] b 2

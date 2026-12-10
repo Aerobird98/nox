@@ -1,0 +1,64 @@
+// An error in a target must not compile the values again: with each
+// level doing so, this took 2^30 steps.
+var x;
+1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+  1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+    1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+      1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+        1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+          1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+            1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+              1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                  1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                    1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                      1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                        1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                          1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                            1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                              1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                  1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                    1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                      1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                        1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                          1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                            1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                              1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                  1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                    1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                      1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                        1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                          1, x = fun () { // Expect syntax error: Invalid assignment target near '1'.
+                                                            x;
+                                                          }, 2;
+                                                        }, 2;
+                                                      }, 2;
+                                                    }, 2;
+                                                  }, 2;
+                                                }, 2;
+                                              }, 2;
+                                            }, 2;
+                                          }, 2;
+                                        }, 2;
+                                      }, 2;
+                                    }, 2;
+                                  }, 2;
+                                }, 2;
+                              }, 2;
+                            }, 2;
+                          }, 2;
+                        }, 2;
+                      }, 2;
+                    }, 2;
+                  }, 2;
+                }, 2;
+              }, 2;
+            }, 2;
+          }, 2;
+        }, 2;
+      }, 2;
+    }, 2;
+  }, 2;
+}, 2;

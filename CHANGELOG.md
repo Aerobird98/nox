@@ -5,6 +5,17 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.69.2 (2026-12-09)
+
+Fixes found by making scripts from the grammar (`make grammar`):
+
+- `return for k, v in m { v };` returns the list, not a list holding it: the commas of a for expression, a function or a conditional after `return` are their own
+- Several targets may start with any expression and hold commas of their own: `(l)[0], x = 1, 2;`, `fun () { m }().a, x = 1, 2;`, `a, for i, v in l { v }[0] = 1, 2;`, and a keyword after `.` or `->` or before the `=` of a map entry is a name there
+- `yield` with nothing after it yields nil also before the block of an `if` (`if yield { ... }`) and at the end of an interpolation (`"%(yield)"`)
+- A function body that starts with an `if` or `match` whose condition holds an expression with blocks (`if if c { a } else { b } { ... }`), or whose first branch is a statement starting with `fun (`, compiles as it should
+- A syntax error in one of several targets no longer compiles the values after it a second time: with such statements nested in each other's values the compile time doubled at each level (found by libFuzzer)
+- `docs/grammar.md` defines `body`, `HEX` and `BIT`, says where a statement or a body cannot start with `if`, `match` or `for`, and lets `else` in a for expression be followed by a block or another `if`, as the compiler does
+
 ## 0.69.1 (2026-12-09)
 
 - Fix crashes on 64-bit Android (Termux): `nox_new` turns off the pointer tags of Android 11 and later, which NaN boxing cut off; `print` in a loop of the REPL stopped with a segmentation fault

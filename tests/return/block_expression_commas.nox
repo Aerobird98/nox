@@ -1,0 +1,8 @@
+// The commas of a for expression, a function or a conditional inside a
+// return are their own: one value is returned, not a list of them.
+fun pairs() { return for k, v in [a = 1] { v }; }
+print(pairs()); // Expect: [1]
+fun both() { return for k, v in [a = 1] { v }, 2; }
+print(both()); // Expect: [[1], 2]
+fun maker() { return fun (a, b) { a + b }; }
+print(maker()(1, 2)); // Expect: 3

@@ -269,6 +269,10 @@ jobs:
       # A different series of scripts on every run.
       - name: Fuzz with damaged test scripts
         run: make CC=clang FUZZ_SEED=${{ github.run_number }} fuzz || { cat fuzz-last.nox; exit 1; }
+      # Scripts made from docs/grammar.md: the grammar and the compiler
+      # must agree, and nothing a valid script does may break Nox.
+      - name: Fuzz with scripts made from the grammar
+        run: make CC=clang FUZZ_SEED=${{ github.run_number }} grammar || { cat grammar-fail.nox grammar-last.nox 2>/dev/null; exit 1; }
       # The scripts libFuzzer found interesting are kept between runs (and
       # grown by the daily job, fuzz.yml), so that every run starts where
       # the last ones got to.
@@ -295,6 +299,8 @@ jobs:
           name: fuzz-crash
           path: |
             fuzz-last.nox
+            grammar-fail.nox
+            grammar-last.nox
             crash-*
             timeout-*
             oom-*
