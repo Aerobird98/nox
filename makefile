@@ -333,6 +333,7 @@ CPPCHECK_FLAGS = --std=c99 --enable=warning,style,performance,portability --inli
 	--suppress=constParameterPointer --suppress=constVariable --suppress=shadowFunction
 .PHONY: analyze
 analyze:
+	@ clang --version | head -1
 	@ for file in $(LIB_SOURCES) $(CLI_SOURCES); do \
 		clang --analyze -Xclang -analyzer-werror $(ANALYZE_FLAGS) $$file -o /dev/null || exit 1; \
 	done
