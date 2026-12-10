@@ -710,7 +710,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
         char why[160] = "";
         if (!noxVerifyStack(function, why, sizeof(why))) {
             fprintf(stderr, "Stack check failed in %s: %s\n", function->identifier != NULL ? function->identifier->chars : "?", why);
-            NOX_ASSERT(!"the stack of the compiled code is sound");
+            noxAssertFailed("the stack of the compiled code is sound", __FILE__, __LINE__);
         }
     }
 #endif

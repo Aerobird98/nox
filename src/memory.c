@@ -272,6 +272,7 @@ static void *poolAllocate(VM *vm, size_t size, bool mayFail) {
         }
         if (page == NULL) {
             page = *empty;
+            NOX_ASSERT(page != NULL);  // A block has at least one page.
             pageUnlink(empty, page);
             vm->poolEmptyCount--;
             page->block->freeCount--;

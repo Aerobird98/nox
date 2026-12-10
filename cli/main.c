@@ -697,7 +697,7 @@ static void loadHistory(void) {
 // The REPL on a terminal, with the line editor: the input is edited as a
 // whole, however many lines it has, and comes back from the history that
 // way.
-static NoxResult interactiveRepl(NoxVM *vm) {
+static void interactiveRepl(NoxVM *vm) {
     const char *noColor = getenv("NO_COLOR");
     replColors = NOX_REPL_COLORS && (noColor == NULL || noColor[0] == '\0');
 
@@ -747,16 +747,17 @@ static NoxResult interactiveRepl(NoxVM *vm) {
 
     interruptVM = NULL;
     freeNames();
-    return NOX_OK;
 }
 
 // Reads and runs input until it ends. Input that is not finished yet, such
 // as an open block, continues on the next line; an empty line gives up on it
 // and shows the error. An expression typed without its semicolon is
 // evaluated and its value printed.
-static NoxResult repl(NoxVM *vm) {
+// An error in one input does not end the REPL, so it always exits with 0.
+static void repl(NoxVM *vm) {
     if (lineInteractive()) {
-        return interactiveRepl(vm);
+        interactiveRepl(vm);
+        return;
     }
 
     // Not a terminal: input that is piped in, or a console too old for the
@@ -794,7 +795,6 @@ static NoxResult repl(NoxVM *vm) {
     }
 
     free(input);
-    return NOX_OK;
 }
 
 static void printUsage(FILE *file, const char *program) {
@@ -871,8 +871,7 @@ int main(int argc, const char *argv[]) {
     int status = 0;
     if (interactive) {
         printf("%s %s Copyright (c) 2020-2026 Aerobird98\n", argv[0], NOX_VERSION_STRING);
-        NoxResult result = repl(vm);
-        status = result == NOX_SYNTAX_ERROR ? 65 : (result == NOX_RUNTIME_ERROR ? 70 : 0);
+        repl(vm);
     } else if (code != NULL) {
         status = runSource(vm, "eval", code);
     } else {

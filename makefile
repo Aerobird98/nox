@@ -287,6 +287,58 @@ msan: clean
 	@ ./$(OBJDIR)/oom_test 10
 	@ ./$(OBJDIR)/embed
 
+# Valgrind's memcheck runs the tests on a build that sends every
+# allocation to the host's allocator (NOX_POOL=0), so that it sees each of
+# them: a read of memory never written or already freed, and a leak, fail.
+# Slow (minutes); CI runs it weekly (.github/workflows/weekly.yml).
+VALGRIND = valgrind -q --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect
+.PHONY: valgrind
+valgrind: clean
+	@ $(MAKE) CFLAGS="-std=c99 -g -O1 -DNOX_POOL=0 -DNOX_ASSERTS" $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/unit_test
+	@ printf '#!/bin/sh\nexec $(VALGRIND) "%s/$(NM)" "$$@"\n' "$$PWD" > $(OBJDIR)/valgrind-nox
+	@ chmod +x $(OBJDIR)/valgrind-nox
+	@ NOX_TEST_TIMEOUT=120 python3 tools/test.py $(OBJDIR)/valgrind-nox tests
+	@ NOX_TEST_TIMEOUT=120 python3 tools/test.py $(OBJDIR)/valgrind-nox examples
+	@ $(VALGRIND) ./$(OBJDIR)/api_test
+	@ $(VALGRIND) ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
+	@ $(VALGRIND) ./$(OBJDIR)/embed
+
+# The tests on a big-endian machine (IBM Z, s390x) under QEMU, built with a
+# cross compiler: needs gcc-s390x-linux-gnu and qemu-user. Nox makes no
+# promise to run on big-endian systems; CI runs this weekly to know.
+BE_CC ?= s390x-linux-gnu-gcc
+BE_RUN = qemu-s390x -L /usr/s390x-linux-gnu
+BE_DIR = $(OBJDIR)/big-endian
+BE_CFLAGS = -std=c99 -O1 -g -DNOX_ASSERTS -Iinclude
+.PHONY: big-endian
+big-endian:
+	@ $(MKDIR) $(BE_DIR)
+	@ $(BE_CC) $(BE_CFLAGS) $(LIB_SOURCES) $(CLI_SOURCES) $(LDLIBS) -o $(BE_DIR)/nox
+	@ $(BE_CC) $(BE_CFLAGS) $(LIB_SOURCES) tests/api/api_test.c $(LDLIBS) -o $(BE_DIR)/api_test
+	@ $(BE_CC) $(BE_CFLAGS) -Isrc $(LIB_SOURCES) tests/unit/unit_test.c $(LDLIBS) -o $(BE_DIR)/unit_test
+	@ printf '#!/bin/sh\nexec $(BE_RUN) "%s/$(BE_DIR)/nox" "$$@"\n' "$$PWD" > $(BE_DIR)/run
+	@ chmod +x $(BE_DIR)/run
+	@ NOX_TEST_TIMEOUT=60 python3 tools/test.py $(BE_DIR)/run tests
+	@ NOX_TEST_TIMEOUT=60 python3 tools/test.py $(BE_DIR)/run examples
+	@ $(BE_RUN) $(BE_DIR)/api_test
+	@ $(BE_RUN) $(BE_DIR)/unit_test $(TEST_SCRIPTS)
+
+# Static analysis: Clang's analyzer and cppcheck look at every file of
+# src/ and cli/ without running them, with the internal checks on so that
+# both know the invariants. Any finding fails, as it does in CI. A finding
+# that is wrong is silenced where it is, with a comment that says why.
+ANALYZE_FLAGS = -std=c99 -DNOX_ASSERTS -Iinclude -Isrc
+CPPCHECK_FLAGS = --std=c99 --enable=warning,style,performance,portability --inline-suppr --quiet \
+	--error-exitcode=1 --suppress=missingIncludeSystem --suppress=constVariablePointer \
+	--suppress=constParameterPointer --suppress=constVariable --suppress=shadowFunction
+.PHONY: analyze
+analyze:
+	@ for file in $(LIB_SOURCES) $(CLI_SOURCES); do \
+		clang --analyze -Xclang -analyzer-werror $(ANALYZE_FLAGS) $$file -o /dev/null || exit 1; \
+	done
+	@ cppcheck $(CPPCHECK_FLAGS) -DNOX_ASSERTS -Iinclude -Isrc src cli
+	@ echo "Static analysis: no findings"
+
 # Measure which lines of src/ the tests run (Clang's source-based coverage):
 # a summary goes to $(OBJDIR)/coverage/summary.txt and a report to browse to
 # $(OBJDIR)/coverage/html/index.html.

@@ -73,6 +73,7 @@ static uint32_t hashValue(Value key) {
     if (IS_NUMBER(key)) {
         Number number = AS_NUMBER(key);
         if (number == 0) {
+            // cppcheck-suppress duplicateConditionalAssign
             number = 0;  // -0 and 0 are the same key.
         }
         uint64_t bits;

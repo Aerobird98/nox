@@ -1,0 +1,32 @@
+name: Weekly
+
+# Checks too slow for every pull request, once a week, apart from CI so
+# that they never hold one up: Valgrind's memcheck over the tests, and the
+# tests on a big-endian machine under QEMU.
+on:
+  schedule:
+    - cron: "41 3 * * 0"
+  workflow_dispatch:
+
+jobs:
+  valgrind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - name: Run the tests under Valgrind
+        run: make valgrind
+
+  # Nox makes no promise to run on big-endian systems; this says whether
+  # it does.
+  big-endian:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a cross compiler and QEMU
+        run: sudo apt-get update && sudo apt-get install -y gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
+      - name: Run the tests on s390x
+        run: make big-endian
