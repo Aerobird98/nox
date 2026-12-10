@@ -128,6 +128,11 @@ Example:
 - `docs/grammar.md` is the grammar the fuzzers make scripts from: a change
   to the syntax changes it in the same commit, and `make grammar` must
   pass.
+- An optimization of the compiler is left out when `NOX_NO_OPTIMIZE` is
+  1 (`src/common.h`), and `make differential` must pass: the builds with
+  and without it, NaN boxing or a tagged union, and 64 or 32 bits must
+  print the same. `make metamorphic` checks that what must not change a
+  script's output (a collection, a block) does not.
 - The files of `src/` are also compiled as one (`make single`), so a
   `static` name or a macro of one file must not clash with another's.
 - A new keyword, built-in function or module is added to the three

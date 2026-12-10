@@ -582,6 +582,9 @@ static void testUserdata(void) {
 
     // Unreachable points are finalized by the collector...
     CHECK(nox_eval(vm, "script", "points = nil; p = nil; q = nil; var i = 0; for i < 20000 { Point(i, i); i = i + 1; }") == NOX_OK);
+    // (Where objects are small, as on 32-bit systems, the loop may not
+    // have filled the heap enough for a cycle to finish.)
+    nox_gc_collect(vm);
     CHECK(finalized > 0);
 
     // ...and the rest when the VM is freed.

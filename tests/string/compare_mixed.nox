@@ -5,3 +5,7 @@ report(fun () { return 1 < "a"; });   // Expect: type Operands must be two numbe
 report(fun () { return nil >= "a"; }); // Expect: type Operands must be two numbers or two strings (left operand is nil)
 report(fun () { var s = "a"; return s <= 3; }); // Expect: type Operands must be two numbers or two strings (local 's' is a string)
 report(fun () { return [1] > [2]; }); // Expect: type Operands must be two numbers or two strings (left operand is a list)
+// A number and a string: the string is named, on either side, whether the
+// number is a constant or not.
+report(fun () { var n = 1; return "a" < n; }); // Expect: type Operands must be two numbers or two strings (left operand is a string)
+report(fun () { var n = 1; return n > "a"; }); // Expect: type Operands must be two numbers or two strings (right operand is a string)

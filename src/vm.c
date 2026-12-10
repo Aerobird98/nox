@@ -789,7 +789,9 @@ static void comparisonError(VM *vm) {
     static const char message[] = "Operands must be two numbers or two strings";
     Value left = vm->stackTop[-2];
     Value right = vm->stackTop[-1];
-    if (!IS_NUMBER(left) && !IS_STRING(left)) {
+    // A number and a string: the string is named, whichever side it is
+    // on, as OP_LESS_CONST and the like do when the number is a constant.
+    if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
         operandError(vm, message, left, 1, "left operand");
     } else {
         operandError(vm, message, right, 0, "right operand");
@@ -824,7 +826,9 @@ static void concatError(VM *vm) {
         }
         return;
     }
-    if (!IS_NUMBER(left) && !IS_STRING(left)) {
+    // A number and a string: the string is named, whichever side it is
+    // on, as OP_LESS_CONST and the like do when the number is a constant.
+    if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
         operandError(vm, message, left, 1, "left operand");
     } else {
         operandError(vm, message, right, 0, "right operand");

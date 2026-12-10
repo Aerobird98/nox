@@ -6,6 +6,14 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
     #define _POSIX_C_SOURCE 200112L  // For clock_gettime, under -std=c99.
 #endif
+// A 64-bit time_t on 32-bit systems whose C library offers both (glibc
+// 2.34 and later), so that dates before 1901 and after 2038 work there too.
+#if !defined(_WIN32) && !defined(_TIME_BITS)
+    #ifndef _FILE_OFFSET_BITS
+        #define _FILE_OFFSET_BITS 64  // Which _TIME_BITS needs.
+    #endif
+    #define _TIME_BITS 64
+#endif
 
 #include <stdbool.h>
 #include <time.h>
