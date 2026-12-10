@@ -19,10 +19,17 @@ HEADER = os.path.join(ROOT, "include", "nox.h")
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 
 # What a file asks of the system before its first #include has to be asked
-# before the first #include of the whole: src/lib_time.c wants the clock.
+# before the first #include of the whole: src/lib_time.c wants the clock,
+# src/number.c the locale functions.
 PREAMBLE = """\
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
     #define _POSIX_C_SOURCE 200112L
+#endif
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+    #define _GNU_SOURCE
+#endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+    #define _DARWIN_C_SOURCE
 #endif
 
 #include "nox.h"

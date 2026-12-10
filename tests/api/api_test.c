@@ -2,6 +2,7 @@
  * Tests for the public C API (include/nox.h). Built and run by `make test`.
  */
 
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2085,6 +2086,42 @@ static void testSeparateVMs(void) {
     nox_free(b);
 }
 
+// A host may set a locale where the C library writes "1,5": scripts still
+// read and write numbers with a '.'. Skipped where no such locale is
+// installed (CI installs de_DE.UTF-8 on Linux; macOS and Windows have it).
+static void testForeignLocale(void) {
+    static const char *names[] = {"de_DE.UTF-8", "de_DE.utf8", "hu_HU.UTF-8", "fr_FR.UTF-8", "de-DE", "German", NULL};
+    const char *chosen = NULL;
+    for (int i = 0; names[i] != NULL && chosen == NULL; i++) {
+        if (setlocale(LC_ALL, names[i]) != NULL && strcmp(localeconv()->decimal_point, ".") != 0) {
+            chosen = names[i];
+        }
+    }
+    if (chosen == NULL) {
+        setlocale(LC_ALL, "C");
+        printf("API tests: no locale with a decimal comma, skipped that test\n");
+        return;
+    }
+
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+    nox_open_json(vm);
+    const char *script =
+        "import json;\n"
+        "print(1.5, 2.5e-3, 1_000.25, -0.1);\n"
+        "print(num(\"1.25\"), num(\"1,25\"));\n"
+        "print(json.encode([0.1, 1.5e300]), json.decode(\"[1.5, 2e-3]\"));\n"
+        "print(\"%(3.14159:.2)\", \"%(2.5:8.3)\");\n";
+    CHECK(nox_eval(vm, "locale", script) == NOX_OK);
+    CHECK(strcmp(output,
+                 "1.5 0.0025 1000.25 -0.1\n"
+                 "1.25 nil\n"
+                 "[0.1,1.5e+300] [1.5, 0.002]\n"
+                 "3.14    2.500\n") == 0);
+    nox_free(vm);
+    setlocale(LC_ALL, "C");
+}
+
 // stop(): asks the VM to interrupt the script that called it.
 static int stop(NoxVM *vm, int argc) {
     nox_interrupt(vm);
@@ -2242,6 +2279,7 @@ int main(void) {
     testHostSlotsBetweenCalls();
     testHostProtection();
     testSeparateVMs();
+    testForeignLocale();
 
     CHECK(liveAllocations == 0);
 

@@ -2,6 +2,7 @@
 
 #include "lexer.h"
 #include "memory.h"
+#include "number.h"
 #include "vm.h"
 
 #if defined(DEBUG) || defined(NOX_ASSERTS)
@@ -1084,7 +1085,7 @@ static void numberLiteral(Compiler *compiler, bool canAssign) {
         }
 
         buffer[count] = '\0';
-        number = strtod(buffer, NULL);
+        number = noxStringToNumber(buffer, NULL);
     }
 
     emitConstant(compiler, NUMBER_VAL(number));

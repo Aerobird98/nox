@@ -4,7 +4,7 @@
    from the system, where the system is one this file knows. */
 
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-    #define _POSIX_C_SOURCE 200112L  // For clock_gettime, under -std=c99.
+    #define _POSIX_C_SOURCE 200112L  // For clock_gettime and localtime_r, under -std=c99.
 #endif
 // A 64-bit time_t on 32-bit systems whose C library offers both (glibc
 // 2.34 and later), so that dates before 1901 and after 2038 work there too.
@@ -98,15 +98,19 @@ static bool checkTime(NoxVM *vm, int arg, time_t *result) {
     return true;
 }
 
-// Breaks [when] down into [fields], in local time or UTC. The C functions
-// for it share one buffer; nothing runs between the call and the copy.
+// Breaks [when] down into [fields], in local time or UTC. Not with
+// gmtime() and localtime(): they share one buffer between all threads, and
+// another VM in another thread may be using it.
 static bool breakDown(NoxVM *vm, time_t when, bool utc, struct tm *fields) {
-    struct tm *broken = utc ? gmtime(&when) : localtime(&when);
-    if (broken == NULL) {
+#ifdef _WIN32
+    bool broken = (utc ? gmtime_s(fields, &when) : localtime_s(fields, &when)) == 0;
+#else
+    bool broken = (utc ? gmtime_r(&when, fields) : localtime_r(&when, fields)) != NULL;
+#endif
+    if (!broken) {
         nox_error_kind(vm, "value", "Time out of range");
         return false;
     }
-    *fields = *broken;
     return true;
 }
 

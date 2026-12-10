@@ -5,6 +5,10 @@
    build a long string piece by piece that minds the memory limits, so
    read() fills a buffer of the VM's own and hands it over as the string. */
 
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+    #define _POSIX_C_SOURCE 200112L  // For strerror_r, under -std=c99.
+#endif
+
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,8 +30,25 @@ static const char *checkPath(NoxVM *vm, int arg) {
     return path;
 }
 
+// The message for [error], written into [buffer] if it needs to be. Not
+// with strerror(): it may keep the message in one buffer for all threads.
+static const char *errorMessage(int error, char *buffer, size_t size) {
+    if (error == 0) {
+        return "unknown error";
+    }
+#if defined(_WIN32)
+    return strerror_s(buffer, size, error) == 0 ? buffer : "unknown error";
+#elif defined(_GNU_SOURCE) && (defined(__GLIBC__) || defined(__ANDROID__))
+    return strerror_r(error, buffer, size);  // The GNU one, which returns the message.
+#else
+    return strerror_r(error, buffer, size) == 0 ? buffer : "unknown error";
+#endif
+}
+
 static int ioError(NoxVM *vm, const char *what, const char *path) {
-    return nox_error_kind(vm, "io", "Cannot %s '%s': %s", what, path, errno != 0 ? strerror(errno) : "unknown error");
+    char buffer[256];
+    const char *message = errorMessage(errno, buffer, sizeof(buffer));
+    return nox_error_kind(vm, "io", "Cannot %s '%s': %s", what, path, message);
 }
 
 // Pushes everything in the file at [path] as a string. False, with an

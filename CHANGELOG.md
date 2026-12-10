@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.69.5 (2026-12-10)
+
+Separate VMs may run in separate threads at once (`make threads`, `make tsan`):
+
+- `time.date`, `time.utc` and `time.format` break times down with `localtime_r` and `gmtime_r` (`localtime_s` and `gmtime_s` on Windows): `localtime` and `gmtime` share one buffer between all threads, so a VM in another thread could change a date while it was copied
+- The message of an `io` error is made with `strerror_r` (`strerror_s` on Windows), not `strerror`, which may keep it in one buffer for all threads
+- Numbers are read and written with a `.` whatever C locale the host sets: number literals, `num`, `str`, `print`, interpolation with decimals, `json` and index errors no longer follow `setlocale`: in a locale with a decimal comma `1.5` was read as 1 and printed as `1,5`, and `num("1,5")` was a number. A bug even with one thread
+
 ## 0.69.4 (2026-12-10)
 
 Fixes found by driving the C API with random sequences of calls (`make api-fuzz`):

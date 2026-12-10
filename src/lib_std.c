@@ -10,6 +10,7 @@
 #include <math.h>
 
 #include "lib.h"
+#include "number.h"
 
 
 /* Argument helpers */
@@ -95,7 +96,7 @@ static int numNative(NoxVM *vm, int argc) {
     }
 
     char *end;
-    double number = strtod(chars, &end);
+    double number = noxStringToNumber(chars, &end);
     while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') {
         end++;
     }

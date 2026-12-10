@@ -1,0 +1,4 @@
+# glibc's mktime() and localtime_r() set up the time zone (tzset) under a
+# lock of the C library's own, which ThreadSanitizer cannot see: POSIX
+# makes them safe to call from many threads.
+race:tzset_internal

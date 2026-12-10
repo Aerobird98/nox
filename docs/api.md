@@ -6,7 +6,7 @@ Three rules hold everywhere:
 
 - **The stack.** Values are passed on a stack. Each native function and each host call sees its own window of it: positive indices count from the bottom (in a native function, 1 is the first argument), negative ones from the top (-1 is the value pushed last). Twenty pushes are always safe; ask `nox_check_stack` for more.
 - **Errors never `longjmp`.** A native function reports an error with `nox_error` or a failed `nox_check_*` and returns; the error is raised then. Functions of the API that can fail say so with their result.
-- **Nothing is global.** All state is in the `NoxVM`; several can live in one process, each used by one thread at a time. Only `nox_interrupt` may be called from another thread.
+- **Nothing is global.** All state is in the `NoxVM`; several can live in one process, each used by one thread at a time, and different VMs may run in different threads at once. Only `nox_interrupt` may be called from another thread. The C locale the host sets (`setlocale`) does not change how scripts read and write numbers: always with a `.`.
 
 ## Contents
 
