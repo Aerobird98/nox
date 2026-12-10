@@ -1157,6 +1157,15 @@ static void testCollections(void) {
     CHECK(nox_len(vm, -1) == 3);
     CHECK(strcmp(nox_type_name(nox_type(vm, -1)), "list") == 0);
 
+    // A value for something that is not a list is popped all the same,
+    // as nox_insert and nox_set_index pop theirs.
+    int top = nox_get_top(vm);
+    nox_push_number(vm, 1);
+    nox_push_number(vm, 2);
+    CHECK(!nox_append(vm, -2));
+    CHECK(nox_get_top(vm) == top + 1);
+    nox_pop(vm, 1);
+
     // Read and write by index; -1 counts from the end.
     nox_push_number(vm, -1);
     CHECK(nox_get_index(vm, 1));
@@ -2009,6 +2018,57 @@ static void testCollector(void) {
     nox_free(vm);
 }
 
+static bool cycleEnded = false;
+
+// Called from deep in a script: a slice of collection while frames wait.
+static int stepCollector(NoxVM *vm, int argc) {
+    if (nox_gc_step(vm, 1)) {
+        cycleEnded = true;
+    }
+    return 0;
+}
+
+// A value the host pushes between two calls, where a call before had
+// frames, is marked: the collector once took those slots for marked
+// already, as they were when the frames waited there, and freed it.
+static void testHostSlotsBetweenCalls(void) {
+    NoxVM *vm = newTestVM();
+    nox_register(vm, "step", stepCollector);
+    CHECK(nox_eval(vm, "script", "var keep = for i in range(20000) { [i] }; fun deep(n) { if n > 0 { deep(n - 1); } else { step(); } }") == NOX_OK);
+    nox_gc_stop(vm);
+    nox_gc_collect(vm);
+    nox_gc_step(vm, 1);  // A cycle begins.
+
+    // Many slots under the frames of the first call.
+    for (int i = 0; i < 16; i++) {
+        nox_push_nil(vm);
+    }
+    nox_get_global(vm, "deep");
+    nox_push_number(vm, 8);
+    CHECK(nox_call(vm, 1) == NOX_OK);
+
+    // The same slots, now holding a list only the stack has.
+    nox_set_top(vm, 0);
+    nox_new_list(vm);
+    nox_push_string(vm, "still here");
+    CHECK(nox_append(vm, 1));
+
+    // The cycle ends during calls with frames over the list.
+    cycleEnded = false;
+    for (int i = 0; i < 100000 && !cycleEnded; i++) {
+        nox_get_global(vm, "deep");
+        nox_push_number(vm, 3);
+        nox_call(vm, 1);
+        nox_pop(vm, 1);
+    }
+    CHECK(cycleEnded);
+    CHECK(nox_len(vm, 1) == 1);
+    nox_push_number(vm, 0);
+    CHECK(nox_get_index(vm, 1));
+    CHECK(nox_to_string(vm, -1, NULL) != NULL && strcmp(nox_to_string(vm, -1, NULL), "still here") == 0);
+    nox_free(vm);
+}
+
 static void testSeparateVMs(void) {
     NoxVM *a = newTestVM();
     NoxVM *b = newTestVM();
@@ -2179,6 +2239,7 @@ int main(void) {
     testStringViews();
     testStringKeys();
     testCollector();
+    testHostSlotsBetweenCalls();
     testHostProtection();
     testSeparateVMs();
 

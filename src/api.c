@@ -677,7 +677,11 @@ bool nox_remove(NoxVM *vm, int index, int position) {
 
 bool nox_append(NoxVM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
-    if (slot == NULL || !IS_LIST(*slot) || nox_get_top(vm) < 1) {
+    if (nox_get_top(vm) < 1) {
+        return false;
+    }
+    if (slot == NULL || !IS_LIST(*slot)) {
+        vm->stackTop--;  // Popped all the same, as nox_insert does.
         return false;
     }
 

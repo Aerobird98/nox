@@ -763,6 +763,8 @@ static void blackenObject(VM *vm, Obj *object) {
     }
 }
 
+static int cleanSlots(VM *vm);
+
 static void updateReturnStop(VM *vm) {
     vm->returnStop = vm->runBase > vm->gcCleanFrames ? vm->runBase : vm->gcCleanFrames;
 }
@@ -770,6 +772,16 @@ static void updateReturnStop(VM *vm) {
 void noxStackUnwound(VM *vm) {
     if (vm->frameCount <= vm->gcCleanFrames) {
         vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+    }
+    // What was marked of the clean part is marked only as far as the clean
+    // part now goes: the slots above it may be pushed again, by the host
+    // too, before frames that would make them clean again are called.
+    int clean = cleanSlots(vm);
+    if (vm->gcSlotsMarked > clean) {
+        vm->gcSlotsMarked = clean;
+    }
+    if (vm->gcFramesMarked > vm->gcCleanFrames) {
+        vm->gcFramesMarked = vm->gcCleanFrames;
     }
     updateReturnStop(vm);
 }

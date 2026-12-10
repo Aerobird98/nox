@@ -1,0 +1,309 @@
+// Property tests: laws that the built-in functions must keep for any
+// value, checked on random ones. Each property is a function of the
+// random values it is given; a failure prints the property, the seed and
+// the values, and stops with an error.
+//
+//     nox fuzz/properties.nox [SEED] [COUNT]
+//
+// make property runs it with a different seed each time (FUZZ_SEED).
+
+import math;
+import json;
+import utf8;
+import os;
+
+var seed = if #os.args > 0 { num(os.args[0]) } else { 1 };
+var count = if #os.args > 1 { num(os.args[1]) } else { 300 };
+math.seed(seed);
+
+/* Random values */
+
+var pieces = ["", "a", "b", "ab", " ", ",", "x y", "\u{e9}", "\u{263A}", "\u{1F600}", "\n", "\\", "\"", "%", "0", "-1.5"];
+
+fun randomString() {
+    var parts = [];
+    for i in range(math.random(0, 6)) {
+        parts->push(pieces[math.random(#pieces)]);
+    }
+    return parts->join();
+}
+
+fun randomNumber() {
+    return match math.random(0, 4) {
+        0 { math.random(-10, 10) }
+        1 { math.random(-1000000, 1000000) }
+        2 { (math.random() - 0.5) * 1000 }
+        3 { math.random(-2000000000, 2000000000) * 1000 }
+    } else { math.random(-100, 100) / 8 };
+}
+
+// A value JSON can hold: what decode gives back for its text.
+fun randomJson(depth) {
+    var kind = math.random(0, if depth > 2 { 3 } else { 5 });
+    if kind == 0 {
+        return nil;
+    }
+    if kind == 1 {
+        return math.random(2) == 0;
+    }
+    if kind == 2 {
+        return randomNumber();
+    }
+    if kind == 3 {
+        return randomString();
+    }
+    if kind == 4 {
+        var items = [];
+        for i in range(math.random(0, 4)) {
+            items->push(randomJson(depth + 1));
+        }
+        return items;
+    }
+    var entries = [=];
+    for i in range(math.random(0, 4)) {
+        entries[randomString()] = randomJson(depth + 1);
+    }
+    return entries;
+}
+
+fun randomList() {
+    var items = [];
+    var strings = math.random(2) == 0;
+    for i in range(math.random(0, 20)) {
+        items->push(if strings { randomString() } else { randomNumber() });
+    }
+    return items;
+}
+
+/* Checking */
+
+// Deep equality: lists and maps by their contents, in order.
+fun same(a, b) {
+    if type(a) != type(b) {
+        return false;
+    }
+    if a is "list" {
+        if #a != #b {
+            return false;
+        }
+        for i in range(#a) {
+            if !same(a[i], b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if a is "map" {
+        if #a != #b {
+            return false;
+        }
+        var keysA = a->keys();
+        var keysB = b->keys();
+        for i in range(#keysA) {
+            if !same(keysA[i], keysB[i]) or !same(a[keysA[i]], b[keysB[i]]) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return a == b;
+}
+
+fun show(value) {
+    try {
+        return json.encode(value);
+    } else e {
+        return str(value);
+    }
+}
+
+var checked = 0;
+
+fun check(name, holds, values) {
+    checked = checked + 1;
+    if !holds {
+        print("Property '%(name)' failed with seed %(seed) for %(show(values))");
+        error("property failed", "property");
+    }
+}
+
+/* Properties */
+
+fun sortProperty() {
+    var items = randomList();
+    var sorted = items->copy()->sort();
+    var ordered = true;
+    for i in range(1, #sorted) {
+        if sorted[i] < sorted[i - 1] {
+            ordered = false;
+        }
+    }
+    // The same items, as many times each.
+    var counts = [=];
+    for item in items {
+        counts[item] = (counts[item] or 0) + 1;
+    }
+    for item in sorted {
+        counts[item] = counts[item] - 1;
+    }
+    var permutation = #sorted == #items;
+    for k, v in counts {
+        if v != 0 {
+            permutation = false;
+        }
+    }
+    check("sort orders and keeps every item", ordered and permutation, [items, sorted]);
+
+    // Stable: a sort by a key that ties keeps the original order.
+    var pairs = [];
+    for i in range(#items) {
+        pairs->push([i, math.random(0, 3)]);
+    }
+    var byKey = pairs->copy()->sort(fun (a, b) { return a[1] < b[1]; });
+    var stable = true;
+    for i in range(1, #byKey) {
+        if byKey[i][1] == byKey[i - 1][1] and byKey[i][0] < byKey[i - 1][0] {
+            stable = false;
+        }
+    }
+    check("sort is stable", stable, byKey);
+}
+
+fun splitJoinProperty() {
+    var text = randomString();
+    var separator = pieces[math.random(1, #pieces - 1)];
+    var parts = text->split(separator);
+    check("join puts back what split took apart", parts->join(separator) == text, [text, separator, parts]);
+    for part in parts {
+        check("split leaves no separator in a part", separator not in part, [text, separator, part]);
+    }
+}
+
+fun jsonProperty() {
+    var value = randomJson(0);
+    var text = json.encode(value);
+    check("json decodes what it encoded", same(json.decode(text), value), [value, text]);
+    var indented = json.encode(value, 2);
+    check("json decodes what it encoded with an indent", same(json.decode(indented), value), [value, indented]);
+}
+
+fun utf8Property() {
+    var text = randomString();
+    check("a string of pieces is UTF-8", utf8.valid(text), text);
+    var codes = utf8.codes(text);
+    var chars = utf8.chars(text);
+    check("utf8 counts what it lists", utf8.len(text) == #codes and #codes == #chars, text);
+    var rebuilt = [];
+    for code in codes {
+        rebuilt->push(utf8.char(code));
+    }
+    check("utf8.char puts back the codes", rebuilt->join() == text, [text, codes]);
+    check("the characters join into the string", chars->join() == text, [text, chars]);
+    var start = math.random(0, #chars);
+    check("utf8.sub is a slice of the characters", utf8.sub(text, start) == chars[start:]->join(), [text, start]);
+}
+
+fun stringProperty() {
+    var text = randomString();
+    var start = math.random(0, #text);
+    var end = math.random(start, #text);
+    var part = text[start:end];
+    var found = text->find(part);
+    check("find finds a part at or before where it was taken", found != nil and found <= start, [text, part, found]);
+    check("a slice and the rest make the string", text[:start] .. text[start:] == text, [text, start]);
+    check("upper is idempotent", text->upper()->upper() == text->upper(), text);
+    check("starts and ends know the halves", text->starts(text[:start]) and text->ends(text[start:]), [text, start]);
+    var times = math.random(0, 4);
+    check("rep repeats", #text->rep(times) == #text * times, [text, times]);
+    var other = pieces[math.random(1, #pieces - 1)];
+    var replacement = pieces[math.random(#pieces)];
+    check("replace is split and join", text->replace(other, replacement) == text->split(other)->join(replacement), [text, other, replacement]);
+}
+
+fun listProperty() {
+    var items = randomList();
+    var model = items->copy();
+    // Insert and remove at random places, checked against a copy made by slices.
+    for i in range(10) {
+        var position = math.random(0, #items);
+        if math.random(2) == 0 {
+            var value = randomNumber();
+            items->insert(position, value);
+            model = model[:position] .. [value] .. model[position:];
+        } else if #items > 0 {
+            position = math.random(0, #items - 1);
+            var taken = items->remove(position);
+            check("remove gives the item at the position", same(taken, model[position]), [model, position]);
+            model = model[:position] .. model[position + 1:];
+        }
+        check("insert and remove agree with slices", same(items, model), [items, model]);
+    }
+    var reversed = items->copy();
+    reversed->reverse();
+    reversed->reverse();
+    check("reverse twice is the list", same(reversed, items), items);
+    for i in range(#items) {
+        var at = items->find(items[i]);
+        check("find gives the first equal item", at != nil and at <= i and items[at] == items[i], [items, i]);
+    }
+}
+
+fun mapProperty() {
+    // A map against a list of its keys and values, in insertion order.
+    var map = [=];
+    var keys = [];
+    var values = [];
+    for i in range(30) {
+        var key = if math.random(2) == 0 { randomString() } else { math.random(-5, 5) };
+        var at = keys->find(key);
+        if math.random(0, 3) == 0 {
+            map->remove(key);
+            if at != nil {
+                keys->remove(at);
+                values->remove(at);
+            }
+        } else {
+            var value = randomNumber();
+            map[key] = value;
+            if at == nil {
+                keys->push(key);
+                values->push(value);
+            } else {
+                values[at] = value;
+            }
+        }
+        check("a map keeps keys like a list of them", same(map->keys(), keys) and same(map->values(), values), [keys, values]);
+        check("a map's length is its keys", #map == #keys, keys);
+    }
+    for key in keys {
+        check("in finds every key", key in map, [keys, key]);
+    }
+}
+
+fun arithmeticProperty() {
+    var a = math.random(-1000000, 1000000);
+    var b = math.random(-1000, 1000);
+    if b != 0 {
+        check("division and modulo agree", (a \ b) * b + a % b == a, [a, b]);
+        check("modulo takes the sign of the divisor", a % b == 0 or (a % b > 0) == (b > 0), [a, b]);
+    }
+    var x = randomNumber();
+    check("a number and its string agree", num(str(x)) == x or math.abs(num(str(x)) - x) <= math.abs(x) * 1e-13, x);
+    check("floor and ceil hold the number", math.floor(x) <= x and x <= math.ceil(x), x);
+    var step = math.random(1, 4) * (if math.random(2) == 0 { 1 } else { -1 });
+    var numbers = range(math.random(-20, 20), math.random(-20, 20), step);
+    var walked = 0;
+    for v in numbers {
+        check("a range holds what it walks", v in numbers, [v]);
+        walked = walked + 1;
+    }
+    check("a range is as long as its walk", #numbers == walked, walked);
+}
+
+var properties = [sortProperty, splitJoinProperty, jsonProperty, utf8Property, stringProperty, listProperty, mapProperty, arithmeticProperty];
+for i in range(count) {
+    for property in properties {
+        property();
+    }
+}
+print("Properties: %(#properties) properties, %(checked) checks with seed %(seed), all held");
