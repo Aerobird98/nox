@@ -208,6 +208,31 @@ grammar:
 	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined $(LIB_SOURCES) fuzz/grammar.c $(LDLIBS) -o $(OBJDIR)/grammar
 	@ ./$(OBJDIR)/grammar -n $(GRAMMAR_COUNT) -s $(FUZZ_SEED) docs/grammar.md
 
+# The C API driven by random sequences of calls (fuzz/api.c), checked
+# against a model of the stack window after each one: API_FUZZ_COUNT
+# sequences with the sanitizers on, then a tenth as many with a slice of
+# collection at every allocation. A sequence that fails is left in
+# api-last.bin; NOX_API_TRACE=1 build/api-fuzz api-last.bin lists its calls.
+API_FUZZ_COUNT ?= 3000
+.PHONY: api-fuzz
+api-fuzz:
+	@ $(MKDIR) $(OBJDIR)
+	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined -DNOX_FUZZ_STANDALONE $(LIB_SOURCES) fuzz/api.c $(LDLIBS) -o $(OBJDIR)/api-fuzz
+	@ ./$(OBJDIR)/api-fuzz -n $(API_FUZZ_COUNT) -s $(FUZZ_SEED)
+	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined -DNOX_FUZZ_STANDALONE -DNOX_STRESS_GC=65 $(LIB_SOURCES) fuzz/api.c $(LDLIBS) -o $(OBJDIR)/api-fuzz-stress
+	@ ./$(OBJDIR)/api-fuzz-stress -n $$(( $(API_FUZZ_COUNT) / 10 )) -s $(FUZZ_SEED)
+
+# Property tests (fuzz/properties.nox): laws of the built-in functions
+# (sort, split and join, json, utf8, strings, lists, maps, arithmetic)
+# checked on PROPERTY_COUNT rounds of random values, with the sanitizers on.
+# A failure names the property, the seed and the values.
+PROPERTY_COUNT ?= 300
+.PHONY: property
+property:
+	@ $(MKDIR) $(OBJDIR)
+	@ $(CC) $(FUZZ_CFLAGS) -fsanitize=address,undefined $(LIB_SOURCES) $(CLI_SOURCES) $(LDLIBS) -o $(OBJDIR)/property-nox
+	@ ./$(OBJDIR)/property-nox fuzz/properties.nox $(FUZZ_SEED) $(PROPERTY_COUNT)
+
 # Metamorphic tests: METAMORPHIC_COUNT scripts made from the grammar run
 # twice, plain and with changes that must not change what they write
 # (`gc.collect();` before every statement, a block around every expression

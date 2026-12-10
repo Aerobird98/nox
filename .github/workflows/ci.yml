@@ -276,6 +276,10 @@ jobs:
       # The same scripts plain and with changes that must not matter.
       - name: Compare scripts with changes that must not matter
         run: make CC=clang FUZZ_SEED=${{ github.run_number }} metamorphic || { cat grammar-fail.nox 2>/dev/null; exit 1; }
+      - name: Fuzz the C API with sequences of calls
+        run: make CC=clang FUZZ_SEED=${{ github.run_number }} api-fuzz
+      - name: Check properties of the built-in functions
+        run: make CC=clang FUZZ_SEED=${{ github.run_number }} property
       # The scripts libFuzzer found interesting are kept between runs (and
       # grown by the daily job, fuzz.yml), so that every run starts where
       # the last ones got to.
@@ -302,6 +306,7 @@ jobs:
           name: fuzz-crash
           path: |
             fuzz-last.nox
+            api-last.bin
             grammar-fail.nox
             grammar-last.nox
             crash-*

@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.69.4 (2026-12-10)
+
+Fixes found by driving the C API with random sequences of calls (`make api-fuzz`):
+
+- The collector could free a value the host pushed between two calls while a cycle was under way: the slots where the frames of an earlier call had waited were still taken for marked. A host that keeps values on its stack across `nox_call`s, as a game loop does, could read freed memory
+- `nox_append` pops the value also when the index is not a list, as its comment says and as `nox_insert` does; it left the value on the stack
+
 ## 0.69.3 (2026-12-10)
 
 Fixes found by comparing builds and changed scripts (`make differential`, `make metamorphic`):

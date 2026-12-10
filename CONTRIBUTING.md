@@ -116,6 +116,9 @@ Example:
 - `make test` must pass. `make sanitize` (ASan and UBSan), `make msan`
   (MemorySanitizer) and `make stress` (a collection on every allocation)
   must pass for changes to the VM, the compiler or the garbage collector.
+- A change to the C API keeps `make api-fuzz` passing, and a new function
+  of the API is taught to `fuzz/api.c`. A new built-in function with a law
+  to keep (an inverse, an order) gets a property in `fuzz/properties.nox`.
 - `make analyze` (Clang's static analyzer and cppcheck) must pass. A
   finding that is wrong is silenced where it is, with a comment that says
   why, not for the whole project.

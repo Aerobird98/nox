@@ -5,6 +5,7 @@ build/
 fuzz-last.nox
 grammar-last.nox
 grammar-fail.nox
+api-last.bin
 crash-*
 timeout-*
 oom-*
