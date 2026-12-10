@@ -1,7 +1,9 @@
 /* The json module: values as JSON text and back, for saved games, settings
    and talking to other programs. Lists are arrays, maps are objects, nil is
    null. Values go in and out through the public API; only the text being
-   built is memory of the VM's own. */
+   built is memory of the VM's own, and numbers are read and written by
+   number.h, which the public API has no way to: JSON writes "1.5" whatever
+   C locale the application runs in. */
 
 #include <math.h>
 #include <stdio.h>
@@ -9,6 +11,7 @@
 #include <string.h>
 
 #include "lib.h"
+#include "number.h"
 
 // How deep lists and maps may be nested, in either direction. It also ends
 // the encoding of a list that holds itself.
@@ -112,8 +115,8 @@ static bool putNumber(Text *text, double number) {
         sprintf(digits, "%.0f", number == 0 ? 0.0 : number);  // No "-0".
     } else {
         for (int precision = 15; precision <= 17; precision++) {
-            sprintf(digits, "%.*g", precision, number);
-            if (strtod(digits, NULL) == number) {
+            noxFormatDouble(digits, sizeof(digits), 'g', precision, number);
+            if (noxStringToNumber(digits, NULL) == number) {
                 break;
             }
         }
@@ -426,7 +429,7 @@ static bool readNumber(Reader *reader) {
         }
     }
 
-    double number = strtod(chars + reader->at, NULL);
+    double number = noxStringToNumber(chars + reader->at, NULL);
     if (number - number != 0) {
         return fail(reader, "the number is too large");
     }

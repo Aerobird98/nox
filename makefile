@@ -180,6 +180,20 @@ sanitize: clean
 	@ ./$(OBJDIR)/oom_test 10
 	@ ./$(OBJDIR)/embed
 
+# Run VMs in several threads at once (tests/threads, POSIX threads): each
+# must print what the same script prints alone.
+.PHONY: threads
+threads: $(LIB)
+	@ $(CC) $(CFLAGS) -Iinclude $(LDFLAGS) -pthread tests/threads/thread_test.c $(LIB) $(LDLIBS) -o $(OBJDIR)/thread_test
+	@ ./$(OBJDIR)/thread_test
+
+# The same under ThreadSanitizer, which reports any memory that two threads
+# touch without an order between them (but for what tests/threads/tsan.supp
+# says is the C library's own business).
+.PHONY: tsan
+tsan: clean
+	@ TSAN_OPTIONS="suppressions=$(CURDIR)/tests/threads/tsan.supp halt_on_error=1" $(MAKE) CFLAGS="-std=c99 -Wall -Wextra -Wno-unused-parameter -g -O1 -fsanitize=thread -fno-omit-frame-pointer -DNOX_ASSERTS" LDFLAGS="-fsanitize=thread" threads
+
 # Fuzz the compiler and the VM (fuzz/fuzz.c): run FUZZ_COUNT scripts made by
 # damaging the ones in tests/, examples/ and fuzz/corpus/ at random, with
 # the sanitizers on, dropping in the pieces of fuzz/nox.dict. A script that

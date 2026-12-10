@@ -20,8 +20,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # For the API test that runs scripts under a locale with a decimal
+      # comma (macOS has it already).
+      - name: Install a locale with a decimal comma
+        if: runner.os == 'Linux'
+        run: sudo locale-gen de_DE.UTF-8
       - name: Build and test
         run: make CC=${{ matrix.cc }} test
+      - name: Run VMs in several threads at once
+        run: make CC=${{ matrix.cc }} threads
       - name: Test the portable configuration (no NaN boxing, no computed goto)
         run: make clean && make CC=${{ matrix.cc }} NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0" test
       - name: Build with small limits and run the examples
@@ -48,6 +55,8 @@ jobs:
         run: make CC=clang sanitize
       - name: Stress the garbage collector (collect on every allocation)
         run: make CC=clang stress
+      - name: Run VMs in several threads under ThreadSanitizer
+        run: make CC=clang tsan
 
   windows:
     runs-on: windows-latest
@@ -153,6 +162,7 @@ jobs:
             cd "$HOME/nox"
             make clean
             make CC=clang test
+            make CC=clang threads
           '
 
   # Android 11 and later tag the pointers malloc returns, and the C library

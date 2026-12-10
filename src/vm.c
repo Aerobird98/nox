@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "memory.h"
+#include "number.h"
 
 #ifdef DEBUG
     #include "debug.h"
@@ -1590,7 +1591,9 @@ static const char *toPosition(VM *vm, Value key, int count, bool allowEnd, int k
     if (number < 0 || number > count || (number == count && !allowEnd)) {
         // The message names the index and the length; it is read before
         // anything else can write here.
-        snprintf(vm->indexMessage, sizeof(vm->indexMessage), "%s index %.14g out of bounds (length %d)", names[kind], given, count);
+        char index[32];
+        noxFormatDouble(index, sizeof(index), 'g', 14, given);
+        snprintf(vm->indexMessage, sizeof(vm->indexMessage), "%s index %s out of bounds (length %d)", names[kind], index, count);
         return vm->indexMessage;
     }
 

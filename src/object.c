@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "memory.h"
+#include "number.h"
 #include "table.h"
 #include "vm.h"
 
@@ -479,7 +480,7 @@ static int formatNumber(char *out, size_t size, double number) {
         out[length] = '\0';
         return length;
     }
-    return snprintf(out, size, "%.14g", number);
+    return noxFormatDouble(out, size, 'g', 14, number);
 }
 
 // Appends a string the way a script would have to write it: in quotes,
@@ -655,7 +656,7 @@ ObjString *noxFormatValue(VM *vm, Value value, int flags, int width, int precisi
         double number = AS_NUMBER(value);
         isFinite = number - number == 0;
         if ((flags & NOX_FORMAT_PRECISION) && isFinite) {
-            length = snprintf(text, sizeof(text), "%.*f", precision, number);
+            length = noxFormatDouble(text, sizeof(text), 'f', precision, number);
         } else {
             length = formatNumber(text, sizeof(text), number);
         }
