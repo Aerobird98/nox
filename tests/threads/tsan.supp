@@ -1,4 +1,7 @@
 # glibc's mktime() and localtime_r() set up the time zone (tzset) under a
 # lock of the C library's own, which ThreadSanitizer cannot see: POSIX
-# makes them safe to call from many threads.
+# makes them safe to call from many threads. Where the C library has its
+# symbols the race is reported in tzset_internal; where it has none (the
+# CI runners), only as a free() that libc.so.6 calls.
 race:tzset_internal
+called_from_lib:libc.so.6
