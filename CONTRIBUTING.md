@@ -122,6 +122,8 @@ Example:
 - `make analyze` (Clang's static analyzer and cppcheck) must pass. A
   finding that is wrong is silenced where it is, with a comment that says
   why, not for the whole project.
+- A survivor of the weekly mutation run (`make mutation`) in code you
+  touch is worth a test, unless the change it makes does not matter.
 - A condition that holds whatever a script or a host does is written down
   as `NOX_ASSERT(condition)` (`src/common.h`): it is checked in the test
   builds and costs nothing in a release build. A new instruction with an

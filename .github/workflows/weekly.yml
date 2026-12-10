@@ -1,8 +1,8 @@
 name: Weekly
 
 # Checks too slow for every pull request, once a week, apart from CI so
-# that they never hold one up: Valgrind's memcheck over the tests, and the
-# tests on a big-endian machine under QEMU.
+# that they never hold one up: Valgrind's memcheck over the tests, the
+# tests on a big-endian machine under QEMU, and mutation testing.
 on:
   schedule:
     - cron: "41 3 * * 0"
@@ -30,3 +30,21 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
       - name: Run the tests on s390x
         run: make big-endian
+
+  # Report only: the score and the survivors go to the run's summary and
+  # an artifact, and the job fails only if the tool itself does.
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test mutants of the sources
+        run: make mutation MUTATION_COUNT=300 FUZZ_SEED=${{ github.run_number }}
+      - name: Show the report
+        if: always()
+        run: cat build/mutation/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: build/mutation/report.md

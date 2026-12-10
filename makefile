@@ -348,6 +348,15 @@ big-endian:
 	@ $(BE_RUN) $(BE_DIR)/api_test
 	@ $(BE_RUN) $(BE_DIR)/unit_test $(TEST_SCRIPTS)
 
+# Mutation testing: MUTATION_COUNT mutants of the C sources, each a small
+# change such as `<` to `<=`, built and tested; a survivor is a change no
+# test noticed. It writes build/mutation/report.md and never fails on the
+# score. CI runs it weekly.
+MUTATION_COUNT ?= 200
+.PHONY: mutation
+mutation:
+	@ python3 tools/mutate.py -n $(MUTATION_COUNT) -s $(FUZZ_SEED)
+
 # Static analysis: Clang's analyzer and cppcheck look at every file of
 # src/ and cli/ without running them, with the internal checks on so that
 # both know the invariants. Any finding fails, as it does in CI. A finding
