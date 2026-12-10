@@ -23,10 +23,7 @@ INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 # src/number.c the locale functions.
 PREAMBLE = """\
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-    #define _POSIX_C_SOURCE 200112L
-#endif
-#if !defined(_WIN32) && !defined(_GNU_SOURCE)
-    #define _GNU_SOURCE
+    #define _POSIX_C_SOURCE 200809L
 #endif
 #if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
     #define _DARWIN_C_SOURCE
