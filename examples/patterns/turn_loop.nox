@@ -1,0 +1,229 @@
+// A turn-based game loop with energy, after the loop of Bob Nystrom's
+// roguelike Hauberk, described in his post "A Turn-Based Game Loop" on
+// journal.stuffwithstuff.com. Hauberk is MIT licensed; this is a new
+// program in Nox built on the same ideas.
+//
+// - The loop does not wait for the player. When it is the hero's turn and
+//   no order has come in, it hands control back to the user interface,
+//   which gives an order whenever it has one and lets the loop go on.
+// - Everything an actor does is an action (the Command pattern). An action
+//   can fail, which costs no time, or name another action to do instead:
+//   walking into a closed door opens it, walking into a monster attacks
+//   it, and walking nowhere is a rest. No AI or key binding has to know.
+// - Actors earn energy at the rate of their speed and spend it to act, so
+//   a fast actor acts more often, in any ratio of speeds.
+//
+// Hauberk's loop keeps the actor whose turn it is in a field so it can
+// return and pick up there later. A fiber keeps its place by itself: the
+// loop below is written straight through and `yield`s to wait for orders.
+
+import math;
+
+def turnCost = 12;
+
+// The three things an action can come back with.
+fun succeed() { return [ok = true]; }
+fun fail(why) { return [ok = false, why = why]; }
+fun instead(action) { return [ok = true, instead = action]; }
+
+class Walk {
+  var dir;
+  fun init(self, dir) { self.dir = dir; }
+
+  fun perform(self, game, actor) {
+    if self.dir == 0 { return instead(Rest()); }
+    var x = actor.x + self.dir;
+    var other = game->actorAt(x);
+    if other != nil { return instead(Attack(other)); }
+    match game.map[x] {
+      "#" { return fail("%(actor.name) bumps into the wall"); }
+      "+" {
+        if not actor.opensDoors { return fail("%(actor.name) scratches at the door"); }
+        return instead(OpenDoor(x));
+      }
+    }
+    actor.x = x;
+    return succeed();
+  }
+}
+
+class OpenDoor {
+  var x;
+  fun init(self, x) { self.x = x; }
+  fun perform(self, game, actor) {
+    game->setTile(self.x, "'");
+    game->say("%(actor.name) opens the door");
+    return succeed();
+  }
+}
+
+class Attack {
+  var target;
+  fun init(self, target) { self.target = target; }
+  fun perform(self, game, actor) {
+    self.target.health -= actor.damage;
+    game->say("%(actor.name) hits %(self.target.name)");
+    if self.target.health <= 0 { game->say("%(self.target.name) dies"); }
+    return succeed();
+  }
+}
+
+class Rest {
+  fun perform(self, game, actor) {
+    if actor.health < actor.maxHealth { actor.health += 1; }
+    game->say("%(actor.name) rests");
+    return succeed();
+  }
+}
+
+class Actor {
+  var name, x, speed, health, maxHealth, damage;
+  var energy = 0;
+  var opensDoors = false;
+
+  fun init(self, name, x, speed, health, damage) {
+    self.name = name;
+    self.x = x;
+    self.speed = speed;
+    self.health = health;
+    self.maxHealth = health;
+    self.damage = damage;
+  }
+
+  fun alive(self) { return self.health > 0; }
+}
+
+// The hero's actions come from the player, one order at a time.
+class Hero is Actor {
+  var _order;
+  fun init(self, x) {
+    Actor.init(self, "hero", x, 6, 10, 3);
+    self.opensDoors = true;
+  }
+  fun order(self, action) { self._order = action; }
+  fun nextAction(self, game) {
+    var action = self._order;
+    self._order = nil;
+    return action;
+  }
+}
+
+// A rat runs at the hero and knows nothing of doors or fighting: walking
+// is all it ever asks for, and the actions sort out the rest.
+class Rat is Actor {
+  fun init(self, x) { Actor.init(self, "rat", x, 4, 4, 1); }
+  fun nextAction(self, game) { return Walk(math.sign(game.hero.x - self.x)); }
+}
+
+class Game {
+  var map, hero;
+  var actors = [];
+  var log = [];
+  var _loop;
+
+  fun init(self, picture) {
+    self.map = [];
+    for x, tile in picture {
+      match tile {
+        "@" { self.hero = Hero(x); self.actors->push(self.hero); tile = "."; }
+        "r" { self.actors->push(Rat(x)); tile = "."; }
+      }
+      self.map->push(tile);
+    }
+    self._loop = fiber(fun() { self->_run(); });
+  }
+
+  fun say(self, text) { self.log->push(text); }
+  fun setTile(self, x, tile) { self.map[x] = tile; }
+
+  fun actorAt(self, x) {
+    for actor in self.actors {
+      if actor.x == x and actor->alive() { return actor; }
+    }
+    return nil;
+  }
+
+  // Runs until the hero is waiting for an order, or the hero is dead.
+  fun process(self) {
+    if not self._loop->done() { self._loop(); }
+  }
+
+  fun _run(self) {
+    var current = 0;
+    for self.hero->alive() {
+      var actor = self.actors[current];
+      if actor.energy < turnCost {
+        // Not enough energy yet: earn some and let the next one go.
+        actor.energy += actor.speed;
+        current = (current + 1) % #self.actors;
+        continue;
+      }
+
+      var action = actor->nextAction(self);
+      if action == nil {
+        yield;       // The hero waits for an order; the player has control.
+        continue;    // Ask again: the same actor, the same turn.
+      }
+
+      var result = action->perform(self, actor);
+      for result.instead != nil { result = result.instead->perform(self, actor); }
+
+      if not result.ok {
+        self->say(result.why);
+        // An order that cannot be carried out costs the hero nothing. A
+        // monster that tries one wastes its turn, or it would try forever.
+        if actor == self.hero { continue; }
+      }
+      actor.energy -= turnCost;
+
+      // The dead leave the list, and the turn passes to whoever was next.
+      var gone = #(for i, a in self.actors { if i <= current and not a->alive() { a } });
+      self.actors = for a in self.actors { if a->alive() { a } };
+      current = (current + 1 - gone) % #self.actors;
+    }
+  }
+
+  fun picture(self) {
+    var tiles = self.map[:];
+    for actor in self.actors { tiles[actor.x] = actor.name[0]; }
+    return tiles->join();
+  }
+}
+
+var game = Game("#@...+r.#");
+var hero = game.hero;
+
+// The user interface: give an order, let the game run, show what happened.
+fun turn(action) {
+  game.log = [];
+  hero->order(action);
+  game->process();
+  var line = game->picture();
+  if #game.log > 0 { line ..= " " .. game.log->join(", "); }
+  print(line);
+}
+
+game->process();   // Nothing happens until the hero has an order.
+print(game->picture(), #game.log);   // Expect: #h...+r.# 0
+
+// Walking into the wall fails and takes no time: the rat does not move.
+turn(Walk(-1));   // Expect: #h...+r.# hero bumps into the wall
+
+// The hero is faster (6 against 4), so the rat gets two turns for every
+// three of the hero's. It can only scratch at the closed door.
+turn(Walk(1));    // Expect: #.h..+r.# rat scratches at the door
+turn(Walk(1));    // Expect: #..h.+r.# rat scratches at the door
+turn(Walk(1));    // Expect: #...h+r.#
+
+// Walking into the door opens it; the rat comes through.
+turn(Walk(1));    // Expect: #...hr..# hero opens the door
+
+// Walking into the rat is an attack, for the rat as for the hero.
+turn(Walk(1));    // Expect: #...hr..# hero hits rat, rat hits hero
+turn(Walk(1));    // Expect: #...h'..# hero hits rat, rat dies
+print(hero.health);   // Expect: 9
+
+// Walking nowhere is a rest.
+turn(Walk(0));    // Expect: #...h'..# hero rests
+turn(Walk(1));    // Expect: #....h..#
+print(hero.health, #game.actors);   // Expect: 10 1

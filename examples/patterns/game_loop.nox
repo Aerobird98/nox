@@ -1,0 +1,62 @@
+// Game Loop: the game moves on at its own pace, whatever the speed of the
+// machine and however long a frame takes to draw. After "Game Programming
+// Patterns" by Robert Nystrom.
+//
+// The version the book settles on: the simulation always advances in
+// steps of the same length, as many as the real time that passed calls
+// for, and drawing happens once per frame with what is left over.
+//
+// A real loop asks a clock how much time went by. To print the same thing
+// every run, this one is handed the length of each frame instead.
+
+def step = 20;          // Milliseconds of game time one update stands for.
+def maxUpdates = 5;     // A frame never catches up more than this.
+
+// A ball rolling to the right, 10 units each update.
+class Ball {
+  var x = 0;
+  var speed = 10;
+
+  fun update(self) { self.x += self.speed; }
+
+  // Where to draw it: [ahead] is how far the time is past the last update,
+  // as a part of a step from 0 to 1. The ball is drawn where it will
+  // probably be by then; the next update may yet prove that guess wrong.
+  fun drawnAt(self, ahead) { return self.x + self.speed * ahead; }
+}
+
+class Loop {
+  var ball = Ball();
+  var updates = 0;
+  var _lag = 0;
+  var frames = [];
+
+  fun frame(self, elapsed) {
+    self._lag += elapsed;
+    var count = 0;
+    for self._lag >= step and count < maxUpdates {
+      self.ball->update();
+      self._lag -= step;
+      count += 1;
+    }
+    // A machine too slow for the game drops time rather than fall ever
+    // further behind trying to catch up with it.
+    if count == maxUpdates { self._lag = self._lag % step; }
+    self.updates += count;
+    self.frames->push("%(count):%(self.ball->drawnAt(self._lag / step))");
+  }
+}
+
+// A fast frame updates nothing and draws the ball part of the way along.
+// A slow one updates several times. The long stall of 250 ms is cut short
+// at five updates.
+var loop = Loop();
+for elapsed in [10, 10, 30, 50, 5, 15, 250, 20] { loop->frame(elapsed); }
+print(loop.frames->join(" "));   // Expect: 0:5 1:10 1:25 3:50 0:52.5 1:60 5:115 1:125
+print(loop.updates);             // Expect: 12
+
+// The ball went the same distance in game time no matter how the frames
+// were cut, except where the loop gave up time on purpose.
+var even = Loop();
+for i in range(8) { even->frame(20); }
+print(even.ball.x);              // Expect: 80

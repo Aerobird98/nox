@@ -1,0 +1,90 @@
+// Double Buffer: a state that is read while the next one is written is
+// kept twice, so no reader ever sees it half done. After "Game Programming
+// Patterns" by Robert Nystrom.
+//
+// The book's buffers are a frame of pixels and a stage of comedians. Here
+// they are the cells of the Game of Life: every cell of the next
+// generation is worked out from the current one. Written into the grid it
+// reads from, a cell would see some neighbours that have already moved on.
+
+class Grid {
+  var width, height, cells;
+
+  fun init(self, width, height) {
+    self.width = width;
+    self.height = height;
+    self.cells = for i in range(width * height) { false };
+  }
+
+  fun get(self, x, y) {
+    if 0 <= x < self.width and 0 <= y < self.height {
+      return self.cells[y * self.width + x];
+    }
+    return false;
+  }
+
+  fun set(self, x, y, alive) { self.cells[y * self.width + x] = alive; }
+
+  fun neighbours(self, x, y) {
+    var count = 0;
+    for dy in range(-1, 2) {
+      for dx in range(-1, 2) {
+        if (dx != 0 or dy != 0) and self->get(x + dx, y + dy) { count += 1; }
+      }
+    }
+    return count;
+  }
+
+  fun show(self) {
+    var rows = for y in range(self.height) {
+      (for x in range(self.width) { if self->get(x, y) { "#" } else { "." } })->join()
+    };
+    return rows->join("/");
+  }
+}
+
+// Whether the cell at x, y lives in the generation after [grid].
+fun lives(grid, x, y) {
+  var count = grid->neighbours(x, y);
+  return count == 3 or (count == 2 and grid->get(x, y));
+}
+
+class Life {
+  var _current, _next;
+
+  fun init(self, width, height) {
+    self._current = Grid(width, height);
+    self._next = Grid(width, height);
+  }
+
+  // Everyone outside reads the current grid only.
+  fun grid(self) { return self._current; }
+
+  // The next generation goes into the other grid, then the two change
+  // places. Swapping two references costs the same however big they are.
+  fun step(self) {
+    var grid = self._current;
+    for y in range(grid.height) {
+      for x in range(grid.width) { self._next->set(x, y, lives(grid, x, y)); }
+    }
+    self._current, self._next = self._next, self._current;
+  }
+}
+
+// A blinker: three cells in a row turn into three in a column and back.
+var life = Life(5, 5);
+for x in range(1, 4) { life->grid()->set(x, 2, true); }
+print(life->grid()->show());   // Expect: ...../...../.###./...../.....
+life->step();
+print(life->grid()->show());   // Expect: ...../..#../..#../..#../.....
+life->step();
+print(life->grid()->show());   // Expect: ...../...../.###./...../.....
+
+// The same rule with one buffer. Each cell is written over before its
+// right and lower neighbours have looked at it, and the blinker breaks.
+var single = Grid(5, 5);
+for x in range(1, 4) { single->set(x, 2, true); }
+for y in range(5) {
+  for x in range(5) { single->set(x, y, lives(single, x, y)); }
+}
+print(single->show());         // Expect: ...../..##./.#.#./...../.....

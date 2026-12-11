@@ -63,7 +63,7 @@ On Windows use `make.bat` with MinGW. The other targets and build options are in
 - [Building and running](docs/building.md) – make targets, build options, the source tree, the REPL.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
 - [Changelog](CHANGELOG.md) – what changed in each version.
-- [Examples](examples/patterns) – eight patterns from *Game Programming Patterns*, written in Nox.
+- [Examples](examples/patterns) – seventeen patterns from *Game Programming Patterns* and the turn-based game loop of Hauberk, written in Nox.
 
 ## Embedding
 

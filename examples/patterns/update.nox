@@ -1,5 +1,6 @@
-// Update Method and Game Loop: every entity gets a turn each frame. After
-// "Game Programming Patterns" by Robert Nystrom.
+// Update Method: every entity gets a turn each frame. After "Game
+// Programming Patterns" by Robert Nystrom. The loop that calls the
+// updates at a steady pace is in game_loop.nox.
 //
 // The book's entities keep "where was I" in fields and pick the thread up
 // again in every update. A fiber remembers that by itself: the behaviour

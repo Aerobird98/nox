@@ -1,0 +1,85 @@
+// Dirty Flag: a value worked out from others is cached, and a flag says
+// when what it came from has changed, so it is worked out again only when
+// it is asked for. After "Game Programming Patterns" by Robert Nystrom.
+//
+// The book's example is a scene graph. Each node has a position relative
+// to its parent; to draw it, the position in the world is needed, which
+// means adding up the whole chain of parents. A ship carries a crow's
+// nest, which carries a pirate, which carries a parrot.
+
+class Node {
+  var name, x, y;
+  var _parent;
+  var _children = [];
+  var _worldX = 0;
+  var _worldY = 0;
+  var _dirty = true;
+
+  fun init(self, name, parent, x, y) {
+    self.name = name;
+    self.x = x;
+    self.y = y;
+    self._parent = parent;
+    if parent != nil { parent._children->push(self); }
+  }
+
+  // Moving a node only marks it and what hangs below it; nothing is added
+  // up yet, however often it moves before the next frame.
+  fun move(self, dx, dy) {
+    self.x += dx;
+    self.y += dy;
+    self->_mark();
+  }
+
+  fun _mark(self) {
+    if self._dirty { return; }   // Below a dirty node all are dirty already.
+    self._dirty = true;
+    for child in self._children { child->_mark(); }
+  }
+
+  fun world(self, counter) {
+    if self._dirty {
+      counter.count += 1;
+      self._worldX, self._worldY = self.x, self.y;
+      if self._parent != nil {
+        var px, py = self._parent->world(counter);
+        self._worldX += px;
+        self._worldY += py;
+      }
+      self._dirty = false;
+    }
+    return self._worldX, self._worldY;
+  }
+}
+
+var ship = Node("ship", nil, 100, 0);
+var nest = Node("nest", ship, 0, 30);
+var pirate = Node("pirate", nest, 2, 1);
+var parrot = Node("parrot", pirate, 1, 2);
+var all = [ship, nest, pirate, parrot];
+
+fun render(counter) {
+  return (for node in all { node->world(counter)->join(",") })->join(" ");
+}
+
+var counter = [count = 0];
+print(render(counter));   // Expect: 100,0 100,30 102,31 103,33
+print(counter.count);     // Expect: 4
+
+// Nothing moved: nothing is worked out again.
+render(counter);
+print(counter.count);     // Expect: 4
+
+// The ship sails for three frames' worth of moves before it is drawn, and
+// the parrot hops once. Four nodes are worked out, once each.
+ship->move(5, 0);
+ship->move(5, 0);
+ship->move(5, 0);
+parrot->move(0, 1);
+print(render(counter));   // Expect: 115,0 115,30 117,31 118,34
+print(counter.count);     // Expect: 8
+
+// Moving only the pirate leaves the ship and the nest alone.
+pirate->move(-1, 0);
+render(counter);
+print(counter.count);     // Expect: 10

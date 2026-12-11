@@ -1,0 +1,61 @@
+// Service Locator: code finds a service through one known place, without
+// knowing which class provides it or who set it up. After "Game
+// Programming Patterns" by Robert Nystrom.
+//
+// The service here is audio. Until a real one is provided the locator
+// hands out one that does nothing, so asking for audio never gives nil.
+// Wrapping the real service in another one adds logging without the
+// callers or the service knowing.
+
+class SilentAudio {
+  fun play(self, sound) {}
+  fun stopAll(self) {}
+}
+
+class SpeakerAudio {
+  var playing = [];
+  fun play(self, sound) { self.playing->push(sound); }
+  fun stopAll(self) { self.playing = []; }
+}
+
+// The same calls, written down and passed on.
+class LoggedAudio {
+  var _inner;
+  var log = [];
+  fun init(self, inner) { self._inner = inner; }
+  fun play(self, sound) { self.log->push("play %(sound)"); self._inner->play(sound); }
+  fun stopAll(self) { self.log->push("stop all"); self._inner->stopAll(); }
+}
+
+class Locator {
+  var _audio = SilentAudio();
+
+  fun audio(self) { return self._audio; }
+
+  // Providing nil goes back to silence instead of leaving a hole.
+  fun provide(self, service) {
+    self._audio = if service == nil { SilentAudio() } else { service };
+  }
+}
+
+def services = Locator();
+
+// Game code: it asks the locator every time and never keeps the service.
+fun openChest() { services->audio()->play("creak"); }
+
+openChest();                        // Nothing provided yet: silence, no error.
+
+var speaker = SpeakerAudio();
+services->provide(speaker);
+openChest();
+print(speaker.playing);             // Expect: ["creak"]
+
+var logged = LoggedAudio(speaker);
+services->provide(logged);
+openChest();
+services->audio()->stopAll();
+print(logged.log);                  // Expect: ["play creak", "stop all"]
+print(speaker.playing);             // Expect: []
+
+services->provide(nil);
+print(services->audio() is SilentAudio);   // Expect: true
