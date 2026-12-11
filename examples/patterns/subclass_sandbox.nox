@@ -1,0 +1,85 @@
+// Subclass Sandbox: a base class hands its subclasses a small set of
+// operations, and each subclass builds its behaviour out of those alone.
+// After "Game Programming Patterns" by Robert Nystrom.
+//
+// The book's example is superpowers. The base class is the only one that
+// knows about the world, the sound and the particles; a new power is a
+// subclass with one function and no ties to the rest of the game.
+
+import math;
+
+class World {
+  var log = [];
+  var hero = [x = 0, y = 0];
+  var enemies = [[name = "imp", x = 2, health = 6], [name = "ogre", x = 9, health = 20]];
+}
+
+class Power {
+  var _world;
+
+  fun init(self, world) { self._world = world; }
+
+  // What every subclass writes.
+  fun activate(self) { error("A power must say what it does."); }
+
+  // The sandbox. The underscore keeps these out of reach of everything
+  // but class code, which is the nearest Nox has to "protected".
+  fun _move(self, dx, dy) {
+    var hero = self._world.hero;
+    hero.x += dx;
+    hero.y = math.max(0, hero.y + dy);
+  }
+
+  fun _sound(self, name) { self._world.log->push("*%(name)*"); }
+
+  fun _hurtNear(self, range, damage) {
+    var hero = self._world.hero;
+    for enemy in self._world.enemies {
+      if math.abs(enemy.x - hero.x) <= range and hero.y == 0 {
+        enemy.health -= damage;
+        self._world.log->push("%(enemy.name) -%(damage)");
+      }
+    }
+  }
+
+  fun _heroInAir(self) { return self._world.hero.y > 0; }
+}
+
+class Leap is Power {
+  fun activate(self) {
+    self->_sound("whoosh");
+    self->_move(3, 5);
+  }
+}
+
+// Comes down hard, but only when it is in the air to begin with.
+class Slam is Power {
+  fun activate(self) {
+    if not self->_heroInAir() {
+      self->_sound("thud");
+      return;
+    }
+    self->_move(0, -100);
+    self->_sound("boom");
+    self->_hurtNear(2, 5);
+  }
+}
+
+var world = World();
+var leap = Leap(world);
+var slam = Slam(world);
+
+slam->activate();
+leap->activate();
+slam->activate();
+print(world.log);                        // Expect: ["*thud*", "*whoosh*", "*boom*", "imp -5"]
+print(world.hero.x, world.hero.y);       // Expect: 3 0
+
+// A power that forgot to fill in its one function says so.
+class Nothing is Power {}
+try { Nothing(world)->activate(); } else e { print(e); }
+// Expect: A power must say what it does.
+
+// The sandbox is not for code outside the powers.
+try { leap->_move(100, 0); } else e { print(e); }
+// Expect: '_move' is private to Leap

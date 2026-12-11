@@ -1,0 +1,88 @@
+// Component: one thing in the game is made of separate parts, one per
+// concern, instead of one class that does input, physics and drawing at
+// once. After "Game Programming Patterns" by Robert Nystrom.
+//
+// A thing holds an input, a physics and a graphics component. Swapping
+// the input part turns the player into a computer-driven double without
+// touching the other two.
+
+class Thing {
+  var name;
+  var x = 0;
+  var velocity = 0;
+  var _input, _physics, _graphics;
+
+  fun init(self, name, input, physics, graphics) {
+    self.name = name;
+    self._input = input;
+    self._physics = physics;
+    self._graphics = graphics;
+  }
+
+  // The parts talk through the thing they belong to: input sets the
+  // velocity, physics reads it.
+  fun update(self, world) {
+    self._input->update(self);
+    self._physics->update(self, world);
+    self._graphics->update(self, world);
+  }
+}
+
+// Plays back a list of keys, as a player would press them.
+class KeysInput {
+  var _keys;
+  var _frame = 0;
+  fun init(self, keys) { self._keys = keys; }
+  fun update(self, thing) {
+    var key = self._keys[self._frame % #self._keys];
+    self._frame += 1;
+    thing.velocity = match key { "<" { -1 } ">" { 1 } } else { 0 };
+  }
+}
+
+// Walks toward a goal and stops there.
+class SeekInput {
+  var _goal;
+  fun init(self, goal) { self._goal = goal; }
+  fun update(self, thing) {
+    thing.velocity = match { thing.x < self._goal { 1 } thing.x > self._goal { -1 } } else { 0 };
+  }
+}
+
+// One physics for everyone: walls stop a thing.
+class Physics {
+  fun update(self, thing, world) {
+    var next = thing.x + thing.velocity;
+    if next in world.walls { thing.velocity = 0; return; }
+    thing.x = next;
+  }
+}
+
+class Sprite {
+  var _letter;
+  fun init(self, letter) { self._letter = letter; }
+  fun update(self, thing, world) {
+    var face = match thing.velocity { -1 { "<" } 1 { ">" } } else { "" };
+    world.screen[thing.x] = self._letter .. face;
+  }
+}
+
+var world = [walls = [0, 6], screen = [=]];
+var physics = Physics();
+var player = Thing("player", KeysInput([">", ">", ">", ">", "."]), physics, Sprite("P"));
+var double = Thing("double", SeekInput(4), physics, Sprite("D"));
+
+for frame in range(5) {
+  world.screen = [=];
+  player->update(world);
+  double->update(world);
+}
+print(player.x, double.x);   // Expect: 4 4
+
+// The player walked into the wall at 6, which physics stopped.
+for frame in range(3) {
+  world.screen = [=];
+  player->update(world);
+}
+print(player.x);             // Expect: 5
+print(world.screen);         // Expect: [5 = "P"]

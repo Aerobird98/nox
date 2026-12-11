@@ -1,0 +1,101 @@
+// Spatial Partition: things are filed by where they are, so "what is near
+// here?" looks at a few of them and not at all of them. After "Game
+// Programming Patterns" by Robert Nystrom.
+//
+// The book's example is a battlefield in a fixed grid of cells. A unit
+// fights the units within reach; those can only be in its own cell or the
+// cells around it. Units that move change cells.
+
+import math;
+
+def cellSize = 10;
+def reach = 3;
+
+class Unit {
+  var name, x, y;
+  var _grid;
+
+  fun init(self, grid, name, x, y) {
+    self.name = name;
+    self.x = x;
+    self.y = y;
+    self._grid = grid;
+    grid->add(self);
+  }
+
+  fun moveTo(self, x, y) { self._grid->move(self, x, y); }
+}
+
+class Grid {
+  var _cells = [=];
+  var checks = 0;
+
+  fun _key(self, x, y) { return "%(math.floor(x / cellSize)),%(math.floor(y / cellSize))"; }
+
+  fun _cell(self, key) {
+    if self._cells[key] == nil { self._cells[key] = []; }
+    return self._cells[key];
+  }
+
+  fun add(self, unit) { self->_cell(self->_key(unit.x, unit.y))->push(unit); }
+
+  // Only a move to another cell touches the cells at all.
+  fun move(self, unit, x, y) {
+    var from, to = self->_key(unit.x, unit.y), self->_key(x, y);
+    unit.x, unit.y = x, y;
+    if from == to { return; }
+    var cell = self._cells[from];
+    cell->remove(cell->find(unit));
+    self->_cell(to)->push(unit);
+  }
+
+  fun _near(self, a, b) {
+    self.checks += 1;
+    return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= reach ** 2;
+  }
+
+  // Every pair within reach, each found once. A pair is looked for in the
+  // first unit's own cell, and in the neighbouring cells that come after
+  // it, so no two cells compare the same pair twice.
+  fun fights(self) {
+    var found = [];
+    for key, cell in self._cells {
+      var cx, cy = for n in key->split(",") { num(n) };
+      for i, a in cell {
+        for b in cell[i + 1:] {
+          if self->_near(a, b) { found->push("%(a.name)-%(b.name)"); }
+        }
+        for offset in [[1, -1], [1, 0], [1, 1], [0, 1]] {
+          var other = self._cells["%(cx + offset[0]),%(cy + offset[1])"];
+          if other == nil { continue; }
+          for b in other {
+            if self->_near(a, b) { found->push("%(a.name)-%(b.name)"); }
+          }
+        }
+      }
+    }
+    return found->sort();
+  }
+}
+
+var grid = Grid();
+var units = [];
+// Two knots of fighters far apart, and a lone scout.
+for i in range(4) { units->push(Unit(grid, "a%(i)", 6 + i, 2)); }
+for i in range(4) { units->push(Unit(grid, "b%(i)", 80 + i, 80)); }
+units->push(Unit(grid, "scout", 45, 45));
+
+print(grid->fights());
+// Expect: ["a0-a1", "a0-a2", "a0-a3", "a1-a2", "a1-a3", "a2-a3", "b0-b1", "b0-b2", "b0-b3", "b1-b2", "b1-b3", "b2-b3"]
+
+// Comparing every unit with every other one would take 9 * 8 / 2 = 36
+// checks. The grid needs only the pairs that share a neighbourhood.
+print(grid.checks);   // Expect: 12
+
+// The scout walks up to the first knot, into the next cell over. Fights
+// across the edge of a cell are found too.
+units[-1]->moveTo(11, 2);
+grid.checks = 0;
+var fights = grid->fights();
+print(#fights, "a2-scout" in fights, "a3-scout" in fights);   // Expect: 14 true true
+print(grid.checks);            // Expect: 16

@@ -1,0 +1,101 @@
+// Bytecode: behaviour written as data for a tiny virtual machine, so it can
+// be loaded, changed and run safely without touching the game's code.
+// After "Game Programming Patterns" by Robert Nystrom.
+//
+// The book's machine runs spells. This one runs traps: a trap is a short
+// program that reads and changes the stats of whoever walked into it.
+// Programs are written in a small postfix text, assembled into a list of
+// numbers, and run on a stack.
+
+def ops = ["push", "get", "set", "add", "sub", "mul", "div", "say"];
+def code = [=];                                  // Name -> number.
+for i, name in ops { code[name] = i; }
+
+def stats = ["health", "gold", "speed"];
+def maxStack = 8;
+
+// "10 health get add health set" -> numbers. A number is pushed; a stat
+// name is pushed as its index; anything else is an instruction.
+fun assemble(text) {
+  var program = [];
+  for word in text->split(" ") {
+    var n = num(word);
+    var stat = stats->find(word);
+    match {
+      n != nil { program->push(code.push, n); }
+      stat != nil { program->push(code.push, stat); }
+      word in code { program->push(code[word]); }
+    } else {
+      error("Unknown word '%(word)'.");
+    }
+  }
+  return program;
+}
+
+class Machine {
+  var _stack = [];
+  var said = [];
+
+  fun _push(self, value) {
+    if #self._stack == maxStack { error("Stack overflow."); }
+    self._stack->push(value);
+  }
+
+  fun _pop(self) {
+    if #self._stack == 0 { error("Stack underflow."); }
+    return self._stack->pop();
+  }
+
+  // The machine only ever touches the stats it is given. A broken or
+  // hostile program can fail, but it cannot reach anything else.
+  fun run(self, program, target) {
+    self._stack = [];
+    var i = 0;
+    for i < #program {
+      var op = program[i];
+      i += 1;
+      match op {
+        code.push { self->_push(program[i]); i += 1; }
+        code.get { self->_push(target[stats[self->_pop()]]); }
+        code.set {
+          var stat = stats[self->_pop()];
+          target[stat] = self->_pop();
+        }
+        code.say { self.said->push("%(target.name): %(self->_pop())"); }
+      } else {
+        var b = self->_pop();
+        var a = self->_pop();
+        self->_push(match op {
+          code.add { a + b }
+          code.sub { a - b }
+          code.mul { a * b }
+        } else { a \ b });
+      }
+    }
+  }
+}
+
+var hero = [name = "hero", health = 50, gold = 30, speed = 4];
+var machine = Machine();
+
+// Spikes take 7 health.
+machine->run(assemble("health get 7 sub health set"), hero);
+print(hero.health);    // Expect: 43
+
+// A thief halves the gold and says how much is left.
+var thief = assemble("gold get 2 div gold set gold get say");
+print(thief);          // Expect: [0, 1, 1, 0, 2, 6, 0, 1, 2, 0, 1, 1, 7]
+machine->run(thief, hero);
+print(hero.gold, machine.said);   // Expect: 15 ["hero: 15"]
+
+// Glue: speed becomes speed * health / 50, rounded down.
+machine->run(assemble("speed get health get mul 50 div speed set"), hero);
+print(hero.speed);     // Expect: 3
+
+// Bad programs are stopped by the machine, not by luck.
+try { machine->run(assemble("add"), hero); } else e { print(e); }
+// Expect: Stack underflow.
+try { machine->run(assemble("1 1 1 1 1 1 1 1 1"), hero); } else e { print(e); }
+// Expect: Stack overflow.
+try { assemble("health get fireball"); } else e { print(e); }
+// Expect: Unknown word 'fireball'.
