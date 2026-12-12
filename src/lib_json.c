@@ -198,7 +198,7 @@ static bool encodeValue(Text *text, int indent, int depth) {
 
 // encode(value, indent) is the value as JSON text: on one line, or with
 // each item on a line of its own behind [indent] spaces a level.
-static int jsonEncode(NoxVM *vm, int argc) {
+int noxLibJsonEncode(NoxVM *vm, int argc) {
     int indent = nox_opt_integer(vm, 2, 0);
     if (nox_has_error(vm)) {
         return 0;
@@ -541,7 +541,7 @@ static bool readValue(Reader *reader, int depth) {
 }
 
 // decode(text) is the value the JSON text describes.
-static int jsonDecode(NoxVM *vm, int argc) {
+int noxLibJsonDecode(NoxVM *vm, int argc) {
     (void)argc;
     Reader reader;
     reader.vm = vm;
@@ -567,8 +567,8 @@ static int jsonDecode(NoxVM *vm, int argc) {
 }
 
 static const NoxFunction jsonFunctions[] = {
-    {"encode", jsonEncode, 1, 2},
-    {"decode", jsonDecode, 1, 1},
+    {"encode", noxLibJsonEncode, 1, 2},
+    {"decode", noxLibJsonDecode, 1, 1},
     {NULL, NULL, 0, 0},
 };
 

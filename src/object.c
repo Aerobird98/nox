@@ -26,8 +26,11 @@ Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
 
 #define ALLOCATE_OBJ(vm, type, objType) (type *)noxAllocateObject(vm, sizeof(type), objType)
 
-// Whether the string's bytes live in the object itself (short strings).
-#define IS_INLINE_STRING(string) ((string)->chars == (char *)((string) + 1))
+// Whether the string's bytes live in the object itself (short strings): its
+// allocation is larger than the object. Not whether they come right after
+// it, which a buffer of its own may happen to do as well, from the same
+// pool.
+#define IS_INLINE_STRING(string) ((string)->obj.size > sizeof(ObjString))
 
 // A long string, which takes over [chars]. It is not interned and is hashed
 // on demand.
@@ -772,10 +775,15 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     return klass;
 }
 
-ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
+ObjMap *noxNewEmptyObject(VM *vm, ObjClass *klass) {
     ObjMap *object = noxNewMap(vm);
     object->kind = MAP_OBJECT;
     object->parent = &klass->map;
+    return object;
+}
+
+ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
+    ObjMap *object = noxNewEmptyObject(vm, klass);
 
     ObjMap *fields = klass->fields;
     if (fields->entryCount <= MAP_INLINE_ENTRIES && fields->index == NULL) {

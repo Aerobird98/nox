@@ -1,0 +1,62 @@
+import map;
+
+class Hero {
+  var hp = 10;
+  var name;
+  var spare = "lamp";
+  fun init(self, name) { self.name = name; }
+  fun hi(self) { return "I am %(self.name)"; }
+}
+
+// An object stays an object of its class, with every field as it is,
+// also one that is nil, and its init does not run again.
+var hero = Hero("Ada");
+hero.spare = nil;
+hero.hp = 3;
+var copy = clone(hero);
+print(copy->hi(), copy.hp, copy.spare, type(copy)); // Expect: I am Ada 3 nil object
+print(copy); // Expect: Hero [hp = 3, name = "Ada", spare = nil]
+copy.hp = 1;
+print(hero.hp, copy.hp); // Expect: 3 1
+
+// What is held in two places is copied once and held in both; a cycle
+// stays a cycle; the original is left alone.
+var shared = [1, 2];
+var world = [a = shared, b = shared, heroes = [hero, hero]];
+world.self = world;
+var other = clone(world);
+print(other.a == other.b, other.a == shared, other.self == other); // Expect: true false true
+print(other.heroes[0] == other.heroes[1], other.heroes[0] == hero); // Expect: true false
+other.a[0] = 9;
+print(other.b[0], shared[0]); // Expect: 9 1
+
+// Map keys are copied too.
+var key = [1];
+var keyed = [(key) = "list key"];
+var keyedCopy = clone(keyed);
+print(map.keys(keyedCopy)[0] == key, map.values(keyedCopy)); // Expect: false ["list key"]
+
+// Values, functions, fibers, classes and modules are themselves.
+var f = fiber(fun() { yield 1; });
+print(clone(3), clone("s"), clone(nil), clone(true)); // Expect: 3 s nil true
+print(clone(print) == print, clone(f) == f, clone(Hero) == Hero, clone(map) == map); // Expect: true true true true
+
+// A long chain is copied in a loop, not by recursion in C.
+var chain = [];
+var last = chain;
+for i in range(5000) {
+  var next = [];
+  last->push(next);
+  last = next;
+}
+var depth = 0;
+var walk = clone(chain);
+for #walk > 0 {
+  walk = walk[0];
+  depth += 1;
+}
+print(depth); // Expect: 5000
+
+// map.copy keeps the class too, but shares what the fields hold.
+var shallow = map.copy(hero);
+print(shallow->hi(), shallow.spare); // Expect: I am Ada nil

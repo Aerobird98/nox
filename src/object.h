@@ -337,6 +337,8 @@ ObjClass *noxNewClass(VM *vm, ObjString *name);
 // A new object of the class with its fields at their constant initial
 // values; the initializers have yet to run. [klass] must be reachable.
 ObjMap *noxNewObject(VM *vm, ObjClass *klass);
+// An object of [klass] without even the fields the class starts it with.
+ObjMap *noxNewEmptyObject(VM *vm, ObjClass *klass);
 // The class of an object, or the class itself.
 static inline ObjClass *noxClassOf(ObjMap *map) {
     return (ObjClass *)(map->kind == MAP_OBJECT ? map->parent : map);

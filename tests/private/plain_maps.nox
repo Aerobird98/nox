@@ -11,4 +11,4 @@ print(object->get()); // Expect: 5
 class Box { var _secret = 42; var label = "box"; }
 import map;
 print(Box()); // Expect: Box [_secret = 42, label = "box"]
-print(map.keys(Box()), map.copy(Box())._secret); // Expect: ["_secret", "label"] 42
+print(map.keys(Box()), map.values(Box())); // Expect: ["_secret", "label"] [42, "box"]
