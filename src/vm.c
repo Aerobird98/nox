@@ -1672,6 +1672,11 @@ static UserdataType *findUserdataType(VM *vm, const char *tag) {
     return NULL;
 }
 
+ObjMap *noxUserdataFields(VM *vm, const char *tag) {
+    UserdataType *type = findUserdataType(vm, tag);
+    return type == NULL ? NULL : type->fields;
+}
+
 // The same, adding an empty entry for a new type.
 static UserdataType *userdataType(VM *vm, const char *tag) {
     UserdataType *type = findUserdataType(vm, tag);

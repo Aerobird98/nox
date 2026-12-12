@@ -2245,6 +2245,92 @@ static void testVersion(void) {
     CHECK(strcmp(version, NOX_VERSION_STRING) == 0);
 }
 
+/* clone and serial with a userdata type that says how it is copied,
+   saved and loaded: the way a host's grid or random generator joins a
+   snapshot of the whole game. */
+
+static int pointClone(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
+    if (point == NULL) {
+        return 0;
+    }
+    Point *copy = (Point *)nox_new_userdata(vm, sizeof(Point), "Point", finalizePoint);
+    *copy = *point;
+    return 1;
+}
+
+static int pointSave(NoxVM *vm, int argc) {
+    Point *point = (Point *)nox_check_userdata(vm, 1, "Point");
+    if (point == NULL) {
+        return 0;
+    }
+    nox_new_list(vm);
+    nox_push_number(vm, point->x);
+    nox_append(vm, -2);
+    nox_push_number(vm, point->y);
+    nox_append(vm, -2);
+    return 1;
+}
+
+static int pointLoad(NoxVM *vm, int argc) {
+    nox_push_value(vm, 1);
+    nox_push_number(vm, 0);
+    nox_get_index(vm, -2);
+    nox_push_value(vm, 1);
+    nox_push_number(vm, 1);
+    nox_get_index(vm, -2);
+    Point *point = (Point *)nox_new_userdata(vm, sizeof(Point), "Point", finalizePoint);
+    point->x = nox_to_number(vm, -4);
+    point->y = nox_to_number(vm, -2);
+    return 1;
+}
+
+static void testSnapshots(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+    nox_register(vm, "Point", newPoint);
+    nox_register(vm, "pointX", pointX);
+
+    // Without functions of its type a userdata is shared by clone and
+    // cannot be written by serial.
+    CHECK(nox_eval(vm, "script", "import serial; var p = Point(3, 4); var l = clone([p, p]); print(l[0] == p, l[1] == p);") == NOX_OK);
+    CHECK(strcmp(output, "true true\n") == 0);
+    CHECK(nox_eval(vm, "script", "serial.encode(p);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "A userdata 'Point' has no save function") != NULL);
+
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointClone, "clone");
+    nox_set_field(vm, -2, "clone");
+    nox_push_cfunction(vm, pointSave, "save");
+    nox_set_field(vm, -2, "save");
+    nox_push_cfunction(vm, pointLoad, "load");
+    nox_set_field(vm, -2, "load");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+
+    // clone copies it once, also where it is held twice.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var c = clone([p, p]); print(c[0] == p, c[0] == c[1], pointX(c[0]));") == NOX_OK);
+    CHECK(strcmp(output, "false true 3\n") == 0);
+
+    // serial writes what save gives and reads it back with load.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "var text = serial.encode([p, p]); print(text); var b = serial.decode(text); print(b[0] == b[1], pointX(b[0]));") == NOX_OK);
+    CHECK(strcmp(output, "{\"serial\":1,\"root\":[0],\"nodes\":[[\"list\",[1],[1]],[\"userdata\",\"Point\",[3,4]]]}\ntrue 3\n") == 0);
+
+    // A type without load cannot be read back.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "serial.decode(\"{\\\"serial\\\":1,\\\"root\\\":[0],\\\"nodes\\\":[[\\\"userdata\\\",\\\"Other\\\",1]]}\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "A userdata 'Other' has no load function") != NULL);
+
+    // What clone and decode make survives collections.
+    CHECK(nox_eval(vm, "script", "var keep = []; for i in range(300) { keep->push(clone([p, [i]])); keep->push(serial.decode(serial.encode([p, [i]]))); } var junk = nil;") == NOX_OK);
+    nox_gc_collect(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(pointX(keep[598][0]), keep[599][1][0]);") == NOX_OK);
+    CHECK(strcmp(output, "3 299\n") == 0);
+    nox_free(vm);
+}
+
 int main(void) {
     testVersion();
     testOutputAndErrors();
@@ -2280,6 +2366,7 @@ int main(void) {
     testHostProtection();
     testSeparateVMs();
     testForeignLocale();
+    testSnapshots();
 
     CHECK(liveAllocations == 0);
 

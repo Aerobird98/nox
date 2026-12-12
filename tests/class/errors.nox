@@ -15,8 +15,9 @@ try { map.remove(enemy, "hp"); } else error { print(error.kind); } // Expect: ar
 try { enemy(); } else error { print(error.message); } // Expect: Can only call functions and fibers (global 'enemy' is an object)
 try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is' must be a class or the name of a type (got a number)
 
-// The map module reads an object like a map, and a copy is a plain map.
+// The map module reads an object like a map, and a copy is an object of
+// the same class.
 print(map.keys(enemy), "hp" in enemy); // Expect: ["hp"] true
 var copy = map.copy(enemy);
-copy.speed = 1;
-print(type(copy), copy); // Expect: map ["hp" = 10, "speed" = 1]
+try { copy.speed = 1; } else error { print(error.message); } // Expect: Enemy has no field 'speed'
+print(type(copy), copy, copy->hit()); // Expect: object Enemy [hp = 10] 1

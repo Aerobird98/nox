@@ -80,7 +80,12 @@ static int mapCopy(NoxVM *vm, int argc) {
     if (map == NULL) {
         return 0;
     }
-    nox_new_map(vm);
+    // An object stays an object of its class.
+    if (map->kind == MAP_OBJECT) {
+        noxPush(vm, OBJ_VAL(noxNewEmptyObject(vm, (ObjClass *)map->parent)));
+    } else {
+        nox_new_map(vm);
+    }
     ObjMap *result = AS_MAP(vm->stackTop[-1]);
     int position = 0;
     Value key, value;
@@ -88,7 +93,7 @@ static int mapCopy(NoxVM *vm, int argc) {
         if (result->entryCount == result->entryCapacity && !noxMapRoom(vm, result)) {
             return nox_error_kind(vm, "memory", "Out of memory");
         }
-        noxMapSet(vm, result, key, value);
+        noxMapAdd(vm, result, key, value);
     }
     return 1;
 }

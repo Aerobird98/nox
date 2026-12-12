@@ -772,10 +772,15 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     return klass;
 }
 
-ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
+ObjMap *noxNewEmptyObject(VM *vm, ObjClass *klass) {
     ObjMap *object = noxNewMap(vm);
     object->kind = MAP_OBJECT;
     object->parent = &klass->map;
+    return object;
+}
+
+ObjMap *noxNewObject(VM *vm, ObjClass *klass) {
+    ObjMap *object = noxNewEmptyObject(vm, klass);
 
     ObjMap *fields = klass->fields;
     if (fields->entryCount <= MAP_INLINE_ENTRIES && fields->index == NULL) {

@@ -2088,11 +2088,17 @@ static void testRuns(void) {
         }
     }
 
-    // What the runs left can all be collected: twice the same heap.
-    noxCollectGarbage(vm);
-    int objects = countObjects(vm);
-    size_t bytes = heapBytes(vm);
-    for (int round = 0; round < 3; round++) {
+    // What the runs left can all be collected: twice the same heap. The
+    // first round again may still grow a buffer once, depending on where
+    // the collector happened to run, so the heap is measured after it.
+    int objects = 0;
+    size_t bytes = 0;
+    for (int round = 0; round < 4; round++) {
+        if (round == 1) {
+            noxCollectGarbage(vm);
+            objects = countObjects(vm);
+            bytes = heapBytes(vm);
+        }
         for (int i = 0; i < count; i++) {
             // The declarations are new each time around.
             if (strstr(runs[i].source, "class A") == NULL) {

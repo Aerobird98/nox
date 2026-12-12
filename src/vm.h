@@ -319,6 +319,8 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
    what they return. */
 void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields);
 void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set);
+// The fields shared by the userdata type [tag]; NULL if none.
+ObjMap *noxUserdataFields(VM *vm, const char *tag);
 
 extern const char noxOutOfMemory[];
 #define ERROR_KIND(error, kind) ((error) == noxOutOfMemory ? "memory" : (kind))

@@ -12,7 +12,7 @@ print(words->join(", "));          // brown, fox, quick, the
 ```
 
 - [Base functions](#base-functions)
-- Modules: [math](#math), [string](#string), [list](#list), [map](#map), [gc](#gc), [time](#time), [utf8](#utf8), [json](#json), [io](#io), [os](#os)
+- Modules: [math](#math), [string](#string), [list](#list), [map](#map), [gc](#gc), [time](#time), [utf8](#utf8), [json](#json), [serial](#serial), [io](#io), [os](#os)
 - [Methods on values](#methods-on-values)
 - [Errors](#errors)
 - [For embedders](#for-embedders)
@@ -32,6 +32,21 @@ These names are constants: a script cannot assign to them or declare them again 
 | `num(string)` | The number a string spells, or `nil`. |
 | `assert(condition, message)` | Raises an error if the condition is false. |
 | `fiber(fn)` | Makes a fiber from a function. |
+| `clone(value)` | A deep copy: see [below](#clone). |
+
+### clone
+
+`clone(value)` copies a whole state at once, for an undo step or a snapshot of a game:
+
+```nox
+class Hero { var hp = 10; fun hit(self, n) { self.hp -= n; } }
+var world = [hero = Hero(), log = []];
+var before = clone(world);
+world.hero->hit(3);
+print(world.hero.hp, before.hero.hp); // 7 10
+```
+
+Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again). What is held in two places is copied once and held in both, and a list that holds itself holds its copy. Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data. A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
 
 ## Modules
 
@@ -86,7 +101,7 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | --- | --- |
 | `keys(map)`, `values(map)` | Lists of them, in insertion order. |
 | `remove(map, key)` | Removes a key. |
-| `copy(map)` | A shallow copy. |
+| `copy(map)` | A shallow copy. A copy of an object is an object of the same class. |
 | `clear(map)` | Empties the map itself, which everyone holding it sees, and returns it. |
 
 ### gc
@@ -146,6 +161,29 @@ A map keeps the order of its keys both ways, and a number comes back as the numb
 
 Errors are of kind `"json"`. `encode` raises one for what JSON cannot say: a function, a fiber, a range or a userdata, a map key that is not a string, `nan` and `inf`, and anything nested deeper than 128 levels, which a list that holds itself is. `decode` raises one for text that is not JSON and says where: `Not JSON at byte 5: ',' or ']' expected`. It takes JSON as it is defined, so no comments, no trailing commas and no single quotes.
 
+### serial
+
+A whole state as text and back, with what JSON loses kept: objects come back as objects of their classes, what was held in two places is held in both again, and cycles are fine. For saved games.
+
+| Function | What it does |
+| --- | --- |
+| `encode(value, indent)` | The value as text; `indent` as in `json.encode`. |
+| `decode(text, classes)` | The value again. `classes` maps the name of every class the text holds objects of to the class. |
+
+```nox
+import serial;
+
+class Hero { var hp = 10; var name; fun init(self, name) { self.name = name; } }
+var hero = Hero("Ada");
+var save = serial.encode([hero = hero, party = [hero]]);
+var back = serial.decode(save, [Hero = Hero]);
+print(back.hero.name, back.party[0] == back.hero); // Ada true
+```
+
+The text is JSON: `{"serial":1,"root":...,"nodes":[...]}`. Every list, map, object and userdata is a node in `nodes`, written once, and `[n]` stands for node `n` where it is held: `["list", item...]`, `["map", key, value...]`, `["object", "Hero", field, value...]` or `["userdata", "tag", data]`. Numbers, strings, booleans and `nil` are written as they are, `inf`, `-inf` and `nan` as `{"number":"inf"}` and so on, and a class as `{"class":"Hero"}`. An object keeps a field that is `nil`.
+
+A userdata is written as what the `save` function of its type gives, which has to be plain data, and read back by its `load` function (see [embedding](embedding.md)). Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`; writing one is an error of kind `"serial"`. So is reading text that is not what `encode` writes, or naming a class `classes` does not have: `No class 'Rat' given`.
+
 ### io
 
 Whole files by name. What goes wrong (no such file, no permission) is an error of kind `"io"` with the system’s reason in its message.
@@ -180,6 +218,6 @@ These functions count their arguments like the ones written in Nox do: a call wi
 
 ## For embedders
 
-An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8` and `nox_open_json`. It adds modules of its own, written in C, with `nox_register_module`.
+An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8`, `nox_open_json` and `nox_open_serial`. It adds modules of its own, written in C, with `nox_register_module`.
 
 The `nox` command also opens `io` and `os`. `nox_open_libs` does not, since they reach outside the VM: an application whose scripts should have them opens them with `nox_open_io` and `nox_open_os`.

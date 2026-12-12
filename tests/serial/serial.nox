@@ -1,0 +1,55 @@
+import serial;
+import math;
+
+class Hero {
+  var hp = 10;
+  var name;
+  var spare = "lamp";
+  fun init(self, name) { self.name = name; }
+  fun hi(self) { return "I am %(self.name)"; }
+}
+class Rat { var hp = 3; }
+
+// Objects come back as objects of their classes, what was held in two
+// places is held in both, and cycles stay cycles.
+var hero = Hero("Ada");
+hero.spare = nil;
+var shared = [1, 2];
+var world = [hero = hero, rats = [Rat(), Rat()], a = shared, b = shared, kinds = [Hero, Rat]];
+world.self = world;
+world.far = math.inf;
+world.odd = math.nan;
+world[(7)] = "seven";
+var text = serial.encode(world);
+var back = serial.decode(text, [Hero = Hero, Rat = Rat]);
+print(back.hero->hi(), back.hero.spare, back.hero.hp); // Expect: I am Ada nil 10
+print(back.a == back.b, back.a == shared, back.self == back); // Expect: true false true
+print(back.kinds[0] == Hero, type(back.rats[1]), back.rats[0] == back.rats[1]); // Expect: true object false
+print(back.far, back.odd == back.odd, back[7]); // Expect: inf false seven
+
+// The text is JSON: every list, map and object is a node, written once.
+print(serial.encode([1, "two", [3]])); // Expect: {"serial":1,"root":[0],"nodes":[["list",1,"two",[1]],["list",3]]}
+print(serial.encode(hero)); // Expect: {"serial":1,"root":[0],"nodes":[["object","Hero","hp",10,"name","Ada","spare",null]]}
+print(serial.decode(serial.encode(5)), serial.decode(serial.encode("s")), serial.decode(serial.encode(nil))); // Expect: 5 s nil
+
+fun attempt(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+
+// What is not data.
+attempt(fun() { serial.encode([print]); }); // Expect: serial Cannot write a function
+attempt(fun() { serial.encode(fiber(fun() {})); }); // Expect: serial Cannot write a fiber
+attempt(fun() { serial.encode(range(3)); }); // Expect: serial Cannot write a range
+attempt(fun() { serial.encode(math); }); // Expect: serial Cannot write a module
+
+// What is not serial text, and a class not given.
+attempt(fun() { serial.decode(text, [Hero = Hero]); }); // Expect: serial No class 'Rat' given
+attempt(fun() { serial.decode(text); }); // Expect: serial No class 'Hero' given
+attempt(fun() { serial.decode("[1]"); }); // Expect: serial Not serial text: no serial, root or nodes
+attempt(fun() { serial.decode("{\"serial\":2,\"root\":1,\"nodes\":[]}"); }); // Expect: serial Not serial text: a version other than 1
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[3],\"nodes\":[]}"); }); // Expect: serial Not serial text: a bad node number
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"set\"]]}"); }); // Expect: serial Not serial text: a node of unknown kind
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"map\",\"a\"]]}"); }); // Expect: serial Not serial text: a key without its value
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"map\",null,1]]}"); }); // Expect: serial Not serial text: a bad key
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":{\"x\":1},\"nodes\":[]}"); }); // Expect: serial Not serial text: a bad value
+attempt(fun() { serial.decode("{"); }); // Expect: json Not JSON at byte 1: a key in quotes expected
