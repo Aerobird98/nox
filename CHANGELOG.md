@@ -12,7 +12,7 @@ Snapshots of a whole program state, for undo steps and saved games:
 - `clone(value)`, a new global: a deep copy that keeps what JSON loses. An object stays an object of its class (its `init` does not run again), what is held in two places is copied once and held in both, and cycles stay cycles. Functions, fibers, classes and modules are shared. A userdata is copied by the `clone` function in its type's fields, and shared without one. It copies in a loop, not by recursion in C
 - The `serial` module: `serial.encode(value, indent)` writes such a state as JSON text with every list, map, object and userdata as a node written once, and `serial.decode(text, classes)` reads it back, finding each class by name in `classes`. A userdata is written with the `save` function of its type and read with its `load`; `inf`, `-inf` and `nan` survive. `nox_open_serial` opens it, and `nox_open_libs` does too
 - `map.copy` of an object is an object of the same class, not a plain map, and keeps a field that is `nil`
-- The unit test that runs scripts again to see that they leave nothing behind measures the heap after one round more: where the collector happened to run could grow a buffer once, so a few more built-in names made it fail
+- A long string whose buffer happened to come right after it in memory (both from the same pool) was taken for a short one when it was freed, and its buffer was kept until the VM was. Found by the unit test that runs scripts again to see they leave nothing behind, which failed once a few more built-in names moved the allocations
 
 ## 0.69.5 (2026-12-10)
 
