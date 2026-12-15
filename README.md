@@ -51,6 +51,8 @@ make            # builds ./nox and build/libnox.a
 make test       # runs the test suite (needs Python 3)
 ```
 
+Or take it built: the [latest release](https://github.com/Aerobird98/nox/releases/tag/latest) has the interpreter, the library and its header for Windows, Linux, macOS and Termux, made from the newest `master`.
+
 On Windows use `make.bat` with MinGW. The other targets and build options are in [Building and running](docs/building.md). There is a `CMakeLists.txt` for applications built with CMake, `make amalgamation` gives the library as one `nox.c` to add to a project, and [editors/](editors/README.md) has syntax highlighting for Visual Studio Code, Vim and nano.
 
 ## Documentation
