@@ -454,6 +454,17 @@ single: amalgamation
 	@ ./$(SINGLE)/api_test
 	@ ./$(SINGLE)/oom_test
 
+# Gather what a release holds for one platform into build/dist/$(DIST): the
+# interpreter, the library with its header, the licence and the documents.
+# The release workflow (.github/workflows/release.yml) packs the folder.
+DIST ?= nox
+.PHONY: dist
+dist: $(NM) $(LIB)
+	@ $(RM) -r $(OBJDIR)/dist/$(DIST)
+	@ $(MKDIR) $(OBJDIR)/dist/$(DIST)/docs
+	@ cp $(NM) $(LIB) include/nox.h LICENSE.txt README.md CHANGELOG.md $(OBJDIR)/dist/$(DIST)/
+	@ cp docs/*.md $(OBJDIR)/dist/$(DIST)/docs/
+
 # Time the benchmarks in bench/ (an optimized build; needs Python 3).
 .PHONY: bench
 bench: $(NM)

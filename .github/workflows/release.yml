@@ -1,0 +1,155 @@
+name: Release
+
+# Every push to master replaces the files of the `latest` prerelease; a tag
+# vX.Y.Z makes a release of its own that is kept. Each platform gets the
+# interpreter (which is the REPL too), the static library and its header;
+# the library as one file of C goes beside them.
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  # Builds the files without publishing them, to try a change of this file.
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'makefile']
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linked statically, so that the program does not ask for the C
+          # library of the system it was built on and runs on older ones.
+          - name: linux-x64
+            runner: ubuntu-24.04
+            flags: LDFLAGS=-static
+          - name: linux-arm64
+            runner: ubuntu-24.04-arm
+            flags: LDFLAGS=-static
+          - name: macos-arm64
+            runner: macos-latest
+            flags: ''
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a locale with a decimal comma
+        if: runner.os == 'Linux'
+        run: sudo locale-gen de_DE.UTF-8
+      - name: Build and test
+        run: make ${{ matrix.flags }} test
+      - name: Pack
+        run: |
+          make ${{ matrix.flags }} DIST=nox-${{ matrix.name }} dist
+          tar -C build/dist -czf nox-${{ matrix.name }}.tar.gz nox-${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.name }}
+          path: nox-${{ matrix.name }}.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make zip mingw-w64-x86_64-gcc mingw-w64-x86_64-python
+      - name: Build and test
+        run: make NM=nox.exe LDFLAGS=-static test
+      # The program may only need what every Windows has.
+      - name: Check that the program needs no compiler DLL
+        run: |
+          if objdump -p nox.exe | grep -i 'DLL Name' | grep -i -E 'libgcc|libwinpthread|libstdc'; then
+            echo "nox.exe needs a DLL of the compiler"
+            exit 1
+          fi
+      - name: Pack
+        run: |
+          make NM=nox.exe LDFLAGS=-static DIST=nox-windows-x64 dist
+          cd build/dist && zip -q -r ../../nox-windows-x64.zip nox-windows-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-x64
+          path: nox-windows-x64.zip
+
+  # For Termux on a phone. Nothing of it can run here: the tests of this
+  # platform are the termux jobs of ci.yml.
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the NDK and pack
+        run: |
+          tools="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          make CC="$tools/aarch64-linux-android24-clang" AR="$tools/llvm-ar" DIST=nox-android-arm64 dist
+          file nox | grep -q 'ARM aarch64'
+          tar -C build/dist -czf nox-android-arm64.tar.gz nox-android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-android-arm64
+          path: nox-android-arm64.tar.gz
+
+  # The library as one file of C and its header (tools/amalgamate.py), for
+  # a project that would rather compile Nox than link it.
+  single:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build from one file, test and pack
+        run: |
+          make single
+          mkdir nox-single
+          cp build/single/nox.c build/single/nox.h LICENSE.txt nox-single/
+          zip -q -r nox-single.zip nox-single
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-single
+          path: nox-single.zip
+
+  release:
+    if: github.event_name == 'push'
+    needs: [unix, windows, android, single]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          version=$(sed -n 's/^#define NOX_VERSION_STRING "\(.*\)"/\1/p' include/nox.h)
+          # The part of the changelog between this version's heading and the next.
+          awk -v v="## $version " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "The tag $GITHUB_REF_NAME is not the version of include/nox.h (v$version)"
+              exit 1
+            fi
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease \
+              --title "Nox $version" --notes-file notes.md
+          else
+            {
+              echo "Nox $version, built from $GITHUB_SHA: the newest master. These files are replaced by every build."
+              echo
+              echo "- \`nox-<platform>\`: the interpreter \`nox\` (run it with no script for the REPL), the library \`libnox.a\` with its header \`nox.h\`, and the documents. \`nox-android-arm64\` is for Termux."
+              echo "- \`nox-single.zip\`: the library as one file of C, \`nox.c\`, and \`nox.h\`, to compile into a project of your own."
+              echo
+              echo "## Newest changes"
+              cat notes.md
+            } > latest.md
+            gh release delete latest --cleanup-tag --yes || true
+            gh release create latest dist/* --prerelease --target "$GITHUB_SHA" \
+              --title "Latest master ($version)" --notes-file latest.md
+          fi

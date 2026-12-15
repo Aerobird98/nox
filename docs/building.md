@@ -137,6 +137,20 @@ An installed Nox is found with `find_package(nox)`, which gives the same `nox::n
 | `NOX_INSTALL` | `ON` alone, `OFF` inside another project | Adds the install rules. |
 | `NOX_FLAGS` | empty | Build options of the library, like the makefile's: `-DNOX_FLAGS="-DNOX_STACK_MAX=4096"`. |
 
+## Releases
+
+The [releases](https://github.com/Aerobird98/nox/releases) are built by `.github/workflows/release.yml`. Every push to `master` replaces the files of the `latest` prerelease, and a tag `vX.Y.Z`, which must be the version of `include/nox.h`, makes a release of its own with that version's part of the changelog, which is kept.
+
+| File | What it holds |
+|---|---|
+| `nox-windows-x64.zip` | `nox.exe`, built with MinGW; it needs no DLL of the compiler. |
+| `nox-linux-x64.tar.gz`, `nox-linux-arm64.tar.gz` | `nox`, linked statically, so that it runs whatever C library the system has. |
+| `nox-macos-arm64.tar.gz` | `nox` for a Mac with Apple silicon. |
+| `nox-android-arm64.tar.gz` | `nox` for Termux on a phone, built with the Android NDK. |
+| `nox-single.zip` | The library as one file, `nox.c`, and `nox.h` (see [One file](#one-file)). |
+
+Each of the first four kinds also has the library `libnox.a`, its header `nox.h`, the licence and these documents: `cc game.c libnox.a -lm` links a program against it. `make DIST=name dist` gathers the same files into `build/dist/name`.
+
 ## Editors
 
 `editors/` has syntax highlighting for Visual Studio Code (a TextMate grammar, which Sublime Text and others read too), Vim and Neovim, and nano. [editors/README.md](../editors/README.md) says how to install each.
