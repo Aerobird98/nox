@@ -59,7 +59,10 @@ void folderOf(const char *path, char *out, size_t size) {
 
 bool modulePath(const char *folder, const char *name, char *out, size_t size) {
     size_t start = strlen(folder);
-    int written = snprintf(out, size, "%s%s.nox", folder, name);
+    // A folder named without its last slash gets one.
+    const char *slash = start > 0 && folder[start - 1] != '/' && folder[start - 1] != '\\' ? "/" : "";
+    int written = snprintf(out, size, "%s%s%s.nox", folder, slash, name);
+    start += strlen(slash);
     if (written < 0 || (size_t)written >= size) {
         return false;
     }

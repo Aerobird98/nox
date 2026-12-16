@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.75.0 (2026-12-16)
+
+The application's modules in the editor:
+
+- `nox --lsp` reads the documents an application gives of its modules (`initializationOptions.documents`, the VS Code setting `nox.documents`) for help and completion on their names: a row of a table a name, `` `module.name(parameters)` `` and what it does (see [editor support](editors/README.md#visual-studio-code)). The standard library's help is read from `docs/stdlib.md` the same way, which `tools/stdlib_docs.py` now puts into the server as it is
+- It finds modules written in Nox in the folders the application keeps them in (`initializationOptions.libraries`, `nox.libraries`), and checks and knows them like the program's own
+- After the name of a module the application provides and a dot, completion offers what its document says it has
+
 ## 0.74.0 (2026-12-16)
 
 Help in the editor:

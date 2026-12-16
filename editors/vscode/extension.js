@@ -1,10 +1,19 @@
 // The Nox extension: highlighting comes from the grammar; this starts the
-// language server of the nox command (nox --lsp), which marks syntax
-// errors and what `nox -c` finds while you type.
+// language server of the nox command (nox --lsp), which does the rest.
+const path = require("path");
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
 
 let client;
+
+// Paths of a setting, those written relative to the first folder of the
+// workspace made whole.
+function paths(settings, key) {
+  const folder = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
+  return (settings.get(key) || []).map((item) =>
+    path.isAbsolute(item) || !folder ? item : path.join(folder.uri.fsPath, item)
+  );
+}
 
 // Starts the server with the settings as they are now.
 function start() {
@@ -17,8 +26,14 @@ function start() {
     {
       documentSelector: [{ scheme: "file", language: "nox" }],
       // Modules the application running the scripts provides, such as a
-      // game engine's screen: known to be there, their names not judged.
-      initializationOptions: { modules: settings.get("modules") || [] },
+      // game engine's screen: known to be there, their names not judged
+      // unless a document says what they are; and the folders of its
+      // modules written in Nox.
+      initializationOptions: {
+        modules: settings.get("modules") || [],
+        documents: paths(settings, "documents"),
+        libraries: paths(settings, "libraries"),
+      },
       synchronize: {
         fileEvents: vscode.workspace.createFileSystemWatcher("**/*.nox"),
       },
@@ -26,7 +41,7 @@ function start() {
   );
   return client.start().catch((error) => {
     vscode.window.showWarningMessage(
-      `Nox: could not start "${command} --lsp" (${error.message}). Set nox.path to the nox command, version 0.74.0 or later.`
+      `Nox: could not start "${command} --lsp" (${error.message}). Set nox.path to the nox command, version 0.75.0 or later.`
     );
   });
 }
