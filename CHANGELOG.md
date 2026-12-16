@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.70.1 (2026-12-16)
+
+- Nox has an icon: the flower of the night jasmine (*Nyctanthes*, "night flower"), 24 pixels a side in the colours of Lucerna. `nox.exe` carries it on Windows, built with `make` (windres) or CMake, and the Visual Studio Code extension shows it as its own icon and beside `.nox` files (VS Code 1.64 or later). `art/icon.py` draws it and writes every form of it
+
 ## 0.70.0 (2026-12-12)
 
 Snapshots of a whole program state, for undo steps and saved games:

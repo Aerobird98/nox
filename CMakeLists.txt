@@ -82,6 +82,11 @@ if(NOX_BUILD_CLI)
     if(MSVC)
         target_compile_definitions(nox_cli PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
+    if(WIN32)
+        # The program's icon, as Windows shows it for the file.
+        enable_language(RC)
+        target_sources(nox_cli PRIVATE cli/icon.rc)
+    endif()
 endif()
 
 if(NOX_BUILD_TESTS)

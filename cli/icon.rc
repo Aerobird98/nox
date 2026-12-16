@@ -1,0 +1,2 @@
+// The icon of the Windows program (art/icon.py draws it).
+1 ICON "icon.ico"

@@ -57,6 +57,13 @@ LIB_OBJECTS := $(patsubst src/%.c,$(OBJDIR)/src/%.o,$(LIB_SOURCES))
 CLI_SOURCES := $(wildcard cli/*.c)
 CLI_OBJECTS := $(patsubst cli/%.c,$(OBJDIR)/cli/%.o,$(CLI_SOURCES))
 
+# A Windows program (a name that ends in .exe) carries the icon of Nox,
+# which windres compiles from cli/icon.rc.
+WINDRES ?= windres
+ifneq ($(filter %.exe,$(NM)),)
+CLI_OBJECTS += $(OBJDIR)/cli/icon.o
+endif
+
 # Build all targets.
 .PHONY: all
 all: $(NM)
@@ -70,6 +77,11 @@ $(OBJDIR)/src/%.o: src/%.c $(LIB_HEADERS)
 $(OBJDIR)/cli/%.o: cli/%.c include/nox.h $(wildcard cli/*.h)
 	@ $(MKDIR) $(dir $@)
 	@ $(CC) -c $(CFLAGS) -Iinclude -o $@ $<
+
+# Compile the icon of the Windows program.
+$(OBJDIR)/cli/icon.o: cli/icon.rc cli/icon.ico
+	@ $(MKDIR) $(dir $@)
+	@ $(WINDRES) -I cli -O coff -o $@ $<
 
 # Archive the static library.
 $(LIB): $(LIB_OBJECTS)

@@ -5,8 +5,11 @@
 # the two icons belong together: white petals edged in slate, an orange
 # heart. Around the flower the icon is clear.
 #
-# Writes art/icon.png. The flower can be drawn over here; run this again
-# afterwards.
+# Writes it in every form the builds need: art/icon.png, the icon of the
+# Windows program (cli/icon.ico, which cli/icon.rc puts into nox.exe) and
+# that of the Visual Studio Code extension (editors/vscode/icon.png, 8
+# times as large: the extension's own icon and that of .nox files). The
+# flower can be drawn over here; run this again afterwards.
 #
 #   python3 art/icon.py
 import os
@@ -61,8 +64,12 @@ def draw():
 
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    draw().save(os.path.join(here, "icon.png"))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    picture = draw()
+    picture.save(os.path.join(root, "art", "icon.png"))
+    icon = [picture.resize((N * times, N * times), Image.NEAREST) for times in (1, 2, 4, 8)]
+    icon[-1].save(os.path.join(root, "cli", "icon.ico"), sizes=[(image.width, image.height) for image in icon])
+    icon[-1].save(os.path.join(root, "editors", "vscode", "icon.png"))
 
 
 if __name__ == "__main__":
