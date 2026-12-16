@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  70
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.70.1"
+#define NOX_VERSION_MINOR  71
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.71.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -66,12 +66,15 @@ typedef enum NoxErrorType {
     NOX_ERROR_RUNTIME, /* A runtime error message; trace lines follow.
                           [chunk] is the kind of the error ("type",
                           "arity", ...). */
-    NOX_ERROR_TRACE    /* One line of the stack trace, innermost first:
+    NOX_ERROR_TRACE,   /* One line of the stack trace, innermost first:
                           [chunk] is the function, [line] the line and
                           [message] the script or module the function is
                           in. [line] is 0 for a function written in C,
                           which has only its name, and -1 for a "frames
                           omitted" note, which is all in [message]. */
+    NOX_ERROR_WARNING  /* Something nox_check found that looks like a
+                          mistake; [chunk] and [line] as for a compile
+                          error. Nothing else reports one. */
 } NoxErrorType;
 
 /*
@@ -208,6 +211,20 @@ NoxResult nox_eval(NoxVM *vm, const char *name, const char *source);
  * nothing is pushed.
  */
 NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
+
+/*
+ * Look for mistakes in [source] and in every module it imports (asking the
+ * loader for each), running none of them. Syntax errors are reported as
+ * usual, and as NOX_ERROR_WARNING what would only fail, or do nothing,
+ * when it ran: a variable no one declares, a name a module does not have,
+ * a module that cannot be found, modules that import each other in a
+ * circle, a local variable, function or import nothing uses, code after a
+ * return. Returns true if there was nothing to report. Open the libraries
+ * and register the modules the program runs with first: they are what a
+ * script is checked against. The check declares the script's global names
+ * in the VM, so a VM is best used for checking or for running, not both.
+ */
+bool nox_check(NoxVM *vm, const char *name, const char *source);
 
 /*
  * Call the function at index -(argc + 1) with the [argc] values above it.

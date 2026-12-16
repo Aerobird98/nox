@@ -28,6 +28,7 @@ static void writeError(NoxVM *vm, NoxErrorType type, const char *chunk, int line
         case NOX_ERROR_SYNTAX: printf("!syntax %d: %s\n", line, message); break;
         case NOX_ERROR_RUNTIME: printf("!error %s\n", message); break;
         case NOX_ERROR_TRACE: printf("!trace %s\n", message); break;
+        case NOX_ERROR_WARNING: printf("!warning %d: %s\n", line, message); break;
     }
 }
 

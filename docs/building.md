@@ -88,16 +88,38 @@ Given the path of a script, it runs the script. Scripts are usually stored in pl
 nox greet.nox Ada "Grace Hopper"     # os.args is ["Ada", "Grace Hopper"]
 ```
 
-The command has four options, each with a short and a long form:
+The command has five options, each with a short and a long form:
 
 | Option | Does |
 | --- | --- |
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
+| `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
 | `-h`, `--help` | Prints a summary of all this. |
 | `--` | Says that the next argument is the script, even if its name starts with a dash. |
 
 When the script ends, the command ends with a code other programs can read: the number the script returned from its top level (`return 3;`, from 0 to 255; a number outside of that is 1), or 0 if it returned none. A syntax error ends it with 65, an error while running with 70, a file that cannot be read with 74 and a wrong option with 64.
+
+### Checking a program without running it
+
+`nox -c main.nox` compiles the script and every module it imports, runs none of them, and reports what would only fail, or do nothing, once it ran:
+
+```
+line 9 in 'main': Module 'shapes' has no 'aera'.
+line 12 in 'main': Undefined variable 'scroe'.
+line 2 in 'main': Cannot find module 'shape'.
+line 1 in 'b': Cyclic import of module 'a'.
+line 5 in 'shapes': 'spare' is never used.
+line 7 in 'main': Unreachable code after 'return'.
+```
+
+- A name read from a module that does not have it. For a module of the program, that is a key missing from the map it returns, when it returns one written out (`return [area = area, sides = 4];`) and nothing assigns the name to it; for a built-in module, a name it does not hold.
+- A global variable that nothing declares, the built-in names and the globals of the host aside.
+- A module that cannot be found, and modules that import each other, at their top level, in a circle.
+- A local variable, function, class or import that nothing uses. A parameter, a loop variable and a name that starts with an underscore (`_unused`) are never reported. The top level of the main script is global, so its names are not either: another script may use them.
+- Code after a `return`, `break` or `continue` in the same block.
+
+It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a build. An application with modules of its own (a game engine, say) checks with `nox_check` from C, after it has registered them.
 
 ## One file
 

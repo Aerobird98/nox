@@ -1421,6 +1421,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->poolBlocks = NULL;
     noxFreePools(vm);  // No blocks yet: this only sets the pools up.
     vm->compiler = NULL;
+    vm->check = NULL;
     vm->objects = NULL;
     vm->bytesAllocated = 0;
     vm->nextGC = NOX_GC_MIN_HEAP;

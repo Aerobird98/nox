@@ -43,6 +43,9 @@ static void captureError(NoxVM *vm, NoxErrorType type, const char *chunk, int li
         case NOX_ERROR_SYNTAX:
             snprintf(buffer, sizeof(buffer), "[syntax %s:%d] %s\n", chunk, line, message);
             break;
+        case NOX_ERROR_WARNING:
+            snprintf(buffer, sizeof(buffer), "[warning %s:%d] %s\n", chunk, line, message);
+            break;
         case NOX_ERROR_RUNTIME:
             snprintf(buffer, sizeof(buffer), "[runtime] %s\n", message);
             break;
@@ -1439,6 +1442,137 @@ static void testStandardLibrary(void) {
     nox_free(vm);
 }
 
+/* nox_check */
+
+static int checkLoads = 0;
+
+static bool checkLoader(NoxVM *vm, const char *name) {
+    checkLoads++;
+    if (strcmp(name, "shapes") == 0) {
+        nox_push_string(vm,
+                        "import math;\n"
+                        "fun area(w, h) { return w * h; }\n"
+                        "return [area = area, tau = math.pi * 2];\n");
+        return true;
+    }
+    if (strcmp(name, "a") == 0) {
+        nox_push_string(vm, "import b;\nreturn [b = b];\n");
+        return true;
+    }
+    if (strcmp(name, "b") == 0) {
+        nox_push_string(vm, "import a;\nreturn [a = a];\n");
+        return true;
+    }
+    if (strcmp(name, "later") == 0) {
+        // Imported inside a function: runs only when it is called, so no circle.
+        nox_push_string(vm, "fun get() { import back; return back; }\nreturn [get = get];\n");
+        return true;
+    }
+    if (strcmp(name, "back") == 0) {
+        nox_push_string(vm, "import later;\nreturn [later = later];\n");
+        return true;
+    }
+    if (strcmp(name, "broken") == 0) {
+        nox_push_string(vm, "return [;\n");
+        return true;
+    }
+    if (strcmp(name, "refuse") == 0) {
+        return nox_error(vm, "Not allowed");
+    }
+    return false;
+}
+
+static NoxVM *newCheckVM(void) {
+    output[0] = '\0';
+    errors[0] = '\0';
+    checkLoads = 0;
+
+    NoxConfig config;
+    nox_init_config(&config);
+    config.reallocate = countingReallocate;
+    config.write = captureWrite;
+    config.error = captureError;
+    config.userData = &liveAllocations;
+    config.load = checkLoader;
+
+    NoxVM *vm = nox_new(&config);
+    nox_open_libs(vm);
+    return vm;
+}
+
+static void testCheck(void) {
+    // A clean program: nothing is reported and nothing runs.
+    NoxVM *vm = newCheckVM();
+    CHECK(nox_check(vm, "main", "import shapes;\nprint(shapes.area(2, 3), shapes.tau);\n") ||
+          (printf("%s", errors), false));
+    CHECK(strcmp(output, "") == 0);
+    CHECK(checkLoads == 1);
+    nox_free(vm);
+
+    // Every kind of finding, each where it is.
+    vm = newCheckVM();
+    const char *script =
+        "import shapes;\n"                             // 1
+        "import missing;\n"                            // 2
+        "import string;\n"                             // 3
+        "fun f(a, _b) {\n"                             // 4
+        "  var spare = 1;\n"                           // 5
+        "  var _quiet = 2;\n"                          // 6
+        "  return a;\n"                                // 7
+        "  print(a);\n"                                // 8
+        "}\n"                                          // 9
+        "print(shapes.aera(1), string.uper(\"x\"));\n"  // 10
+        "print(nobody, f(1));\n"                       // 11
+        "for i in 0..2 { continue; print(i); }\n"      // 12
+        "import a;\n";                                 // 13
+    CHECK(!nox_check(vm, "main", script));
+    CHECK(strcmp(output, "") == 0);
+    CHECK(strstr(errors, "[warning main:2] Cannot find module 'missing'.") != NULL);
+    CHECK(strstr(errors, "[warning main:5] 'spare' is never used.") != NULL);
+    CHECK(strstr(errors, "_quiet") == NULL && strstr(errors, "_b") == NULL);
+    CHECK(strstr(errors, "[warning main:8] Unreachable code after 'return'.") != NULL);
+    CHECK(strstr(errors, "[warning main:10] Module 'shapes' has no 'aera'.") != NULL);
+    CHECK(strstr(errors, "[warning main:10] Module 'string' has no 'uper'.") != NULL);
+    CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
+    CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
+    CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
+    nox_free(vm);
+
+    // Syntax errors are reported as such, in a module too; a module that
+    // could not be compiled is not asked for names.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main", "import broken;\nprint(broken.x);\n"));
+    CHECK(strstr(errors, "[syntax broken:1]") != NULL);
+    CHECK(strstr(errors, "has no") == NULL);
+    nox_free(vm);
+
+    // A loader's error means the module cannot be found; nothing is left pending.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main", "import refuse;\nprint(refuse);\n"));
+    CHECK(strstr(errors, "Cannot find module 'refuse'.") != NULL);
+    CHECK(!nox_has_error(vm));
+    nox_free(vm);
+
+    // An import inside a function closes no circle; a name assigned to a
+    // module, or a module that is not a map written out, is not judged.
+    vm = newCheckVM();
+    CHECK(nox_check(vm, "main",
+                    "import later;\n"
+                    "import shapes;\n"
+                    "shapes.extra = 1;\n"
+                    "print(later.get, shapes.extra);\n") ||
+          (printf("%s", errors), false));
+    nox_free(vm);
+
+    // The globals a host defines, and a script's own, are known.
+    vm = newCheckVM();
+    nox_push_number(vm, 1);
+    nox_set_global(vm, "hostValue");
+    CHECK(nox_check(vm, "main", "print(hostValue, mine);\nvar mine = 2;\nfun g() { return mine; }\nprint(g);\n") ||
+          (printf("%s", errors), false));
+    nox_free(vm);
+}
+
 static void testLoad(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2364,6 +2498,7 @@ int main(void) {
     testCollections();
     testTryCatch();
     testImport();
+    testCheck();
     testStandardLibrary();
     testLoad();
     testRanges();

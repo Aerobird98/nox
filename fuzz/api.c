@@ -333,6 +333,7 @@ enum {
     CALL_GLOBAL,
     CALL_EVAL,
     CALL_LOAD_AND_CALL,
+    CALL_CHECK,
     CALL_CALL,
     CALL_NESTED,
     CALL_CLOSURE,
@@ -628,6 +629,13 @@ static void runCalls(NoxVM *vm, Model *model, int depth, int budget) {
                 NoxResult result = nox_call(vm, 0);
                 modelPop(model, 1);
                 if (result == NOX_OK) modelPushActual(vm, model);
+                break;
+            }
+            case CALL_CHECK: {
+                // Compiles and leaves the stack as it was, whatever it finds.
+                const char *script = scripts[nextBelow(SCRIPT_COUNT)];
+                if (trace) fprintf(stderr, "%*s  check %s\n", depth * 2, "", script);
+                nox_check(vm, "fuzz", script);
                 break;
             }
             case CALL_CALL: {

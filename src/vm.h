@@ -110,6 +110,7 @@ struct NoxVM {
     NoxConfig config;
 
     Compiler *compiler;
+    struct sCheck *check;  // What nox_check is finding out, while it does.
 
     CallFrame *frames;
     int frameCount;

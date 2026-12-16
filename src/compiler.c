@@ -1,5 +1,6 @@
 #include "compiler.h"
 
+#include "check.h"
 #include "lexer.h"
 #include "memory.h"
 #include "number.h"
@@ -38,6 +39,11 @@ typedef struct sLocal {
     bool isUpvalue;
     int info;  // Its entry in the chunk's debug information, or -1.
     bool isConstant;  // Declared with `def`: cannot be assigned to.
+    // For nox_check: whether anything uses it, whether it is worth saying
+    // if nothing does, and which module an import bound it to (or -1).
+    bool isUsed;
+    bool isReported;
+    int import;
 } Local;
 
 typedef struct sUpvalue {
@@ -634,6 +640,9 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     local->isUpvalue = false;
     local->info = -1;
     local->isConstant = false;
+    local->isUsed = false;
+    local->isReported = false;
+    local->import = -1;
     local->identifier.chars = "";
     local->identifier.length = 0;
 }
@@ -679,6 +688,25 @@ static void closeDefers(Compiler *compiler, int depth, bool reachable) {
     }
 }
 
+// Tells a check about a variable that goes out of scope unused. A name
+// that starts with an underscore says it is meant to be.
+static void checkUnused(Compiler *compiler, Local *local) {
+    if (compiler->vm->check == NULL || local->isUsed || !local->isReported || compiler->parser->hadError ||
+        local->identifier.chars[0] == '_') {
+        return;
+    }
+    noxCheckWarn(compiler->vm, local->identifier.line, "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
+}
+
+// The variable a declaration has just made is one a check reports if
+// nothing uses it. (A parameter or a loop variable is not: its place is
+// what gives it its value.)
+static void reportIfUnused(Compiler *compiler) {
+    if (compiler->scopeDepth > 0 && compiler->localCount > 0) {
+        compiler->locals[compiler->localCount - 1].isReported = true;
+    }
+}
+
 static ObjFunction *closeCompiler(Compiler *compiler) {
     ObjFunction *function = compiler->function;
 
@@ -697,6 +725,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
         if (compiler->locals[i].info >= 0) {
             function->chunk.locals[compiler->locals[i].info].end = function->chunk.code.count;
         }
+        checkUnused(compiler, &compiler->locals[i]);
     }
 
 #ifdef DEBUG_PRINT_CODE
@@ -741,6 +770,7 @@ static void closeScope(Compiler *compiler) {
             Chunk *chunk = &compiler->function->chunk;
             chunk->locals[compiler->locals[compiler->localCount - 1].info].end = chunk->code.count;
         }
+        checkUnused(compiler, &compiler->locals[compiler->localCount - 1]);
         if (compiler->locals[compiler->localCount - 1].isUpvalue) {
             emitOp(compiler, OP_CLOSE_UPVALUE);
         } else {
@@ -880,6 +910,9 @@ static void addLocal(Compiler *compiler, Token identifier) {
     local->isUpvalue = false;
     local->info = -1;
     local->isConstant = false;
+    local->isUsed = false;
+    local->isReported = false;
+    local->import = -1;
     local->identifier = identifier;
 }
 
@@ -952,6 +985,7 @@ static int resolveLocal(Compiler *compiler, Token *identifier) {
             if (local->depth == -1) {
                 syntaxError(compiler->parser, "Cannot resolve variable");
             }
+            local->isUsed = true;
             return i;
         }
     }
@@ -977,6 +1011,50 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
     }
 
     return -1;
+}
+
+static bool isKeyword(Token token);
+
+// For a check: where it is kept which module an import bound the variable
+// [name] to, found the way the variable itself is. NULL for a variable
+// that is neither a local of some function around nor a global.
+static int *importOf(Compiler *compiler, Token *name, int global) {
+    for (Compiler *at = compiler; at != NULL; at = at->enclosing) {
+        for (int i = at->localCount - 1; i >= 0; i--) {
+            if (identifiersEqual(name, &at->locals[i].identifier)) {
+                return &at->locals[i].import;
+            }
+        }
+    }
+    return global >= 0 ? noxCheckGlobalImport(compiler->vm, global) : NULL;
+}
+
+// Tells a check what the use of the variable [name] that is being compiled
+// says: `name.field` of a module is a field the module should have.
+static void checkUse(Compiler *compiler, Token *name, int global, bool assigned) {
+    Parser *parser = compiler->parser;
+    if (global >= 0) {
+        noxCheckGlobalUse(compiler->vm, global, name->line);
+    }
+
+    int *import = importOf(compiler, name, global);
+    if (import == NULL || *import < 0) {
+        return;
+    }
+    if (assigned) {
+        *import = -1;  // It is some other value from here on.
+        return;
+    }
+    if (!check(parser, TOKEN_DOT)) {
+        return;
+    }
+
+    Lexer lexer = *parser->lexer;
+    Token field = noxLexToken(&lexer);
+    Token after = noxLexToken(&lexer);
+    if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
+        noxCheckMember(compiler->vm, *import, field.chars, field.length, field.line, after.type == TOKEN_EQUAL);
+    }
 }
 
 static void variableLiteral(Compiler *compiler, bool canAssign) {
@@ -1011,6 +1089,10 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         } else if (isGlobal) {
             compiler->vm->globalAssigned.values[arg] = 1;
         }
+    }
+    if (compiler->vm->check != NULL) {
+        checkUse(compiler, &name, isGlobal ? arg : -1,
+                 canAssign && (isStoreTarget(compiler) || check(compiler->parser, TOKEN_EQUAL)));
     }
 
     int compoundOp;
@@ -2729,9 +2811,68 @@ static bool returnsSeveral(Parser *parser) {
     }
 }
 
+// For a check: tells it what the module being compiled returns here, if
+// that is plain to see: nothing, or a map written out with names for keys,
+// `return [area = area, sides = 4];`. Looks ahead and consumes nothing.
+static void checkReturn(Compiler *compiler) {
+    VM *vm = compiler->vm;
+    Lexer lexer = *compiler->parser->lexer;
+    Token token = compiler->parser->current;
+    // A return inside a block is one of several ways the module may end.
+    if (compiler->scopeDepth != 1 || token.type != TOKEN_LEFT_BRACKET) {
+        noxCheckReturn(vm, token.type == TOKEN_SEMICOLON && compiler->scopeDepth == 1);
+        return;
+    }
+
+    token = noxLexToken(&lexer);
+    bool known = true;
+    if (token.type == TOKEN_EQUAL) {
+        token = noxLexToken(&lexer);  // [=], the empty map.
+    } else {
+        while (known) {
+            Token key = token;
+            known = (key.type == TOKEN_IDENTIFIER || isKeyword(key)) && noxLexToken(&lexer).type == TOKEN_EQUAL;
+            if (!known) {
+                break;
+            }
+            noxCheckExport(vm, key.chars, key.length);
+
+            // Past the value, to the comma or the bracket that ends it.
+            int depth = 0;
+            for (;;) {
+                token = noxLexToken(&lexer);
+                depth += interpolationNesting(token);
+                if (token.type == TOKEN_LEFT_PAREN || token.type == TOKEN_LEFT_BRACKET || token.type == TOKEN_LEFT_BRACE) {
+                    depth++;
+                } else if (token.type == TOKEN_RIGHT_PAREN || token.type == TOKEN_RIGHT_BRACKET || token.type == TOKEN_RIGHT_BRACE) {
+                    if (--depth < 0) {
+                        break;
+                    }
+                } else if (token.type == TOKEN_EOF || token.type == TOKEN_ERROR || (token.type == TOKEN_COMMA && depth == 0)) {
+                    break;
+                }
+            }
+            if (token.type != TOKEN_COMMA) {
+                break;
+            }
+            token = noxLexToken(&lexer);
+            if (token.type == TOKEN_RIGHT_BRACKET) {
+                break;  // A trailing comma.
+            }
+        }
+    }
+
+    // Anything after the map makes the value something else: `[...].x`.
+    known = known && token.type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_SEMICOLON;
+    noxCheckReturn(vm, known);
+}
+
 static void returnStmt(Compiler *compiler) {
     if (compiler->isDefer) {
         syntaxError(compiler->parser, "Cannot return from a defer block");
+    }
+    if (compiler->vm->check != NULL && compiler->enclosing == NULL && noxCheckIsModule(compiler->vm)) {
+        checkReturn(compiler);
     }
     if (match(compiler->parser, TOKEN_SEMICOLON)) {
         emitReturn(compiler);
@@ -3289,6 +3430,11 @@ static void importStmt(Compiler *compiler) {
 
     uint16_t module = makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, path, length)));
     uint16_t global = declareVariable(compiler, &name);
+    if (compiler->vm->check != NULL && !parser->hadError) {
+        int unit = noxCheckImport(compiler->vm, path, length, name.line, compiler->enclosing == NULL);
+        *importOf(compiler, &name, compiler->scopeDepth == 0 ? global : -1) = unit;
+        reportIfUnused(compiler);
+    }
 
     emitOp(compiler, OP_IMPORT);
     emitShort(compiler, module);
@@ -3339,6 +3485,7 @@ static void declarationStmt(Compiler *compiler, bool isConstant) {
         }
         names[count] = parser->previous;
         globals[count] = declareVariable(compiler, &names[count]);
+        reportIfUnused(compiler);
 
         if (isConstant && compiler->scopeDepth > 0) {
             compiler->locals[compiler->localCount - 1].isConstant = true;
@@ -3621,6 +3768,7 @@ static void funLiteral(Compiler *compiler, bool canAssign) {
 static void funStmt(Compiler *compiler) {
     consume(compiler->parser, TOKEN_IDENTIFIER, "Expect identifier");
     uint16_t global = declareVariable(compiler, &compiler->parser->previous);
+    reportIfUnused(compiler);
     initializeVariable(compiler);
 
     function(compiler, noxCopyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length));
@@ -3749,6 +3897,7 @@ static void classStmt(Compiler *compiler) {
     Token name = parser->previous;
     uint16_t nameConstant = makeIdentifierConstant(compiler, &name);
     uint16_t global = declareVariable(compiler, &name);
+    reportIfUnused(compiler);
 
     emitOp(compiler, OP_CLASS);
     emitShort(compiler, nameConstant);
@@ -3898,10 +4047,19 @@ static void tryStmt(Compiler *compiler) {
 static void statementBody(Compiler *compiler);
 
 static void statement(Compiler *compiler) {
-    if (enterNesting(compiler->parser, 1)) {
+    Parser *parser = compiler->parser;
+    Token first = parser->current;
+    if (enterNesting(parser, 1)) {
         statementBody(compiler);
     }
-    leaveNesting(compiler->parser, 1);
+    leaveNesting(parser, 1);
+
+    // For a check: what follows a statement that always leaves is never run.
+    if (compiler->vm->check != NULL && !parser->hadError &&
+        (first.type == TOKEN_RETURN || first.type == TOKEN_BREAK || first.type == TOKEN_CONTINUE) &&
+        !check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
+        noxCheckWarn(compiler->vm, parser->current.line, "Unreachable code after '%.*s'.", first.length, first.chars);
+    }
 }
 
 static void statementBody(Compiler *compiler) {
