@@ -2055,6 +2055,13 @@ static void testProfile(void) {
     nox_free(vm);
 }
 
+static char said[256];
+
+static void sayElsewhere(NoxVM *vm, const char *text, void *data) {
+    (void)vm, (void)data;
+    snprintf(said + strlen(said), sizeof(said) - strlen(said), "%s", text);
+}
+
 // The commands a test gives the debugger, one per call, NULL ending them.
 static const char *const *debugCommands;
 
@@ -2081,8 +2088,9 @@ static void testDebugger(void) {
         NULL,
     };
     debugCommands = commands;
-    CHECK(nox_debug_attach(vm, readCommand, &reads));
-    CHECK(!nox_debug_attach(vm, readCommand, &reads));
+    NoxDebugIO io = {readCommand, NULL, &reads};
+    CHECK(nox_debug_attach(vm, &io));
+    CHECK(!nox_debug_attach(vm, &io));
     CHECK(!nox_profile_start(vm));  // They share the hook.
     CHECK(nox_eval(vm, "d",
                    "import debug;\n"
@@ -2106,7 +2114,7 @@ static void testDebugger(void) {
     CHECK(nox_get_top(vm) == 0);
 
     // Detached, debug.break() does nothing and the profiler may run.
-    CHECK(nox_debug_attach(vm, NULL, NULL));
+    CHECK(nox_debug_attach(vm, NULL));
     CHECK(nox_eval(vm, "e", "import debug; debug.break(); print(debug.trace());") == NOX_OK);
     CHECK(strstr(output, "top level of e, line 1\n") != NULL);
     CHECK(reads == 13);
@@ -2116,10 +2124,15 @@ static void testDebugger(void) {
 
     // The end of the commands lets the script run on; a VM that ends with
     // a debugger attached frees it.
+    // What it says may go elsewhere than the script's output.
     debugCommands = commands + 13;
-    CHECK(nox_debug_attach(vm, readCommand, &reads));
+    io.write = sayElsewhere;
+    said[0] = '\0';
+    CHECK(nox_debug_attach(vm, &io));
     CHECK(nox_eval(vm, "f", "var x = 1;\nprint(\"ran\", x);") == NOX_OK);
     CHECK(strstr(output, "ran 1") != NULL);
+    CHECK(strcmp(said, "Stepped to top level of f, line 1\n") == 0);
+    CHECK(strstr(output, "top level of f") == NULL);
     nox_free(vm);
 }
 

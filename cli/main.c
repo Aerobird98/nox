@@ -104,7 +104,8 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
         if (mode == FILE_PROFILE) {
             nox_profile_start(vm);
         } else if (mode == FILE_DEBUG) {
-            nox_debug_attach(vm, readDebugCommand, NULL);
+            NoxDebugIO io = {readDebugCommand, NULL, NULL};
+            nox_debug_attach(vm, &io);
         }
         code = runSource(vm, name, source);
         if (mode == FILE_PROFILE && nox_profile_stop(vm, 0)) {

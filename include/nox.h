@@ -606,16 +606,22 @@ bool nox_profile_stop(NoxVM *vm, int rows);
  * nox_debug_attach turns debug mode on and attaches it; load the scripts
  * after it. It stops the script at the first line it runs, at breakpoints
  * and where a script calls debug.break() (which does nothing without a
- * debugger), says where with nox_print and calls [read] for a line of
- * commands (help lists them) until one lets the script go on. [read] puts
- * the line into [line], at most [size] bytes with the terminating zero, and
- * returns false when there are no more, which lets the script run on. A
- * NULL [read] detaches the debugger and puts debug mode back. Returns false
- * if a debugger is attached already or a profile runs: they share the hook,
- * which the debugger takes while it has something to stop at.
+ * debugger), says where and calls [read] of [io] for a line of commands
+ * (help lists them) until one lets the script go on. [read] puts the line
+ * into [line], at most [size] bytes with the terminating zero, and returns
+ * false when there are no more, which lets the script run on. What the
+ * debugger says goes to [write], or through nox_print when it is NULL;
+ * [data] is passed to both. A NULL [io] detaches the debugger and puts debug
+ * mode back. Returns false if a debugger is attached already or a profile
+ * runs: they share the hook, which the debugger takes while it has
+ * something to stop at.
  */
-typedef bool (*NoxDebugReadFn)(NoxVM *vm, char *line, size_t size, void *data);
-bool nox_debug_attach(NoxVM *vm, NoxDebugReadFn read, void *data);
+typedef struct NoxDebugIO {
+    bool (*read)(NoxVM *vm, char *line, size_t size, void *data);
+    void (*write)(NoxVM *vm, const char *text, void *data);
+    void *data;
+} NoxDebugIO;
+bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with

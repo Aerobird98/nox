@@ -173,11 +173,11 @@ h = 2
 | `locals`, `l` | The local variables there and their values. |
 | `print NAME`, `p NAME` | A variable there, or a global. |
 | `break [MODULE:]LINE`, `b` | Stops at that line, in the module looked at when none is named; alone it lists the breakpoints. |
-| `delete N`, `d N` | Removes breakpoint N. |
+| `delete [N]`, `d` | Removes breakpoint N, or all of them. |
 | `quit`, `q` | Stops the script with an error of kind `"interrupt"`. |
 | `help`, `h` | Lists these. |
 
-An empty line does the last command again, and the end of the input lets the script run on. The scripts run in debug mode, so a little slower; between stops, with no breakpoint set, as fast as ever in it. An application debugs its scripts with `nox_debug_attach`, giving it a function that reads the commands.
+An empty line does the last command again, and the end of the input lets the script run on. The scripts run in debug mode, so a little slower; between stops, with no breakpoint set, as fast as ever in it. An application debugs its scripts with `nox_debug_attach`, giving it a function that reads the commands and one that writes what it says.
 
 ## One file
 

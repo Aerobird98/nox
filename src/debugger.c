@@ -3,7 +3,8 @@
    whoever debugs (a terminal, an editor); it stops the script at its first
    line, at the breakpoints set and where the script calls debug.break(),
    and lets them look at the stack and the variables and walk on a line or
-   a function at a time. What it says goes out through nox_print.
+   a function at a time. What it says goes to the host's write function,
+   or through nox_print.
 
    Written on the public API, the hook of nox_set_hook above all, but for
    its state, which hangs on the VM like the profiler's: the hook is called
@@ -35,8 +36,7 @@ typedef struct {
 } Breakpoint;
 
 struct sDebugger {
-    NoxDebugReadFn read;
-    void *data;
+    NoxDebugIO io;
     bool debugWas;  // Debug mode before the debugger turned it on.
     Going going;
     int depth;      // The depth GO_NEXT and GO_OUT measure against.
@@ -52,7 +52,12 @@ static void say(NoxVM *vm, const char *format, ...) {
     va_start(args, format);
     vsnprintf(text, sizeof(text), format, args);
     va_end(args);
-    nox_print(vm, text);
+    const NoxDebugIO *io = &vm->debugger->io;
+    if (io->write != NULL) {
+        io->write(vm, text, io->data);
+    } else {
+        nox_print(vm, text);
+    }
 }
 
 // How many functions are running.
@@ -235,8 +240,13 @@ static bool commandBreak(NoxVM *vm, Debugger *debugger, const char *argument) {
     return false;
 }
 
-// delete N: removes breakpoint N of the list.
+// delete N: removes breakpoint N of the list; alone, all of them.
 static bool commandDelete(NoxVM *vm, Debugger *debugger, const char *argument) {
+    if (*argument == '\0') {
+        debugger->breakpointCount = 0;
+        listBreakpoints(vm, debugger);
+        return false;
+    }
     int number = atoi(argument);
     if (number < 1 || number > debugger->breakpointCount) {
         say(vm, "There is no breakpoint %s.\n", argument);
@@ -272,7 +282,7 @@ static const struct {
     {"locals", "l", commandLocals, "the local variables there"},
     {"print", "p", commandPrint, "print NAME: a variable there, or a global"},
     {"break", "b", commandBreak, "break [MODULE:]LINE: stop there; alone: list them"},
-    {"delete", "d", commandDelete, "delete N: remove breakpoint N"},
+    {"delete", "d", commandDelete, "delete [N]: remove breakpoint N, or all"},
     {"quit", "q", commandQuit, "stop the script with an error"},
     {"help", "h", commandHelp, "this"},
 };
@@ -321,7 +331,7 @@ static void stop(NoxVM *vm, Debugger *debugger, const char *why) {
     char line[LINE_SIZE];
     char *last = debugger->last;
     for (;;) {
-        if (!debugger->read(vm, line, sizeof(line), debugger->data)) {
+        if (!debugger->io.read(vm, line, sizeof(line), debugger->io.data)) {
             goOn(debugger, GO_ON, 0);  // No more commands: the script runs on.
             break;
         }
@@ -374,8 +384,8 @@ static void debugHook(NoxVM *vm, int event, int line) {
     }
 }
 
-bool nox_debug_attach(NoxVM *vm, NoxDebugReadFn read, void *data) {
-    if (read == NULL) {
+bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io) {
+    if (io == NULL || io->read == NULL) {
         Debugger *debugger = vm->debugger;
         if (debugger != NULL) {
             nox_set_hook(vm, NULL, 0);
@@ -389,8 +399,7 @@ bool nox_debug_attach(NoxVM *vm, NoxDebugReadFn read, void *data) {
     }
     Debugger *debugger = (Debugger *)noxRawReallocate(vm, NULL, sizeof(Debugger));
     memset(debugger, 0, sizeof(Debugger));
-    debugger->read = read;
-    debugger->data = data;
+    debugger->io = *io;
     debugger->debugWas = vm->debugMarks;
     debugger->going = GO_STEP;  // Stops at the first line it sees.
     vm->debugger = debugger;
