@@ -1,0 +1,33 @@
+// A target that its parse runs past (broken code) stops at its comma.
+// Before, each statement compiled the rest of the source twice, so
+// these lines took seconds each to report.
+a, fun \ (s) { s; }, b = 1; // Expect syntax error: Expect left paren '(' after identifier near '\'.
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1;
+a, fun \ (s) { s; }, b = 1; // Expect syntax error: line 33 in 'broken_target': Unterminated block near end.

@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.72.1 (2026-12-16)
+
+- Broken code with several `a, b = ...` statements whose targets do not end where they should no longer takes seconds or longer to report: each such statement compiled the rest of the source again, so the time doubled with every one (found by the fuzzer)
+
 ## 0.72.0 (2026-12-16)
 
 Errors marked in the editor as you type:
