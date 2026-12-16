@@ -432,23 +432,23 @@ bool noxCheck(VM *vm, const char *name, const char *source) {
         vm->memoryFailed = !noxAcquireReserve(vm);
     }
 
-    Check check;
-    memset(&check, 0, sizeof(Check));
-    check.firstCompilation = vm->compilations + 1;
-    vm->check = &check;
+    Check *check = ALLOCATE(vm, Check);
+    memset(check, 0, sizeof(Check));
+    check->firstCompilation = vm->compilations + 1;
+    vm->check = check;
 
     addUnit(vm, name, (int)strlen(name), UNIT_WAITING);
     compileUnit(vm, 0, source);
 
     // Compiling a module may add the modules it imports to the end.
-    for (int i = 1; i < check.unitCount; i++) {
-        if (check.units[i].state != UNIT_WAITING) {
+    for (int i = 1; i < check->unitCount; i++) {
+        if (check->units[i].state != UNIT_WAITING) {
             continue;
         }
 
-        if (!pushSource(vm, check.units[i].name.chars)) {
-            check.units[i].state = UNIT_FAILED;
-            report(vm, check.units[i].importer, check.units[i].importLine, "Cannot find module '%s'.", check.units[i].name.chars);
+        if (!pushSource(vm, check->units[i].name.chars)) {
+            check->units[i].state = UNIT_FAILED;
+            report(vm, check->units[i].importer, check->units[i].importLine, "Cannot find module '%s'.", check->units[i].name.chars);
             continue;
         }
         // The source stays on the stack while it is compiled.
@@ -458,8 +458,9 @@ bool noxCheck(VM *vm, const char *name, const char *source) {
 
     reportProgram(vm);
 
-    bool clean = check.findings == 0;
-    freeCheck(vm, &check);
+    bool clean = check->findings == 0;
+    freeCheck(vm, check);
+    FREE(vm, Check, check);
     vm->check = NULL;
     if (vm->nativeDepth == 0 && vm->memoryFailed) {
         vm->memoryFailed = false;
