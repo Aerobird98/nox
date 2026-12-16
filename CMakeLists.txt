@@ -73,7 +73,7 @@ if(NOX_MATH_LIBRARY)
 endif()
 
 if(NOX_BUILD_CLI)
-    add_executable(nox_cli cli/main.c cli/line.c)
+    add_executable(nox_cli cli/main.c cli/line.c cli/host.c cli/lsp.c)
     target_link_libraries(nox_cli PRIVATE nox)
     set_target_properties(nox_cli PROPERTIES
         OUTPUT_NAME nox
@@ -135,6 +135,9 @@ if(NOX_BUILD_TESTS)
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
         add_test(NAME commands
             COMMAND Python3::Interpreter tools/test_cli.py $<TARGET_FILE:nox_cli>
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+        add_test(NAME language_server
+            COMMAND Python3::Interpreter tools/test_lsp.py $<TARGET_FILE:nox_cli>
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
         if(UNIX)
             add_test(NAME repl

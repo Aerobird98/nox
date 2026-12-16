@@ -37,25 +37,25 @@ typedef struct sName {
 typedef struct sMember {
     int unit;  // The module.
     Name field;
-    int line;
+    CheckPlace place;
     bool isWrite;
 } Member;
 
 typedef struct sGlobalUse {
     int slot;
-    int line;
+    CheckPlace place;
 } GlobalUse;
 
 typedef struct sImport {
     int unit;
-    int line;
+    CheckPlace place;
 } Import;
 
 // A script of the program: the one being checked, or a module.
 typedef struct sUnit {
     Name name;
     UnitState state;
-    int importLine;  // Where it was first imported, and by which unit.
+    CheckPlace imported;  // Where it was first imported, and by which unit.
     int importer;
 
     // The keys of the map it returns, if that is what it does.
@@ -112,7 +112,7 @@ static bool nameIs(Name *name, const char *chars, int length) {
     return name->length == length && memcmp(name->chars, chars, (size_t)length) == 0;
 }
 
-static void report(VM *vm, int unit, int line, const char *format, ...) {
+static void report(VM *vm, int unit, CheckPlace place, const char *format, ...) {
     char buffer[512];
     va_list args;
     va_start(args, format);
@@ -120,17 +120,22 @@ static void report(VM *vm, int unit, int line, const char *format, ...) {
     va_end(args);
 
     vm->check->findings++;
-    vm->config.error(vm, NOX_ERROR_WARNING, vm->check->units[unit].name.chars, line, buffer);
+    // nox_error_span tells the callback where.
+    vm->errorOffset = place.offset;
+    vm->errorLength = place.length;
+    vm->config.error(vm, NOX_ERROR_WARNING, vm->check->units[unit].name.chars, place.line, buffer);
+    vm->errorOffset = -1;
+    vm->errorLength = 0;
 }
 
-void noxCheckWarn(VM *vm, int line, const char *format, ...) {
+void noxCheckWarn(VM *vm, CheckPlace place, const char *format, ...) {
     char buffer[512];
     va_list args;
     va_start(args, format);
     vsnprintf(buffer, sizeof(buffer), format, args);
     va_end(args);
 
-    report(vm, vm->check->current, line, "%s", buffer);
+    report(vm, vm->check->current, place, "%s", buffer);
 }
 
 static int addUnit(VM *vm, const char *name, int length, UnitState state) {
@@ -149,7 +154,7 @@ static int addUnit(VM *vm, const char *name, int length, UnitState state) {
     return check->unitCount++;
 }
 
-int noxCheckImport(VM *vm, const char *path, int length, int line, bool topLevel) {
+int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel) {
     Check *check = vm->check;
     int found = -1;
     // The script being checked is the first unit, and no module: it cannot
@@ -164,7 +169,7 @@ int noxCheckImport(VM *vm, const char *path, int length, int line, bool topLevel
         Value value;
         bool builtIn = noxTableGet(&vm->modules, noxCopyString(vm, path, length), &value);
         found = addUnit(vm, path, length, builtIn ? UNIT_BUILT_IN : UNIT_WAITING);
-        check->units[found].importLine = line;
+        check->units[found].imported = place;
         check->units[found].importer = check->current;
     }
 
@@ -176,7 +181,7 @@ int noxCheckImport(VM *vm, const char *path, int length, int line, bool topLevel
             unit->importCapacity = capacity;
         }
         unit->imports[unit->importCount].unit = found;
-        unit->imports[unit->importCount].line = line;
+        unit->imports[unit->importCount].place = place;
         unit->importCount++;
     }
 
@@ -196,14 +201,14 @@ int *noxCheckGlobalImport(VM *vm, int slot) {
     return &check->globalImports[slot];
 }
 
-void noxCheckMember(VM *vm, int target, const char *field, int length, int line, bool isWrite) {
+void noxCheckMember(VM *vm, int target, const char *field, int length, CheckPlace place, bool isWrite) {
     Unit *unit = &vm->check->units[vm->check->current];
 
     // An expression may be compiled more than once (the targets of an
     // assignment to several are): told once is enough.
     if (unit->memberCount > 0) {
         Member *last = &unit->members[unit->memberCount - 1];
-        if (last->unit == target && last->line == line && last->isWrite == isWrite && nameIs(&last->field, field, length)) {
+        if (last->unit == target && last->place.offset == place.offset && last->isWrite == isWrite && nameIs(&last->field, field, length)) {
             return;
         }
     }
@@ -216,11 +221,11 @@ void noxCheckMember(VM *vm, int target, const char *field, int length, int line,
     Member *member = &unit->members[unit->memberCount++];
     member->unit = target;
     member->field = copyName(vm, field, length);
-    member->line = line;
+    member->place = place;
     member->isWrite = isWrite;
 }
 
-void noxCheckGlobalUse(VM *vm, int slot, int line) {
+void noxCheckGlobalUse(VM *vm, int slot, CheckPlace place) {
     Unit *unit = &vm->check->units[vm->check->current];
 
     // The first use of a name in a script is where it is reported.
@@ -236,7 +241,7 @@ void noxCheckGlobalUse(VM *vm, int slot, int line) {
         unit->globalCapacity = capacity;
     }
     unit->globals[unit->globalCount].slot = slot;
-    unit->globals[unit->globalCount].line = line;
+    unit->globals[unit->globalCount].place = place;
     unit->globalCount++;
 }
 
@@ -364,7 +369,7 @@ static void findCircles(VM *vm, int index) {
     for (int i = 0; i < unit->importCount; i++) {
         Unit *imported = &vm->check->units[unit->imports[i].unit];
         if (imported->visit == 1) {
-            report(vm, index, unit->imports[i].line, "Cyclic import of module '%s'.", imported->name.chars);
+            report(vm, index, unit->imports[i].place, "Cyclic import of module '%s'.", imported->name.chars);
         } else if (imported->visit == 0) {
             findCircles(vm, unit->imports[i].unit);
             unit = &vm->check->units[index];
@@ -387,14 +392,14 @@ static void reportProgram(VM *vm) {
         for (int j = 0; j < unit->memberCount; j++) {
             Member *member = &unit->members[j];
             if (!member->isWrite && lacksField(vm, member->unit, member)) {
-                report(vm, i, member->line, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
+                report(vm, i, member->place, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
             }
         }
 
         for (int j = 0; j < unit->globalCount; j++) {
             int slot = unit->globals[j].slot;
             if (IS_UNDEFINED(vm->globalValues.values[slot]) && vm->globalDeclared.values[slot] < check->firstCompilation) {
-                report(vm, i, unit->globals[j].line, "Undefined variable '%s'.", AS_STRING(vm->globalNames.values[slot])->chars);
+                report(vm, i, unit->globals[j].place, "Undefined variable '%s'.", AS_STRING(vm->globalNames.values[slot])->chars);
             }
         }
     }
@@ -448,7 +453,7 @@ bool noxCheck(VM *vm, const char *name, const char *source) {
 
         if (!pushSource(vm, check->units[i].name.chars)) {
             check->units[i].state = UNIT_FAILED;
-            report(vm, check->units[i].importer, check->units[i].importLine, "Cannot find module '%s'.", check->units[i].name.chars);
+            report(vm, check->units[i].importer, check->units[i].imported, "Cannot find module '%s'.", check->units[i].name.chars);
             continue;
         }
         // The source stays on the stack while it is compiled.

@@ -210,6 +210,10 @@ struct NoxVM {
     bool errorHasValue;
     // Keeps the pieces of an error value alive while it is being built.
     Value errorRoots[NOX_ERROR_ROOTS];
+    // Where in its source the compile error or check finding being
+    // reported is (nox_error_span): a byte offset, or -1, and a length.
+    int errorOffset;
+    int errorLength;
 
     // Active try blocks, innermost last.
     TryHandler *handlers;
