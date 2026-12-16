@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  72
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.72.1"
+#define NOX_VERSION_MINOR  73
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.73.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -225,6 +225,42 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * in the VM, so a VM is best used for checking or for running, not both.
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
+
+/*
+ * A name in a checked script, as nox_check_names tells it: in the chunk
+ * [chunk] (named as the error callback names it), at byte [offset] for
+ * [length] bytes, on [line]; and the variable or module field it stands
+ * for, declared in [declChunk] at [declOffset] for [declLength] bytes.
+ * declChunk is NULL when the program declares it nowhere (a built-in, a
+ * field of a module the host provides, or a mistake). A declaration is
+ * told too, as a name that stands for itself.
+ *
+ * [module] is the chunk name of the module the name is bound to by an
+ * import (or names, in `import path as name;`), else NULL. [fixed] says
+ * a declaration cannot be renamed by changing just its text: the name of
+ * `import shapes;` is also the module's.
+ */
+typedef struct NoxName {
+    const char *chunk;
+    int line;
+    int offset;
+    int length;
+    const char *declChunk;
+    int declOffset;
+    int declLength;
+    const char *module;
+    bool fixed;
+} NoxName;
+
+typedef void (*NoxNameFn)(NoxVM *vm, const NoxName *name, void *data);
+
+/*
+ * nox_check, and once it is done, [fn] is called for every name of every
+ * script it compiled: what an editor needs to go to where a name is
+ * declared, find where it is used, or rename it. Only names it can tell
+ * for sure are told: a variable, a field of an imported module, a module.
+ */
+bool nox_check_names(NoxVM *vm, const char *name, const char *source, NoxNameFn fn, void *data);
 
 /*
  * Inside the error callback for a NOX_ERROR_SYNTAX or NOX_ERROR_WARNING:

@@ -1,8 +1,8 @@
 {
   "name": "nox-language",
   "displayName": "Nox",
-  "description": "Highlighting, and errors marked as you type, for the Nox scripting language",
-  "version": "0.2.0",
+  "description": "Highlighting, errors marked as you type, go to definition, references and rename for the Nox scripting language",
+  "version": "0.3.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",

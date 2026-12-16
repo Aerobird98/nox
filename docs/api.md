@@ -57,6 +57,8 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `NoxLoadFn` | `bool f(NoxVM *vm, const char *name)`: finds the source of a module for `import`; pushes it as a string and returns true. |
 | `NoxFatalFn` | `void f(NoxVM *vm, const char *message)`: the last resort when memory is gone; must not return. |
 | `NoxHookFn` | `void f(NoxVM *vm, int event, int line)`: the debugging hook. |
+| `NoxName` | What `nox_check_names` tells of a name: `chunk`, `line`, `offset` and `length` (bytes) of where it is; `declChunk`, `declOffset`, `declLength` of where what it stands for is declared (`declChunk` NULL: nowhere in the program, as for a built-in); `module`, the module an import binds it to (or NULL); `fixed`, true for a declaration that cannot be renamed alone (`import shapes;`). A declaration is told as a name that stands for itself. |
+| `NoxNameFn` | `void f(NoxVM *vm, const NoxName *name, void *data)`: given each name by `nox_check_names`. |
 | `NoxFrame` | What `nox_get_frame` fills in: `function`, `module`, `line`. |
 | `NoxConfig` | The settings of a new VM: `reallocate`, `write`, `error`, `userData`, `load`, `maxHeap`, `fatal`. |
 
@@ -99,6 +101,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | --- | --- |
 | `NoxResult nox_eval(NoxVM *vm, const char *name, const char *source)` | Compiles and runs a script. Globals stay between calls. |
 | `NoxResult nox_load(NoxVM *vm, const char *name, const char *source)` | Compiles a script and pushes it as a function of no arguments, without running it. |
+| `bool nox_check_names(NoxVM *vm, const char *name, const char *source, NoxNameFn fn, void *data)` | `nox_check`, and then `fn` is called for every name of every script it compiled (a variable, a field of an imported module, a module): where it is and where what it stands for is declared. What an editor needs to go to a declaration, find the uses of a name, or rename it (`nox --lsp`). |
 | `bool nox_error_span(NoxVM *vm, int *offset, int *length)` | Inside the error callback, for a `NOX_ERROR_SYNTAX` or `NOX_ERROR_WARNING`: the byte offset in the chunk's source of the text the error is about, and its length (0 at the end of the source). False, with -1 and 0, for an error without such a place and outside a callback. For editors, which mark the word. |
 | `bool nox_check(NoxVM *vm, const char *name, const char *source)` | Compiles a script and every module it imports, running none of them, and reports what looks like a mistake as `NOX_ERROR_WARNING`: a variable no one declares, a name a module does not have, a module that cannot be found, modules that import each other in a circle, a local variable, function or import nothing uses, code after a `return`, `break` or `continue`. Syntax errors are reported as usual. True if there was nothing to report. Open the libraries and register the modules first; the check declares the script's globals, so use a VM of its own for it. |
 | `NoxResult nox_call(NoxVM *vm, int argc)` | Calls the function under the `argc` arguments on top; they are replaced by its one result. On an error they are removed and the error has been reported. |

@@ -46,6 +46,35 @@ typedef struct sGlobalUse {
     CheckPlace place;
 } GlobalUse;
 
+// A key of the map a module returns, and where it is written.
+typedef struct sExport {
+    Name name;
+    CheckPlace place;
+} Export;
+
+typedef enum eNameKind {
+    NAME_LOCAL,   // A variable declared in the same script.
+    NAME_GLOBAL,  // A global variable, declared where the program says.
+    NAME_MODULE   // A module.
+} NameKind;
+
+// A name for nox_check_names (the members of each unit are names too).
+typedef struct sNameUse {
+    NameKind kind;
+    int unit;
+    CheckPlace place;
+    CheckPlace declared;  // NAME_LOCAL.
+    int target;           // NAME_GLOBAL: the slot; NAME_MODULE: the unit.
+    int module;           // The unit an import binds it to, or -1.
+    bool fixed;
+} NameUse;
+
+// Where a global variable is declared.
+typedef struct sGlobalDeclaration {
+    int unit;  // -1: nowhere yet.
+    CheckPlace place;
+} GlobalDeclaration;
+
 typedef struct sImport {
     int unit;
     CheckPlace place;
@@ -61,7 +90,7 @@ typedef struct sUnit {
     // The keys of the map it returns, if that is what it does.
     bool exportsKnown;
     int returns;
-    Name *exports;
+    Export *exports;
     int exportCount;
     int exportCapacity;
 
@@ -93,6 +122,15 @@ struct sCheck {
     // Which module an import bound each global variable to, or -1.
     int *globalImports;
     int globalImportCount;
+
+    // For nox_check_names: whom to tell, and what (see the end).
+    NoxNameFn nameFn;
+    void *nameData;
+    NameUse *names;
+    int nameCount;
+    int nameCapacity;
+    GlobalDeclaration *globalDeclarations;
+    int globalDeclarationCount;
 };
 
 static Name copyName(VM *vm, const char *chars, int length) {
@@ -249,14 +287,16 @@ bool noxCheckIsModule(VM *vm) {
     return vm->check->current > 0;
 }
 
-void noxCheckExport(VM *vm, const char *name, int length) {
+void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place) {
     Unit *unit = &vm->check->units[vm->check->current];
     if (unit->exportCount == unit->exportCapacity) {
         int capacity = GROW_CAPACITY(unit->exportCapacity);
-        unit->exports = GROW_ARRAY(vm, Name, unit->exports, unit->exportCapacity, capacity);
+        unit->exports = GROW_ARRAY(vm, Export, unit->exports, unit->exportCapacity, capacity);
         unit->exportCapacity = capacity;
     }
-    unit->exports[unit->exportCount++] = copyName(vm, name, length);
+    Export *key = &unit->exports[unit->exportCount++];
+    key->name = copyName(vm, name, length);
+    key->place = place;
 }
 
 void noxCheckReturn(VM *vm, bool known) {
@@ -320,6 +360,16 @@ static void compileUnit(VM *vm, int index, const char *source) {
     }
 }
 
+// The key [name] of the map [unit] returns, or NULL.
+static Export *findExport(Unit *unit, Name *name) {
+    for (int i = 0; i < unit->exportCount; i++) {
+        if (nameIs(&unit->exports[i].name, name->chars, name->length)) {
+            return &unit->exports[i];
+        }
+    }
+    return NULL;
+}
+
 // Whether the module [unit] is known not to have [field].
 static bool lacksField(VM *vm, int target, Member *member) {
     Check *check = vm->check;
@@ -340,10 +390,8 @@ static bool lacksField(VM *vm, int target, Member *member) {
         return false;
     }
 
-    for (int i = 0; i < unit->exportCount; i++) {
-        if (nameIs(&unit->exports[i], member->field.chars, member->field.length)) {
-            return false;
-        }
+    if (findExport(unit, &member->field) != NULL) {
+        return false;
     }
 
     // A script that gives the module's map a field makes it one.
@@ -412,21 +460,165 @@ static void freeCheck(VM *vm, Check *check) {
         Unit *unit = &check->units[i];
         freeName(vm, &unit->name);
         for (int j = 0; j < unit->exportCount; j++) {
-            freeName(vm, &unit->exports[j]);
+            freeName(vm, &unit->exports[j].name);
         }
         for (int j = 0; j < unit->memberCount; j++) {
             freeName(vm, &unit->members[j].field);
         }
-        FREE_ARRAY(vm, Name, unit->exports, unit->exportCapacity);
+        FREE_ARRAY(vm, Export, unit->exports, unit->exportCapacity);
         FREE_ARRAY(vm, Member, unit->members, unit->memberCapacity);
         FREE_ARRAY(vm, GlobalUse, unit->globals, unit->globalCapacity);
         FREE_ARRAY(vm, Import, unit->imports, unit->importCapacity);
     }
     FREE_ARRAY(vm, Unit, check->units, check->unitCapacity);
     FREE_ARRAY(vm, int, check->globalImports, check->globalImportCount);
+    FREE_ARRAY(vm, NameUse, check->names, check->nameCapacity);
+    FREE_ARRAY(vm, GlobalDeclaration, check->globalDeclarations, check->globalDeclarationCount);
 }
 
-bool noxCheck(VM *vm, const char *name, const char *source) {
+/* Names */
+
+static NameUse *addName(VM *vm, NameKind kind, CheckPlace place) {
+    Check *check = vm->check;
+    if (check->nameCount == check->nameCapacity) {
+        int capacity = GROW_CAPACITY(check->nameCapacity);
+        check->names = GROW_ARRAY(vm, NameUse, check->names, check->nameCapacity, capacity);
+        check->nameCapacity = capacity;
+    }
+    NameUse *use = &check->names[check->nameCount++];
+    use->kind = kind;
+    use->unit = check->current;
+    use->place = place;
+    use->declared = place;
+    use->target = -1;
+    use->module = -1;
+    use->fixed = false;
+    return use;
+}
+
+// Whether a name is to be told: someone asked, and it has its text.
+static bool wantsName(VM *vm, CheckPlace place) {
+    return vm->check->nameFn != NULL && place.offset >= 0 && place.length > 0;
+}
+
+void noxCheckName(VM *vm, CheckPlace place, CheckPlace declared) {
+    if (wantsName(vm, place) && declared.offset >= 0) {
+        addName(vm, NAME_LOCAL, place)->declared = declared;
+    }
+}
+
+void noxCheckGlobalDeclared(VM *vm, int slot, CheckPlace place) {
+    Check *check = vm->check;
+    if (!wantsName(vm, place)) {
+        return;
+    }
+    if (slot >= check->globalDeclarationCount) {
+        int count = slot + 1 > check->globalDeclarationCount * 2 ? slot + 1 : check->globalDeclarationCount * 2;
+        check->globalDeclarations =
+            GROW_ARRAY(vm, GlobalDeclaration, check->globalDeclarations, check->globalDeclarationCount, count);
+        for (int i = check->globalDeclarationCount; i < count; i++) {
+            check->globalDeclarations[i].unit = -1;
+        }
+        check->globalDeclarationCount = count;
+    }
+    check->globalDeclarations[slot].unit = check->current;
+    check->globalDeclarations[slot].place = place;
+    noxCheckName(vm, place, place);
+}
+
+void noxCheckGlobalName(VM *vm, int slot, CheckPlace place) {
+    if (wantsName(vm, place)) {
+        addName(vm, NAME_GLOBAL, place)->target = slot;
+    }
+}
+
+void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed) {
+    Check *check = vm->check;
+    // The declaration was told last, or nearly: it is what was just compiled.
+    for (int i = check->nameCount - 1; i >= 0 && wantsName(vm, place); i--) {
+        NameUse *use = &check->names[i];
+        if (use->unit == check->current && use->place.offset == place.offset) {
+            use->module = unit;
+            use->fixed = fixed;
+            return;
+        }
+    }
+}
+
+void noxCheckModuleName(VM *vm, CheckPlace place, int unit) {
+    if (wantsName(vm, place)) {
+        addName(vm, NAME_MODULE, place)->target = unit;
+    }
+}
+
+static void setPlace(NoxName *name, Unit *unit, CheckPlace place) {
+    name->declChunk = unit->name.chars;
+    name->declOffset = place.offset;
+    name->declLength = place.length;
+}
+
+static void tellName(VM *vm, NoxName *name, Unit *unit, CheckPlace place) {
+    Check *check = vm->check;
+    name->chunk = unit->name.chars;
+    name->line = place.line;
+    name->offset = place.offset;
+    name->length = place.length;
+    check->nameFn(vm, name, check->nameData);
+}
+
+// Tells the observer every name (see noxCheck).
+static void tellNames(VM *vm) {
+    Check *check = vm->check;
+    for (int i = 0; i < check->nameCount; i++) {
+        NameUse *use = &check->names[i];
+        NoxName name;
+        memset(&name, 0, sizeof(name));
+        name.declOffset = -1;
+        name.fixed = use->fixed;
+        if (use->module >= 0) {
+            name.module = check->units[use->module].name.chars;
+        }
+        if (use->kind == NAME_LOCAL) {
+            setPlace(&name, &check->units[use->unit], use->declared);
+        } else if (use->kind == NAME_GLOBAL && use->target < check->globalDeclarationCount &&
+                   check->globalDeclarations[use->target].unit >= 0) {
+            GlobalDeclaration *declaration = &check->globalDeclarations[use->target];
+            setPlace(&name, &check->units[declaration->unit], declaration->place);
+        } else if (use->kind == NAME_MODULE) {
+            name.module = check->units[use->target].name.chars;
+        }
+        tellName(vm, &name, &check->units[use->unit], use->place);
+    }
+
+    // `shapes.area`: the key of the map the module returns.
+    for (int i = 0; i < check->unitCount; i++) {
+        Unit *unit = &check->units[i];
+        for (int j = 0; j < unit->memberCount; j++) {
+            Member *member = &unit->members[j];
+            if (member->place.offset < 0) {
+                continue;
+            }
+            Unit *module = &check->units[member->unit];
+            Export *key = module->state == UNIT_COMPILED ? findExport(module, &member->field) : NULL;
+            NoxName name;
+            memset(&name, 0, sizeof(name));
+            name.declOffset = -1;
+            if (key != NULL) {
+                setPlace(&name, module, key->place);
+            }
+            tellName(vm, &name, unit, member->place);
+        }
+        // A key stands for itself.
+        for (int j = 0; j < unit->exportCount && unit->state == UNIT_COMPILED; j++) {
+            NoxName name;
+            memset(&name, 0, sizeof(name));
+            setPlace(&name, unit, unit->exports[j].place);
+            tellName(vm, &name, unit, unit->exports[j].place);
+        }
+    }
+}
+
+bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, void *nameData) {
     // One check at a time, and not from a script that is being compiled.
     if (vm->check != NULL || vm->compiler != NULL) {
         return false;
@@ -440,6 +632,8 @@ bool noxCheck(VM *vm, const char *name, const char *source) {
     Check *check = ALLOCATE(vm, Check);
     memset(check, 0, sizeof(Check));
     check->firstCompilation = vm->compilations + 1;
+    check->nameFn = nameFn;
+    check->nameData = nameData;
     vm->check = check;
 
     addUnit(vm, name, (int)strlen(name), UNIT_WAITING);
@@ -462,6 +656,9 @@ bool noxCheck(VM *vm, const char *name, const char *source) {
     }
 
     reportProgram(vm);
+    if (nameFn != NULL) {
+        tellNames(vm);
+    }
 
     bool clean = check->findings == 0;
     freeCheck(vm, check);
