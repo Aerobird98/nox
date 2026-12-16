@@ -1620,6 +1620,52 @@ static void testErrorSpan(void) {
     nox_free(vm);
 }
 
+// What nox_check_names tells, each name as chunk:offset+length>where it
+// is declared, and the module an import binds it to.
+static char names[2048];
+
+static void collectName(NoxVM *vm, const NoxName *name, void *data) {
+    (void)vm;
+    CHECK(data == names);
+    size_t used = strlen(names);
+    snprintf(names + used, sizeof(names) - used, "%s:%d+%d>%s:%d%s%s%s|", name->chunk, name->offset, name->length,
+             name->declChunk != NULL ? name->declChunk : "-", name->declOffset, name->module != NULL ? " " : "",
+             name->module != NULL ? name->module : "", name->fixed ? "!" : "");
+}
+
+static void testCheckNames(void) {
+    NoxConfig config;
+    nox_init_config(&config);
+    config.error = captureError;
+    config.load = memoryLoader;
+    loads = 0;
+    NoxVM *vm = nox_new(&config);
+    nox_open_libs(vm);
+
+    strcpy(names, "|");
+    CHECK(nox_check_names(vm, "t", "import greet;\nvar n = 1;\nprint(greet.say(\"x\"), n);\n", collectName, names));
+    // The import declares greet, bound to the module and named as it.
+    CHECK(strstr(names, "|t:7+5>t:7 greet!|") != NULL || (printf("%s\n", names), false));
+    CHECK(strstr(names, "|t:31+5>t:7|") != NULL);         // greet in print(...)
+    CHECK(strstr(names, "|t:18+1>t:18|") != NULL);        // var n
+    CHECK(strstr(names, "|t:47+1>t:18|") != NULL);        // n
+    CHECK(strstr(names, "|t:25+5>-:-1|") != NULL);        // print: built in
+    CHECK(strstr(names, "|t:37+3>greet:29|") != NULL);    // .say: the key
+    CHECK(strstr(names, "|greet:29+3>greet:29|") != NULL);
+    CHECK(strstr(names, "greet:4+8>greet:4|") != NULL);   // A local of the module.
+
+    // `as`: the variable can be renamed; its path names the module.
+    strcpy(names, "|");
+    CHECK(nox_check_names(vm, "u", "import greet as g;\nprint(g);\n", collectName, names));
+    CHECK(strstr(names, "u:7+5>-:-1 greet|") != NULL || (printf("%s\n", names), false));
+    CHECK(strstr(names, "|u:16+1>u:16 greet|") != NULL);
+    CHECK(strstr(names, "|u:25+1>u:16|") != NULL);
+
+    // nox_check tells nothing, and no one.
+    CHECK(nox_check(vm, "v", "var a = 1; print(a);"));
+    nox_free(vm);
+}
+
 static void testLoad(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2547,6 +2593,7 @@ int main(void) {
     testImport();
     testCheck();
     testErrorSpan();
+    testCheckNames();
     testStandardLibrary();
     testLoad();
     testRanges();

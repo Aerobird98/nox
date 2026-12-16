@@ -2,6 +2,7 @@
 #define nox_check_h
 
 #include "common.h"
+#include "nox.h"
 
 // What nox_check finds out while the compiler works (see check.c). The VM
 // has one only during a check; the compiler tells it things when it does.
@@ -17,7 +18,9 @@ typedef struct sCheckPlace {
 
 // Compiles [source] and every module it imports, running nothing, and
 // reports what looks like a mistake. True if there was nothing to report.
-bool noxCheck(VM *vm, const char *name, const char *source);
+// With [nameFn], tells it every name once the check is done (Observer: the
+// check is the subject, nox_check_names hands it its observer).
+bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, void *nameData);
 
 /* What the compiler tells a check. */
 
@@ -40,7 +43,22 @@ bool noxCheckIsModule(VM *vm);
 // The module being compiled returns a map with the key [name], and
 // noxCheckReturn ends the list: [known] if every key was told. A module
 // that returns in more than one place, or something else, is not known.
-void noxCheckExport(VM *vm, const char *name, int length);
+void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place);
 void noxCheckReturn(VM *vm, bool known);
+
+/* Names, for nox_check_names. Each does nothing when no one asked. */
+
+// The name at [place] stands for the variable declared at [declared] in
+// the same script: a local variable, or itself if it is the declaration.
+void noxCheckName(VM *vm, CheckPlace place, CheckPlace declared);
+// The global variable in [slot] is declared at [place].
+void noxCheckGlobalDeclared(VM *vm, int slot, CheckPlace place);
+// The name at [place] stands for the global variable in [slot].
+void noxCheckGlobalName(VM *vm, int slot, CheckPlace place);
+// The variable just declared at [place] is bound to the module [unit] by
+// an import; [fixed] when its name is the module's too.
+void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed);
+// The text at [place] names the module [unit]: the path of an import.
+void noxCheckModuleName(VM *vm, CheckPlace place, int unit);
 
 #endif

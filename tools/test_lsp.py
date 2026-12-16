@@ -70,11 +70,14 @@ def main():
         "main.nox": "import shapes;\nimport screen;\nprint(shapes.aera(1, 2), screen.anything);\n",
         "shapes.nox": "fun area(w, h) { var spare = 1; return w * h; }\nreturn [area = area];\n",
         "other.nox": "var x = 1;\nprint(x é);\n",
+        "names.nox": "var total = 0;\nfun add(n) {\n  total += n;\n  return n;\n}\n"
+                     "fun make() { var k = 1; return fun () { return k; }; }\nprint(add(total), make);\n",
     }
     for name, text in files.items():
         with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
             file.write(text)
-    main_uri, shapes_uri, other_uri = (uri(os.path.join(folder, n)) for n in ("main.nox", "shapes.nox", "other.nox"))
+    main_uri, shapes_uri, other_uri, names_uri = (uri(os.path.join(folder, n))
+                                                  for n in ("main.nox", "shapes.nox", "other.nox", "names.nox"))
 
     failed = []
 
@@ -115,6 +118,48 @@ def main():
     other = editor.diagnostics.get(other_uri, [])
     expect("a syntax error is an error", len(other) >= 1 and all(d["severity"] == 1 for d in other))
     expect("a column counts UTF-16 units", len(other) >= 1 and other[0]["range"]["start"] == {"line": 1, "character": 8})
+
+    # Names: where each is declared, where it is used, renaming it.
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": names_uri, "languageId": "nox", "version": 1,
+                                                            "text": files["names.nox"]}})
+
+    def at(document, line, character):
+        return {"textDocument": {"uri": document}, "position": {"line": line, "character": character}}
+
+    def place(document, line, start, end):
+        return {"uri": document, "range": {"start": {"line": line, "character": start},
+                                           "end": {"line": line, "character": end}}}
+
+    def result(method, params):
+        return editor.request(method, params).get("result")
+
+    expect("a module's name goes to its key", result("textDocument/definition", at(main_uri, 1, 14)) ==
+           place(shapes_uri, 1, 8, 12))
+    expect("an imported variable goes to its import", result("textDocument/definition", at(main_uri, 1, 7)) ==
+           place(main_uri, 0, 7, 13))
+    expect("an import goes to the module's file", result("textDocument/definition", at(main_uri, 0, 9)) ==
+           place(shapes_uri, 0, 0, 0))
+    expect("a global goes to its declaration", result("textDocument/definition", at(names_uri, 2, 4)) ==
+           place(names_uri, 0, 4, 9))
+    expect("a captured variable goes to its declaration", result("textDocument/definition", at(names_uri, 5, 48)) ==
+           place(names_uri, 5, 17, 18))
+    expect("a built-in goes nowhere", result("textDocument/definition", at(names_uri, 6, 2)) is None)
+    expect("a module's name is found in every file", result("textDocument/references", dict(
+        at(main_uri, 1, 14), context={"includeDeclaration": True})) == [place(main_uri, 1, 13, 17), place(shapes_uri, 1, 8, 12)])
+    expect("a parameter's uses are found", result("textDocument/references", dict(
+        at(names_uri, 3, 9), context={"includeDeclaration": False})) == [place(names_uri, 2, 11, 12), place(names_uri, 3, 9, 10)])
+    expect("a variable can be renamed", result("textDocument/prepareRename", at(names_uri, 6, 11)) ==
+           place(names_uri, 6, 10, 15)["range"])
+    edit = result("textDocument/rename", dict(at(names_uri, 6, 11), newName="sum"))
+    expect("renaming changes every use", edit == {"changes": {names_uri: [
+        {"range": place(names_uri, line, start, start + 5)["range"], "newText": "sum"}
+        for line, start in ((0, 4), (2, 2), (6, 10))]}})
+    answer = editor.request("textDocument/rename", dict(at(names_uri, 6, 11), newName="fun"))
+    expect("a keyword is no new name", "error" in answer)
+    answer = editor.request("textDocument/prepareRename", at(main_uri, 0, 9))
+    expect("an import without 'as' is not renamed", "error" in answer and "as" in answer["error"]["message"])
+    answer = editor.request("textDocument/prepareRename", at(names_uri, 6, 2))
+    expect("a built-in is not renamed", "error" in answer)
 
     answer = editor.request("textDocument/hover", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)

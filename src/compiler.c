@@ -951,6 +951,10 @@ static void addLocal(Compiler *compiler, Token identifier) {
     local->isReported = false;
     local->import = -1;
     local->identifier = identifier;
+    if (compiler->vm->check != NULL) {
+        CheckPlace place = placeOf(compiler->parser, &identifier);
+        noxCheckName(compiler->vm, place, place);  // A declaration stands for itself.
+    }
 }
 
 // Brings the newest local variable into scope: from here on its name
@@ -1052,16 +1056,26 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
 
 static bool isKeyword(Token token);
 
-// For a check: where it is kept which module an import bound the variable
-// [name] to, found the way the variable itself is. NULL for a variable
-// that is neither a local of some function around nor a global.
-static int *importOf(Compiler *compiler, Token *name, int global) {
+// For a check: the local variable [name] is, of this function or of one
+// around it, found the way the variable itself is; NULL for a global.
+static Local *localNamed(Compiler *compiler, Token *name) {
     for (Compiler *at = compiler; at != NULL; at = at->enclosing) {
         for (int i = at->localCount - 1; i >= 0; i--) {
             if (identifiersEqual(name, &at->locals[i].identifier)) {
-                return &at->locals[i].import;
+                return &at->locals[i];
             }
         }
+    }
+    return NULL;
+}
+
+// For a check: where it is kept which module an import bound the variable
+// [name] to. NULL for a variable that is neither a local of some function
+// around nor a global.
+static int *importOf(Compiler *compiler, Token *name, int global) {
+    Local *local = localNamed(compiler, name);
+    if (local != NULL) {
+        return &local->import;
     }
     return global >= 0 ? noxCheckGlobalImport(compiler->vm, global) : NULL;
 }
@@ -1070,8 +1084,15 @@ static int *importOf(Compiler *compiler, Token *name, int global) {
 // says: `name.field` of a module is a field the module should have.
 static void checkUse(Compiler *compiler, Token *name, int global, bool assigned) {
     Parser *parser = compiler->parser;
+    CheckPlace place = placeOf(parser, name);
     if (global >= 0) {
-        noxCheckGlobalUse(compiler->vm, global, placeOf(parser, name));
+        noxCheckGlobalUse(compiler->vm, global, place);
+        noxCheckGlobalName(compiler->vm, global, place);
+    } else {
+        Local *local = localNamed(compiler, name);
+        if (local != NULL) {
+            noxCheckName(compiler->vm, place, placeOf(parser, &local->identifier));
+        }
     }
 
     int *import = importOf(compiler, name, global);
@@ -2872,7 +2893,7 @@ static void checkReturn(Compiler *compiler) {
             if (!known) {
                 break;
             }
-            noxCheckExport(vm, key.chars, key.length);
+            noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key));
 
             // Past the value, to the comma or the bracket that ends it.
             int depth = 0;
@@ -3392,6 +3413,9 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
             syntaxError(compiler->parser, "'%.*s' is already declared in this script", identifier->length, identifier->chars);
         }
         vm->globalDeclared.values[slot] = vm->compilations;
+        if (vm->check != NULL) {
+            noxCheckGlobalDeclared(vm, slot, placeOf(compiler->parser, identifier));
+        }
         return slot;
     }
 
@@ -3462,7 +3486,8 @@ static void importStmt(Compiler *compiler) {
         last = name;
     } while (match(parser, TOKEN_DOT));
 
-    if (check(parser, TOKEN_IDENTIFIER) && parser->current.length == 2 && memcmp(parser->current.chars, "as", 2) == 0) {
+    bool renamed = check(parser, TOKEN_IDENTIFIER) && parser->current.length == 2 && memcmp(parser->current.chars, "as", 2) == 0;
+    if (renamed) {
         advance(parser);
         consume(parser, TOKEN_IDENTIFIER, "Expect variable name after 'as'");
         name = parser->previous;
@@ -3475,6 +3500,12 @@ static void importStmt(Compiler *compiler) {
         whole.length = (int)(last.chars + last.length - first.chars);
         int unit = noxCheckImport(compiler->vm, path, length, placeOf(parser, &whole), compiler->enclosing == NULL);
         *importOf(compiler, &name, compiler->scopeDepth == 0 ? global : -1) = unit;
+        // Without `as` the variable has the module's name: renaming it
+        // would rename what is imported.
+        noxCheckBinds(compiler->vm, placeOf(parser, &name), unit, !renamed);
+        if (renamed) {
+            noxCheckModuleName(compiler->vm, placeOf(parser, &whole), unit);
+        }
         reportIfUnused(compiler);
     }
 

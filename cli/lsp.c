@@ -7,6 +7,10 @@
  * input and output; the json module of a VM of the server's own reads and
  * writes them.
  *
+ * The same check tells every name it compiled and where what it stands
+ * for is declared (nox_check_names, an Observer), which is what going to
+ * a declaration, finding the uses of a name and renaming it answer from.
+ *
  * Two patterns of Game Programming Patterns hold it together:
  *
  * - Command: each method of the protocol is a row of `commands`, a name
@@ -48,6 +52,8 @@ typedef struct {
     char *uri;
     char *path;
     char *text;      // Its text: the editor's while open, the disk's during a check.
+    int *lines;      // Where each line of the text starts, once asked; NULL before.
+    int lineCount;
     bool open;
     bool marked;     // Findings of it are shown, so new ones (even none) must be sent.
 } Document;
@@ -60,6 +66,19 @@ typedef struct {
     int startLine, startCharacter, endLine, endCharacter;
     char *message;
 } Finding;
+
+// A name of a checked program (nox_check_names): where it is, and where
+// what it stands for is declared. Lines from 0, columns in UTF-16 units.
+typedef struct {
+    int document;
+    int offset;
+    int line, start, end;
+    int declDocument;  // -1: declared nowhere in a file.
+    int declOffset;
+    int declLine, declStart, declEnd;
+    int module;  // The file of the module an import binds it to, or -1.
+    bool fixed;  // Its declaration cannot be renamed alone.
+} Name;
 
 // A script of the program being checked: the name the check reports it by.
 typedef struct {
@@ -84,6 +103,10 @@ typedef struct {
     Finding *findings;
     int findingCount;
     int findingCapacity;
+
+    Name *names;
+    int nameCount;
+    int nameCapacity;
 
     // The program being checked.
     char folder[NOX_PATH_MAX];
@@ -206,9 +229,20 @@ static int documentAt(Server *server, const char *path) {
     document->path = copyText(path, strlen(path));
     document->uri = uriOfPath(path);
     document->text = NULL;
+    document->lines = NULL;
+    document->lineCount = 0;
     document->open = false;
     document->marked = false;
     return server->documentCount++;
+}
+
+// Gives a file another text (NULL for none), and forgets its lines.
+static void replaceText(Document *document, char *text) {
+    free(document->text);
+    free(document->lines);
+    document->text = text;
+    document->lines = NULL;
+    document->lineCount = 0;
 }
 
 // The text of a file: the editor's, or else the disk's (kept until the
@@ -216,7 +250,7 @@ static int documentAt(Server *server, const char *path) {
 static const char *textOf(Server *server, int index) {
     Document *document = &server->documents[index];
     if (document->text == NULL && !document->open) {
-        document->text = tryReadFile(document->path);
+        replaceText(document, tryReadFile(document->path));
     }
     return document->text;
 }
@@ -236,17 +270,40 @@ static bool exists(Server *server, const char *path) {
 
 /* Checking */
 
-// Where a byte offset of [text] is, as the protocol counts: lines from 0,
-// and columns in UTF-16 units.
-static void positionOf(const char *text, int offset, int *line, int *character) {
-    *line = 0;
+// Where a byte offset of the text of [document] is, as the protocol
+// counts: lines from 0, and columns in UTF-16 units. The lines are found
+// once for a text, as a check asks this for every name in it.
+static void positionOf(Document *document, int offset, int *line, int *character) {
+    const char *text = document->text;
+    if (document->lines == NULL) {
+        int capacity = 0;
+        document->lineCount = 0;
+        for (int i = 0;; i++) {
+            if (i == 0 || text[i - 1] == '\n') {
+                document->lines = (int *)grow(document->lines, &capacity, document->lineCount, sizeof(int));
+                document->lines[document->lineCount++] = i;
+            }
+            if (text[i] == '\0') {
+                break;
+            }
+        }
+    }
+    // The last line that starts at or before the offset.
+    int low = 0;
+    int high = document->lineCount - 1;
+    while (low < high) {
+        int middle = (low + high + 1) / 2;
+        if (document->lines[middle] <= offset) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    *line = low;
     *character = 0;
-    for (int i = 0; i < offset && text[i] != '\0'; i++) {
+    for (int i = document->lines[low]; i < offset && text[i] != '\0'; i++) {
         unsigned char byte = (unsigned char)text[i];
-        if (byte == '\n') {
-            (*line)++;
-            *character = 0;
-        } else if ((byte & 0xC0) != 0x80) {
+        if ((byte & 0xC0) != 0x80) {
             // A code point past the 16 bits takes two units.
             *character += byte >= 0xF0 ? 2 : 1;
         }
@@ -270,17 +327,17 @@ static int lineAt(const char *text, int line, int *length) {
     return start;
 }
 
-static void addFinding(Server *server, int document, int severity, const char *text, int offset, int length, int line,
-                       const char *message) {
+static void addFinding(Server *server, int document, int severity, int offset, int length, int line, const char *message) {
+    Document *file = &server->documents[document];
     Finding finding;
     finding.document = document;
     finding.severity = severity;
     if (offset < 0) {
         // No place of its own: the whole line.
-        offset = lineAt(text, line > 0 ? line - 1 : 0, &length);
+        offset = lineAt(file->text, line > 0 ? line - 1 : 0, &length);
     }
-    positionOf(text, offset, &finding.startLine, &finding.startCharacter);
-    positionOf(text, offset + length, &finding.endLine, &finding.endCharacter);
+    positionOf(file, offset, &finding.startLine, &finding.startCharacter);
+    positionOf(file, offset + length, &finding.endLine, &finding.endCharacter);
 
     // A module checked as part of two programs is found the same twice.
     for (int i = 0; i < server->findingCount; i++) {
@@ -312,21 +369,77 @@ static void addUnit(Server *server, const char *name, int document) {
     }
 }
 
+// The file of a script the check names, while its text is there; -1 else.
+static int checkedDocument(Server *server, const char *chunk) {
+    int document = chunk != NULL ? unitNamed(server, chunk) : -1;
+    return document >= 0 && server->documents[document].text != NULL ? document : -1;
+}
+
 // The error callback of a check: what it reports, kept for its file.
 static void onFinding(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
     if (type != NOX_ERROR_SYNTAX && type != NOX_ERROR_WARNING) {
         return;
     }
     Server *server = (Server *)nox_get_userdata(vm);
-    int document = unitNamed(server, chunk);
-    if (document < 0 || server->documents[document].text == NULL) {
+    int document = checkedDocument(server, chunk);
+    if (document < 0) {
         return;
     }
     int offset;
     int length;
     nox_error_span(vm, &offset, &length);
-    addFinding(server, document, type == NOX_ERROR_SYNTAX ? 1 : 2, server->documents[document].text, offset, length,
-               line, message);
+    addFinding(server, document, type == NOX_ERROR_SYNTAX ? 1 : 2, offset, length, line, message);
+}
+
+// The observer of nox_check_names: each name, kept with its place.
+static void onName(NoxVM *vm, const NoxName *found, void *data) {
+    (void)vm;
+    Server *server = (Server *)data;
+    Name name;
+    name.document = checkedDocument(server, found->chunk);
+    if (name.document < 0) {
+        return;
+    }
+    Document *document = &server->documents[name.document];
+    int endLine;
+    name.offset = found->offset;
+    positionOf(document, found->offset, &name.line, &name.start);
+    positionOf(document, found->offset + found->length, &endLine, &name.end);
+
+    name.declDocument = checkedDocument(server, found->declChunk);
+    name.declOffset = found->declOffset;
+    name.declLine = name.declStart = name.declEnd = 0;
+    if (name.declDocument >= 0) {
+        Document *declared = &server->documents[name.declDocument];
+        positionOf(declared, found->declOffset, &name.declLine, &name.declStart);
+        positionOf(declared, found->declOffset + found->declLength, &endLine, &name.declEnd);
+    }
+    name.module = checkedDocument(server, found->module);
+    name.fixed = found->fixed;
+
+    server->names = (Name *)grow(server->names, &server->nameCapacity, server->nameCount, sizeof(Name));
+    server->names[server->nameCount++] = name;
+}
+
+static int compareNames(const void *a, const void *b) {
+    const Name *x = (const Name *)a;
+    const Name *y = (const Name *)b;
+    if (x->document != y->document) {
+        return x->document < y->document ? -1 : 1;
+    }
+    return x->offset < y->offset ? -1 : x->offset > y->offset;
+}
+
+// In file order, each once: a module of two programs is told twice.
+static void sortNames(Server *server) {
+    qsort(server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
+    int kept = 0;
+    for (int i = 0; i < server->nameCount; i++) {
+        if (kept == 0 || compareNames(&server->names[kept - 1], &server->names[i]) != 0) {
+            server->names[kept++] = server->names[i];
+        }
+    }
+    server->nameCount = kept;
 }
 
 // The loader of a check: the editor's text of a module when it is open,
@@ -386,7 +499,7 @@ static void checkProgram(Server *server, int root) {
         nox_push_bool(vm, true);
         nox_register_module(vm, server->modules[i]);
     }
-    nox_check(vm, name, text);
+    nox_check_names(vm, name, text, onName, server);
     nox_free(vm);
 }
 
@@ -407,6 +520,7 @@ static void checkAll(Server *server) {
         free(server->findings[i].message);
     }
     server->findingCount = 0;
+    server->nameCount = 0;
 
     // Which files were checked, as part of some program.
     int count = server->documentCount;
@@ -449,12 +563,12 @@ static void checkAll(Server *server) {
     }
     free(checked);
     free(roots);
+    sortNames(server);
 
     for (int i = 0; i < server->documentCount; i++) {
         publish(server, i);
         if (!server->documents[i].open) {
-            free(server->documents[i].text);
-            server->documents[i].text = NULL;
+            replaceText(&server->documents[i], NULL);
         }
     }
 }
@@ -650,6 +764,14 @@ static void initialize(Server *server, int params, int id) {
     nox_new_map(vm);
     nox_new_map(vm);
     setNumber(vm, "textDocumentSync", 1);  // The whole text on every change.
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "definitionProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "referencesProvider");
+    nox_new_map(vm);
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "prepareProvider");
+    nox_set_field(vm, -2, "renameProvider");
     nox_set_field(vm, -2, "capabilities");
     nox_new_map(vm);
     setString(vm, "name", "nox");
@@ -691,8 +813,7 @@ static void setText(Server *server, int document, char *text) {
         free(text);
         return;
     }
-    free(server->documents[document].text);
-    server->documents[document].text = text;
+    replaceText(&server->documents[document], text);
     server->documents[document].open = true;
     post(server, EVENT_CHECK);
 }
@@ -726,8 +847,7 @@ static void didClose(Server *server, int params, int id) {
     int document = documentOf(server, params);
     if (document >= 0) {
         // From now on the disk's text is the one that counts.
-        free(server->documents[document].text);
-        server->documents[document].text = NULL;
+        replaceText(&server->documents[document], NULL);
         server->documents[document].open = false;
         post(server, EVENT_CHECK);
     }
@@ -738,6 +858,186 @@ static void didSave(Server *server, int params, int id) {
     (void)params;
     (void)id;
     post(server, EVENT_CHECK);
+}
+
+/* Names: where a name is declared, where it is used, renaming it */
+
+// The number field [key] of the map at [index], or -1.
+static int numberField(NoxVM *vm, int index, const char *key) {
+    int number = nox_get_field(vm, index, key) == NOX_TYPE_NUMBER ? (int)nox_to_number(vm, -1) : -1;
+    nox_pop(vm, 1);
+    return number;
+}
+
+// The name at the textDocument and position of the params, or -1.
+static int nameAt(Server *server, int params) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    int line = -1;
+    int character = -1;
+    if (nox_get_field(vm, params, "position") == NOX_TYPE_MAP) {
+        line = numberField(vm, -1, "line");
+        character = numberField(vm, -1, "character");
+    }
+    nox_pop(vm, 1);
+    for (int i = 0; i < server->nameCount; i++) {
+        Name *name = &server->names[i];
+        if (name->document == document && name->line == line && name->start <= character && character <= name->end) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static bool isDeclaration(Name *name) {
+    return name->declDocument == name->document && name->declOffset == name->offset;
+}
+
+// Whether two names stand for the same thing, declared in a file.
+static bool sameDeclaration(Name *a, Name *b) {
+    return a->declDocument >= 0 && a->declDocument == b->declDocument && a->declOffset == b->declOffset;
+}
+
+static void pushRange(NoxVM *vm, int line, int start, int end) {
+    nox_new_map(vm);
+    pushPosition(vm, line, start);
+    nox_set_field(vm, -2, "start");
+    pushPosition(vm, line, end);
+    nox_set_field(vm, -2, "end");
+}
+
+static void pushLocation(Server *server, int document, int line, int start, int end) {
+    NoxVM *vm = server->vm;
+    nox_new_map(vm);
+    setString(vm, "uri", server->documents[document].uri);
+    pushRange(vm, line, start, end);
+    nox_set_field(vm, -2, "range");
+}
+
+// textDocument/definition: where the name is declared; for the name of an
+// import (or its path), the module's file.
+static void definition(Server *server, int params, int id) {
+    int found = nameAt(server, params);
+    Name *name = found >= 0 ? &server->names[found] : NULL;
+    if (name == NULL) {
+        nox_push_nil(server->vm);
+    } else if (name->module >= 0 && (isDeclaration(name) || name->declDocument < 0)) {
+        pushLocation(server, name->module, 0, 0, 0);
+    } else if (name->declDocument >= 0) {
+        pushLocation(server, name->declDocument, name->declLine, name->declStart, name->declEnd);
+    } else {
+        nox_push_nil(server->vm);
+    }
+    respond(server, id, 0, NULL);
+}
+
+// textDocument/references: every name that stands for the same thing.
+static void references(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int found = nameAt(server, params);
+    bool withDeclaration = true;
+    if (nox_get_field(vm, params, "context") == NOX_TYPE_MAP) {
+        withDeclaration = nox_get_field(vm, -1, "includeDeclaration") != NOX_TYPE_BOOL || nox_to_bool(vm, -1);
+        nox_pop(vm, 1);
+    }
+    nox_pop(vm, 1);
+
+    nox_new_list(vm);
+    for (int i = 0; i < server->nameCount && found >= 0; i++) {
+        Name *name = &server->names[i];
+        if (sameDeclaration(name, &server->names[found]) && (withDeclaration || !isDeclaration(name))) {
+            pushLocation(server, name->document, name->line, name->start, name->end);
+            nox_append(vm, -2);
+        }
+    }
+    respond(server, id, 0, NULL);
+}
+
+// The name at the position, if it can be renamed: what it stands for is
+// declared in a file, by a declaration that is only a name. Else -1, and
+// the request is answered with why.
+static int renameable(Server *server, int params, int id) {
+    int found = nameAt(server, params);
+    const char *why = "There is no name here that can be renamed";
+    for (int i = 0; i < server->nameCount && found >= 0; i++) {
+        Name *name = &server->names[i];
+        if (isDeclaration(name) && sameDeclaration(name, &server->names[found])) {
+            if (!name->fixed) {
+                return found;
+            }
+            why = "This is the name of the module too: rename it with 'as'";
+        }
+    }
+    respond(server, id, -32803, why);
+    return -1;
+}
+
+static void prepareRename(Server *server, int params, int id) {
+    int found = renameable(server, params, id);
+    if (found >= 0) {
+        Name *name = &server->names[found];
+        pushRange(server->vm, name->line, name->start, name->end);
+        respond(server, id, 0, NULL);
+    }
+}
+
+// Whether [text] is a name a variable can have: the compiler is asked.
+static bool isName(Server *server, const char *text) {
+    if (!isalpha((unsigned char)text[0]) && text[0] != '_') {
+        return false;
+    }
+    for (const char *c = text; *c != '\0'; c++) {
+        if (!isalnum((unsigned char)*c) && *c != '_') {
+            return false;
+        }
+    }
+    // Declared, read and assigned: a keyword fails one way or another, and
+    // so does a built-in, which cannot be declared again.
+    char source[800];
+    if ((size_t)snprintf(source, sizeof(source), "var %s; %s = %s;", text, text, text) >= sizeof(source)) {
+        return false;
+    }
+    if (nox_load(server->vm, "name", source) != NOX_OK) {
+        return false;
+    }
+    nox_pop(server->vm, 1);
+    return true;
+}
+
+// textDocument/rename: every name that stands for the same thing, in
+// every file, gets the new text.
+static void renameName(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    char *text = stringField(vm, params, "newName");
+    int found = renameable(server, params, id);
+    if (found >= 0 && (text == NULL || !isName(server, text))) {
+        respond(server, id, -32602, "Not a name a variable can have");
+    } else if (found >= 0) {
+        nox_new_map(vm);  // WorkspaceEdit
+        nox_new_map(vm);  // changes: uri -> edits
+        for (int i = 0; i < server->nameCount; i++) {
+            Name *name = &server->names[i];
+            if (!sameDeclaration(name, &server->names[found])) {
+                continue;
+            }
+            const char *uri = server->documents[name->document].uri;
+            if (nox_get_field(vm, -1, uri) != NOX_TYPE_LIST) {
+                nox_pop(vm, 1);
+                nox_new_list(vm);
+                nox_push_value(vm, -1);
+                nox_set_field(vm, -3, uri);
+            }
+            nox_new_map(vm);
+            pushRange(vm, name->line, name->start, name->end);
+            nox_set_field(vm, -2, "range");
+            setString(vm, "newText", text);
+            nox_append(vm, -2);
+            nox_pop(vm, 1);
+        }
+        nox_set_field(vm, -2, "changes");
+        respond(server, id, 0, NULL);
+    }
+    free(text);
 }
 
 static void ignore(Server *server, int params, int id) {
@@ -758,6 +1058,10 @@ static const struct {
     {"textDocument/didClose", didClose},
     {"textDocument/didSave", didSave},
     {"workspace/didChangeWatchedFiles", didSave},
+    {"textDocument/definition", definition},
+    {"textDocument/references", references},
+    {"textDocument/prepareRename", prepareRename},
+    {"textDocument/rename", renameName},
     {NULL, NULL},
 };
 
@@ -833,6 +1137,14 @@ static int handle(Server *server, const char *body) {
     return code;
 }
 
+static void quiet(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    (void)vm;
+    (void)type;
+    (void)chunk;
+    (void)line;
+    (void)message;
+}
+
 int runLanguageServer(void) {
 #ifdef _WIN32
     // The headers end with \r\n, and a byte counted is a byte read.
@@ -843,6 +1155,7 @@ int runLanguageServer(void) {
     memset(&server, 0, sizeof(server));
     NoxConfig config;
     nox_init_config(&config);
+    config.error = quiet;  // Its compiles only try names (isName).
     server.vm = nox_new(&config);
     if (server.vm == NULL) {
         return 70;
@@ -874,8 +1187,9 @@ int runLanguageServer(void) {
     for (int i = 0; i < server.documentCount; i++) {
         free(server.documents[i].uri);
         free(server.documents[i].path);
-        free(server.documents[i].text);
+        replaceText(&server.documents[i], NULL);
     }
+    free(server.names);
     free(server.documents);
     for (int i = 0; i < server.moduleCount; i++) {
         free(server.modules[i]);

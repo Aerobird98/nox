@@ -168,7 +168,11 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source) {
 }
 
 bool nox_check(NoxVM *vm, const char *name, const char *source) {
-    return noxCheck(vm, name, source);
+    return noxCheck(vm, name, source, NULL, NULL);
+}
+
+bool nox_check_names(NoxVM *vm, const char *name, const char *source, NoxNameFn fn, void *data) {
+    return noxCheck(vm, name, source, fn, data);
 }
 
 bool nox_error_span(NoxVM *vm, int *offset, int *length) {

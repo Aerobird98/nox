@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.73.0 (2026-12-16)
+
+Names in the editor:
+
+- `nox --lsp` goes to where a name is declared (F12 in VS Code), also in another module, and from an import to the module's file; finds every use of a name, in every file of the program; and renames a name everywhere it is used (F2). It knows variables, the fields of imported modules (`shapes.area` is the key `area` of the map the module returns) and modules. The name of `import shapes;` is not renamed, as it is the module's too; `import shapes as s;` can be
+- `nox_check_names(vm, name, source, fn, data)` is `nox_check` that then tells `fn` every name it compiled, and where what it stands for is declared (`NoxName`)
+
 ## 0.72.1 (2026-12-16)
 
 - Broken code with several `a, b = ...` statements whose targets do not end where they should no longer takes seconds or longer to report: each such statement compiled the rest of the source again, so the time doubled with every one (found by the fuzzer)
