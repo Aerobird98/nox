@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  75
+#define NOX_VERSION_MINOR  76
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.75.0"
+#define NOX_VERSION_STRING "0.76.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -572,6 +572,9 @@ typedef struct NoxFrame {
     const char *function; /* Its name; the script's or module's for top-level code. */
     const char *module;   /* The script or module it was written in. */
     int line;             /* The line it is at. */
+    int start;            /* The line its code starts at, 0 for top-level code:
+                             with [function] and [module], it tells functions
+                             of one name apart. */
 } NoxFrame;
 
 void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask);
@@ -579,6 +582,22 @@ void nox_set_debug(NoxVM *vm, bool on);
 bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame);
 const char *nox_get_local(NoxVM *vm, int level, int index);
 bool nox_set_local(NoxVM *vm, int level, int index);
+
+/* Profiling: where the time of a script goes.
+ *
+ * nox_profile_start turns debug mode on and sets a hook of its own (it
+ * takes the place of any other) that measures the time spent at every line
+ * and in every function of the scripts loaded after it. Their own time is
+ * a function's self time; its total time also counts the functions it
+ * calls, looked at once a millisecond. Returns false if it already runs.
+ *
+ * nox_profile_stop ends it, puts debug mode back as it was and pushes the
+ * report: a string with the [rows] functions and lines where the most time
+ * went (20 when [rows] is 0 or less). Returns false and pushes nothing if
+ * no profile runs.
+ */
+bool nox_profile_start(NoxVM *vm);
+bool nox_profile_stop(NoxVM *vm, int rows);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with

@@ -68,11 +68,43 @@ static int runSource(NoxVM *vm, const char *name, const char *source) {
 
 // Runs the script in the file [path], or only checks it and the modules it
 // imports (nox_check), which ends with 65 if anything was found.
-static int runFile(NoxVM *vm, const char *path, bool checkOnly) {
+// What is done with a script file: the options that take one.
+typedef enum { RUN, CHECK, PROFILE } FileMode;
+
+static FileMode fileMode(const char *option) {
+    static const struct {
+        const char *shortName;
+        const char *longName;
+        FileMode mode;
+    } options[] = {{"-c", "--check", CHECK}, {"-p", "--profile", PROFILE}};
+    for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
+        if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
+            return options[i].mode;
+        }
+    }
+    return RUN;
+}
+
+static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     char *source = readFile(path);
     char name[256];
     scriptName(path, name, sizeof(name));
-    int code = checkOnly ? (nox_check(vm, name, source) ? 0 : 65) : runSource(vm, name, source);
+    int code;
+    if (mode == CHECK) {
+        code = nox_check(vm, name, source) ? 0 : 65;
+    } else {
+        if (mode == PROFILE) {
+            nox_profile_start(vm);
+        }
+        code = runSource(vm, name, source);
+        if (mode == PROFILE && nox_profile_stop(vm, 0)) {
+            size_t length;
+            const char *report = nox_to_string(vm, -1, &length);
+            fputc('\n', stderr);
+            fwrite(report, 1, length, stderr);
+            nox_pop(vm, 1);
+        }
+    }
     free(source);
     return code;
 }
@@ -730,6 +762,8 @@ static void printUsage(FILE *file, const char *program) {
             "  %s -e code [arguments]   run the code given (also --eval)\n"
             "  %s -c script             look for mistakes in a script and the modules\n"
             "                            it imports, running nothing (also --check)\n"
+            "  %s -p script [arguments] run a script and tell where its time went\n"
+            "                            (also --profile)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
             "                            on standard input and output\n"
             "  %s -v                    print the version (also --version)\n"
@@ -739,14 +773,14 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
     const char *script = NULL;  // The file to run,
     const char *code = NULL;    // or the code itself;
     int rest = argc;            // its arguments start here.
-    bool checkOnly = false;     // -c: the file is only checked.
+    FileMode mode = RUN;        // What is done with the file.
 
     if (argc > 1) {
         const char *first = argv[1];
@@ -768,14 +802,13 @@ int main(int argc, const char *argv[]) {
             }
             code = argv[2];
             rest = 3;
-        } else if (strcmp(first, "-c") == 0 || strcmp(first, "--check") == 0) {
+        } else if ((mode = fileMode(first)) != RUN) {
             if (argc < 3) {
-                fprintf(stderr, "%s: %s needs the script to check.\n", argv[0], first);
+                fprintf(stderr, "%s: %s needs the script.\n", argv[0], first);
                 return 64;  // EX_USAGE
             }
             script = argv[2];
             rest = 3;
-            checkOnly = true;
         } else if (strcmp(first, "--") == 0 && argc > 2) {
             script = argv[2];  // A script whose name starts with a dash.
             rest = 3;
@@ -815,7 +848,7 @@ int main(int argc, const char *argv[]) {
         status = runSource(vm, "eval", code);
     } else {
         setModuleDirectory(script);
-        status = runFile(vm, script, checkOnly);
+        status = runFile(vm, script, mode);
     }
 
     nox_free(vm);

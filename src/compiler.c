@@ -658,6 +658,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     noxPush(vm, OBJ_VAL(identifier));
     compiler->function = noxNewFunction(vm, identifier);
     noxPop(vm);
+    compiler->function->topLevel = compiler->enclosing == NULL;
     if (compiler->enclosing != NULL) {
         compiler->function->module = compiler->enclosing->function->module;
         noxBarrierObject(vm, compiler->function->module);

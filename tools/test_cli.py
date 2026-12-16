@@ -54,6 +54,10 @@ def main():
         ("check finds mistakes", ["-c", checked], 65, "", "line 2 in 'checked': 'spare' is never used."),
         ("check finds an undefined name", ["-c", checked], 65, "", "Undefined variable 'nobody'"),
         ("check without script", ["-c"], 64, "", "needs the script"),
+        ("profile runs the script", ["-p", clean], 9, "2", "top level of clean"),
+        ("profile, long, with arguments", ["--profile", script, "4"], 4, '["4"]', "args:2"),
+        ("profile after an error", ["-p", checked], 70, None, "self %"),
+        ("profile without script", ["--profile"], 64, "", "needs the script"),
         ("script named with a dash", ["--", dashed], 0, "dashed", ""),
         ("missing script", [os.path.join(folder, "none.nox")], 74, "", "Could not open"),
     ]
@@ -70,7 +74,7 @@ def main():
             problems.append("stderr %r lacks %r" % (run.stderr, stderr))
         if name == "version names the program" and not run.stdout.startswith("nox "):
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
-        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout):
+        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout):
             problems.append("help does not mention --eval")
         if problems:
             failed += 1

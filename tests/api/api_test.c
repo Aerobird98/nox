@@ -2018,6 +2018,43 @@ static int stopTracing(NoxVM *vm, int argc) {
     return 0;
 }
 
+// The profiler counts calls and line runs and names where they were; its
+// report is a string, and debug mode goes back to what it was.
+static void testProfile(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+    CHECK(!nox_profile_stop(vm, 0));  // None runs.
+    CHECK(nox_get_top(vm) == 0);
+    CHECK(nox_profile_start(vm));
+    CHECK(!nox_profile_start(vm));  // One at a time.
+    CHECK(nox_eval(vm, "p",
+                   "fun twice(n) {\n"
+                   "  return n * 2;\n"
+                   "}\n"
+                   "var total = 0;\n"
+                   "for i in range(7) { total = total + twice(i); }\n") == NOX_OK);
+    CHECK(nox_profile_stop(vm, 5));
+    const char *report = nox_to_string(vm, -1, NULL);
+    CHECK(report != NULL && strstr(report, "  7  twice (p:1)\n") != NULL);
+    CHECK(report != NULL && strstr(report, "  1  top level of p\n") != NULL);
+    CHECK(report != NULL && strstr(report, "  7  p:2\n") != NULL);
+    nox_pop(vm, 1);
+    CHECK(!nox_profile_stop(vm, 0));
+
+    // Debug mode is off again: code loaded now has no marks.
+    hookCount = 0;
+    nox_set_hook(vm, countHook, NOX_HOOK_CALL | NOX_HOOK_LINE);
+    CHECK(nox_eval(vm, "q", "fun f() { return 1; }\nf();") == NOX_OK);
+    nox_set_hook(vm, NULL, 0);
+    CHECK(hookCount == 0);
+
+    // A VM that ends while it profiles frees the profile (the sanitizers
+    // tell if not).
+    CHECK(nox_profile_start(vm));
+    CHECK(nox_eval(vm, "s", "var x = 1;") == NOX_OK);
+    nox_free(vm);
+}
+
 static void testHook(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2614,6 +2651,7 @@ int main(void) {
     testFibers();
     testNativeYield();
     testHook();
+    testProfile();
     testStringViews();
     testStringKeys();
     testCollector();

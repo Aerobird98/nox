@@ -1,0 +1,320 @@
+/* The profiler: where a script's time goes. It is the hook of
+   nox_set_hook, so it sees every statement mark of the scripts compiled in
+   debug mode: the time from one mark to the next is spent at the first
+   one, in its line and its function (self time). Every millisecond it also
+   looks down the stack and counts the time for every function there (total
+   time, sampled). It reads the clock last thing before handing back to the
+   script, so its own time is left out.
+
+   Written on the public API but for two things: its state hangs on the VM,
+   since the hook is called at every statement and gets nothing but the VM,
+   and it allocates through the VM's allocator without counting toward the
+   collector, since it may run in the middle of a collection. */
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "clock.h"
+#include "memory.h"
+#include "profile.h"
+#include "vm.h"
+
+#define SAMPLE_SECONDS 0.001  // How often the stack is looked at.
+#define DEFAULT_ROWS   20     // The rows of each table of the report.
+
+// A function, or a line (no function): what time is spent at. The key is
+// the strings nox_get_frame gave, which stay put while their function
+// lives; the copies tell a key whose strings were freed and allocated again
+// from the real one.
+typedef struct {
+    const char *moduleKey;
+    const char *functionKey;  // NULL for a line.
+    int line;                 // A function's start, or the line.
+    char *module;
+    char *function;
+    double self;   // Seconds at its own statements.
+    double total;  // Seconds it was on the stack, counted at the samples.
+    long calls;    // Calls of a function, runs of a line.
+    unsigned seen; // The last sample that counted it: recursion counts once.
+} Site;
+
+struct sProfile {
+    Site *sites;
+    int count;
+    int capacity;  // A power of two: open addressing.
+    bool debugWas; // Debug mode before the profiler turned it on.
+    double last;   // When the hook last handed back to the script.
+    double overhead; // What reading the clock and getting to the hook take.
+    double unsampled;
+    double spent;  // All self time.
+    int function;  // Where the script is now, as indexes into sites; -1
+    int line;      // before the first mark.
+    unsigned samples;
+};
+
+static char *copyText(VM *vm, const char *text) {
+    size_t length = strlen(text) + 1;
+    char *copy = (char *)noxRawReallocate(vm, NULL, length);
+    memcpy(copy, text, length);
+    return copy;
+}
+
+static unsigned hashKey(const char *module, const char *function, int line) {
+    size_t bits = (size_t)module * 31u ^ (size_t)function * 17u ^ (size_t)line * 2654435761u;
+    return (unsigned)(bits ^ bits >> 16);
+}
+
+static bool isSite(const Site *site, const char *module, const char *function, int line) {
+    if (site->moduleKey != module || site->functionKey != function || site->line != line) {
+        return false;
+    }
+    return strcmp(site->module, module) == 0 && (function == NULL || strcmp(site->function, function) == 0);
+}
+
+static void grow(VM *vm, Profile *profile) {
+    int capacity = profile->capacity < 64 ? 64 : profile->capacity * 2;
+    Site *sites = (Site *)noxRawReallocate(vm, NULL, sizeof(Site) * (size_t)capacity);
+    memset(sites, 0, sizeof(Site) * (size_t)capacity);
+    // The indexes of where the script is now move with their sites.
+    for (int i = 0; i < profile->capacity; i++) {
+        Site *site = &profile->sites[i];
+        if (site->module == NULL) {
+            continue;
+        }
+        unsigned slot = hashKey(site->moduleKey, site->functionKey, site->line) & (unsigned)(capacity - 1);
+        while (sites[slot].module != NULL) {
+            slot = (slot + 1) & (unsigned)(capacity - 1);
+        }
+        sites[slot] = *site;
+        if (profile->function == i) {
+            profile->function = (int)slot;
+        }
+        if (profile->line == i) {
+            profile->line = (int)slot;
+        }
+    }
+    noxRawReallocate(vm, profile->sites, 0);
+    profile->sites = sites;
+    profile->capacity = capacity;
+}
+
+// The index of a site, made if it is new.
+static int siteOf(VM *vm, Profile *profile, const char *module, const char *function, int line) {
+    if ((profile->count + 1) * 4 > profile->capacity * 3) {
+        grow(vm, profile);
+    }
+    unsigned mask = (unsigned)(profile->capacity - 1);
+    unsigned slot = hashKey(module, function, line) & mask;
+    for (;;) {
+        Site *site = &profile->sites[slot];
+        if (site->module == NULL) {
+            break;
+        }
+        if (isSite(site, module, function, line)) {
+            return (int)slot;
+        }
+        slot = (slot + 1) & mask;
+    }
+    Site *site = &profile->sites[slot];
+    site->moduleKey = module;
+    site->functionKey = function;
+    site->line = line;
+    site->module = copyText(vm, module);
+    site->function = function != NULL ? copyText(vm, function) : NULL;
+    profile->count++;
+    return (int)slot;
+}
+
+static int functionOf(VM *vm, Profile *profile, const NoxFrame *frame) {
+    return siteOf(vm, profile, frame->module, frame->function, frame->start);
+}
+
+// Counts the time since the last sample for every function on the stack.
+static void sample(VM *vm, Profile *profile) {
+    unsigned seen = ++profile->samples;
+    NoxFrame frame;
+    for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
+        Site *site = &profile->sites[functionOf(vm, profile, &frame)];
+        if (site->seen != seen) {
+            site->seen = seen;
+            site->total += profile->unsampled;
+        }
+    }
+    profile->unsampled = 0;
+}
+
+static void profileHook(NoxVM *vm, int event, int line) {
+    Profile *profile = vm->profile;
+    double spent = noxSteadySeconds() - profile->last - profile->overhead;
+    if (spent < 0) {
+        spent = 0;
+    }
+    if (profile->function >= 0) {
+        profile->sites[profile->function].self += spent;
+        profile->sites[profile->line].self += spent;
+        profile->spent += spent;
+        profile->unsampled += spent;
+    }
+
+    // After a return, the time until the next mark is the caller's.
+    NoxFrame frame;
+    if (nox_get_frame(vm, event == NOX_HOOK_RETURN ? 1 : 0, &frame)) {
+        profile->function = functionOf(vm, profile, &frame);
+        profile->line = siteOf(vm, profile, frame.module, NULL, event == NOX_HOOK_RETURN ? frame.line : line);
+        if (event == NOX_HOOK_CALL) {
+            profile->sites[profile->function].calls++;
+        }
+        if (event != NOX_HOOK_RETURN) {
+            profile->sites[profile->line].calls++;  // A call runs the head.
+        }
+    } else {
+        profile->function = -1;  // The script is done.
+    }
+
+    if (profile->unsampled >= SAMPLE_SECONDS) {
+        sample(vm, profile);
+    }
+    profile->last = noxSteadySeconds();
+}
+
+// What one reading of the clock costs: every span the hook measures holds
+// one, which is not the script's.
+static double clockCost(void) {
+    enum { READS = 1000 };
+    double start = noxSteadySeconds();
+    for (int i = 0; i < READS; i++) {
+        noxSteadySeconds();
+    }
+    return (noxSteadySeconds() - start) / (READS + 1);
+}
+
+bool nox_profile_start(NoxVM *vm) {
+    if (vm->profile != NULL) {
+        return false;
+    }
+    Profile *profile = (Profile *)noxRawReallocate(vm, NULL, sizeof(Profile));
+    memset(profile, 0, sizeof(Profile));
+    profile->debugWas = vm->debugMarks;
+    profile->function = -1;
+    profile->line = -1;
+    profile->overhead = clockCost();
+    vm->profile = profile;
+    nox_set_debug(vm, true);
+    nox_set_hook(vm, profileHook, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
+    profile->last = noxSteadySeconds();
+    return true;
+}
+
+/* The report. */
+
+// The text being written, grown as needed.
+typedef struct {
+    VM *vm;
+    char *chars;
+    size_t length;
+    size_t capacity;
+} Report;
+
+static void add(Report *text, const char *format, ...) {
+    char buffer[512];
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+    if (length < 0) {
+        return;
+    }
+    if ((size_t)length >= sizeof(buffer)) {
+        length = (int)sizeof(buffer) - 1;
+    }
+    if (text->length + (size_t)length + 1 > text->capacity) {
+        size_t capacity = (text->capacity + (size_t)length + 1) * 2;
+        text->chars = (char *)noxRawReallocate(text->vm, text->chars, capacity);
+        text->capacity = capacity;
+    }
+    memcpy(text->chars + text->length, buffer, (size_t)length + 1);
+    text->length += (size_t)length;
+}
+
+static int bySelf(const void *a, const void *b) {
+    double x = (*(Site *const *)a)->self;
+    double y = (*(Site *const *)b)->self;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static double percent(double part, double whole) {
+    return whole > 0 ? 100.0 * part / whole : 0.0;
+}
+
+// The sites that are functions (or lines), most self time first, as many as
+// [rows]: listed in [sorted].
+static int ranked(Profile *profile, bool functions, Site **sorted, int rows) {
+    int count = 0;
+    for (int i = 0; i < profile->capacity; i++) {
+        Site *site = &profile->sites[i];
+        if (site->module != NULL && (site->function != NULL) == functions) {
+            sorted[count++] = site;
+        }
+    }
+    qsort(sorted, (size_t)count, sizeof(Site *), bySelf);
+    return count < rows ? count : rows;
+}
+
+bool nox_profile_stop(NoxVM *vm, int rows) {
+    Profile *profile = vm->profile;
+    if (profile == NULL) {
+        return false;
+    }
+    nox_set_hook(vm, NULL, 0);
+    nox_set_debug(vm, profile->debugWas);
+    if (rows <= 0) {
+        rows = DEFAULT_ROWS;
+    }
+
+    Report text = {vm, NULL, 0, 0};
+    Site **sorted = (Site **)noxRawReallocate(vm, NULL, sizeof(Site *) * (size_t)(profile->count + 1));
+    double whole = profile->spent;
+    add(&text, "Profile: %.3f s in the script, the profiler's own time left out.\n", whole);
+    add(&text, "Total is the time the function was running or waiting on a call.\n\n");
+
+    add(&text, " self %%  total %%       calls  function\n");
+    int count = ranked(profile, true, sorted, rows);
+    for (int i = 0; i < count; i++) {
+        Site *site = sorted[i];
+        add(&text, "%7.1f %8.1f %11ld  ", percent(site->self, whole), percent(site->total, whole), site->calls);
+        if (site->line == 0) {
+            add(&text, "top level of %s\n", site->module);
+        } else {
+            add(&text, "%s (%s:%d)\n", site->function, site->module, site->line);
+        }
+    }
+
+    add(&text, "\n self %%        runs  line\n");
+    count = ranked(profile, false, sorted, rows);
+    for (int i = 0; i < count; i++) {
+        Site *site = sorted[i];
+        add(&text, "%7.1f %11ld  %s:%d\n", percent(site->self, whole), site->calls, site->module, site->line);
+    }
+
+    nox_push_lstring(vm, text.chars, text.length);
+    noxRawReallocate(vm, text.chars, 0);
+    noxRawReallocate(vm, sorted, 0);
+    noxFreeProfile(vm);
+    return true;
+}
+
+void noxFreeProfile(VM *vm) {
+    Profile *profile = vm->profile;
+    if (profile == NULL) {
+        return;
+    }
+    for (int i = 0; i < profile->capacity; i++) {
+        noxRawReallocate(vm, profile->sites[i].module, 0);
+        noxRawReallocate(vm, profile->sites[i].function, 0);
+    }
+    noxRawReallocate(vm, profile->sites, 0);
+    noxRawReallocate(vm, profile, 0);
+    vm->profile = NULL;
+}

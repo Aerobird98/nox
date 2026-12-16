@@ -100,6 +100,7 @@ typedef struct sObjFunction {
     int arity;
     int upvalueCount;
     int maxSlots;  // The most stack slots the function needs, including slot zero.
+    bool topLevel; // The code of a script or module, not a function in it.
 } ObjFunction;
 
 typedef struct sObjFiber ObjFiber;  // Defined in vm.h.
