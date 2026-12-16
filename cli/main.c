@@ -69,20 +69,20 @@ static int runSource(NoxVM *vm, const char *name, const char *source) {
 // Runs the script in the file [path], or only checks it and the modules it
 // imports (nox_check), which ends with 65 if anything was found.
 // What is done with a script file: the options that take one.
-typedef enum { RUN, CHECK, PROFILE, DEBUG } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_DEBUG } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
         const char *shortName;
         const char *longName;
         FileMode mode;
-    } options[] = {{"-c", "--check", CHECK}, {"-p", "--profile", PROFILE}, {"-d", "--debug", DEBUG}};
+    } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
         }
     }
-    return RUN;
+    return FILE_RUN;
 }
 
 // The debugger's commands, typed after a prompt.
@@ -98,16 +98,16 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     char name[256];
     scriptName(path, name, sizeof(name));
     int code;
-    if (mode == CHECK) {
+    if (mode == FILE_CHECK) {
         code = nox_check(vm, name, source) ? 0 : 65;
     } else {
-        if (mode == PROFILE) {
+        if (mode == FILE_PROFILE) {
             nox_profile_start(vm);
-        } else if (mode == DEBUG) {
+        } else if (mode == FILE_DEBUG) {
             nox_debug_attach(vm, readDebugCommand, NULL);
         }
         code = runSource(vm, name, source);
-        if (mode == PROFILE && nox_profile_stop(vm, 0)) {
+        if (mode == FILE_PROFILE && nox_profile_stop(vm, 0)) {
             size_t length;
             const char *report = nox_to_string(vm, -1, &length);
             fputc('\n', stderr);
@@ -792,7 +792,7 @@ int main(int argc, const char *argv[]) {
     const char *script = NULL;  // The file to run,
     const char *code = NULL;    // or the code itself;
     int rest = argc;            // its arguments start here.
-    FileMode mode = RUN;        // What is done with the file.
+    FileMode mode = FILE_RUN;   // What is done with the file.
 
     if (argc > 1) {
         const char *first = argv[1];
@@ -814,7 +814,7 @@ int main(int argc, const char *argv[]) {
             }
             code = argv[2];
             rest = 3;
-        } else if ((mode = fileMode(first)) != RUN) {
+        } else if ((mode = fileMode(first)) != FILE_RUN) {
             if (argc < 3) {
                 fprintf(stderr, "%s: %s needs the script.\n", argv[0], first);
                 return 64;  // EX_USAGE
