@@ -5,9 +5,8 @@
 # the two icons belong together: white petals edged in slate, an orange
 # heart. Around the flower the icon is clear.
 #
-# Writes art/icon.png and art/icon-192.png, the same 8 times as large
-# without smoothing, for the README. The flower can be drawn over here;
-# run this again afterwards.
+# Writes art/icon.png. The flower can be drawn over here; run this again
+# afterwards.
 #
 #   python3 art/icon.py
 import os
@@ -63,9 +62,7 @@ def draw():
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    picture = draw()
-    picture.save(os.path.join(here, "icon.png"))
-    picture.resize((N * 8, N * 8), Image.NEAREST).save(os.path.join(here, "icon-192.png"))
+    draw().save(os.path.join(here, "icon.png"))
 
 
 if __name__ == "__main__":

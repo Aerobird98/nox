@@ -1,7 +1,5 @@
 # Nox
 
-<img src="art/icon-192.png" alt="" width="96" align="right">
-
 Nox is a small, fast scripting language made to live inside other programs.
 
 - **It’s simple but not simplistic.** – A clean, familiar syntax with closures, classes, fibers and lots of finely tuned details. The semantics are consistent and hold no surprises.
