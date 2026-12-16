@@ -10,7 +10,7 @@ Copy or link the `vscode` folder into the extensions folder under the name `nox-
 ln -s "$PWD/editors/vscode" ~/.vscode/extensions/nox-language
 ```
 
-On Windows the folder is `%USERPROFILE%\.vscode\extensions`. The grammar itself, `vscode/syntaxes/nox.tmLanguage.json`, is a TextMate grammar: Sublime Text, TextMate and the tools built on them can load it as it is.
+On Windows the folder is `%USERPROFILE%\.vscode\extensions`. From VS Code 1.64 on, `.nox` files show the icon of Nox beside their names. The grammar itself, `vscode/syntaxes/nox.tmLanguage.json`, is a TextMate grammar: Sublime Text, TextMate and the tools built on them can load it as it is.
 
 ## Vim and Neovim
 
