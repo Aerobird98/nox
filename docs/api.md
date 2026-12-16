@@ -57,6 +57,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `NoxLoadFn` | `bool f(NoxVM *vm, const char *name)`: finds the source of a module for `import`; pushes it as a string and returns true. |
 | `NoxFatalFn` | `void f(NoxVM *vm, const char *message)`: the last resort when memory is gone; must not return. |
 | `NoxHookFn` | `void f(NoxVM *vm, int event, int line)`: the debugging hook. |
+| `NoxDebugReadFn` | `bool f(NoxVM *vm, char *line, size_t size, void *data)`: reads a line of the debugger's commands; false when there are no more. |
 | `NoxName` | What `nox_check_names` tells of a name: its `kind` (`NoxNameKind`: `NOX_NAME_VARIABLE`, `NOX_NAME_FIELD` of a module, `NOX_NAME_MODULE`, the path of an import); `chunk`, `line`, `offset` and `length` (bytes) of where it is; `declChunk`, `declOffset`, `declLength` of where what it stands for is declared (`declChunk` NULL: nowhere in the program, as for a built-in); `module`, the module an import binds it to, a path names, or a field is of (or NULL); `scopeEnd`, for the declaration of a local variable the byte offset where its scope ends, else -1; `fixed`, true for a declaration that cannot be renamed alone (`import shapes;`). A declaration is told as a name that stands for itself. |
 | `NoxNameFn` | `void f(NoxVM *vm, const NoxName *name, void *data)`: given each name by `nox_check_names`. |
 | `NoxFrame` | What `nox_get_frame` fills in: `function`, `module`, `line`, and `start`, the line the function starts on (0 for top-level code). |
@@ -88,6 +89,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `void nox_open_utf8(NoxVM *vm)` | The `utf8` module. |
 | `void nox_open_json(NoxVM *vm)` | The `json` module. |
 | `void nox_open_serial(NoxVM *vm)` | The `serial` module. |
+| `void nox_open_debug(NoxVM *vm)` | The `debug` module. |
 | `void nox_open_io(NoxVM *vm)` | The `io` module (files). Not opened by `nox_open_libs`. |
 | `void nox_open_os(NoxVM *vm)` | The `os` module (environment, commands). Not opened by `nox_open_libs`. |
 | `void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions)` | Pushes a map of the functions in a table that ends with a `NULL` name. |
@@ -251,6 +253,7 @@ Only scripts compiled in debug mode report events; the others run exactly as the
 | `const char *nox_get_local(NoxVM *vm, int level, int index)` | Pushes a local variable of it and returns its name; `NULL` when there are no more. |
 | `bool nox_set_local(NoxVM *vm, int level, int index)` | Pops a value into a local variable. |
 | `bool nox_profile_start(NoxVM *vm)` | Turns debug mode on and measures where the time of the scripts loaded after it goes; it takes the place of any hook. False if it already runs. |
+| `bool nox_debug_attach(NoxVM *vm, NoxDebugReadFn read, void *data)` | Turns debug mode on and attaches the debugger: it stops at the first line, at breakpoints and at `debug.break()`, and reads commands with `read` (a line into a buffer; false when there are no more). `NULL` detaches it. False if one is attached or a profile runs. |
 | `bool nox_profile_stop(NoxVM *vm, int rows)` | Ends it, puts debug mode back and pushes the report as a string: the `rows` functions and lines that took the most time (20 for 0). False, pushing nothing, if none runs. |
 
 ## The garbage collector

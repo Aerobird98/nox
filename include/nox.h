@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  76
+#define NOX_VERSION_MINOR  77
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.76.0"
+#define NOX_VERSION_STRING "0.77.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -157,6 +157,7 @@ void nox_open_time(NoxVM *vm);
 void nox_open_utf8(NoxVM *vm);
 void nox_open_json(NoxVM *vm);
 void nox_open_serial(NoxVM *vm);
+void nox_open_debug(NoxVM *vm);
 /* Two modules nox_open_libs leaves out, because they reach outside the VM:
    io reads, writes, removes and renames files by name, and os reads the
    environment and runs commands. A host that trusts its scripts with that
@@ -547,7 +548,8 @@ int nox_yield(NoxVM *vm);
  *
  * The hook may look around with the functions below and with the rest of
  * the API, on a stack window of its own, but it must not run scripts
- * (nox_call, nox_eval). To stop the script, call nox_interrupt. An error
+ * (nox_call, nox_eval). To stop the script, call nox_interrupt: it stops
+ * at once, at the mark of the hook or the next one. An error
  * that unwinds functions does not report their returns, and a fiber that
  * yields reports none either.
  *
@@ -598,6 +600,22 @@ bool nox_set_local(NoxVM *vm, int level, int index);
  */
 bool nox_profile_start(NoxVM *vm);
 bool nox_profile_stop(NoxVM *vm, int rows);
+
+/* The debugger: whoever debugs stops the script and looks around in it.
+ *
+ * nox_debug_attach turns debug mode on and attaches it; load the scripts
+ * after it. It stops the script at the first line it runs, at breakpoints
+ * and where a script calls debug.break() (which does nothing without a
+ * debugger), says where with nox_print and calls [read] for a line of
+ * commands (help lists them) until one lets the script go on. [read] puts
+ * the line into [line], at most [size] bytes with the terminating zero, and
+ * returns false when there are no more, which lets the script run on. A
+ * NULL [read] detaches the debugger and puts debug mode back. Returns false
+ * if a debugger is attached already or a profile runs: they share the hook,
+ * which the debugger takes while it has something to stop at.
+ */
+typedef bool (*NoxDebugReadFn)(NoxVM *vm, char *line, size_t size, void *data);
+bool nox_debug_attach(NoxVM *vm, NoxDebugReadFn read, void *data);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with

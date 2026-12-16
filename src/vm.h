@@ -114,6 +114,9 @@ struct NoxVM {
     // What nox_profile_start is measuring, while it does: here, not behind
     // the public API, because its hook runs at every statement.
     struct sProfile *profile;
+    // The debugger of nox_debug_attach, while one is: here for the same
+    // reason.
+    struct sDebugger *debugger;
 
     CallFrame *frames;
     int frameCount;

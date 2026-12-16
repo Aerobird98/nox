@@ -58,13 +58,16 @@ def main():
         ("profile, long, with arguments", ["--profile", script, "4"], 4, '["4"]', "args:2"),
         ("profile after an error", ["-p", checked], 70, None, "self %"),
         ("profile without script", ["--profile"], 64, "", "needs the script"),
+        ("debug stops at the first line", ["-d", clean], 70, None, "Interrupted"),
+        ("debug, long", ["--debug", clean], 70, None, "Interrupted"),
         ("script named with a dash", ["--", dashed], 0, "dashed", ""),
         ("missing script", [os.path.join(folder, "none.nox")], 74, "", "Could not open"),
     ]
 
     failed = 0
     for name, arguments, code, stdout, stderr in cases:
-        run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=20)
+        given = "w\nn\n\nq\n" if name.startswith("debug") else None
+        run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", input=given, stdin=None if given else subprocess.DEVNULL, timeout=20)
         problems = []
         if run.returncode != code:
             problems.append("code %d, expected %d" % (run.returncode, code))
@@ -74,6 +77,8 @@ def main():
             problems.append("stderr %r lacks %r" % (run.stderr, stderr))
         if name == "version names the program" and not run.stdout.startswith("nox "):
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
+        if name.startswith("debug") and "> #0 top level of clean, line 1" not in run.stdout:
+            problems.append("stdout %r lacks the stack" % run.stdout)
         if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout):
             problems.append("help does not mention --eval")
         if problems:

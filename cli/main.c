@@ -69,20 +69,28 @@ static int runSource(NoxVM *vm, const char *name, const char *source) {
 // Runs the script in the file [path], or only checks it and the modules it
 // imports (nox_check), which ends with 65 if anything was found.
 // What is done with a script file: the options that take one.
-typedef enum { RUN, CHECK, PROFILE } FileMode;
+typedef enum { RUN, CHECK, PROFILE, DEBUG } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
         const char *shortName;
         const char *longName;
         FileMode mode;
-    } options[] = {{"-c", "--check", CHECK}, {"-p", "--profile", PROFILE}};
+    } options[] = {{"-c", "--check", CHECK}, {"-p", "--profile", PROFILE}, {"-d", "--debug", DEBUG}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
         }
     }
     return RUN;
+}
+
+// The debugger's commands, typed after a prompt.
+static bool readDebugCommand(NoxVM *vm, char *line, size_t size, void *data) {
+    (void)vm, (void)data;
+    fputs("(debug) ", stdout);
+    fflush(stdout);
+    return fgets(line, (int)size, stdin) != NULL;
 }
 
 static int runFile(NoxVM *vm, const char *path, FileMode mode) {
@@ -95,6 +103,8 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     } else {
         if (mode == PROFILE) {
             nox_profile_start(vm);
+        } else if (mode == DEBUG) {
+            nox_debug_attach(vm, readDebugCommand, NULL);
         }
         code = runSource(vm, name, source);
         if (mode == PROFILE && nox_profile_stop(vm, 0)) {
@@ -764,6 +774,8 @@ static void printUsage(FILE *file, const char *program) {
             "                            it imports, running nothing (also --check)\n"
             "  %s -p script [arguments] run a script and tell where its time went\n"
             "                            (also --profile)\n"
+            "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
+            "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
             "                            on standard input and output\n"
             "  %s -v                    print the version (also --version)\n"
@@ -773,7 +785,7 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
