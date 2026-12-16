@@ -3,6 +3,7 @@
  */
 
 #include <locale.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1496,6 +1497,16 @@ static void testRanges(void) {
     CHECK(!nox_new_range(vm, 0, 10, 0));
     CHECK(!nox_new_range(vm, 0, 10, strtod("nan", NULL)));
     CHECK(nox_get_top(vm) == top);
+
+    // A NaN bound with any payload reads back as the plain NaN, never as
+    // a value of another kind: these bits would be an object with NaN
+    // boxing.
+    uint64_t bits = UINT64_C(0xfffc000000000010);
+    double odd;
+    memcpy(&odd, &bits, sizeof(odd));
+    CHECK(nox_new_range(vm, odd, odd, 1));
+    CHECK(strcmp(nox_stringify(vm, -1, NULL), "range(nan, nan)") == 0);
+    nox_pop(vm, 2);  // The string form and the range.
 
     nox_free(vm);
 }
