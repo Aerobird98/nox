@@ -47,6 +47,7 @@ make            # builds ./nox and build/libnox.a
 ./nox           # starts the interactive REPL (editing, history, completion)
 ./nox script.nox one two    # runs a script; it finds ["one", "two"] in os.args
 ./nox -e "print(1 + 2);"    # runs the code given (also --eval)
+./nox -c script.nox         # looks for mistakes without running it (also --check)
 ./nox --version
 make test       # runs the test suite (needs Python 3)
 ```

@@ -144,11 +144,13 @@ static int runSource(NoxVM *vm, const char *name, const char *source) {
     return code;
 }
 
-static int runFile(NoxVM *vm, const char *path) {
+// Runs the script in the file [path], or only checks it and the modules it
+// imports (nox_check), which ends with 65 if anything was found.
+static int runFile(NoxVM *vm, const char *path, bool checkOnly) {
     char *source = readFile(path);
     char name[256];
     scriptName(path, name, sizeof(name));
-    int code = runSource(vm, name, source);
+    int code = checkOnly ? (nox_check(vm, name, source) ? 0 : 65) : runSource(vm, name, source);
     free(source);
     return code;
 }
@@ -804,19 +806,23 @@ static void printUsage(FILE *file, const char *program) {
             "  %s                       start the interactive prompt\n"
             "  %s script [arguments]    run a script file\n"
             "  %s -e code [arguments]   run the code given (also --eval)\n"
+            "  %s -c script             look for mistakes in a script and the modules\n"
+            "                            it imports, running nothing (also --check)\n"
             "  %s -v                    print the version (also --version)\n"
             "  %s -h                    print this (also --help)\n"
             "\n"
             "A script finds its arguments in os.args. The command ends with the\n"
             "number the script returns from its top level, 0 without one, 65 for\n"
-            "a syntax error and 70 for an error while running.\n",
-            program, program, program, program, program, program);
+            "a syntax error or anything a check finds, and 70 for an error while\n"
+            "running.\n",
+            program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
     const char *script = NULL;  // The file to run,
     const char *code = NULL;    // or the code itself;
     int rest = argc;            // its arguments start here.
+    bool checkOnly = false;     // -c: the file is only checked.
 
     if (argc > 1) {
         const char *first = argv[1];
@@ -835,6 +841,14 @@ int main(int argc, const char *argv[]) {
             }
             code = argv[2];
             rest = 3;
+        } else if (strcmp(first, "-c") == 0 || strcmp(first, "--check") == 0) {
+            if (argc < 3) {
+                fprintf(stderr, "%s: %s needs the script to check.\n", argv[0], first);
+                return 64;  // EX_USAGE
+            }
+            script = argv[2];
+            rest = 3;
+            checkOnly = true;
         } else if (strcmp(first, "--") == 0 && argc > 2) {
             script = argv[2];  // A script whose name starts with a dash.
             rest = 3;
@@ -876,7 +890,7 @@ int main(int argc, const char *argv[]) {
         status = runSource(vm, "eval", code);
     } else {
         setModuleDirectory(script);
-        status = runFile(vm, script);
+        status = runFile(vm, script, checkOnly);
     }
 
     nox_free(vm);

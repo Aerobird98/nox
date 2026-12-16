@@ -1,0 +1,469 @@
+// nox_check: what can be told about a program without running it.
+//
+// The compiler already knows nearly all of it as it goes: which variable
+// a name is, where a scope ends, what follows a `return`. A check has it
+// compile the script and then every module the script imports, one after
+// the other, and collects what the compiler tells it (check.h). What needs
+// the whole program is reported at the end: a name of a module that the
+// module does not have, a global variable nothing declares, modules that
+// import each other in a circle.
+//
+// Everything here is plain C data, not objects of the VM, so nothing of it
+// has to be kept from the collector.
+
+#include "check.h"
+
+#include <stdarg.h>
+
+#include "compiler.h"
+#include "map.h"
+#include "memory.h"
+#include "object.h"
+#include "vm.h"
+
+typedef enum eUnitState {
+    UNIT_WAITING,  // Imported by something; not compiled yet.
+    UNIT_COMPILED,
+    UNIT_FAILED,   // Has syntax errors, or its source is not to be had.
+    UNIT_BUILT_IN  // Registered with the VM: its value is there to ask.
+} UnitState;
+
+typedef struct sName {
+    char *chars;
+    int length;
+} Name;
+
+// A field of a module that a script reads or assigns to.
+typedef struct sMember {
+    int unit;  // The module.
+    Name field;
+    int line;
+    bool isWrite;
+} Member;
+
+typedef struct sGlobalUse {
+    int slot;
+    int line;
+} GlobalUse;
+
+typedef struct sImport {
+    int unit;
+    int line;
+} Import;
+
+// A script of the program: the one being checked, or a module.
+typedef struct sUnit {
+    Name name;
+    UnitState state;
+    int importLine;  // Where it was first imported, and by which unit.
+    int importer;
+
+    // The keys of the map it returns, if that is what it does.
+    bool exportsKnown;
+    int returns;
+    Name *exports;
+    int exportCount;
+    int exportCapacity;
+
+    Member *members;
+    int memberCount;
+    int memberCapacity;
+
+    GlobalUse *globals;
+    int globalCount;
+    int globalCapacity;
+
+    // The modules it imports as soon as it runs.
+    Import *imports;
+    int importCount;
+    int importCapacity;
+
+    int visit;  // For finding circles: 0 not seen, 1 on the path, 2 done.
+} Unit;
+
+struct sCheck {
+    int findings;
+    int firstCompilation;  // What this check compiled has this number or a later one.
+    int current;           // The unit being compiled.
+
+    Unit *units;
+    int unitCount;
+    int unitCapacity;
+
+    // Which module an import bound each global variable to, or -1.
+    int *globalImports;
+    int globalImportCount;
+};
+
+static Name copyName(VM *vm, const char *chars, int length) {
+    Name name;
+    name.chars = ALLOCATE_ARRAY(vm, char, length + 1);
+    memcpy(name.chars, chars, (size_t)length);
+    name.chars[length] = '\0';
+    name.length = length;
+    return name;
+}
+
+static void freeName(VM *vm, Name *name) {
+    FREE_ARRAY(vm, char, name->chars, name->length + 1);
+}
+
+static bool nameIs(Name *name, const char *chars, int length) {
+    return name->length == length && memcmp(name->chars, chars, (size_t)length) == 0;
+}
+
+static void report(VM *vm, int unit, int line, const char *format, ...) {
+    char buffer[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+
+    vm->check->findings++;
+    vm->config.error(vm, NOX_ERROR_WARNING, vm->check->units[unit].name.chars, line, buffer);
+}
+
+void noxCheckWarn(VM *vm, int line, const char *format, ...) {
+    char buffer[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+
+    report(vm, vm->check->current, line, "%s", buffer);
+}
+
+static int addUnit(VM *vm, const char *name, int length, UnitState state) {
+    Check *check = vm->check;
+    if (check->unitCount == check->unitCapacity) {
+        int capacity = GROW_CAPACITY(check->unitCapacity);
+        check->units = GROW_ARRAY(vm, Unit, check->units, check->unitCapacity, capacity);
+        check->unitCapacity = capacity;
+    }
+
+    Unit *unit = &check->units[check->unitCount];
+    memset(unit, 0, sizeof(Unit));
+    unit->name = copyName(vm, name, length);
+    unit->state = state;
+    unit->importer = -1;
+    return check->unitCount++;
+}
+
+int noxCheckImport(VM *vm, const char *path, int length, int line, bool topLevel) {
+    Check *check = vm->check;
+    int found = -1;
+    // The script being checked is the first unit, and no module: it cannot
+    // be imported, whatever its name.
+    for (int i = 1; i < check->unitCount && found < 0; i++) {
+        if (nameIs(&check->units[i].name, path, length)) {
+            found = i;
+        }
+    }
+
+    if (found < 0) {
+        Value value;
+        bool builtIn = noxTableGet(&vm->modules, noxCopyString(vm, path, length), &value);
+        found = addUnit(vm, path, length, builtIn ? UNIT_BUILT_IN : UNIT_WAITING);
+        check->units[found].importLine = line;
+        check->units[found].importer = check->current;
+    }
+
+    if (topLevel) {
+        Unit *unit = &check->units[check->current];
+        if (unit->importCount == unit->importCapacity) {
+            int capacity = GROW_CAPACITY(unit->importCapacity);
+            unit->imports = GROW_ARRAY(vm, Import, unit->imports, unit->importCapacity, capacity);
+            unit->importCapacity = capacity;
+        }
+        unit->imports[unit->importCount].unit = found;
+        unit->imports[unit->importCount].line = line;
+        unit->importCount++;
+    }
+
+    return found;
+}
+
+int *noxCheckGlobalImport(VM *vm, int slot) {
+    Check *check = vm->check;
+    if (slot >= check->globalImportCount) {
+        int count = slot + 1 > check->globalImportCount * 2 ? slot + 1 : check->globalImportCount * 2;
+        check->globalImports = GROW_ARRAY(vm, int, check->globalImports, check->globalImportCount, count);
+        for (int i = check->globalImportCount; i < count; i++) {
+            check->globalImports[i] = -1;
+        }
+        check->globalImportCount = count;
+    }
+    return &check->globalImports[slot];
+}
+
+void noxCheckMember(VM *vm, int target, const char *field, int length, int line, bool isWrite) {
+    Unit *unit = &vm->check->units[vm->check->current];
+
+    // An expression may be compiled more than once (the targets of an
+    // assignment to several are): told once is enough.
+    if (unit->memberCount > 0) {
+        Member *last = &unit->members[unit->memberCount - 1];
+        if (last->unit == target && last->line == line && last->isWrite == isWrite && nameIs(&last->field, field, length)) {
+            return;
+        }
+    }
+
+    if (unit->memberCount == unit->memberCapacity) {
+        int capacity = GROW_CAPACITY(unit->memberCapacity);
+        unit->members = GROW_ARRAY(vm, Member, unit->members, unit->memberCapacity, capacity);
+        unit->memberCapacity = capacity;
+    }
+    Member *member = &unit->members[unit->memberCount++];
+    member->unit = target;
+    member->field = copyName(vm, field, length);
+    member->line = line;
+    member->isWrite = isWrite;
+}
+
+void noxCheckGlobalUse(VM *vm, int slot, int line) {
+    Unit *unit = &vm->check->units[vm->check->current];
+
+    // The first use of a name in a script is where it is reported.
+    for (int i = 0; i < unit->globalCount; i++) {
+        if (unit->globals[i].slot == slot) {
+            return;
+        }
+    }
+
+    if (unit->globalCount == unit->globalCapacity) {
+        int capacity = GROW_CAPACITY(unit->globalCapacity);
+        unit->globals = GROW_ARRAY(vm, GlobalUse, unit->globals, unit->globalCapacity, capacity);
+        unit->globalCapacity = capacity;
+    }
+    unit->globals[unit->globalCount].slot = slot;
+    unit->globals[unit->globalCount].line = line;
+    unit->globalCount++;
+}
+
+bool noxCheckIsModule(VM *vm) {
+    return vm->check->current > 0;
+}
+
+void noxCheckExport(VM *vm, const char *name, int length) {
+    Unit *unit = &vm->check->units[vm->check->current];
+    if (unit->exportCount == unit->exportCapacity) {
+        int capacity = GROW_CAPACITY(unit->exportCapacity);
+        unit->exports = GROW_ARRAY(vm, Name, unit->exports, unit->exportCapacity, capacity);
+        unit->exportCapacity = capacity;
+    }
+    unit->exports[unit->exportCount++] = copyName(vm, name, length);
+}
+
+void noxCheckReturn(VM *vm, bool known) {
+    Unit *unit = &vm->check->units[vm->check->current];
+    unit->exportsKnown = known && unit->returns == 0;
+    unit->returns++;
+}
+
+// Asks the host's loader for the source of a module, as an import does
+// (OP_IMPORT in vm.c), and leaves it on the stack. False, with nothing
+// pushed, if there is none.
+static bool pushSource(VM *vm, const char *name) {
+    if (vm->config.load == NULL || !noxEnsureStack(vm, 2)) {
+        return false;
+    }
+
+    int base = (int)(vm->stackTop - vm->stack);
+    int savedApiStart = vm->apiStart;
+    vm->apiStart = base;
+    bool found = vm->config.load(vm, name);
+    vm->apiStart = savedApiStart;
+
+    // An error of the loader means no source; nothing is running that
+    // could catch it.
+    if (vm->errorState != ERROR_NONE) {
+        vm->errorState = ERROR_NONE;
+        vm->errorHasValue = false;
+        vm->errorValue = NIL_VAL;
+        found = false;
+    }
+
+    Value source = vm->stackTop > vm->stack + base ? vm->stackTop[-1] : NIL_VAL;
+    vm->stackTop = vm->stack + base;
+    if (!found || !IS_STRING(source)) {
+        return false;
+    }
+
+    *vm->stackTop++ = source;
+    return true;
+}
+
+static void compileUnit(VM *vm, int index, const char *source) {
+    Check *check = vm->check;
+    check->current = index;
+    ObjFunction *function =
+        index == 0 ? noxCompile(vm, check->units[index].name.chars, source) : noxCompileModule(vm, check->units[index].name.chars, source);
+
+    Unit *unit = &check->units[index];
+    if (function == NULL) {
+        // The compiler has said why.
+        check->findings++;
+        unit->state = UNIT_FAILED;
+        unit->exportsKnown = false;
+        return;
+    }
+
+    unit->state = UNIT_COMPILED;
+    if (unit->returns == 0) {
+        // It returns nil: there is nothing to read of it.
+        unit->exportsKnown = true;
+    }
+}
+
+// Whether the module [unit] is known not to have [field].
+static bool lacksField(VM *vm, int target, Member *member) {
+    Check *check = vm->check;
+    Unit *unit = &check->units[target];
+
+    if (unit->state == UNIT_BUILT_IN) {
+        Value module;
+        Value value;
+        ObjString *field = noxCopyString(vm, member->field.chars, member->field.length);
+        noxPush(vm, OBJ_VAL(field));  // Making the name of the module may collect.
+        bool lacks = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module) && IS_MAP(module) &&
+                     !noxMapLookup(AS_MAP(module), OBJ_VAL(field), &value);
+        noxPop(vm);
+        return lacks;
+    }
+
+    if (unit->state != UNIT_COMPILED || !unit->exportsKnown) {
+        return false;
+    }
+
+    for (int i = 0; i < unit->exportCount; i++) {
+        if (nameIs(&unit->exports[i], member->field.chars, member->field.length)) {
+            return false;
+        }
+    }
+
+    // A script that gives the module's map a field makes it one.
+    for (int i = 0; i < check->unitCount; i++) {
+        Unit *other = &check->units[i];
+        for (int j = 0; j < other->memberCount; j++) {
+            Member *write = &other->members[j];
+            if (write->isWrite && write->unit == target && nameIs(&write->field, member->field.chars, member->field.length)) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+// Follows the imports from [index], and reports the import that leads back
+// to a module still being imported: running it is an error.
+static void findCircles(VM *vm, int index) {
+    Unit *unit = &vm->check->units[index];
+    unit->visit = 1;
+
+    for (int i = 0; i < unit->importCount; i++) {
+        Unit *imported = &vm->check->units[unit->imports[i].unit];
+        if (imported->visit == 1) {
+            report(vm, index, unit->imports[i].line, "Cyclic import of module '%s'.", imported->name.chars);
+        } else if (imported->visit == 0) {
+            findCircles(vm, unit->imports[i].unit);
+            unit = &vm->check->units[index];
+        }
+    }
+
+    unit->visit = 2;
+}
+
+// What takes the whole program to tell.
+static void reportProgram(VM *vm) {
+    Check *check = vm->check;
+
+    for (int i = 0; i < check->unitCount; i++) {
+        Unit *unit = &check->units[i];
+        if (unit->state == UNIT_FAILED) {
+            continue;
+        }
+
+        for (int j = 0; j < unit->memberCount; j++) {
+            Member *member = &unit->members[j];
+            if (!member->isWrite && lacksField(vm, member->unit, member)) {
+                report(vm, i, member->line, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
+            }
+        }
+
+        for (int j = 0; j < unit->globalCount; j++) {
+            int slot = unit->globals[j].slot;
+            if (IS_UNDEFINED(vm->globalValues.values[slot]) && vm->globalDeclared.values[slot] < check->firstCompilation) {
+                report(vm, i, unit->globals[j].line, "Undefined variable '%s'.", AS_STRING(vm->globalNames.values[slot])->chars);
+            }
+        }
+    }
+
+    findCircles(vm, 0);
+}
+
+static void freeCheck(VM *vm, Check *check) {
+    for (int i = 0; i < check->unitCount; i++) {
+        Unit *unit = &check->units[i];
+        freeName(vm, &unit->name);
+        for (int j = 0; j < unit->exportCount; j++) {
+            freeName(vm, &unit->exports[j]);
+        }
+        for (int j = 0; j < unit->memberCount; j++) {
+            freeName(vm, &unit->members[j].field);
+        }
+        FREE_ARRAY(vm, Name, unit->exports, unit->exportCapacity);
+        FREE_ARRAY(vm, Member, unit->members, unit->memberCapacity);
+        FREE_ARRAY(vm, GlobalUse, unit->globals, unit->globalCapacity);
+        FREE_ARRAY(vm, Import, unit->imports, unit->importCapacity);
+    }
+    FREE_ARRAY(vm, Unit, check->units, check->unitCapacity);
+    FREE_ARRAY(vm, int, check->globalImports, check->globalImportCount);
+}
+
+bool noxCheck(VM *vm, const char *name, const char *source) {
+    // One check at a time, and not from a script that is being compiled.
+    if (vm->check != NULL || vm->compiler != NULL) {
+        return false;
+    }
+
+    if (vm->nativeDepth == 0) {
+        // As noxLoad does: without the reserve the compiler gives up at once.
+        vm->memoryFailed = !noxAcquireReserve(vm);
+    }
+
+    Check check;
+    memset(&check, 0, sizeof(Check));
+    check.firstCompilation = vm->compilations + 1;
+    vm->check = &check;
+
+    addUnit(vm, name, (int)strlen(name), UNIT_WAITING);
+    compileUnit(vm, 0, source);
+
+    // Compiling a module may add the modules it imports to the end.
+    for (int i = 1; i < check.unitCount; i++) {
+        if (check.units[i].state != UNIT_WAITING) {
+            continue;
+        }
+
+        if (!pushSource(vm, check.units[i].name.chars)) {
+            check.units[i].state = UNIT_FAILED;
+            report(vm, check.units[i].importer, check.units[i].importLine, "Cannot find module '%s'.", check.units[i].name.chars);
+            continue;
+        }
+        // The source stays on the stack while it is compiled.
+        compileUnit(vm, i, noxCString(vm, AS_STRING(vm->stackTop[-1])));
+        vm->stackTop--;
+    }
+
+    reportProgram(vm);
+
+    bool clean = check.findings == 0;
+    freeCheck(vm, &check);
+    vm->check = NULL;
+    if (vm->nativeDepth == 0 && vm->memoryFailed) {
+        vm->memoryFailed = false;
+        noxAcquireReserve(vm);
+    }
+    return clean;
+}

@@ -47,7 +47,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `NoxHandle` | A value C code holds on to; see [Handles](#handles). |
 | `NoxResult` | `NOX_OK`, `NOX_SYNTAX_ERROR` or `NOX_RUNTIME_ERROR`: how compiling or running ended. |
 | `NoxType` | The type of a value: `NOX_TYPE_NIL`, `_BOOL`, `_NUMBER`, `_STRING`, `_FUNCTION`, `_USERDATA`, `_LIST`, `_MAP`, `_FIBER`, `_RANGE`, `_ERROR`, and `NOX_TYPE_NONE` for an index with no value at it. Classes and objects are maps. |
-| `NoxErrorType` | What the error callback is told about: `NOX_ERROR_SYNTAX`, `NOX_ERROR_RUNTIME` or `NOX_ERROR_TRACE` (one line of a stack trace). |
+| `NoxErrorType` | What the error callback is told about: `NOX_ERROR_SYNTAX`, `NOX_ERROR_RUNTIME`, `NOX_ERROR_TRACE` (one line of a stack trace) or `NOX_ERROR_WARNING` (a finding of `nox_check`, with the chunk and line of a syntax error). |
 | `NoxCFunction` | `int f(NoxVM *vm, int argc)`: a function written in C. Arguments are at 1..`argc`; it returns how many results it left on top of the stack, 0 or 1. |
 | `NoxFunction` | One entry of a library table: `name`, `function`, `min`, `max` (arguments). |
 | `NoxFinalizer` | `void f(void *data)`: called when a userdata is freed. |
@@ -99,6 +99,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | --- | --- |
 | `NoxResult nox_eval(NoxVM *vm, const char *name, const char *source)` | Compiles and runs a script. Globals stay between calls. |
 | `NoxResult nox_load(NoxVM *vm, const char *name, const char *source)` | Compiles a script and pushes it as a function of no arguments, without running it. |
+| `bool nox_check(NoxVM *vm, const char *name, const char *source)` | Compiles a script and every module it imports, running none of them, and reports what looks like a mistake as `NOX_ERROR_WARNING`: a variable no one declares, a name a module does not have, a module that cannot be found, modules that import each other in a circle, a local variable, function or import nothing uses, code after a `return`, `break` or `continue`. Syntax errors are reported as usual. True if there was nothing to report. Open the libraries and register the modules first; the check declares the script's globals, so use a VM of its own for it. |
 | `NoxResult nox_call(NoxVM *vm, int argc)` | Calls the function under the `argc` arguments on top; they are replaced by its one result. On an error they are removed and the error has been reported. |
 | `NoxType nox_get_error(NoxVM *vm)` | Pushes the error of the host's last failed `nox_call` or `nox_eval` (nil if there was none) and returns its type. Read `kind`, `message`, `value`, `line` and `trace` with `nox_get_field`. |
 

@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "check.h"
 #include "memory.h"
 #include "vm.h"
 
@@ -22,7 +23,8 @@ static void defaultWrite(NoxVM *vm, const char *text) {
 
 static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
     switch (type) {
-        case NOX_ERROR_SYNTAX: {
+        case NOX_ERROR_SYNTAX:
+        case NOX_ERROR_WARNING: {
             fprintf(stderr, "line %d in '%s': %s\n", line, chunk, message);
             break;
         }
@@ -163,6 +165,10 @@ NoxResult nox_eval(NoxVM *vm, const char *name, const char *source) {
 
 NoxResult nox_load(NoxVM *vm, const char *name, const char *source) {
     return noxLoad(vm, name, source);
+}
+
+bool nox_check(NoxVM *vm, const char *name, const char *source) {
+    return noxCheck(vm, name, source);
 }
 
 NoxResult nox_call(NoxVM *vm, int argc) {

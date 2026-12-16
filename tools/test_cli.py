@@ -16,6 +16,12 @@ def main():
     script = os.path.join(folder, "args.nox")
     with open(script, "w", encoding="utf-8") as file:
         file.write('import os;\nprint(os.args);\nif #os.args > 0 { return num(os.args[0]); }\n')
+    checked = os.path.join(folder, "checked.nox")
+    with open(checked, "w", encoding="utf-8") as file:
+        file.write('import args;\nfun f() { var spare = 1; return 2; }\nprint(f(), nobody);\n')
+    clean = os.path.join(folder, "clean.nox")
+    with open(clean, "w", encoding="utf-8") as file:
+        file.write('import math;\nprint(math.floor(2.5));\nreturn 9;\n')
     dashed = os.path.join(folder, "-dash.nox")
     with open(dashed, "w", encoding="utf-8") as file:
         file.write('print("dashed");\n')
@@ -43,6 +49,11 @@ def main():
         ("fraction is cut", [script, "2.9"], 2, '["2.9"]', ""),
         ("no number is 0", ["-e", 'return "text";'], 0, "", ""),
         ("nothing returned is 0", ["-e", "var a = 1;"], 0, "", ""),
+        ("check runs nothing", ["-c", clean], 0, "", ""),
+        ("check, long", ["--check", clean], 0, "", ""),
+        ("check finds mistakes", ["-c", checked], 65, "", "line 2 in 'checked': 'spare' is never used."),
+        ("check finds an undefined name", ["-c", checked], 65, "", "Undefined variable 'nobody'"),
+        ("check without script", ["-c"], 64, "", "needs the script"),
         ("script named with a dash", ["--", dashed], 0, "dashed", ""),
         ("missing script", [os.path.join(folder, "none.nox")], 74, "", "Could not open"),
     ]
@@ -59,7 +70,7 @@ def main():
             problems.append("stderr %r lacks %r" % (run.stderr, stderr))
         if name == "version names the program" and not run.stdout.startswith("nox "):
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
-        if name.startswith("help") and "--eval" not in run.stdout:
+        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout):
             problems.append("help does not mention --eval")
         if problems:
             failed += 1
@@ -67,6 +78,8 @@ def main():
 
     os.remove(script)
     os.remove(dashed)
+    os.remove(checked)
+    os.remove(clean)
     os.rmdir(folder)
     if failed:
         print("Command tests: %d of %d failed" % (failed, len(cases)))

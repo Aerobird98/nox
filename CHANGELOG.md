@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.71.0 (2026-12-16)
+
+Mistakes found without running anything:
+
+- `nox -c script.nox` (also `--check`) compiles the script and every module it imports, runs none of them, and reports a name a module does not have (`Module 'shapes' has no 'aera'`), a global variable nothing declares, a module that cannot be found, modules that import each other in a circle, a local variable, function, class or import that nothing uses, and code after a `return`, `break` or `continue`. It ends with 65 if it found anything. A name that starts with an underscore is never reported as unused
+- `nox_check(vm, name, source)` does the same for a host, with the modules it registered; what it finds comes to the error callback as the new `NOX_ERROR_WARNING`
+
 ## 0.70.0 (2026-12-12)
 
 Snapshots of a whole program state, for undo steps and saved games:
