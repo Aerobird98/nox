@@ -11,6 +11,10 @@ Mistakes found without running anything:
 
 - `nox -c script.nox` (also `--check`) compiles the script and every module it imports, runs none of them, and reports a name a module does not have (`Module 'shapes' has no 'aera'`), a global variable nothing declares, a module that cannot be found, modules that import each other in a circle, a local variable, function, class or import that nothing uses, and code after a `return`, `break` or `continue`. It ends with 65 if it found anything. A name that starts with an underscore is never reported as unused
 - `nox_check(vm, name, source)` does the same for a host, with the modules it registered; what it finds comes to the error callback as the new `NOX_ERROR_WARNING`
+## 0.70.1 (2026-12-16)
+
+- Nox has an icon: the flower of the night jasmine (*Nyctanthes*, "night flower"), 24 pixels a side in the colours of Lucerna. `nox.exe` carries it on Windows, built with `make` (windres) or CMake, and the Visual Studio Code extension shows it as its own icon and beside `.nox` files (VS Code 1.64 or later). `art/icon.py` draws it and writes every form of it
+- `nox_new_range` turns a NaN start or end into the plain NaN, as `nox_push_number` does. A NaN from the host with another payload could, with NaN boxing, be read back as an object, and stringifying the range crashed. Found by `make api-fuzz`
 
 ## 0.70.0 (2026-12-12)
 

@@ -523,6 +523,15 @@ bool nox_new_range(NoxVM *vm, double start, double end, double step) {
     if (step == 0 || step != step) {
         return false;
     }
+    // A NaN bound becomes the plain NaN, as in nox_push_number: the range
+    // hands its bounds out as numbers, and with NaN boxing an arbitrary NaN
+    // payload could pass for another kind of value.
+    if (start != start) {
+        start = (double)NAN;
+    }
+    if (end != end) {
+        end = (double)NAN;
+    }
     ObjRange *range = noxNewRange(vm, start, end, step);
     noxPush(vm, OBJ_VAL(range));
     return true;
