@@ -53,6 +53,7 @@ typedef struct sLocal {
     bool isUsed;
     bool isReported;
     int import;
+    int name;  // For nox_check_names: its declaration, or -1.
 } Local;
 
 typedef struct sUpvalue {
@@ -670,6 +671,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     local->isUsed = false;
     local->isReported = false;
     local->import = -1;
+    local->name = -1;
     local->identifier.chars = "";
     local->identifier.length = 0;
 }
@@ -725,10 +727,20 @@ static CheckPlace placeOf(Parser *parser, Token *token) {
     return place;
 }
 
-// Tells a check about a variable that goes out of scope unused. A name
-// that starts with an underscore says it is meant to be.
+// Tells a check that a variable goes out of scope here, and about it if
+// it is unused. A name that starts with an underscore says it is meant to
+// be.
 static void checkUnused(Compiler *compiler, Local *local) {
-    if (compiler->vm->check == NULL || local->isUsed || !local->isReported || compiler->parser->hadError ||
+    if (compiler->vm->check == NULL) {
+        return;
+    }
+    Parser *parser = compiler->parser;
+    // Its scope ends after what was just read (a brace), or at the end.
+    Token *last = &parser->previous;
+    bool inSource = last->chars >= parser->source && last->chars + last->length <= parser->sourceEnd;
+    noxCheckScopeEnd(compiler->vm, local->name,
+                     (int)((inSource ? last->chars + last->length : parser->sourceEnd) - parser->source));
+    if (local->isUsed || !local->isReported || compiler->parser->hadError ||
         local->identifier.chars[0] == '_') {
         return;
     }
@@ -951,9 +963,10 @@ static void addLocal(Compiler *compiler, Token identifier) {
     local->isReported = false;
     local->import = -1;
     local->identifier = identifier;
+    local->name = -1;
     if (compiler->vm->check != NULL) {
         CheckPlace place = placeOf(compiler->parser, &identifier);
-        noxCheckName(compiler->vm, place, place);  // A declaration stands for itself.
+        local->name = noxCheckName(compiler->vm, place, place);  // A declaration stands for itself.
     }
 }
 

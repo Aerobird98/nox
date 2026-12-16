@@ -61,6 +61,7 @@ typedef enum eNameKind {
 // A name for nox_check_names (the members of each unit are names too).
 typedef struct sNameUse {
     NameKind kind;
+    int scopeEnd;
     int unit;
     CheckPlace place;
     CheckPlace declared;  // NAME_LOCAL.
@@ -493,6 +494,7 @@ static NameUse *addName(VM *vm, NameKind kind, CheckPlace place) {
     use->target = -1;
     use->module = -1;
     use->fixed = false;
+    use->scopeEnd = -1;
     return use;
 }
 
@@ -501,9 +503,17 @@ static bool wantsName(VM *vm, CheckPlace place) {
     return vm->check->nameFn != NULL && place.offset >= 0 && place.length > 0;
 }
 
-void noxCheckName(VM *vm, CheckPlace place, CheckPlace declared) {
-    if (wantsName(vm, place) && declared.offset >= 0) {
-        addName(vm, NAME_LOCAL, place)->declared = declared;
+int noxCheckName(VM *vm, CheckPlace place, CheckPlace declared) {
+    if (!wantsName(vm, place) || declared.offset < 0) {
+        return -1;
+    }
+    addName(vm, NAME_LOCAL, place)->declared = declared;
+    return vm->check->nameCount - 1;
+}
+
+void noxCheckScopeEnd(VM *vm, int name, int offset) {
+    if (name >= 0 && name < vm->check->nameCount) {
+        vm->check->names[name].scopeEnd = offset;
     }
 }
 
@@ -557,6 +567,16 @@ static void setPlace(NoxName *name, Unit *unit, CheckPlace place) {
     name->declLength = place.length;
 }
 
+// A name with no declaration, no module: as one starts.
+static NoxName plainName(NoxNameKind kind) {
+    NoxName name;
+    memset(&name, 0, sizeof(name));
+    name.kind = kind;
+    name.declOffset = -1;
+    name.scopeEnd = -1;
+    return name;
+}
+
 static void tellName(VM *vm, NoxName *name, Unit *unit, CheckPlace place) {
     Check *check = vm->check;
     name->chunk = unit->name.chars;
@@ -571,10 +591,9 @@ static void tellNames(VM *vm) {
     Check *check = vm->check;
     for (int i = 0; i < check->nameCount; i++) {
         NameUse *use = &check->names[i];
-        NoxName name;
-        memset(&name, 0, sizeof(name));
-        name.declOffset = -1;
+        NoxName name = plainName(use->kind == NAME_MODULE ? NOX_NAME_MODULE : NOX_NAME_VARIABLE);
         name.fixed = use->fixed;
+        name.scopeEnd = use->scopeEnd;
         if (use->module >= 0) {
             name.module = check->units[use->module].name.chars;
         }
@@ -600,9 +619,8 @@ static void tellNames(VM *vm) {
             }
             Unit *module = &check->units[member->unit];
             Export *key = module->state == UNIT_COMPILED ? findExport(module, &member->field) : NULL;
-            NoxName name;
-            memset(&name, 0, sizeof(name));
-            name.declOffset = -1;
+            NoxName name = plainName(NOX_NAME_FIELD);
+            name.module = module->name.chars;
             if (key != NULL) {
                 setPlace(&name, module, key->place);
             }
@@ -610,8 +628,8 @@ static void tellNames(VM *vm) {
         }
         // A key stands for itself.
         for (int j = 0; j < unit->exportCount && unit->state == UNIT_COMPILED; j++) {
-            NoxName name;
-            memset(&name, 0, sizeof(name));
+            NoxName name = plainName(NOX_NAME_FIELD);
+            name.module = unit->name.chars;
             setPlace(&name, unit, unit->exports[j].place);
             tellName(vm, &name, unit, unit->exports[j].place);
         }

@@ -50,7 +50,11 @@ void noxCheckReturn(VM *vm, bool known);
 
 // The name at [place] stands for the variable declared at [declared] in
 // the same script: a local variable, or itself if it is the declaration.
-void noxCheckName(VM *vm, CheckPlace place, CheckPlace declared);
+// Gives the number noxCheckScopeEnd knows it by (-1 when not kept).
+int noxCheckName(VM *vm, CheckPlace place, CheckPlace declared);
+// The local variable whose declaration noxCheckName gave [name] goes out
+// of scope at byte [offset].
+void noxCheckScopeEnd(VM *vm, int name, int offset);
 // The global variable in [slot] is declared at [place].
 void noxCheckGlobalDeclared(VM *vm, int slot, CheckPlace place);
 // The name at [place] stands for the global variable in [slot].

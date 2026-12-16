@@ -94,7 +94,7 @@ The command has these options:
 | --- | --- |
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
-| `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, goes to where a name is declared, finds its uses and renames it (see [editor support](../editors/README.md#visual-studio-code)). |
+| `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it (see [editor support](../editors/README.md#visual-studio-code)). |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
 | `-h`, `--help` | Prints a summary of all this. |
 | `--` | Says that the next argument is the script, even if its name starts with a dash. |
