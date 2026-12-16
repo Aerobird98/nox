@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  73
+#define NOX_VERSION_MINOR  74
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.73.0"
+#define NOX_VERSION_STRING "0.74.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -226,6 +226,14 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
 
+/* What a name of nox_check_names is. */
+typedef enum {
+    NOX_NAME_VARIABLE,  /* A variable, or a parameter. */
+    NOX_NAME_FIELD,     /* A field of a module: `shapes.area`, or the key of
+                           the map a module returns. */
+    NOX_NAME_MODULE     /* The path of an import. */
+} NoxNameKind;
+
 /*
  * A name in a checked script, as nox_check_names tells it: in the chunk
  * [chunk] (named as the error callback names it), at byte [offset] for
@@ -236,11 +244,14 @@ bool nox_check(NoxVM *vm, const char *name, const char *source);
  * told too, as a name that stands for itself.
  *
  * [module] is the chunk name of the module the name is bound to by an
- * import (or names, in `import path as name;`), else NULL. [fixed] says
- * a declaration cannot be renamed by changing just its text: the name of
- * `import shapes;` is also the module's.
+ * import, the module a path names, or the module a field is of; else NULL.
+ * [fixed] says a declaration cannot be renamed by changing just its text:
+ * the name of `import shapes;` is also the module's. [scopeEnd] is, for
+ * the declaration of a local variable, the byte offset where it goes out
+ * of scope; -1 for any other name.
  */
 typedef struct NoxName {
+    NoxNameKind kind;
     const char *chunk;
     int line;
     int offset;
@@ -250,6 +261,7 @@ typedef struct NoxName {
     int declLength;
     const char *module;
     bool fixed;
+    int scopeEnd;
 } NoxName;
 
 typedef void (*NoxNameFn)(NoxVM *vm, const NoxName *name, void *data);

@@ -1633,6 +1633,13 @@ static void collectName(NoxVM *vm, const NoxName *name, void *data) {
              name->module != NULL ? name->module : "", name->fixed ? "!" : "");
 }
 
+static void kindOfName(NoxVM *vm, const NoxName *name, void *data) {
+    (void)vm;
+    size_t used = strlen(names);
+    snprintf(names + used, sizeof(names) - used, "%s:%d %d %d|", name->chunk, name->offset, (int)name->kind, name->scopeEnd);
+    CHECK(data == names);
+}
+
 static void testCheckNames(void) {
     NoxConfig config;
     nox_init_config(&config);
@@ -1650,8 +1657,8 @@ static void testCheckNames(void) {
     CHECK(strstr(names, "|t:18+1>t:18|") != NULL);        // var n
     CHECK(strstr(names, "|t:47+1>t:18|") != NULL);        // n
     CHECK(strstr(names, "|t:25+5>-:-1|") != NULL);        // print: built in
-    CHECK(strstr(names, "|t:37+3>greet:29|") != NULL);    // .say: the key
-    CHECK(strstr(names, "|greet:29+3>greet:29|") != NULL);
+    CHECK(strstr(names, "|t:37+3>greet:29 greet|") != NULL);    // .say: the key
+    CHECK(strstr(names, "|greet:29+3>greet:29 greet|") != NULL);
     CHECK(strstr(names, "greet:4+8>greet:4|") != NULL);   // A local of the module.
 
     // `as`: the variable can be renamed; its path names the module.
@@ -1660,6 +1667,13 @@ static void testCheckNames(void) {
     CHECK(strstr(names, "u:7+5>-:-1 greet|") != NULL || (printf("%s\n", names), false));
     CHECK(strstr(names, "|u:16+1>u:16 greet|") != NULL);
     CHECK(strstr(names, "|u:25+1>u:16|") != NULL);
+
+    // What kind each is, and where a local's scope ends.
+    strcpy(names, "|");
+    CHECK(nox_check_names(vm, "w", "import greet;\nfun f(a) { return a; }\nprint(greet.say, f);\n", kindOfName, names));
+    CHECK(strstr(names, "|w:7 0 -1|") != NULL);    // greet
+    CHECK(strstr(names, "|w:20 0 36|") != NULL || (printf("%s\n", names), false));   // a, to the end of f
+    CHECK(strstr(names, "|w:49 1 -1|") != NULL);   // .say
 
     // nox_check tells nothing, and no one.
     CHECK(nox_check(vm, "v", "var a = 1; print(a);"));

@@ -26,7 +26,7 @@ function start() {
   );
   return client.start().catch((error) => {
     vscode.window.showWarningMessage(
-      `Nox: could not start "${command} --lsp" (${error.message}). Set nox.path to the nox command, version 0.73.0 or later.`
+      `Nox: could not start "${command} --lsp" (${error.message}). Set nox.path to the nox command, version 0.74.0 or later.`
     );
   });
 }

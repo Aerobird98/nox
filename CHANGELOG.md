@@ -5,6 +5,16 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.74.0 (2026-12-16)
+
+Help in the editor:
+
+- `nox --lsp` shows what a name is when the pointer rests on it: the line that declares it and the `//` comment above that line, or for a base function and a name of a built-in module what [the standard library](docs/stdlib.md) says of it. For `shapes.area` it shows the function the module gives as `area`
+- Completion: after the name of a module and a dot, the names it has; elsewhere the variables in scope there, the globals of the program and the base functions
+- Inside the parentheses of a call, how the function is called, with the parameter the cursor is at
+- `NoxName` tells what kind of name it is (`kind`: a variable, a field of a module, a module), the module a field is of, and where the scope of a local variable ends (`scopeEnd`)
+- `tools/stdlib_docs.py` writes what the language server knows of the standard library from `docs/stdlib.md`, and `make test` fails when the two differ
+
 ## 0.73.0 (2026-12-16)
 
 Names in the editor:

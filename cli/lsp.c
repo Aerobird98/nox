@@ -9,7 +9,9 @@
  *
  * The same check tells every name it compiled and where what it stands
  * for is declared (nox_check_names, an Observer), which is what going to
- * a declaration, finding the uses of a name and renaming it answer from.
+ * a declaration, finding the uses of a name, renaming it, the help on it
+ * and completion answer from. What the standard library is, is written in
+ * docs/stdlib.md, and stdlib_docs.h is made from it.
  *
  * Two patterns of Game Programming Patterns hold it together:
  *
@@ -38,6 +40,7 @@
 
 #include "host.h"
 #include "nox.h"
+#include "stdlib_docs.h"
 
 #ifdef _WIN32
     #include <fcntl.h>
@@ -70,14 +73,25 @@ typedef struct {
 // A name of a checked program (nox_check_names): where it is, and where
 // what it stands for is declared. Lines from 0, columns in UTF-16 units.
 typedef struct {
+    NoxNameKind kind;
     int document;
-    int offset;
+    int offset, length;  // Bytes.
     int line, start, end;
     int declDocument;  // -1: declared nowhere in a file.
     int declOffset;
     int declLine, declStart, declEnd;
     int module;  // The file of the module an import binds it to, or -1.
+    char moduleName[48];  // That module's name, file or not; "" for none.
     bool fixed;  // Its declaration cannot be renamed alone.
+    int scopeEnd;  // A local's declaration: the byte where its scope ends; else -1.
+    // A declaration: its line and the comment above it (hover), and how it
+    // is called when it is a function (`area(w, h)`); else NULL.
+    char *label;  // Its text, the file's being gone once checked.
+    char *help;
+    char *call;
+    // The key of a map a module returns, `area = area`: the name its value
+    // is, whose help it shows; else -1.
+    int value;
 } Name;
 
 // A script of the program being checked: the name the check reports it by.
@@ -391,6 +405,105 @@ static void onFinding(NoxVM *vm, NoxErrorType type, const char *chunk, int line,
     addFinding(server, document, type == NOX_ERROR_SYNTAX ? 1 : 2, offset, length, line, message);
 }
 
+static bool isNameChar(char c) {
+    return isalnum((unsigned char)c) || c == '_';
+}
+
+// A copy of [length] bytes of [text] from [start], without the blanks at
+// either end.
+static char *trimmed(const char *text, int start, int length) {
+    while (length > 0 && isspace((unsigned char)text[start])) {
+        start++;
+        length--;
+    }
+    while (length > 0 && isspace((unsigned char)text[start + length - 1])) {
+        length--;
+    }
+    return copyText(text + start, (size_t)length);
+}
+
+// The help of a declaration: its line, and the `//` comment lines right
+// above it, which say what it is (Nox code says so there).
+static char *helpOf(Document *document, int line) {
+    const char *text = document->text;
+    int first = line;
+    for (;;) {
+        if (first == 0) {
+            break;
+        }
+        int start = document->lines[first - 1];
+        while (text[start] == ' ' || text[start] == '\t') {
+            start++;
+        }
+        if (text[start] != '/' || text[start + 1] != '/') {
+            break;
+        }
+        first--;
+    }
+    size_t size = 32;
+    for (int i = first; i <= line; i++) {
+        int end = i + 1 < document->lineCount ? document->lines[i + 1] : (int)strlen(text);
+        size += (size_t)(end - document->lines[i]) + 2;
+    }
+    char *help = (char *)malloc(size);
+    if (help == NULL) {
+        exit(70);
+    }
+    // ```nox, the line; then the comment as text.
+    int length;
+    int start = lineAt(text, line, &length);
+    char *code = trimmed(text, start, length);
+    size_t at = (size_t)sprintf(help, "```nox\n%s\n```", code);
+    free(code);
+    for (int i = first; i < line; i++) {
+        start = lineAt(text, i, &length);
+        char *comment = trimmed(text, start, length);
+        const char *words = comment + 2;
+        words += *words == ' ';
+        at += (size_t)sprintf(help + at, "%s%s", i == first ? "\n\n" : "\n", words);
+        free(comment);
+    }
+    return help;
+}
+
+// How the function declared at [offset] for [length] bytes is called: its
+// name and the parameters that follow it, `fun area(w, h)` or
+// `var area = fun (w, h)`. NULL when no list of parameters follows.
+static char *callOf(const char *text, int offset, int length) {
+    const char *at = text + offset + length;
+    while (*at == ' ' || *at == '\t') {
+        at++;
+    }
+    if (*at == '=') {
+        at++;
+        while (*at == ' ' || *at == '\t') {
+            at++;
+        }
+        if (strncmp(at, "fun", 3) != 0 || isNameChar(at[3])) {
+            return NULL;
+        }
+        at += 3;
+        while (*at == ' ' || *at == '\t') {
+            at++;
+        }
+    }
+    if (*at != '(') {
+        return NULL;
+    }
+    const char *close = strchr(at, ')');
+    const char *newline = strchr(at, '\n');
+    if (close == NULL || (newline != NULL && newline < close)) {
+        return NULL;
+    }
+    size_t size = (size_t)length + (size_t)(close - at) + 2;
+    char *call = (char *)malloc(size);
+    if (call == NULL) {
+        exit(70);
+    }
+    snprintf(call, size, "%.*s%.*s", length, text + offset, (int)(close - at + 1), at);
+    return call;
+}
+
 // The observer of nox_check_names: each name, kept with its place.
 static void onName(NoxVM *vm, const NoxName *found, void *data) {
     (void)vm;
@@ -415,7 +528,20 @@ static void onName(NoxVM *vm, const NoxName *found, void *data) {
         positionOf(declared, found->declOffset + found->declLength, &endLine, &name.declEnd);
     }
     name.module = checkedDocument(server, found->module);
+    snprintf(name.moduleName, sizeof(name.moduleName), "%s", found->module != NULL ? found->module : "");
     name.fixed = found->fixed;
+    name.kind = found->kind;
+    name.length = found->length;
+    name.scopeEnd = found->scopeEnd;
+    name.label = NULL;
+    name.help = NULL;
+    name.call = NULL;
+    name.value = -1;
+    if (name.declDocument == name.document && name.declOffset == name.offset) {
+        name.label = copyText(document->text + found->offset, (size_t)found->length);
+        name.help = helpOf(document, name.line);
+        name.call = callOf(document->text, found->offset, found->length);
+    }
 
     server->names = (Name *)grow(server->names, &server->nameCapacity, server->nameCount, sizeof(Name));
     server->names[server->nameCount++] = name;
@@ -430,16 +556,57 @@ static int compareNames(const void *a, const void *b) {
     return x->offset < y->offset ? -1 : x->offset > y->offset;
 }
 
-// In file order, each once: a module of two programs is told twice.
+static void freeName(Name *name) {
+    free(name->label);
+    free(name->help);
+    free(name->call);
+}
+
+// The name at byte [offset] of [document] (sorted names), or -1.
+static int nameNumbered(Server *server, int document, int offset) {
+    Name key;
+    memset(&key, 0, sizeof(key));
+    key.document = document;
+    key.offset = offset;
+    Name *found = (Name *)bsearch(&key, server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
+    return found != NULL ? (int)(found - server->names) : -1;
+}
+
+// The declaration a name stands for, among the names, or -1.
+static int declarationOf(Server *server, int name) {
+    Name *found = &server->names[name];
+    return found->declDocument >= 0 ? nameNumbered(server, found->declDocument, found->declOffset) : -1;
+}
+
+// In file order, each once: a module of two programs is told twice. Then
+// the keys `area = area` learn the name their value is.
 static void sortNames(Server *server) {
     qsort(server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
     int kept = 0;
     for (int i = 0; i < server->nameCount; i++) {
         if (kept == 0 || compareNames(&server->names[kept - 1], &server->names[i]) != 0) {
             server->names[kept++] = server->names[i];
+        } else {
+            freeName(&server->names[i]);
         }
     }
     server->nameCount = kept;
+
+    for (int i = 0; i + 1 < server->nameCount; i++) {
+        Name *key = &server->names[i];
+        Name *next = &server->names[i + 1];
+        if (key->kind != NOX_NAME_FIELD || key->help == NULL || next->document != key->document) {
+            continue;
+        }
+        const char *text = server->documents[key->document].text;
+        const char *at = text + key->offset + key->length;
+        while (*at == ' ' || *at == '=') {
+            at++;
+        }
+        if (at == text + next->offset && strchr(",]\n ", text[next->offset + next->length]) != NULL) {
+            key->value = declarationOf(server, i + 1);
+        }
+    }
 }
 
 // The loader of a check: the editor's text of a module when it is open,
@@ -520,6 +687,9 @@ static void checkAll(Server *server) {
         free(server->findings[i].message);
     }
     server->findingCount = 0;
+    for (int i = 0; i < server->nameCount; i++) {
+        freeName(&server->names[i]);
+    }
     server->nameCount = 0;
 
     // Which files were checked, as part of some program.
@@ -772,6 +942,22 @@ static void initialize(Server *server, int params, int id) {
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "prepareProvider");
     nox_set_field(vm, -2, "renameProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "hoverProvider");
+    nox_new_map(vm);
+    nox_new_list(vm);
+    nox_push_string(vm, ".");
+    nox_append(vm, -2);
+    nox_set_field(vm, -2, "triggerCharacters");
+    nox_set_field(vm, -2, "completionProvider");
+    nox_new_map(vm);
+    nox_new_list(vm);
+    nox_push_string(vm, "(");
+    nox_append(vm, -2);
+    nox_push_string(vm, ",");
+    nox_append(vm, -2);
+    nox_set_field(vm, -2, "triggerCharacters");
+    nox_set_field(vm, -2, "signatureHelpProvider");
     nox_set_field(vm, -2, "capabilities");
     nox_new_map(vm);
     setString(vm, "name", "nox");
@@ -1040,6 +1226,336 @@ static void renameName(Server *server, int params, int id) {
     free(text);
 }
 
+/* Help: what a name is (hover), what may come next (completion), how a
+ * function is called (signature help) */
+
+// The byte offset of a position in an open file, as the protocol counts
+// (lines from 0, columns in UTF-16 units); -1 if the file has no text.
+static int offsetAt(Document *document, int line, int character) {
+    if (document->text == NULL || line < 0) {
+        return -1;
+    }
+    int ignored;
+    positionOf(document, 0, &ignored, &ignored);  // Its lines, found.
+    if (line >= document->lineCount) {
+        return (int)strlen(document->text);
+    }
+    int offset = document->lines[line];
+    const char *text = document->text;
+    for (int units = 0; units < character && text[offset] != '\0' && text[offset] != '\n';) {
+        unsigned char byte = (unsigned char)text[offset];
+        units += byte >= 0xF0 ? 2 : 1;
+        offset++;
+        while (((unsigned char)text[offset] & 0xC0) == 0x80) {
+            offset++;
+        }
+    }
+    return offset;
+}
+
+// The open file and byte offset of the textDocument and position of the
+// params; false if there is no such text.
+static bool cursorOf(Server *server, int params, int *document, int *offset) {
+    NoxVM *vm = server->vm;
+    *document = documentOf(server, params);
+    int line = -1;
+    int character = -1;
+    if (nox_get_field(vm, params, "position") == NOX_TYPE_MAP) {
+        line = numberField(vm, -1, "line");
+        character = numberField(vm, -1, "character");
+    }
+    nox_pop(vm, 1);
+    *offset = *document >= 0 ? offsetAt(&server->documents[*document], line, character) : -1;
+    return *offset >= 0;
+}
+
+// The name whose text holds byte [offset] of [document] (or ends there).
+static int nameHolding(Server *server, int document, int offset) {
+    for (int i = 0; i < server->nameCount; i++) {
+        Name *name = &server->names[i];
+        if (name->document == document && name->offset <= offset && offset <= name->offset + name->length) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// The declaration whose help a name shows: what it stands for, and for a
+// key `area = area`, the name its value is. -1 for none.
+static int helpingDeclaration(Server *server, int name) {
+    int declaration = declarationOf(server, name);
+    if (declaration >= 0 && server->names[declaration].value >= 0) {
+        declaration = server->names[declaration].value;
+    }
+    return declaration >= 0 && server->names[declaration].help != NULL ? declaration : -1;
+}
+
+// What docs/stdlib.md says of [name] of [module] ("" for a base function).
+static const StdlibDoc *stdlibDoc(const char *module, const char *name, int length) {
+    for (const StdlibDoc *doc = stdlibDocs; doc->name != NULL; doc++) {
+        if (strcmp(doc->module, module) == 0 && (int)strlen(doc->name) == length && strncmp(doc->name, name, (size_t)length) == 0) {
+            return doc;
+        }
+    }
+    return NULL;
+}
+
+// The built-in a name is, when it is one: a base function, or a name of a
+// built-in module (`math.floor`).
+static const StdlibDoc *builtInOf(Server *server, int name) {
+    Name *found = &server->names[name];
+    if (found->declDocument >= 0 || found->kind == NOX_NAME_MODULE) {
+        return NULL;
+    }
+    const char *text = server->documents[found->document].text;
+    return stdlibDoc(found->kind == NOX_NAME_FIELD ? found->moduleName : "", text + found->offset, found->length);
+}
+
+// The help of a built-in, as markdown, to free.
+static char *builtInHelp(const StdlibDoc *doc) {
+    size_t size = strlen(doc->module) + strlen(doc->name) + (doc->call != NULL ? strlen(doc->call) : 0) + strlen(doc->text) + 32;
+    char *help = (char *)malloc(size);
+    if (help == NULL) {
+        exit(70);
+    }
+    snprintf(help, size, "```nox\n%s%s%s\n```\n\n%s", doc->module, doc->module[0] != '\0' ? "." : "",
+             doc->call != NULL ? doc->call : doc->name, doc->text);
+    return help;
+}
+
+static void pushMarkdown(NoxVM *vm, const char *text) {
+    nox_new_map(vm);
+    setString(vm, "kind", "markdown");
+    setString(vm, "value", text);
+}
+
+// textDocument/hover: the declaration's line and the comment above it, or
+// what docs/stdlib.md says of a built-in.
+static void hover(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document;
+    int offset;
+    int name = cursorOf(server, params, &document, &offset) ? nameHolding(server, document, offset) : -1;
+    int declaration = name >= 0 ? helpingDeclaration(server, name) : -1;
+    const StdlibDoc *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
+    if (declaration < 0 && doc == NULL) {
+        nox_push_nil(vm);
+    } else {
+        Name *found = &server->names[name];
+        nox_new_map(vm);
+        char *help = doc != NULL ? builtInHelp(doc) : NULL;
+        pushMarkdown(vm, help != NULL ? help : server->names[declaration].help);
+        free(help);
+        nox_set_field(vm, -2, "contents");
+        pushRange(vm, found->line, found->start, found->end);
+        nox_set_field(vm, -2, "range");
+    }
+    respond(server, id, 0, NULL);
+}
+
+// The protocol's kinds of completion item.
+enum { ITEM_FUNCTION = 3, ITEM_FIELD = 5, ITEM_VARIABLE = 6, ITEM_MODULE = 9 };
+
+// Adds an item to the list on top of the stack, unless one has its label.
+static void addItem(NoxVM *vm, const char *label, int length, int kind, const char *detail, const char *help) {
+    char text[256];
+    snprintf(text, sizeof(text), "%.*s", length, label);
+    for (int i = 0; i < nox_len(vm, -1); i++) {
+        nox_push_number(vm, i);
+        nox_get_index(vm, -2);
+        nox_get_field(vm, -1, "label");
+        bool same = strcmp(nox_to_string(vm, -1, NULL), text) == 0;
+        nox_pop(vm, 2);
+        if (same) {
+            return;
+        }
+    }
+    nox_new_map(vm);
+    setString(vm, "label", text);
+    setNumber(vm, "kind", kind);
+    if (detail != NULL) {
+        setString(vm, "detail", detail);
+    }
+    if (help != NULL) {
+        pushMarkdown(vm, help);
+        nox_set_field(vm, -2, "documentation");
+    }
+    nox_append(vm, -2);
+}
+
+// An item for a declaration among the names.
+static void addDeclaration(Server *server, int declaration) {
+    Name *name = &server->names[declaration];
+    int shown = name->value >= 0 ? name->value : declaration;
+    Name *value = &server->names[shown];
+    int kind = value->call != NULL ? ITEM_FUNCTION : name->kind == NOX_NAME_FIELD ? ITEM_FIELD : name->module >= 0 || name->moduleName[0] != '\0' ? ITEM_MODULE : ITEM_VARIABLE;
+    addItem(server->vm, name->label, name->length, kind, value->call, value->help);
+}
+
+// The names of a built-in module, with what docs/stdlib.md says of them.
+static void addModuleNames(Server *server, const char *module) {
+    NoxVM *vm = server->vm;
+    if (module[0] == '\0' || nox_get_module(vm, module) != NOX_TYPE_MAP) {
+        nox_pop(vm, 1);
+        return;
+    }
+    nox_push_nil(vm);
+    while (nox_next(vm, -2)) {
+        nox_pop(vm, 1);  // The value; the key stays for the next step.
+        size_t length = 0;
+        const char *key = nox_to_string(vm, -1, &length);
+        const StdlibDoc *doc = key != NULL ? stdlibDoc(module, key, (int)length) : NULL;
+        char *help = doc != NULL ? builtInHelp(doc) : NULL;
+        // The list of items is below the module and the key.
+        nox_push_value(vm, -3);
+        addItem(vm, key != NULL ? key : "", (int)length, doc != NULL && doc->call != NULL ? ITEM_FUNCTION : ITEM_FIELD,
+                doc != NULL ? doc->call : NULL, help);
+        nox_pop(vm, 1);
+        free(help);
+    }
+    nox_pop(vm, 1);
+}
+
+// textDocument/completion. After `name.` of a module: its names. Else the
+// variables in scope there, the globals of the program and the base
+// functions; the editor picks among them by what was typed.
+static void completion(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document;
+    int offset;
+    nox_new_list(vm);
+    if (!cursorOf(server, params, &document, &offset)) {
+        respond(server, id, 0, NULL);
+        return;
+    }
+    const char *text = server->documents[document].text;
+    int start = offset;
+    while (start > 0 && isNameChar(text[start - 1])) {
+        start--;
+    }
+
+    if (start > 0 && text[start - 1] == '.') {
+        int module = nameHolding(server, document, start - 1);
+        int declaration = module >= 0 ? declarationOf(server, module) : -1;
+        Name *bound = declaration >= 0 ? &server->names[declaration] : module >= 0 ? &server->names[module] : NULL;
+        if (bound != NULL && bound->module >= 0) {
+            for (int i = 0; i < server->nameCount; i++) {
+                Name *key = &server->names[i];
+                if (key->document == bound->module && key->kind == NOX_NAME_FIELD && key->help != NULL) {
+                    addDeclaration(server, i);
+                }
+            }
+        } else if (bound != NULL) {
+            addModuleNames(server, bound->moduleName);
+        }
+        respond(server, id, 0, NULL);
+        return;
+    }
+
+    for (int i = 0; i < server->nameCount; i++) {
+        Name *name = &server->names[i];
+        if (name->help == NULL || name->kind != NOX_NAME_VARIABLE) {
+            continue;
+        }
+        bool local = name->document == document && name->offset < start && (name->scopeEnd < 0 || name->scopeEnd >= offset);
+        bool global = name->scopeEnd < 0;
+        if (local || global) {
+            addDeclaration(server, i);
+        }
+    }
+    for (const StdlibDoc *doc = stdlibDocs; doc->name != NULL; doc++) {
+        if (doc->module[0] == '\0') {
+            char *help = builtInHelp(doc);
+            addItem(vm, doc->name, (int)strlen(doc->name), ITEM_FUNCTION, doc->call, help);
+            free(help);
+        }
+    }
+    respond(server, id, 0, NULL);
+}
+
+// textDocument/signatureHelp: inside the parentheses of a call, how the
+// function is called, with the parameter the cursor is at.
+static void signatureHelp(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document;
+    int offset;
+    if (!cursorOf(server, params, &document, &offset)) {
+        nox_push_nil(vm);
+        respond(server, id, 0, NULL);
+        return;
+    }
+    // Back to the parenthesis the cursor is in, counting the commas on the way.
+    const char *text = server->documents[document].text;
+    int depth = 0;
+    int commas = 0;
+    int open = -1;
+    for (int i = offset - 1; i >= 0 && open < 0 && text[i] != ';' && text[i] != '{' && text[i] != '}'; i--) {
+        char c = text[i];
+        if (c == ')' || c == ']') {
+            depth++;
+        } else if ((c == '(' || c == '[') && depth > 0) {
+            depth--;
+        } else if (c == '(') {
+            open = i;
+        } else if (c == '[') {
+            break;
+        } else if (c == ',' && depth == 0) {
+            commas++;
+        }
+    }
+    int name = open > 0 ? nameHolding(server, document, open) : -1;
+    int declaration = name >= 0 ? helpingDeclaration(server, name) : -1;
+    const StdlibDoc *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
+    const char *call = declaration >= 0 ? server->names[declaration].call : doc != NULL ? doc->call : NULL;
+    if (call == NULL) {
+        nox_push_nil(vm);
+        respond(server, id, 0, NULL);
+        return;
+    }
+    // A built-in called more than one way shows its first.
+    const char *end = strchr(call, ')');
+    int length = end != NULL ? (int)(end - call + 1) : (int)strlen(call);
+    char *label = copyText(call, (size_t)length);
+    char *help = doc != NULL ? builtInHelp(doc) : NULL;
+
+    nox_new_map(vm);
+    nox_new_list(vm);
+    nox_new_map(vm);
+    setString(vm, "label", label);
+    pushMarkdown(vm, help != NULL ? help : server->names[declaration].help);
+    nox_set_field(vm, -2, "documentation");
+    // Each parameter as where it is in the label: [start, end].
+    nox_new_list(vm);
+    int at = (int)(strchr(label, '(') - label) + 1;
+    while (at < length - 1) {
+        int stop = at;
+        while (stop < length - 1 && label[stop] != ',') {
+            stop++;
+        }
+        int first = at;
+        while (first < stop && label[first] == ' ') {
+            first++;
+        }
+        nox_new_map(vm);
+        nox_new_list(vm);
+        nox_push_number(vm, first);
+        nox_append(vm, -2);
+        nox_push_number(vm, stop);
+        nox_append(vm, -2);
+        nox_set_field(vm, -2, "label");
+        nox_append(vm, -2);
+        at = stop + 1;
+    }
+    nox_set_field(vm, -2, "parameters");
+    nox_append(vm, -2);
+    nox_set_field(vm, -2, "signatures");
+    setNumber(vm, "activeSignature", 0);
+    setNumber(vm, "activeParameter", commas);
+    free(label);
+    free(help);
+    respond(server, id, 0, NULL);
+}
+
 static void ignore(Server *server, int params, int id) {
     (void)server;
     (void)params;
@@ -1062,6 +1578,9 @@ static const struct {
     {"textDocument/references", references},
     {"textDocument/prepareRename", prepareRename},
     {"textDocument/rename", renameName},
+    {"textDocument/hover", hover},
+    {"textDocument/completion", completion},
+    {"textDocument/signatureHelp", signatureHelp},
     {NULL, NULL},
 };
 
@@ -1160,7 +1679,7 @@ int runLanguageServer(void) {
     if (server.vm == NULL) {
         return 70;
     }
-    nox_open_libs(server.vm);
+    openLibraries(server.vm);  // Its modules are the ones completion lists.
     nox_get_module(server.vm, "json");
     nox_get_field(server.vm, -1, "decode");
     server.decode = nox_ref(server.vm, -1);
@@ -1188,6 +1707,9 @@ int runLanguageServer(void) {
         free(server.documents[i].uri);
         free(server.documents[i].path);
         replaceText(&server.documents[i], NULL);
+    }
+    for (int i = 0; i < server.nameCount; i++) {
+        freeName(&server.names[i]);
     }
     free(server.names);
     free(server.documents);

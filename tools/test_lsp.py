@@ -71,7 +71,8 @@ def main():
         "shapes.nox": "fun area(w, h) { var spare = 1; return w * h; }\nreturn [area = area];\n",
         "other.nox": "var x = 1;\nprint(x é);\n",
         "names.nox": "var total = 0;\nfun add(n) {\n  total += n;\n  return n;\n}\n"
-                     "fun make() { var k = 1; return fun () { return k; }; }\nprint(add(total), make);\n",
+                     "fun make() { var k = 1; return fun () { return k; }; }\nprint(add(total), make);\n"
+                     "// Doubles a number.\nfun twice(x) { return x * 2; }\nprint(twice(1), str(2));\n",
     }
     for name, text in files.items():
         with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
@@ -161,7 +162,25 @@ def main():
     answer = editor.request("textDocument/prepareRename", at(names_uri, 6, 2))
     expect("a built-in is not renamed", "error" in answer)
 
-    answer = editor.request("textDocument/hover", {})
+    # Help: the declaration's line and its comment, or docs/stdlib.md.
+    shown = (result("textDocument/hover", at(names_uri, 9, 7)) or {}).get("contents", {}).get("value", "")
+    expect("hover shows the declaration and its comment", "fun twice(x)" in shown and "Doubles a number." in shown)
+    shown = (result("textDocument/hover", at(names_uri, 9, 17)) or {}).get("contents", {}).get("value", "")
+    expect("hover shows a built-in's help", "str(value)" in shown and "string form" in shown)
+    signature = result("textDocument/signatureHelp", at(names_uri, 9, 12)) or {}
+    expect("a call shows its parameters", signature.get("signatures", [{}])[0].get("label") == "twice(x)" and
+           signature.get("activeParameter") == 0)
+    signature = result("textDocument/signatureHelp", at(main_uri, 1, 21)) or {}
+    expect("a module's function shows its parameters", signature.get("signatures", [{}])[0].get("label") ==
+           "area(w, h)" and signature.get("activeParameter") == 1)
+    items = {item["label"]: item for item in result("textDocument/completion", at(main_uri, 1, 13)) or []}
+    expect("after a module's name come its names", list(items) == ["area"] and items["area"].get("detail") == "area(w, h)")
+    labels = [item["label"] for item in result("textDocument/completion", at(names_uri, 3, 2)) or []]
+    expect("completion offers what is in scope", all(name in labels for name in ("n", "total", "add", "print")))
+    labels = [item["label"] for item in result("textDocument/completion", at(names_uri, 9, 0)) or []]
+    expect("completion leaves out what is out of scope", "n" not in labels and "k" not in labels and "twice" in labels)
+
+    answer = editor.request("textDocument/foldingRange", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)
     expect("shutdown answers null", "result" in answer and answer["result"] is None)
