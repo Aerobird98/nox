@@ -74,11 +74,19 @@ def main():
                      "fun make() { var k = 1; return fun () { return k; }; }\nprint(add(total), make);\n"
                      "// Doubles a number.\nfun twice(x) { return x * 2; }\nprint(twice(1), str(2));\n",
     }
+    files["uses.nox"] = 'import screen;\nimport helpers;\nscreen.put(1, 2, "@");\nprint(helpers.twice(2));\n'
+    # What the application gives: a document of its module screen, and a
+    # library folder with a module written in Nox.
+    files["screen.md"] = "# The screen module\n\n| Function | What it does |\n| --- | --- |\n" \
+                         "| `screen.put(x, y, glyph)` | Writes one character. |\n"
+    files[os.path.join("lib", "helpers.nox")] = "fun twice(x) { return x * 2; }\nreturn [twice = twice];\n"
+    os.mkdir(os.path.join(folder, "lib"))
     for name, text in files.items():
         with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
             file.write(text)
-    main_uri, shapes_uri, other_uri, names_uri = (uri(os.path.join(folder, n))
-                                                  for n in ("main.nox", "shapes.nox", "other.nox", "names.nox"))
+    main_uri, shapes_uri, other_uri, names_uri, uses_uri, helpers_uri = (
+        uri(os.path.join(folder, n)) for n in ("main.nox", "shapes.nox", "other.nox", "names.nox", "uses.nox",
+                                                os.path.join("lib", "helpers.nox")))
 
     failed = []
 
@@ -89,7 +97,9 @@ def main():
 
     editor = Editor(nox)
     answer = editor.request("initialize", {"processId": None, "rootUri": None, "capabilities": {},
-                                           "initializationOptions": {"modules": ["screen"]}})
+                                           "initializationOptions": {"modules": ["screen"],
+                                                                                    "documents": [os.path.join(folder, "screen.md")],
+                                                                                    "libraries": [os.path.join(folder, "lib")]}})
     expect("initialize answers with full sync", answer["result"]["capabilities"]["textDocumentSync"] == 1)
     expect("initialize names the server", answer["result"]["serverInfo"]["name"] == "nox")
     editor.notify("initialized", {})
@@ -180,6 +190,18 @@ def main():
     labels = [item["label"] for item in result("textDocument/completion", at(names_uri, 9, 0)) or []]
     expect("completion leaves out what is out of scope", "n" not in labels and "k" not in labels and "twice" in labels)
 
+    # The application's modules: help from its document, and its library.
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": uses_uri, "languageId": "nox", "version": 1,
+                                                            "text": files["uses.nox"]}})
+    shown = (result("textDocument/hover", at(uses_uri, 2, 8)) or {}).get("contents", {}).get("value", "")
+    expect("a document says what an application's name is", "screen.put(x, y, glyph)" in shown and
+           "Writes one character." in shown)
+    labels = [item["label"] for item in result("textDocument/completion", at(uses_uri, 2, 7)) or []]
+    expect("an application's module offers the names of its document", labels == ["put"])
+    expect("a module of a library is found", result("textDocument/definition", at(uses_uri, 3, 15)) ==
+           place(helpers_uri, 1, 8, 13))
+    expect("a module of a library is no missing module", editor.diagnostics.get(uses_uri, []) == [])
+
     answer = editor.request("textDocument/foldingRange", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)
@@ -189,6 +211,7 @@ def main():
 
     for name in files:
         os.remove(os.path.join(folder, name))
+    os.rmdir(os.path.join(folder, "lib"))
     os.rmdir(folder)
     if failed:
         print("Language server tests: %d failed" % len(failed))

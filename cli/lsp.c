@@ -10,8 +10,9 @@
  * The same check tells every name it compiled and where what it stands
  * for is declared (nox_check_names, an Observer), which is what going to
  * a declaration, finding the uses of a name, renaming it, the help on it
- * and completion answer from. What the standard library is, is written in
- * docs/stdlib.md, and stdlib_docs.h is made from it.
+ * and completion answer from. What a name of a module that is no file
+ * does is read from documents (readHelp): docs/stdlib.md, which
+ * stdlib_docs.h holds, and those the application gives of its own.
  *
  * Two patterns of Game Programming Patterns hold it together:
  *
@@ -100,6 +101,15 @@ typedef struct {
     int document;
 } Unit;
 
+// What a document says of a name of a module (module "": a base function):
+// how it is called (NULL for a name that is not called) and what it does.
+typedef struct {
+    char *module;
+    char *name;
+    char *call;
+    char *text;
+} Help;
+
 typedef enum { EVENT_CHECK } EventType;
 
 #define MAX_EVENTS 8
@@ -130,6 +140,14 @@ typedef struct {
     // The modules the application provides, from the editor.
     char **modules;
     int moduleCount;
+    // Folders the application finds modules written in Nox in, after the
+    // program's own (its library).
+    char **libraries;
+    int libraryCount;
+    // What the documents say of the names of modules (see readHelp).
+    Help *helps;
+    int helpCount;
+    int helpCapacity;
 
     EventType events[MAX_EVENTS];
     int eventCount;
@@ -611,20 +629,23 @@ static void sortNames(Server *server) {
 
 // The loader of a check: the editor's text of a module when it is open,
 // else the file, found the way the nox command finds it.
+// The program's folder first, then the application's libraries.
 static bool onLoad(NoxVM *vm, const char *name) {
     Server *server = (Server *)nox_get_userdata(vm);
-    char path[NOX_PATH_MAX];
-    if (!modulePath(server->folder, name, path, sizeof(path))) {
-        return false;
+    for (int i = -1; i < server->libraryCount; i++) {
+        char path[NOX_PATH_MAX];
+        if (!modulePath(i < 0 ? server->folder : server->libraries[i], name, path, sizeof(path)) || !exists(server, path)) {
+            continue;
+        }
+        int document = documentAt(server, path);
+        const char *text = textOf(server, document);
+        if (text != NULL) {
+            addUnit(server, name, document);
+            nox_push_string(vm, text);
+            return true;
+        }
     }
-    int document = documentAt(server, path);
-    const char *text = textOf(server, document);
-    if (text == NULL) {
-        return false;
-    }
-    addUnit(server, name, document);
-    nox_push_string(vm, text);
-    return true;
+    return false;
 }
 
 static void *plainReallocate(void *memory, size_t size, void *userData) {
@@ -911,23 +932,201 @@ static char *stringField(NoxVM *vm, int index, const char *key) {
     return text;
 }
 
-static void initialize(Server *server, int params, int id) {
-    NoxVM *vm = server->vm;
-    // initializationOptions.modules: what the application provides.
-    if (nox_get_field(vm, params, "initializationOptions") == NOX_TYPE_MAP &&
-        nox_get_field(vm, -1, "modules") == NOX_TYPE_LIST) {
-        int count = nox_len(vm, -1);
-        server->modules = (char **)calloc((size_t)count + 1, sizeof(char *));
-        for (int i = 0; i < count && server->modules != NULL; i++) {
+/* Help from documents */
+
+// What the documents say of [name] of [module] ("" for a base function).
+static Help *helpFor(Server *server, const char *module, const char *name, int length) {
+    for (int i = 0; i < server->helpCount; i++) {
+        Help *help = &server->helps[i];
+        if (strcmp(help->module, module) == 0 && (int)strlen(help->name) == length && strncmp(help->name, name, (size_t)length) == 0) {
+            return help;
+        }
+    }
+    return NULL;
+}
+
+// Adds what a document says of [name] of [module]; a name told twice (a
+// row for each way it is called) has its calls together.
+static void addHelp(Server *server, const char *module, const char *name, int length, const char *call, int callLength,
+                    const char *text) {
+    Help *help = helpFor(server, module, name, length);
+    if (help == NULL) {
+        server->helps = (Help *)grow(server->helps, &server->helpCapacity, server->helpCount, sizeof(Help));
+        help = &server->helps[server->helpCount++];
+        help->module = copyText(module, strlen(module));
+        help->name = copyText(name, (size_t)length);
+        help->call = NULL;
+        help->text = copyText(text, strlen(text));
+    }
+    if (callLength == 0) {
+        return;
+    }
+    size_t had = help->call != NULL ? strlen(help->call) : 0;
+    char *calls = (char *)malloc(had + (size_t)callLength + 3);
+    if (calls == NULL) {
+        exit(70);
+    }
+    sprintf(calls, "%s%s%.*s", had > 0 ? help->call : "", had > 0 ? ", " : "", callLength, call);
+    free(help->call);
+    help->call = calls;
+}
+
+// The second cell of a row, without its links' targets: [a](b) is a.
+static char *cellText(const char *cell, int length) {
+    char *text = (char *)malloc((size_t)length + 1);
+    if (text == NULL) {
+        exit(70);
+    }
+    int at = 0;
+    for (int i = 0; i < length; i++) {
+        if (cell[i] == ']' && i + 1 < length && cell[i + 1] == '(') {
+            while (i < length && cell[i] != ')') {
+                i++;
+            }
+        } else if (cell[i] != '[') {
+            text[at++] = cell[i];
+        }
+    }
+    while (at > 0 && text[at - 1] == ' ') {
+        at--;
+    }
+    text[at] = '\0';
+    return text;
+}
+
+static bool titleIs(const char *title, int length, const char *text) {
+    return (size_t)length == strlen(text) && strncmp(title, text, (size_t)length) == 0;
+}
+
+// Reads what a document in markdown says of the names of modules. A table
+// row says it: its first cell names one or more in backquotes, as
+// `module.name(parameters)`, `name(parameters)` or just `name`, and its
+// second says what they are. Without `module.` the name is of the module
+// the heading above says: `# The screen module`, `### math`, and
+// `## Base functions` for those of no module.
+static void readHelp(Server *server, const char *document) {
+    char module[64] = "";
+    bool inModule = false;
+    for (const char *line = document; *line != '\0';) {
+        const char *end = strchr(line, '\n');
+        if (end == NULL) {
+            end = line + strlen(line);
+        }
+        int length = (int)(end - line);
+        int level = 0;
+        while (level < length && line[level] == '#') {
+            level++;
+        }
+        const char *title = line + level + 1;
+        int titleLength = length - level - 1;
+        char word[64];
+        if (level == 1) {
+            inModule = sscanf(title, "The %63[a-z0-9_] module", word) == 1;
+            if (inModule) {
+                snprintf(module, sizeof(module), "%s", word);
+            }
+        } else if (level == 2) {
+            inModule = titleIs(title, titleLength, "Base functions");
+            module[0] = '\0';
+        } else if (level == 3 && !(inModule && module[0] == '\0') && sscanf(title, "%63[a-z0-9_]", word) == 1 &&
+                   (int)strlen(word) == titleLength) {
+            inModule = true;
+            snprintf(module, sizeof(module), "%s", word);
+        } else if (length > 2 && line[0] == '|' && strncmp(line, "| `", 3) == 0) {
+            const char *second = (const char *)memchr(line + 1, '|', (size_t)(length - 1));
+            const char *third = second != NULL ? (const char *)memchr(second + 1, '|', (size_t)(end - second - 1)) : NULL;
+            if (third != NULL) {
+                const char *cell = second + 1;
+                while (*cell == ' ') {
+                    cell++;
+                }
+                char *text = cellText(cell, (int)(third - cell));
+                // Each name in backquotes in the first cell.
+                for (const char *at = line + 1; at < second; at++) {
+                    if (*at != '`') {
+                        continue;
+                    }
+                    const char *close = (const char *)memchr(at + 1, '`', (size_t)(second - at - 1));
+                    if (close == NULL) {
+                        break;
+                    }
+                    const char *name = at + 1;
+                    const char *stop = name;
+                    while (stop < close && isNameChar(*stop)) {
+                        stop++;
+                    }
+                    char owner[64];
+                    snprintf(owner, sizeof(owner), "%s", module);
+                    bool known = inModule;
+                    if (stop < close && *stop == '.') {
+                        snprintf(owner, sizeof(owner), "%.*s", (int)(stop - name), name);
+                        known = true;
+                        name = stop + 1;
+                        stop = name;
+                        while (stop < close && isNameChar(*stop)) {
+                            stop++;
+                        }
+                    }
+                    bool called = stop < close && *stop == '(' && close[-1] == ')';
+                    if (known && stop > name && (stop == close || called) && !isdigit((unsigned char)*name)) {
+                        addHelp(server, owner, name, (int)(stop - name), name, called ? (int)(close - name) : 0, text);
+                    }
+                    at = close;
+                }
+                free(text);
+            }
+        }
+        line = *end == '\0' ? end : end + 1;
+    }
+}
+
+// The strings of the list field [key] of the map at [index], copied, and
+// how many there are in [count].
+static char **stringsField(NoxVM *vm, int index, const char *key, int *count) {
+    *count = 0;
+    char **strings = NULL;
+    if (nox_get_field(vm, index, key) == NOX_TYPE_LIST) {
+        int length = nox_len(vm, -1);
+        strings = (char **)calloc((size_t)length + 1, sizeof(char *));
+        for (int i = 0; i < length && strings != NULL; i++) {
             nox_push_number(vm, i);
             nox_get_index(vm, -2);
             if (nox_is_string(vm, -1)) {
-                size_t length = 0;
-                const char *name = nox_to_string(vm, -1, &length);
-                server->modules[server->moduleCount++] = copyText(name, length);
+                size_t size = 0;
+                const char *text = nox_to_string(vm, -1, &size);
+                strings[(*count)++] = copyText(text, size);
             }
             nox_pop(vm, 1);
         }
+    }
+    nox_pop(vm, 1);
+    return strings;
+}
+
+static void freeStrings(char **strings, int count) {
+    for (int i = 0; i < count; i++) {
+        free(strings[i]);
+    }
+    free(strings);
+}
+
+static void initialize(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    // initializationOptions: the modules the application provides, the
+    // folders of its modules written in Nox, and the documents of them.
+    if (nox_get_field(vm, params, "initializationOptions") == NOX_TYPE_MAP) {
+        server->modules = stringsField(vm, -1, "modules", &server->moduleCount);
+        server->libraries = stringsField(vm, -1, "libraries", &server->libraryCount);
+        int count;
+        char **documents = stringsField(vm, -1, "documents", &count);
+        for (int i = 0; i < count; i++) {
+            char *text = tryReadFile(documents[i]);
+            if (text != NULL) {
+                readHelp(server, text);
+            }
+            free(text);
+        }
+        freeStrings(documents, count);
     }
     nox_set_top(vm, params > id ? params : id);
 
@@ -1290,37 +1489,28 @@ static int helpingDeclaration(Server *server, int name) {
     return declaration >= 0 && server->names[declaration].help != NULL ? declaration : -1;
 }
 
-// What docs/stdlib.md says of [name] of [module] ("" for a base function).
-static const StdlibDoc *stdlibDoc(const char *module, const char *name, int length) {
-    for (const StdlibDoc *doc = stdlibDocs; doc->name != NULL; doc++) {
-        if (strcmp(doc->module, module) == 0 && (int)strlen(doc->name) == length && strncmp(doc->name, name, (size_t)length) == 0) {
-            return doc;
-        }
-    }
-    return NULL;
-}
-
-// The built-in a name is, when it is one: a base function, or a name of a
-// built-in module (`math.floor`).
-static const StdlibDoc *builtInOf(Server *server, int name) {
+// The built-in a name is, when the documents say what it is: a base
+// function, or a name of a module that is no file (`math.floor`,
+// `screen.put`).
+static Help *builtInOf(Server *server, int name) {
     Name *found = &server->names[name];
     if (found->declDocument >= 0 || found->kind == NOX_NAME_MODULE) {
         return NULL;
     }
     const char *text = server->documents[found->document].text;
-    return stdlibDoc(found->kind == NOX_NAME_FIELD ? found->moduleName : "", text + found->offset, found->length);
+    return helpFor(server, found->kind == NOX_NAME_FIELD ? found->moduleName : "", text + found->offset, found->length);
 }
 
 // The help of a built-in, as markdown, to free.
-static char *builtInHelp(const StdlibDoc *doc) {
-    size_t size = strlen(doc->module) + strlen(doc->name) + (doc->call != NULL ? strlen(doc->call) : 0) + strlen(doc->text) + 32;
-    char *help = (char *)malloc(size);
-    if (help == NULL) {
+static char *builtInHelp(const Help *help) {
+    size_t size = strlen(help->module) + strlen(help->name) + (help->call != NULL ? strlen(help->call) : 0) + strlen(help->text) + 32;
+    char *text = (char *)malloc(size);
+    if (text == NULL) {
         exit(70);
     }
-    snprintf(help, size, "```nox\n%s%s%s\n```\n\n%s", doc->module, doc->module[0] != '\0' ? "." : "",
-             doc->call != NULL ? doc->call : doc->name, doc->text);
-    return help;
+    snprintf(text, size, "```nox\n%s%s%s\n```\n\n%s", help->module, help->module[0] != '\0' ? "." : "",
+             help->call != NULL ? help->call : help->name, help->text);
+    return text;
 }
 
 static void pushMarkdown(NoxVM *vm, const char *text) {
@@ -1337,7 +1527,7 @@ static void hover(Server *server, int params, int id) {
     int offset;
     int name = cursorOf(server, params, &document, &offset) ? nameHolding(server, document, offset) : -1;
     int declaration = name >= 0 ? helpingDeclaration(server, name) : -1;
-    const StdlibDoc *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
+    Help *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
     if (declaration < 0 && doc == NULL) {
         nox_push_nil(vm);
     } else {
@@ -1392,9 +1582,18 @@ static void addDeclaration(Server *server, int declaration) {
     addItem(server->vm, name->label, name->length, kind, value->call, value->help);
 }
 
-// The names of a built-in module, with what docs/stdlib.md says of them.
+// The names of a module that is no file: what the documents say of it,
+// and what else a built-in module of the VM has.
 static void addModuleNames(Server *server, const char *module) {
     NoxVM *vm = server->vm;
+    for (int i = 0; i < server->helpCount; i++) {
+        Help *help = &server->helps[i];
+        if (module[0] != '\0' && strcmp(help->module, module) == 0) {
+            char *text = builtInHelp(help);
+            addItem(vm, help->name, (int)strlen(help->name), help->call != NULL ? ITEM_FUNCTION : ITEM_FIELD, help->call, text);
+            free(text);
+        }
+    }
     if (module[0] == '\0' || nox_get_module(vm, module) != NOX_TYPE_MAP) {
         nox_pop(vm, 1);
         return;
@@ -1404,14 +1603,10 @@ static void addModuleNames(Server *server, const char *module) {
         nox_pop(vm, 1);  // The value; the key stays for the next step.
         size_t length = 0;
         const char *key = nox_to_string(vm, -1, &length);
-        const StdlibDoc *doc = key != NULL ? stdlibDoc(module, key, (int)length) : NULL;
-        char *help = doc != NULL ? builtInHelp(doc) : NULL;
         // The list of items is below the module and the key.
         nox_push_value(vm, -3);
-        addItem(vm, key != NULL ? key : "", (int)length, doc != NULL && doc->call != NULL ? ITEM_FUNCTION : ITEM_FIELD,
-                doc != NULL ? doc->call : NULL, help);
+        addItem(vm, key != NULL ? key : "", (int)length, ITEM_FIELD, NULL, NULL);
         nox_pop(vm, 1);
-        free(help);
     }
     nox_pop(vm, 1);
 }
@@ -1463,11 +1658,12 @@ static void completion(Server *server, int params, int id) {
             addDeclaration(server, i);
         }
     }
-    for (const StdlibDoc *doc = stdlibDocs; doc->name != NULL; doc++) {
-        if (doc->module[0] == '\0') {
-            char *help = builtInHelp(doc);
-            addItem(vm, doc->name, (int)strlen(doc->name), ITEM_FUNCTION, doc->call, help);
-            free(help);
+    for (int i = 0; i < server->helpCount; i++) {
+        Help *help = &server->helps[i];
+        if (help->module[0] == '\0') {
+            char *shown = builtInHelp(help);
+            addItem(vm, help->name, (int)strlen(help->name), ITEM_FUNCTION, help->call, shown);
+            free(shown);
         }
     }
     respond(server, id, 0, NULL);
@@ -1505,7 +1701,7 @@ static void signatureHelp(Server *server, int params, int id) {
     }
     int name = open > 0 ? nameHolding(server, document, open) : -1;
     int declaration = name >= 0 ? helpingDeclaration(server, name) : -1;
-    const StdlibDoc *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
+    Help *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
     const char *call = declaration >= 0 ? server->names[declaration].call : doc != NULL ? doc->call : NULL;
     if (call == NULL) {
         nox_push_nil(vm);
@@ -1680,6 +1876,19 @@ int runLanguageServer(void) {
         return 70;
     }
     openLibraries(server.vm);  // Its modules are the ones completion lists.
+    // The standard library's document, its lines put together.
+    size_t size = 1;
+    for (int i = 0; stdlibDocument[i] != NULL; i++) {
+        size += strlen(stdlibDocument[i]);
+    }
+    char *stdlib = (char *)calloc(size, 1);
+    for (int i = 0; stdlib != NULL && stdlibDocument[i] != NULL; i++) {
+        strcat(stdlib, stdlibDocument[i]);
+    }
+    if (stdlib != NULL) {
+        readHelp(&server, stdlib);
+    }
+    free(stdlib);
     nox_get_module(server.vm, "json");
     nox_get_field(server.vm, -1, "decode");
     server.decode = nox_ref(server.vm, -1);
@@ -1713,10 +1922,15 @@ int runLanguageServer(void) {
     }
     free(server.names);
     free(server.documents);
-    for (int i = 0; i < server.moduleCount; i++) {
-        free(server.modules[i]);
+    freeStrings(server.modules, server.moduleCount);
+    freeStrings(server.libraries, server.libraryCount);
+    for (int i = 0; i < server.helpCount; i++) {
+        free(server.helps[i].module);
+        free(server.helps[i].name);
+        free(server.helps[i].call);
+        free(server.helps[i].text);
     }
-    free(server.modules);
+    free(server.helps);
     nox_unref(server.vm, server.decode);
     nox_unref(server.vm, server.encode);
     nox_free(server.vm);

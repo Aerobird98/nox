@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references and rename for the Nox scripting language",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -56,7 +56,23 @@
             "type": "string"
           },
           "default": [],
-          "description": "Modules the application running the scripts provides (for Lucerna: screen, store, games, sound, rl, turn). Imports of them are not marked as missing."
+          "description": "Modules the application running the scripts provides (for Lucerna: screen, store, games, sound, rl). Imports of them are not marked as missing."
+        },
+        "nox.documents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Markdown documents of those modules (relative to the workspace folder, or whole paths), for help and completion: a table row a name, `module.name(parameters)` | what it does."
+        },
+        "nox.libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Folders where the application finds modules written in Nox (relative to the workspace folder, or whole paths), checked like the program's own (for Lucerna: lib)."
         }
       }
     }
