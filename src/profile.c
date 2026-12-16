@@ -215,9 +215,9 @@ typedef struct {
     char *chars;
     size_t length;
     size_t capacity;
-} Text;
+} Report;
 
-static void add(Text *text, const char *format, ...) {
+static void add(Report *text, const char *format, ...) {
     char buffer[512];
     va_list args;
     va_start(args, format);
@@ -273,7 +273,7 @@ bool nox_profile_stop(NoxVM *vm, int rows) {
         rows = DEFAULT_ROWS;
     }
 
-    Text text = {vm, NULL, 0, 0};
+    Report text = {vm, NULL, 0, 0};
     Site **sorted = (Site **)noxRawReallocate(vm, NULL, sizeof(Site *) * (size_t)(profile->count + 1));
     double whole = profile->spent;
     add(&text, "Profile: %.3f s in the script, the profiler's own time left out.\n", whole);
