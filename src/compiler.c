@@ -14,6 +14,9 @@ typedef struct sParser {
     VM *vm;
     const char *chunk;  // The name of the chunk, for error messages.
     Lexer *lexer;
+    // The whole source, for where an error is (nox_error_span).
+    const char *source;
+    const char *sourceEnd;
 
     Token current;
     Token previous;
@@ -161,8 +164,20 @@ static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va
 
     parser->panic = true;
 
+    // Where it is: the token, or for the lexer's own errors (whose token
+    // holds the message) the text it was reading.
+    const char *at = token->chars;
+    int length = token->length;
+    if (token->type == TOKEN_ERROR) {
+        at = parser->lexer->source;
+        length = (int)(parser->lexer->current - parser->lexer->source);
+    }
+    bool inSource = at >= parser->source && at + length <= parser->sourceEnd;
+    parser->vm->errorOffset = inSource ? (int)(at - parser->source) : -1;
+    parser->vm->errorLength = inSource ? length : 0;
+
     char buffer[512];
-    int length = vsnprintf(buffer, sizeof(buffer), message, args);
+    length = vsnprintf(buffer, sizeof(buffer), message, args);
     if (length < 0) {
         length = 0;
     } else if (length >= (int)sizeof(buffer)) {
@@ -185,6 +200,8 @@ static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va
     }
 
     parser->vm->config.error(parser->vm, NOX_ERROR_SYNTAX, parser->chunk, token->line, buffer);
+    parser->vm->errorOffset = -1;
+    parser->vm->errorLength = 0;
 
     parser->hadError = true;
 }
@@ -688,6 +705,16 @@ static void closeDefers(Compiler *compiler, int depth, bool reachable) {
     }
 }
 
+// Where a token is, for a check.
+static CheckPlace placeOf(Parser *parser, Token *token) {
+    CheckPlace place;
+    place.line = token->line;
+    bool inSource = token->type != TOKEN_ERROR && token->chars >= parser->source && token->chars + token->length <= parser->sourceEnd;
+    place.offset = inSource ? (int)(token->chars - parser->source) : -1;
+    place.length = inSource ? token->length : 0;
+    return place;
+}
+
 // Tells a check about a variable that goes out of scope unused. A name
 // that starts with an underscore says it is meant to be.
 static void checkUnused(Compiler *compiler, Local *local) {
@@ -695,7 +722,7 @@ static void checkUnused(Compiler *compiler, Local *local) {
         local->identifier.chars[0] == '_') {
         return;
     }
-    noxCheckWarn(compiler->vm, local->identifier.line, "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
+    noxCheckWarn(compiler->vm, placeOf(compiler->parser, &local->identifier), "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
 }
 
 // The variable a declaration has just made is one a check reports if
@@ -1034,7 +1061,7 @@ static int *importOf(Compiler *compiler, Token *name, int global) {
 static void checkUse(Compiler *compiler, Token *name, int global, bool assigned) {
     Parser *parser = compiler->parser;
     if (global >= 0) {
-        noxCheckGlobalUse(compiler->vm, global, name->line);
+        noxCheckGlobalUse(compiler->vm, global, placeOf(parser, name));
     }
 
     int *import = importOf(compiler, name, global);
@@ -1053,7 +1080,7 @@ static void checkUse(Compiler *compiler, Token *name, int global, bool assigned)
     Token field = noxLexToken(&lexer);
     Token after = noxLexToken(&lexer);
     if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
-        noxCheckMember(compiler->vm, *import, field.chars, field.length, field.line, after.type == TOKEN_EQUAL);
+        noxCheckMember(compiler->vm, *import, field.chars, field.length, placeOf(parser, &field), after.type == TOKEN_EQUAL);
     }
 }
 
@@ -3404,6 +3431,8 @@ static void importStmt(Compiler *compiler) {
     char path[NOX_MAX_MODULE_NAME + 1];
     int length = 0;
     Token name;
+    Token first = parser->current;  // The path, for a check: from here to its last part.
+    Token last = first;
 
     do {
         consume(parser, TOKEN_IDENTIFIER, length == 0 ? "Expect module name after 'import'" : "Expect module name after '.'");
@@ -3420,6 +3449,7 @@ static void importStmt(Compiler *compiler) {
         }
         memcpy(path + length, name.chars, (size_t)name.length);
         length += name.length;
+        last = name;
     } while (match(parser, TOKEN_DOT));
 
     if (check(parser, TOKEN_IDENTIFIER) && parser->current.length == 2 && memcmp(parser->current.chars, "as", 2) == 0) {
@@ -3431,7 +3461,9 @@ static void importStmt(Compiler *compiler) {
     uint16_t module = makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, path, length)));
     uint16_t global = declareVariable(compiler, &name);
     if (compiler->vm->check != NULL && !parser->hadError) {
-        int unit = noxCheckImport(compiler->vm, path, length, name.line, compiler->enclosing == NULL);
+        Token whole = first;
+        whole.length = (int)(last.chars + last.length - first.chars);
+        int unit = noxCheckImport(compiler->vm, path, length, placeOf(parser, &whole), compiler->enclosing == NULL);
         *importOf(compiler, &name, compiler->scopeDepth == 0 ? global : -1) = unit;
         reportIfUnused(compiler);
     }
@@ -4058,7 +4090,7 @@ static void statement(Compiler *compiler) {
     if (compiler->vm->check != NULL && !parser->hadError &&
         (first.type == TOKEN_RETURN || first.type == TOKEN_BREAK || first.type == TOKEN_CONTINUE) &&
         !check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
-        noxCheckWarn(compiler->vm, parser->current.line, "Unreachable code after '%.*s'.", first.length, first.chars);
+        noxCheckWarn(compiler->vm, placeOf(parser, &parser->current), "Unreachable code after '%.*s'.", first.length, first.chars);
     }
 }
 
@@ -4140,6 +4172,8 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.vm = vm;
     parser.chunk = identifier;
     parser.lexer = &lexer;
+    parser.source = source;
+    parser.sourceEnd = source + strlen(source);
     parser.hadError = false;
     parser.panic = false;
     parser.nesting = 0;

@@ -1,16 +1,24 @@
 # Editor support
 
-Syntax highlighting for `.nox` files. Each one knows the keywords, the built-in functions and modules, numbers, strings with their escapes and `%( )` interpolation, and comments (block comments nest).
+Syntax highlighting for `.nox` files, and in VS Code errors marked as you type. Each grammar knows the keywords, the built-in functions and modules, numbers, strings with their escapes and `%( )` interpolation, and comments (block comments nest).
 
 ## Visual Studio Code
 
-Copy or link the `vscode` folder into the extensions folder under the name `nox-language` and restart the editor:
+Install `nox-vscode.vsix` from the [`latest` release](https://github.com/Aerobird98/nox/releases/tag/latest): in VS Code, Extensions, `...`, Install from VSIX. From a checkout, install the language client into the folder once and link it into the extensions folder under the name `nox-language`, then restart the editor:
 
 ```sh
+(cd editors/vscode && npm install --omit=dev)
 ln -s "$PWD/editors/vscode" ~/.vscode/extensions/nox-language
 ```
 
-On Windows the folder is `%USERPROFILE%\.vscode\extensions`. From VS Code 1.64 on, `.nox` files show the icon of Nox beside their names. The grammar itself, `vscode/syntaxes/nox.tmLanguage.json`, is a TextMate grammar: Sublime Text, TextMate and the tools built on them can load it as it is.
+On Windows the folder is `%USERPROFILE%\.vscode\extensions`.
+
+The extension starts the language server of the nox command, `nox --lsp`, which marks syntax errors and what [`nox -c`](../docs/building.md#checking-a-program-without-running-it) finds in the files you have open, as you type, and in the modules they import. A file is checked with its program: the `main.nox` of its folder when there is one. Two settings:
+
+- `nox.path`: the nox command, 0.72.0 or later, when it is not on `PATH` (for example `C:\\tools\\nox\\nox.exe`).
+- `nox.modules`: the modules the application running the scripts gives them, which are not files: for a Lucerna game `["screen", "store", "games", "sound", "rl", "turn"]`. An import of one is not marked as missing, and its names are not judged.
+
+Any editor that speaks the Language Server Protocol can run `nox --lsp` the same way, with `modules` in its `initializationOptions`. From VS Code 1.64 on, `.nox` files show the icon of Nox beside their names. The grammar itself, `vscode/syntaxes/nox.tmLanguage.json`, is a TextMate grammar: Sublime Text, TextMate and the tools built on them can load it as it is.
 
 ## Vim and Neovim
 

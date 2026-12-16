@@ -10,7 +10,7 @@ on:
     tags: ['v*']
   # Builds the files without publishing them, to try a change of this file.
   pull_request:
-    paths: ['.github/workflows/release.yml', 'makefile']
+    paths: ['.github/workflows/release.yml', 'makefile', 'editors/vscode/**']
 
 jobs:
   unix:
@@ -109,9 +109,28 @@ jobs:
           name: dist-single
           path: nox-single.zip
 
+  # The VS Code extension, with the language client it needs, as one file
+  # to install (Extensions: Install from VSIX...).
+  vscode:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pack the extension
+        working-directory: editors/vscode
+        run: |
+          npm ci --omit=dev
+          npx --yes @vscode/vsce@3 package --out ../../nox-vscode.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-vscode
+          path: nox-vscode.vsix
+
   release:
     if: github.event_name == 'push'
-    needs: [unix, windows, android, single]
+    needs: [unix, windows, android, single, vscode]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -145,6 +164,7 @@ jobs:
               echo
               echo "- \`nox-<platform>\`: the interpreter \`nox\` (run it with no script for the REPL), the library \`libnox.a\` with its header \`nox.h\`, and the documents. \`nox-android-arm64\` is for Termux."
               echo "- \`nox-single.zip\`: the library as one file of C, \`nox.c\`, and \`nox.h\`, to compile into a project of your own."
+              echo "- \`nox-vscode.vsix\`: the extension for VS Code (Extensions: Install from VSIX...): highlighting, and errors marked as you type by \`nox --lsp\`."
               echo
               echo "## Newest changes"
               cat notes.md

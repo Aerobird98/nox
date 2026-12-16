@@ -171,6 +171,16 @@ bool nox_check(NoxVM *vm, const char *name, const char *source) {
     return noxCheck(vm, name, source);
 }
 
+bool nox_error_span(NoxVM *vm, int *offset, int *length) {
+    if (offset != NULL) {
+        *offset = vm->errorOffset;
+    }
+    if (length != NULL) {
+        *length = vm->errorOffset >= 0 ? vm->errorLength : 0;
+    }
+    return vm->errorOffset >= 0;
+}
+
 NoxResult nox_call(NoxVM *vm, int argc) {
     if (argc < 0 || nox_get_top(vm) < argc + 1) {
         return NOX_RUNTIME_ERROR;

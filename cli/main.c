@@ -6,47 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "host.h"
 #include "line.h"
+#include "lsp.h"
 #include "nox.h"
-
-// Reads a whole file, or returns NULL if it cannot be opened.
-static char *tryReadFile(const char *path) {
-    FILE *file = fopen(path, "rb");
-    if (file == NULL) {
-        return NULL;
-    }
-
-    // Read in pieces and grow: the size of a pipe or a device cannot be
-    // asked for in advance.
-    size_t capacity = 4096;
-    size_t length = 0;
-    char *buffer = (char *)malloc(capacity);
-    while (buffer != NULL) {
-        length += fread(buffer + length, sizeof(char), capacity - length - 1, file);
-        if (length < capacity - 1) {
-            break;
-        }
-        capacity *= 2;
-        char *grown = (char *)realloc(buffer, capacity);
-        if (grown == NULL) {
-            free(buffer);
-        }
-        buffer = grown;
-    }
-    if (buffer == NULL) {
-        fprintf(stderr, "Not enough memory to read file '%s'.\n", path);
-        exit(74);  // EX_IOERR
-    }
-    if (ferror(file)) {
-        fprintf(stderr, "Could not read file '%s'.\n", path);
-        exit(74);  // EX_IOERR
-    }
-
-    buffer[length] = '\0';
-
-    fclose(file);
-    return buffer;
-}
 
 static char *readFile(const char *path) {
     char *source = tryReadFile(path);
@@ -63,32 +26,12 @@ static char *readFile(const char *path) {
 static char moduleDirectory[4096] = "";
 
 static void setModuleDirectory(const char *scriptPath) {
-    const char *slash = strrchr(scriptPath, '/');
-    const char *backslash = strrchr(scriptPath, '\\');
-    if (backslash != NULL && (slash == NULL || backslash > slash)) {
-        slash = backslash;
-    }
-
-    size_t length = slash != NULL ? (size_t)(slash - scriptPath + 1) : 0;
-    if (length >= sizeof(moduleDirectory)) {
-        length = 0;
-    }
-    memcpy(moduleDirectory, scriptPath, length);
-    moduleDirectory[length] = '\0';
+    folderOf(scriptPath, moduleDirectory, sizeof(moduleDirectory));
 }
 
 static bool loadModule(NoxVM *vm, const char *name) {
-    char path[4096 + 256 + 8];
-    size_t start = strlen(moduleDirectory);
-    snprintf(path, sizeof(path), "%s%.256s.nox", moduleDirectory, name);
-    // The dots of the name are folders; the one of ".nox" is not.
-    for (size_t i = start; path[i + 4] != '\0'; i++) {
-        if (path[i] == '.') {
-            path[i] = '/';
-        }
-    }
-
-    char *source = tryReadFile(path);
+    char path[NOX_PATH_MAX];
+    char *source = modulePath(moduleDirectory, name, path, sizeof(path)) ? tryReadFile(path) : NULL;
     if (source == NULL) {
         return false;
     }
@@ -96,27 +39,6 @@ static bool loadModule(NoxVM *vm, const char *name) {
     nox_push_string(vm, source);
     free(source);
     return true;
-}
-
-// The script's name in error messages: its file name without the directory
-// and the extension, the way a module is named by `import`.
-static void scriptName(const char *path, char *name, size_t size) {
-    const char *start = path;
-    for (const char *c = path; *c != '\0'; c++) {
-        if (*c == '/' || *c == '\\') {
-            start = c + 1;
-        }
-    }
-    size_t length = strlen(start);
-    if (length > 4 && strcmp(start + length - 4, ".nox") == 0) {
-        length -= 4;
-    }
-    if (length == 0 || length >= size) {
-        snprintf(name, size, "script");
-        return;
-    }
-    memcpy(name, start, length);
-    name[length] = '\0';
 }
 
 // What the command ends with after the script [source] has run: the
@@ -808,6 +730,8 @@ static void printUsage(FILE *file, const char *program) {
             "  %s -e code [arguments]   run the code given (also --eval)\n"
             "  %s -c script             look for mistakes in a script and the modules\n"
             "                            it imports, running nothing (also --check)\n"
+            "  %s --lsp                 serve an editor: the language server protocol\n"
+            "                            on standard input and output\n"
             "  %s -v                    print the version (also --version)\n"
             "  %s -h                    print this (also --help)\n"
             "\n"
@@ -815,7 +739,7 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
@@ -829,6 +753,9 @@ int main(int argc, const char *argv[]) {
         if (strcmp(first, "-v") == 0 || strcmp(first, "--version") == 0) {
             printf("nox %s\n", NOX_VERSION_STRING);
             return 0;
+        }
+        if (strcmp(first, "--lsp") == 0) {
+            return runLanguageServer();
         }
         if (strcmp(first, "-h") == 0 || strcmp(first, "--help") == 0) {
             printUsage(stdout, argv[0]);
@@ -877,9 +804,7 @@ int main(int argc, const char *argv[]) {
         return 70;  // EX_SOFTWARE
     }
 
-    nox_open_libs(vm);
-    nox_open_io(vm);  // The command is the user's own: scripts get files and commands.
-    nox_open_os(vm);
+    openLibraries(vm);
     setArguments(vm, argc - rest, argv + rest);
 
     int status = 0;

@@ -1573,6 +1573,53 @@ static void testCheck(void) {
     nox_free(vm);
 }
 
+/* nox_error_span */
+
+static char spans[1024];
+
+static void spanError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    int offset = 7;
+    int length = 7;
+    bool found = nox_error_span(vm, &offset, &length);
+    size_t used = strlen(spans);
+    snprintf(spans + used, sizeof(spans) - used, "%d:%d %s %d %d|", type, line, found ? "at" : "none", offset, length);
+}
+
+static void testErrorSpan(void) {
+    NoxConfig config;
+    nox_init_config(&config);
+    config.error = spanError;
+    NoxVM *vm = nox_new(&config);
+    nox_open_libs(vm);
+
+    // A syntax error marks its token; the lexer's own, the text it read.
+    spans[0] = '\0';
+    CHECK(nox_eval(vm, "t", "var a = 1;\nvar b = a +;") == NOX_SYNTAX_ERROR);
+    CHECK(strcmp(spans, "0:2 at 22 1|") == 0 || (printf("%s\n", spans), false));
+    spans[0] = '\0';
+    CHECK(nox_eval(vm, "t", "print(\"open") == NOX_SYNTAX_ERROR);
+    CHECK(strncmp(spans, "0:1 at 6 5|", 11) == 0 || (printf("%s\n", spans), false));
+    // At the end of the source: an empty span there.
+    spans[0] = '\0';
+    CHECK(nox_eval(vm, "t", "print(1") == NOX_SYNTAX_ERROR);
+    CHECK(strcmp(spans, "0:1 at 7 0|") == 0 || (printf("%s\n", spans), false));
+
+    // A finding of a check marks the name it is about.
+    spans[0] = '\0';
+    CHECK(!nox_check(vm, "c", "import math;\nprint(math.pie);\n"));
+    CHECK(strcmp(spans, "3:2 at 24 3|") == 0 || (printf("%s\n", spans), false));
+
+    // A runtime error has no place in a source; nor does anything outside
+    // a callback.
+    spans[0] = '\0';
+    CHECK(nox_eval(vm, "t", "error(\"no\");") == NOX_RUNTIME_ERROR);
+    CHECK(strncmp(spans, "1:-1 none -1 0|", 15) == 0 || (printf("%s\n", spans), false));
+    int offset = 7;
+    int length = 7;
+    CHECK(!nox_error_span(vm, &offset, &length) && offset == -1 && length == 0);
+    nox_free(vm);
+}
+
 static void testLoad(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2499,6 +2546,7 @@ int main(void) {
     testTryCatch();
     testImport();
     testCheck();
+    testErrorSpan();
     testStandardLibrary();
     testLoad();
     testRanges();

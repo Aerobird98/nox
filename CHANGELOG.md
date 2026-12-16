@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.72.0 (2026-12-16)
+
+Errors marked in the editor as you type:
+
+- `nox --lsp` is a language server: an editor sends it the files it has open and it answers with their syntax errors and what `nox -c` finds, each on the word it is about. A file is checked with its program (the `main.nox` of its folder when there is one), and what is found in a module shows in that module's file too
+- The VS Code extension starts it (settings `nox.path` and `nox.modules`), and the `latest` release has the extension as `nox-vscode.vsix`
+- `nox_error_span(vm, &offset, &length)` tells an error callback where in the source a syntax error or a finding of `nox_check` is
+
 ## 0.71.0 (2026-12-16)
 
 Mistakes found without running anything:

@@ -88,12 +88,13 @@ Given the path of a script, it runs the script. Scripts are usually stored in pl
 nox greet.nox Ada "Grace Hopper"     # os.args is ["Ada", "Grace Hopper"]
 ```
 
-The command has five options, each with a short and a long form:
+The command has these options:
 
 | Option | Does |
 | --- | --- |
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
+| `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type (see [editor support](../editors/README.md#visual-studio-code)). |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
 | `-h`, `--help` | Prints a summary of all this. |
 | `--` | Says that the next argument is the script, even if its name starts with a dash. |

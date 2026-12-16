@@ -1,8 +1,8 @@
 {
   "name": "nox-language",
   "displayName": "Nox",
-  "description": "Syntax highlighting for the Nox scripting language",
-  "version": "0.1.0",
+  "description": "Highlighting, and errors marked as you type, for the Nox scripting language",
+  "version": "0.2.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -11,10 +11,11 @@
     "url": "https://github.com/Aerobird98/nox"
   },
   "engines": {
-    "vscode": "^1.64.0"
+    "vscode": "^1.82.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Linters"
   ],
   "contributes": {
     "languages": [
@@ -40,6 +41,34 @@
         "scopeName": "source.nox",
         "path": "./syntaxes/nox.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Nox",
+      "properties": {
+        "nox.path": {
+          "type": "string",
+          "default": "nox",
+          "description": "The nox command that serves as the language server (nox --lsp): a name on PATH or a whole path."
+        },
+        "nox.modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Modules the application running the scripts provides (for Lucerna: screen, store, games, sound, rl, turn). Imports of them are not marked as missing."
+        }
+      }
+    }
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:nox"
+  ],
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "package": "vsce package --out nox.vsix"
   }
 }

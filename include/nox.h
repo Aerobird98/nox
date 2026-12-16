@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  71
+#define NOX_VERSION_MINOR  72
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.71.0"
+#define NOX_VERSION_STRING "0.72.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -225,6 +225,15 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * in the VM, so a VM is best used for checking or for running, not both.
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
+
+/*
+ * Inside the error callback for a NOX_ERROR_SYNTAX or NOX_ERROR_WARNING:
+ * where in the source of the chunk the error is, as the byte offset of
+ * the text it is about and its length in bytes (0 at the end of the
+ * source). False, and both -1 and 0, for an error that has no such place,
+ * and for every other kind of error. For editors, which mark the word.
+ */
+bool nox_error_span(NoxVM *vm, int *offset, int *length);
 
 /*
  * Call the function at index -(argc + 1) with the [argc] values above it.
