@@ -32,6 +32,12 @@ typedef struct sParser {
 
     // How many class bodies enclose what is being compiled.
     int classDepth;
+
+    // While a target of a multiple assignment is parsed, the token that
+    // ends it: the parser sees the end of the source after it. A target
+    // that does not stop there (broken code) cannot compile the values and
+    // the rest of the source a second time.
+    const char *limit;
 } Parser;
 
 #define NOX_MAX_NESTING 256
@@ -251,6 +257,10 @@ static void advance(Parser *parser) {
 
     for (;;) {
         parser->current = noxLexToken(parser->lexer);
+        if (parser->limit != NULL && parser->current.chars > parser->limit) {
+            parser->current.type = TOKEN_EOF;
+            parser->current.length = 0;
+        }
         if (parser->current.type != TOKEN_ERROR) {
             break;
         }
@@ -3679,14 +3689,19 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
         syntaxError(parser, "Too many variables are in scope");
     }
 
+    // A target inside the target of another multiple assignment keeps
+    // within that one's limit too, since it ends before it.
+    const char *outerLimit = parser->limit;
     for (int i = 0; i < count && !parser->panic; i++) {
         restoreParseState(parser, &starts[i]);
         compiler->storeEnd = ends[i];
         compiler->storeSlot = base + i;
         compiler->stored = false;
+        parser->limit = ends[i];
 
         parsePrecedence(compiler, PREC_ASSIGNMENT);
 
+        parser->limit = outerLimit;
         compiler->storeEnd = NULL;
         if (!compiler->stored) {
             syntaxError(parser, "Invalid assignment target");
@@ -4179,6 +4194,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.nesting = 0;
     parser.aborted = false;
     parser.classDepth = 0;
+    parser.limit = NULL;
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));
