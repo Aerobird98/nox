@@ -5,6 +5,7 @@
 
 #include "memory.h"
 #include "number.h"
+#include "profile.h"
 
 #ifdef DEBUG
     #include "debug.h"
@@ -1422,6 +1423,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxFreePools(vm);  // No blocks yet: this only sets the pools up.
     vm->compiler = NULL;
     vm->check = NULL;
+    vm->profile = NULL;
     vm->errorOffset = -1;
     vm->errorLength = 0;
     vm->objects = NULL;
@@ -1533,6 +1535,7 @@ Value noxPop(VM *vm) {
 
 void noxFreeVM(VM *vm) {
     vm->gcStopped = true;
+    noxFreeProfile(vm);
 #ifdef NOX_GC_TRACE
     noxTraceReport(vm);
 #endif
@@ -3751,6 +3754,7 @@ bool nox_get_frame(NoxVM *vm, int level, NoxFrame *out) {
     out->function = function->identifier != NULL ? function->identifier->chars : "?";
     out->module = function->module != NULL ? function->module->chars : out->function;
     out->line = noxChunkLine(&function->chunk, frameOffset(frame));
+    out->start = function->topLevel ? 0 : noxChunkLine(&function->chunk, 0);
     return true;
 }
 

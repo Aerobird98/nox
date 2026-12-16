@@ -111,6 +111,9 @@ struct NoxVM {
 
     Compiler *compiler;
     struct sCheck *check;  // What nox_check is finding out, while it does.
+    // What nox_profile_start is measuring, while it does: here, not behind
+    // the public API, because its hook runs at every statement.
+    struct sProfile *profile;
 
     CallFrame *frames;
     int frameCount;

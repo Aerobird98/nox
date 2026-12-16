@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.76.0 (2026-12-16)
+
+A profiler:
+
+- `nox -p script.nox` (`--profile`) runs the script and then tells where its time went: the functions with their own and their total time and how often they were called, and the lines with their time and how often they ran (see [building](docs/building.md#finding-where-the-time-goes))
+- `nox_profile_start` and `nox_profile_stop` do the same for an application's scripts; the report is a string
+- `NoxFrame` has `start`, the line a function starts on (0 for top-level code), which tells functions of one name apart
+
 ## 0.75.0 (2026-12-16)
 
 The application's modules in the editor:

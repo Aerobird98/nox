@@ -59,7 +59,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `NoxHookFn` | `void f(NoxVM *vm, int event, int line)`: the debugging hook. |
 | `NoxName` | What `nox_check_names` tells of a name: its `kind` (`NoxNameKind`: `NOX_NAME_VARIABLE`, `NOX_NAME_FIELD` of a module, `NOX_NAME_MODULE`, the path of an import); `chunk`, `line`, `offset` and `length` (bytes) of where it is; `declChunk`, `declOffset`, `declLength` of where what it stands for is declared (`declChunk` NULL: nowhere in the program, as for a built-in); `module`, the module an import binds it to, a path names, or a field is of (or NULL); `scopeEnd`, for the declaration of a local variable the byte offset where its scope ends, else -1; `fixed`, true for a declaration that cannot be renamed alone (`import shapes;`). A declaration is told as a name that stands for itself. |
 | `NoxNameFn` | `void f(NoxVM *vm, const NoxName *name, void *data)`: given each name by `nox_check_names`. |
-| `NoxFrame` | What `nox_get_frame` fills in: `function`, `module`, `line`. |
+| `NoxFrame` | What `nox_get_frame` fills in: `function`, `module`, `line`, and `start`, the line the function starts on (0 for top-level code). |
 | `NoxConfig` | The settings of a new VM: `reallocate`, `write`, `error`, `userData`, `load`, `maxHeap`, `fatal`. |
 
 ## The VM
@@ -250,6 +250,8 @@ Only scripts compiled in debug mode report events; the others run exactly as the
 | `bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame)` | Describes a running function; level 0 is the innermost. |
 | `const char *nox_get_local(NoxVM *vm, int level, int index)` | Pushes a local variable of it and returns its name; `NULL` when there are no more. |
 | `bool nox_set_local(NoxVM *vm, int level, int index)` | Pops a value into a local variable. |
+| `bool nox_profile_start(NoxVM *vm)` | Turns debug mode on and measures where the time of the scripts loaded after it goes; it takes the place of any hook. False if it already runs. |
+| `bool nox_profile_stop(NoxVM *vm, int rows)` | Ends it, puts debug mode back and pushes the report as a string: the `rows` functions and lines that took the most time (20 for 0). False, pushing nothing, if none runs. |
 
 ## The garbage collector
 

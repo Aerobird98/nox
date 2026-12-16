@@ -94,6 +94,7 @@ The command has these options:
 | --- | --- |
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
+| `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see below). Arguments after it go to `os.args`. |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it (see [editor support](../editors/README.md#visual-studio-code)). |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
 | `-h`, `--help` | Prints a summary of all this. |
@@ -121,6 +122,25 @@ line 7 in 'main': Unreachable code after 'return'.
 - Code after a `return`, `break` or `continue` in the same block.
 
 It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a build. An application with modules of its own (a game engine, say) checks with `nox_check` from C, after it has registered them.
+
+### Finding where the time goes
+
+`nox -p main.nox` runs the script as ever and, when it ends (with an error too), prints on standard error the functions and the lines that took the most time:
+
+```
+Profile: 0.261 s in the script, the profiler's own time left out.
+Total is the time the function was running or waiting on a call.
+
+ self %  total %       calls  function
+   61.9     99.9           1  top level of method
+   19.8     35.5     2000000  add (method:5)
+   12.5     20.7     1000000  flip (method:12)
+
+ self %        runs  line
+   25.1     1000000  method:21
+```
+
+A function's self time is spent at its own lines, a C function it calls included; its total time also counts the functions it calls, and is looked at once a millisecond. A function is named with the module and the line it starts on, so two of one name are told apart. The scripts run in debug mode, so a little slower than without the profiler, and the time of a line includes a small share of the marks debug mode puts there: compare the lines with each other rather than with the time of a run without it. An application profiles its own scripts with `nox_profile_start` and `nox_profile_stop`.
 
 ## One file
 

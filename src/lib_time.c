@@ -25,6 +25,7 @@
     #include <unistd.h>
 #endif
 
+#include "clock.h"
 #include "nox.h"
 
 // Seconds since 1970, with a fraction where the system tells one.
@@ -48,8 +49,8 @@ static double wallSeconds(void) {
 #endif
 }
 
-// Seconds on a clock that only goes forward, from a start of its own.
-static double steadySeconds(void) {
+// See clock.h.
+double noxSteadySeconds(void) {
 #ifdef _WIN32
     LARGE_INTEGER frequency, counter;
     QueryPerformanceFrequency(&frequency);
@@ -77,7 +78,7 @@ static int timeNow(NoxVM *vm, int argc) {
 // a clock that setting the time of day does not move.
 static int timeClock(NoxVM *vm, int argc) {
     (void)argc;
-    nox_push_number(vm, steadySeconds());
+    nox_push_number(vm, noxSteadySeconds());
     return 1;
 }
 
