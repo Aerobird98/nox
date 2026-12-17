@@ -204,9 +204,17 @@ static bool isCaught(VM *vm) {
     return !vm->uncatchable && vm->handlerCount + vm->outerHandlers > 0;
 }
 
+static void runHook(VM *vm, int event);
+
 // Report an uncaught error through the error callback: the message, then
-// the stack trace of where it was raised.
+// the stack trace of where it was raised. The hook hears of it first
+// (NOX_HOOK_ERROR), with the stack still as it was, and nox_get_error
+// gives it the error.
 static void reportError(VM *vm, ObjError *error) {
+    if ((vm->hookMask & NOX_HOOK_ERROR) && !vm->uncatchable && vm->frameCount > 0) {
+        vm->lastError = OBJ_VAL(error);
+        runHook(vm, NOX_HOOK_ERROR);
+    }
     char buffer[sizeof(vm->errorMessage) + 2];
     int length = error->message->length;
     if (length > (int)sizeof(buffer) - 2) {
@@ -3734,7 +3742,7 @@ NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
 /* Debugging */
 
 void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask) {
-    mask &= NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE;
+    mask &= NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE | NOX_HOOK_ERROR;
     if (hook == NULL || mask == 0) {
         hook = NULL;
         mask = 0;

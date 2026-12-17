@@ -2007,6 +2007,30 @@ static void countHook(NoxVM *vm, int event, int line) {
     if (++hookCount == 50) nox_interrupt(vm);
 }
 
+// An uncaught error, heard of before the stack unwinds: its message and
+// the variables of the function it was raised in.
+static void errorHook(NoxVM *vm, int event, int line) {
+    CHECK(event == NOX_HOOK_ERROR);
+    CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
+    nox_get_field(vm, -1, "message");
+    char entry[128];
+    const char *local = nox_get_local(vm, 0, 0);
+    snprintf(entry, sizeof(entry), "%s@%d %s=%s ", nox_to_string(vm, -2, NULL), line, local != NULL ? local : "-",
+             local != NULL ? nox_stringify(vm, -1, NULL) : "");
+    strcat(hookLog, entry);
+    nox_set_top(vm, 0);
+    // Watch expressions, worked out without calling anything.
+    CHECK(nox_debug_watch(vm, 0, "n * 2 + #\"ab\" - 1 == 9 and (n > 0 or nobody)"));
+    CHECK(nox_to_bool(vm, -1));
+    nox_pop(vm, 1);
+    CHECK(!nox_debug_watch(vm, 0, "nobody + 1"));
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "No variable 'nobody' here.") == 0);
+    nox_pop(vm, 1);
+    CHECK(!nox_debug_watch(vm, 0, "n n"));
+    nox_pop(vm, 1);
+    CHECK(nox_get_top(vm) == 0);
+}
+
 // Sets the logging hook from a native, as a breakpoint function would.
 static int startTracing(NoxVM *vm, int argc) {
     nox_set_hook(vm, logHook, NOX_HOOK_LINE);
@@ -2046,6 +2070,21 @@ static void testProfile(void) {
     nox_pop(vm, 1);
     CHECK(!nox_profile_stop(vm, 0));
     CHECK(!nox_profile_coverage(vm, NULL, NULL));
+
+    // NOX_HOOK_ERROR: errors no try catches, also without debug mode; not
+    // a caught one, and not one the host stops the script with.
+    hookLog[0] = '\0';
+    nox_set_hook(vm, errorHook, NOX_HOOK_ERROR);
+    CHECK(nox_eval(vm, "e", "try { error(\"caught\"); } else { }\nfun f(n) {\n  return n + nil;\n}\nf(4);") ==
+          NOX_RUNTIME_ERROR);
+    CHECK(strstr(hookLog, "caught") == NULL);
+    CHECK(strstr(hookLog, "@3 n=4 ") != NULL);
+    nox_set_step_limit(vm, 1000);
+    hookLog[0] = '\0';
+    CHECK(nox_eval(vm, "e", "for { }") == NOX_RUNTIME_ERROR);
+    CHECK(hookLog[0] == '\0');
+    nox_set_step_limit(vm, 0);
+    nox_set_hook(vm, NULL, 0);
 
     // Debug mode is off again: code loaded now has no marks.
     hookCount = 0;

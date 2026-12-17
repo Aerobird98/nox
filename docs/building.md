@@ -170,7 +170,7 @@ The file is the tracefile of LCOV, which coverage tools and editor extensions (C
 
 ### The debugger
 
-`nox -d main.nox` runs the script in the debugger. It stops at the first line, at the breakpoints set and where the script calls `debug.break()`, says where, and takes commands after `(debug)`:
+`nox -d main.nox` runs the script in the debugger. It stops at the first line, at the breakpoints set, where the script calls `debug.break()` and where an error that no `try` catches is raised (with every function and variable still there, before the error ends the script), says where, and takes commands after `(debug)`:
 
 ```
 Stepped to top level of main, line 1
@@ -196,8 +196,8 @@ h = 2
 | `where`, `w` | The functions running, innermost first. |
 | `frame N`, `f N` | Looks at the function N calls up from the innermost: `locals` and `print` show its variables. |
 | `locals`, `l` | The local variables there and their values. |
-| `print NAME`, `p NAME` | A variable there, or a global. |
-| `break [MODULE:]LINE`, `b` | Stops at that line, in the module looked at when none is named; alone it lists the breakpoints. |
+| `print WATCH`, `p WATCH` | The value of a watch expression there: a variable (a local, else a global), and what Nox's expressions make of it without calling anything: `hero.hp`, `items[1]`, `#items`, `-`, `not`, `+ - * / %`, comparisons, `and`, `or`. |
+| `break [MODULE:]LINE`, `b` | Stops at that line, in the module looked at when none is named; alone it lists the breakpoints. After the line may come, in this order, `after N` (from the Nth time on), `every N` (then at every Nth), `if WATCH` (only where it is true: `break 12 if hero.hp < 5`) and `log TEXT` (a logpoint: prints TEXT, each `{WATCH}` in it worked out, and goes on: `break 12 log hp is {hero.hp}`). |
 | `delete [N]`, `d` | Removes breakpoint N, or all of them. |
 | `quit`, `q` | Stops the script with an error of kind `"interrupt"`. |
 | `help`, `h` | Lists these. |

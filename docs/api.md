@@ -254,12 +254,13 @@ Only scripts compiled in debug mode report events; the others run exactly as the
 | Function | What it does |
 | --- | --- |
 | `void nox_set_debug(NoxVM *vm, bool on)` | Debug mode: scripts compiled while it is on carry the marks the hook is called at. |
-| `void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask)` | Has a function called for `NOX_HOOK_CALL`, `NOX_HOOK_LINE` and `NOX_HOOK_RETURN`; `NULL` or 0 removes it. |
+| `void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask)` | Has a function called for `NOX_HOOK_CALL`, `NOX_HOOK_LINE`, `NOX_HOOK_RETURN` and `NOX_HOOK_ERROR` (an error no `try` catches, before the stack unwinds); `NULL` or 0 removes it. |
 | `bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame)` | Describes a running function; level 0 is the innermost. |
 | `const char *nox_get_local(NoxVM *vm, int level, int index)` | Pushes a local variable of it and returns its name; `NULL` when there are no more. |
 | `bool nox_set_local(NoxVM *vm, int level, int index)` | Pops a value into a local variable. |
 | `bool nox_profile_start(NoxVM *vm)` | Turns debug mode on and measures where the time of the scripts loaded after it goes; it takes the place of any hook. False if it already runs. |
-| `bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io)` | Turns debug mode on and attaches the debugger: it stops at the first line, at breakpoints and at `debug.break()`, reads commands and says what it finds through `io`. `NULL` detaches it. False if one is attached or a profile runs. |
+| `bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io)` | Turns debug mode on and attaches the debugger: it stops at the first line, at breakpoints, at `debug.break()` and at errors no `try` catches, reads commands and says what it finds through `io`. `NULL` detaches it. False if one is attached or a profile runs. |
+| `bool nox_debug_watch(NoxVM *vm, int level, const char *expression)` | Pushes the value of a watch expression in function `level` (`hero.hp`, `items[1]`, `#items < 3`; nothing is called, so a hook may use it); false with the reason pushed when it cannot be worked out. |
 | `bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data)` | Pushes the coverage of the profile so far in LCOV's tracefile format: every line that can run of the scripts loaded since the start, with how often it ran. False if none runs. |
 | `bool nox_profile_stop(NoxVM *vm, int rows)` | Ends it, puts debug mode back and pushes the report as a string: the `rows` functions and lines that took the most time (20 for 0). False, pushing nothing, if none runs. |
 

@@ -153,8 +153,28 @@ def main():
     editor.request("next", dict(threadId=1))
     check("next is a step", editor.until("stopped")["body"]["reason"] == "step")
     editor.request("continue", dict(threadId=1))
+    stopped = editor.until("stopped")["body"]
+    check("stops at an uncaught error", stopped["reason"] == "exception" and stopped.get("text") == "broken")
+    frames = editor.request("stackTrace", dict(threadId=1))["body"]["stackFrames"]
+    check("where the error was raised", frames[0]["line"] == 2)
+    editor.request("continue", dict(threadId=1))
     check("error exit code", editor.until("exited")["body"]["exitCode"] == 70)
     check("error shown", "Error: broken.\nline 2 in 'main'\n" in editor.output())
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
+    # Without the filter, an error does not stop it; a caught one never does.
+    open(main_path, "w").write('try { error("caught"); } else { }\nerror("broken");\n')
+    editor = Editor(nox)
+    caps = editor.request("initialize", dict(adapterID="nox"))["body"]
+    check("the filter is offered", [f["filter"] for f in caps.get("exceptionBreakpointFilters", [])] == ["uncaught"])
+    editor.request("launch", dict(program=main_path))
+    check("filters set", editor.request("setExceptionBreakpoints", dict(filters=[]))["success"])
+    editor.request("configurationDone")
+    exited = editor.until("exited")["body"]
+    check("no stop without the filter", exited["exitCode"] == 70 and
+          not any(e["event"] == "stopped" for e in editor.events))
     editor.request("disconnect")
     editor.process.stdin.close()
     editor.process.wait(timeout=10)
@@ -189,6 +209,36 @@ def main():
           [("a", False), ("e", False)])
     hovered = editor.request("evaluate", dict(expression="items", frameId=0, context="hover"))["body"]
     check("a hovered list can be looked into", hovered["variablesReference"] > 0)
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
+    # A condition, a hit count and a logpoint; watches are expressions.
+    open(main_path, "w").write('var hero = [hp = 10];\nfor i in range(10) {\n  hero.hp = hero.hp - 1;\n}\n')
+    editor = Editor(nox)
+    caps = editor.request("initialize", dict(adapterID="nox"))["body"]
+    check("conditions offered", caps.get("supportsConditionalBreakpoints") and caps.get("supportsLogPoints") and
+          caps.get("supportsHitConditionalBreakpoints"))
+    editor.request("launch", dict(program=main_path))
+    editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[
+        dict(line=3, condition="hero.hp < 5 and i % 2 == 0")]))
+    editor.request("configurationDone")
+    editor.until("stopped")
+    watched = editor.request("evaluate", dict(expression="hero.hp * 2", frameId=0, context="watch"))["body"]
+    check("a condition stops where it is true", watched.get("result") == "8")
+    check("a watch that cannot be worked out says why", "No variable 'nobody'" in
+          editor.request("evaluate", dict(expression="nobody + 1", frameId=0, context="watch")).get("message", ""))
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path))
+    editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[
+        dict(line=3, logMessage="hp {hero.hp}", hitCondition="9")]))
+    editor.request("configurationDone")
+    editor.until("exited")
+    check("a logpoint prints from its hit count on", editor.output().count("hp ") == 2 and "hp 2\n" in editor.output())
     editor.request("disconnect")
     editor.process.stdin.close()
     editor.process.wait(timeout=10)

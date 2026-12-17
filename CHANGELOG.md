@@ -5,6 +5,16 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.85.0 (2026-12-17)
+
+- Breakpoints with conditions, hit counts and log messages: `break 12 after 10 every 2 if hero.hp < 5 log hp is {hero.hp}` in the debugger, and a breakpoint's condition, hit count (`10`, `% 3`) and log message (a logpoint, which prints and goes on) in the editor
+- Watch expressions: `print`, conditions, log messages, the editor's watches and the pointer read a variable and what Nox's expressions make of it without calling anything (`hero.hp`, `items[1]`, `#items`, `- not + - * / %`, comparisons, `and`, `or`). `nox_debug_watch` gives one to a host
+
+## 0.84.0 (2026-12-17)
+
+- The debugger stops where an error that no `try` catches is raised, before the error ends the script: the stack and every variable are still there to look at (`nox -d`, and in the editor with the reason "exception" and the error's message; its filter Uncaught Errors, on by default, turns it off)
+- `NOX_HOOK_ERROR`: a hook hears of an error no `try` catches before the stack unwinds, also in code compiled without debug mode; `nox_get_error` gives the error then. Errors the host stops a script with (interrupt, step and heap limits) are not reported to it
+
 ## 0.83.0 (2026-12-17)
 
 Quick fixes in the editor (`textDocument/codeAction` of `nox --lsp`):
