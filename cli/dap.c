@@ -56,6 +56,7 @@ typedef struct {
     char **arguments;
     int argumentCount;
     bool stopOnEntry;
+    bool configured;  // The editor has said configurationDone: the script runs once launched.
     char *test;       // The test of the program to debug ("test"), or NULL.
     char **libraries; // Folders of the application's modules written in Nox
     int libraryCount; // ("libraries"), looked in after the program's.
@@ -568,6 +569,11 @@ static void launch(Adapter *adapter, int request, int arguments) {
     scriptName(adapter->program, adapter->name, sizeof(adapter->name));
     nox_push_nil(vm);
     respond(adapter, request, NULL);
+    // The editor may finish its configuration before it launches (the
+    // initialized event comes before launch).
+    if (adapter->configured && !adapter->running) {
+        runScript(adapter);
+    }
 }
 
 // The editor's exception filters: "uncaught" stops at errors no try
@@ -679,6 +685,7 @@ static void configurationDone(Adapter *adapter, int request, int arguments) {
     (void)arguments;
     nox_push_nil(adapter->channel.vm);
     respond(adapter, request, NULL);
+    adapter->configured = true;
     if (adapter->program != NULL && !adapter->running) {
         runScript(adapter);
     }

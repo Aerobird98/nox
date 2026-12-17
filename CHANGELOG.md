@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.93.3 (2026-12-17)
+
+- Fix: `nox --dap` ran nothing when the editor finished its configuration (configurationDone) before it launched, which the protocol allows since the initialized event comes first; the script now runs at whichever of the two comes last.
+
 ## 0.93.2 (2026-12-17)
 
 - `nox --dap`: a line typed in the editor's debug console while the script is stopped is an expression first (`actor.hp`), its value the answer, as editors expect; only a line that is none is a command of the debugger (`where`, `break 12`). Before, `actor.hp` answered "No command".

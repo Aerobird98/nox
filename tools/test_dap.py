@@ -198,6 +198,17 @@ def main():
     editor.process.stdin.close()
     editor.process.wait(timeout=10)
 
+    # The configuration may be done before the launch: the script runs then.
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("configurationDone")
+    open(main_path, "w").write("return 4;\n")
+    editor.request("launch", dict(program=main_path))
+    check("configured before launched", editor.until("exited")["body"]["exitCode"] == 4)
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
     # Disconnecting while stopped stops the script.
     editor = Editor(nox)
     editor.request("initialize", dict(adapterID="nox"))
