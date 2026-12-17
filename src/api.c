@@ -21,38 +21,42 @@ static void defaultWrite(NoxVM *vm, const char *text) {
     fputs(text, stdout);
 }
 
-static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+int nox_format_error(char *out, size_t size, NoxErrorType type, const char *chunk, int line, const char *message) {
     switch (type) {
         case NOX_ERROR_SYNTAX:
-        case NOX_ERROR_WARNING: {
-            fprintf(stderr, "line %d in '%s': %s\n", line, chunk, message);
-            break;
-        }
-        case NOX_ERROR_RUNTIME: {
+        case NOX_ERROR_WARNING:
+            return snprintf(out, size, "line %d in '%s': %s\n", line, chunk, message);
+        case NOX_ERROR_RUNTIME:
             // Here [chunk] is the kind of the error; the plain kind that
             // error() gives says nothing worth printing.
             if (chunk != NULL && strcmp(chunk, "error") != 0) {
-                fprintf(stderr, "Error (%s): %s\n", chunk, message);
-            } else {
-                fprintf(stderr, "Error: %s\n", message);
+                return snprintf(out, size, "Error (%s): %s\n", chunk, message);
             }
-            break;
-        }
-        case NOX_ERROR_TRACE: {
+            return snprintf(out, size, "Error: %s\n", message);
+        case NOX_ERROR_TRACE:
             if (line < 0) {
-                fprintf(stderr, "%s\n", message);
-            } else if (line == 0) {
-                // A C function has no line.
-                fprintf(stderr, "in '%s'\n", chunk);
-            } else if (strcmp(chunk, message) == 0) {
-                // Top-level code: the script or module is its own name.
-                fprintf(stderr, "line %d in '%s'\n", line, chunk);
-            } else {
-                fprintf(stderr, "line %d in '%s' of '%s'\n", line, chunk, message);
+                return snprintf(out, size, "%s\n", message);
             }
-            break;
-        }
+            if (line == 0) {
+                return snprintf(out, size, "in '%s'\n", chunk);  // A C function has no line.
+            }
+            if (strcmp(chunk, message) == 0) {
+                // Top-level code: the script or module is its own name.
+                return snprintf(out, size, "line %d in '%s'\n", line, chunk);
+            }
+            return snprintf(out, size, "line %d in '%s' of '%s'\n", line, chunk, message);
     }
+    if (size > 0) {
+        out[0] = '\0';
+    }
+    return 0;
+}
+
+static void defaultError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
+    (void)vm;
+    char text[1024];
+    nox_format_error(text, sizeof(text), type, chunk, line, message);
+    fputs(text, stderr);
 }
 
 void nox_init_config(NoxConfig *config) {

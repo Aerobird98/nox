@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.78.0 (2026-12-17)
+
+The debugger in the editor:
+
+- `nox --dap` is a debug adapter (the Debug Adapter Protocol): an editor launches a script through it, with breakpoints in the script and its modules, stepping, the stack, the local variables, their values under the pointer, and the debugger's commands in its console (see [editor support](editors/README.md#debugging))
+- The VS Code extension (0.6.0) debugs `.nox` files with it: F5 runs the open script
+- `nox_format_error` words an error as the default error callback does, for a host that shows errors elsewhere
+
 ## 0.77.0 (2026-12-17)
 
 A debugger:

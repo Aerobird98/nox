@@ -68,6 +68,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | Function | What it does |
 | --- | --- |
 | `void nox_init_config(NoxConfig *config)` | Fills a config with the defaults. |
+| `int nox_format_error(char *out, size_t size, NoxErrorType type, const char *chunk, int line, const char *message)` | The line the default error callback writes for an error, into `out` as `snprintf` would: for a callback that shows errors elsewhere. |
 | `NoxVM *nox_new(const NoxConfig *config)` | Creates a VM; `NULL` config for the defaults. Returns `NULL` when there is no memory. |
 | `void nox_free(NoxVM *vm)` | Destroys a VM and runs the finalizers of the userdata it still owns. |
 | `void *nox_get_userdata(NoxVM *vm)` | The `userData` of the config. |

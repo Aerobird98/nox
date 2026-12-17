@@ -96,6 +96,7 @@ The command has these options:
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
 | `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see below). Arguments after it go to `os.args`. |
 | `-d script`, `--debug script` | Runs the script in the debugger (see below). Arguments after it go to `os.args`. |
+| `--dap` | Debugs for an editor: the debug adapter protocol on standard input and output, which runs a script in the debugger with breakpoints, stepping and the variables shown (see [editor support](../editors/README.md#debugging)). |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it (see [editor support](../editors/README.md#visual-studio-code)). |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
 | `-h`, `--help` | Prints a summary of all this. |

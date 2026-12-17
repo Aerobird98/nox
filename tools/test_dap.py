@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Tests the debug adapter of the nox command (nox --dap): debugs a script
+through it as an editor does and checks what it says back.
+
+Usage: tools/test_dap.py path/to/nox
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+MAIN = """import shapes;
+var total = 0;
+for i in range(3) {
+  total = total + shapes.area(i, 2);
+}
+print("total", total);
+return 3;
+"""
+
+SHAPES = """fun area(w, h) {
+  var a = w * h;
+  return a;
+}
+return [area = area];
+"""
+
+
+class Editor:
+    """The editor's side of the protocol: framed JSON both ways."""
+
+    def __init__(self, nox):
+        self.process = subprocess.Popen([nox, "--dap"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.seq = 0
+        self.events = []  # Not looked at yet.
+        self.said = []    # All output, in order.
+
+    def send(self, command, arguments=None):
+        self.seq += 1
+        message = dict(seq=self.seq, type="request", command=command)
+        if arguments is not None:
+            message["arguments"] = arguments
+        body = json.dumps(message).encode("utf-8")
+        self.process.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        self.process.stdin.flush()
+        return self.seq
+
+    def receive(self):
+        length = None
+        while True:
+            line = self.process.stdout.readline()
+            if not line:
+                raise EOFError("the adapter closed its output")
+            if line in (b"\r\n", b"\n"):
+                break
+            if line.lower().startswith(b"content-length:"):
+                length = int(line.split(b":")[1])
+        message = json.loads(self.process.stdout.read(length).decode("utf-8"))
+        if message["type"] == "event":
+            self.events.append(message)
+            if message["event"] == "output":
+                self.said.append(message["body"]["output"])
+        return message
+
+    def request(self, command, arguments=None):
+        seq = self.send(command, arguments)
+        while True:
+            message = self.receive()
+            if message["type"] == "response" and message["request_seq"] == seq:
+                return message
+
+    def until(self, event):
+        """The next event named [event], reading what comes before it."""
+        while True:
+            for i, message in enumerate(self.events):
+                if message["event"] == event:
+                    return self.events.pop(i)
+            self.receive()
+
+    def said_soon(self, text):
+        """Whether [text] is in the output once some more has come."""
+        for _ in range(20):
+            if text in self.output():
+                return True
+            self.receive()
+        return False
+
+    def output(self):
+        return "".join(self.said)
+
+
+def main():
+    nox = sys.argv[1] if len(sys.argv) > 1 else "./nox"
+    folder = tempfile.mkdtemp()
+    main_path = os.path.join(folder, "main.nox")
+    shapes_path = os.path.join(folder, "shapes.nox")
+    open(main_path, "w").write(MAIN)
+    open(shapes_path, "w").write(SHAPES)
+    failures = []
+
+    def check(what, ok):
+        if not ok:
+            failures.append(what)
+
+    editor = Editor(nox)
+    answer = editor.request("initialize", dict(adapterID="nox"))
+    check("initialize answers", answer["success"] and answer["body"]["supportsConfigurationDoneRequest"])
+    editor.until("initialized")
+    check("launch without program fails", not editor.request("launch", dict())["success"])
+    check("launch", editor.request("launch", dict(program=main_path, args=["a"]))["success"])
+    answer = editor.request("setBreakpoints", dict(source=dict(path=shapes_path), breakpoints=[dict(line=3)]))
+    check("breakpoints verified", [b["verified"] for b in answer["body"]["breakpoints"]] == [True])
+    check("configuration done", editor.request("configurationDone")["success"])
+
+    stopped = editor.until("stopped")
+    check("stops at the breakpoint", stopped["body"]["reason"] == "breakpoint")
+    check("one thread", editor.request("threads")["body"]["threads"][0]["id"] == 1)
+    frames = editor.request("stackTrace", dict(threadId=1))["body"]["stackFrames"]
+    check("stack: area in shapes", frames[0]["name"] == "area" and frames[0]["line"] == 3 and frames[0]["source"]["path"] == shapes_path)
+    check("stack: the main script", frames[1]["name"] == "top level of main" and frames[1]["source"]["path"] == main_path)
+    scope = editor.request("scopes", dict(frameId=0))["body"]["scopes"][0]
+    variables = editor.request("variables", dict(variablesReference=scope["variablesReference"]))["body"]["variables"]
+    check("locals of area", [(v["name"], v["value"]) for v in variables] == [("w", "0"), ("h", "2"), ("a", "0")])
+    check("hover on a local", editor.request("evaluate", dict(expression="h", frameId=0, context="hover"))["body"]["result"] == "2")
+    check("hover on a caller's", editor.request("evaluate", dict(expression="total", frameId=1, context="hover"))["body"]["result"] == "0")
+    check("hover on nothing", not editor.request("evaluate", dict(expression="nobody", frameId=0, context="hover"))["success"])
+    check("console command", editor.request("evaluate", dict(expression="where", frameId=0, context="repl"))["success"])
+    check("console shows the answer", editor.said_soon("> #0 area (shapes:1), line 3"))
+
+    check("step out", editor.request("stepOut", dict(threadId=1))["success"])
+    stopped = editor.until("stopped")
+    frames = editor.request("stackTrace", dict(threadId=1))["body"]["stackFrames"]
+    check("stepped out to main", stopped["body"]["reason"] == "step" and frames[0]["source"]["path"] == main_path)
+    # No more breakpoints: on to the end.
+    editor.request("setBreakpoints", dict(source=dict(path=shapes_path), breakpoints=[]))
+    check("continue", editor.request("continue", dict(threadId=1))["success"])
+    exited = editor.until("exited")
+    check("exit code", exited["body"]["exitCode"] == 3)
+    editor.until("terminated")
+    check("the script's output", "total 6\n" in editor.output() and "Breakpoint" not in editor.output())
+    check("disconnect", editor.request("disconnect")["success"])
+    editor.process.stdin.close()
+    check("ends", editor.process.wait(timeout=10) == 0)
+
+    # A runtime error is shown, and stopping on entry works.
+    open(main_path, "w").write('var x = 1;\nerror("broken");\n')
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path, stopOnEntry=True))
+    editor.request("configurationDone")
+    check("stops on entry", editor.until("stopped")["body"]["reason"] == "entry")
+    editor.request("next", dict(threadId=1))
+    check("next is a step", editor.until("stopped")["body"]["reason"] == "step")
+    editor.request("continue", dict(threadId=1))
+    check("error exit code", editor.until("exited")["body"]["exitCode"] == 70)
+    check("error shown", "Error: broken.\nline 2 in 'main'\n" in editor.output())
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
+    # Disconnecting while stopped stops the script.
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path, stopOnEntry=True))
+    editor.request("configurationDone")
+    editor.until("stopped")
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    check("disconnect while stopped ends", editor.process.wait(timeout=10) == 0)
+
+    for path in (main_path, shapes_path):
+        os.remove(path)
+    os.rmdir(folder)
+    for failure in failures:
+        print("FAIL debug adapter: " + failure)
+    if failures:
+        return 1
+    print("Debug adapter tests: passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

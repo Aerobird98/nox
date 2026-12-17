@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  77
+#define NOX_VERSION_MINOR  78
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.77.0"
+#define NOX_VERSION_STRING "0.78.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -121,6 +121,11 @@ typedef struct NoxConfig {
     size_t maxHeap;          /* Most bytes scripts may keep; default 0: no limit. */
     NoxFatalFn fatal;        /* Default: NULL, which prints and calls abort(). */
 } NoxConfig;
+
+/* The text the default error callback writes for an error, a line with its
+   end, as snprintf writes it into [out]: an error callback of the host's
+   that shows errors elsewhere words them the same. */
+int nox_format_error(char *out, size_t size, NoxErrorType type, const char *chunk, int line, const char *message);
 
 /* Fill [config] with the defaults. */
 void nox_init_config(NoxConfig *config);
