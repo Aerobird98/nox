@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.93.1 (2026-12-17)
+
+- The VS Code extension (0.13.1) is the formatter of `.nox` files by default, so Format Document formats with Nox where another formatter (Prettier) is the default for everything; and it reads a `nox-profile.json` that is still being written again a moment later, where the line times showed only after the next run.
+
 ## 0.93.0 (2026-12-17)
 
 From trying the tools out on a game (Lucerna's Avernus) on Windows:
