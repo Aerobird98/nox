@@ -366,12 +366,17 @@ function profiling(context) {
     editor.setDecorations(decoration, shown);
   }
 
-  function read(uri) {
+  // A file just made may still be being written: one that is no JSON
+  // yet is read again a little later, a few times.
+  function read(uri, tries = 10) {
     vscode.workspace.fs.readFile(uri).then((bytes) => {
       let profile;
       try {
         profile = JSON.parse(Buffer.from(bytes).toString("utf8"));
       } catch (error) {
+        if (tries > 1) {
+          setTimeout(() => read(uri, tries - 1), 200);
+        }
         return;
       }
       times = new Map();
@@ -386,13 +391,13 @@ function profiling(context) {
   }
 
   const watcher = vscode.workspace.createFileSystemWatcher(PROFILE_FILE);
-  watcher.onDidCreate(read);
-  watcher.onDidChange(read);
+  watcher.onDidCreate((uri) => read(uri));
+  watcher.onDidChange((uri) => read(uri));
   watcher.onDidDelete(() => {
     times = new Map();
     vscode.window.visibleTextEditors.forEach(show);
   });
-  vscode.workspace.findFiles(PROFILE_FILE, "**/node_modules/**", 1).then((found) => found.forEach(read));
+  vscode.workspace.findFiles(PROFILE_FILE, "**/node_modules/**", 1).then((found) => found.forEach((uri) => read(uri)));
   context.subscriptions.push(
     decoration,
     watcher,
