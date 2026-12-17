@@ -2189,6 +2189,14 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
     return true;
 }
 
+// Pauses the script the third time it is asked.
+static int pollsLeft;
+
+static bool pausePoll(NoxVM *vm, void *data) {
+    (void)vm, (void)data;
+    return --pollsLeft == 0;
+}
+
 // The debugger stops at the first line, at breakpoints and at
 // debug.break(), and its commands show the stack and the variables.
 static void testDebugger(void) {
@@ -2204,7 +2212,7 @@ static void testDebugger(void) {
         NULL,
     };
     debugCommands = commands;
-    NoxDebugIO io = {readCommand, NULL, &reads};
+    NoxDebugIO io = {readCommand, NULL, &reads, NULL};
     CHECK(nox_debug_attach(vm, &io));
     CHECK(!nox_debug_attach(vm, &io));
     CHECK(!nox_profile_start(vm));  // They share the hook.
@@ -2229,11 +2237,23 @@ static void testDebugger(void) {
     CHECK(reads == 13);
     CHECK(nox_get_top(vm) == 0);
 
+    // Asked while the script runs on, the host pauses it.
+    CHECK(nox_debug_attach(vm, NULL));
+    static const char *const paused[] = {"c", "p i", "c", NULL};
+    debugCommands = paused;
+    reads = 0;
+    pollsLeft = 3;
+    NoxDebugIO polled = {readCommand, NULL, &reads, pausePoll};
+    CHECK(nox_debug_attach(vm, &polled));
+    CHECK(nox_eval(vm, "p", "var i = 0;\nfor i < 100000 { i = i + 1; }\n") == NOX_OK);
+    CHECK(strstr(output, "Paused at top level of p, line 2\n") != NULL);
+    CHECK(reads == 3);
+
     // Detached, debug.break() does nothing and the profiler may run.
     CHECK(nox_debug_attach(vm, NULL));
     CHECK(nox_eval(vm, "e", "import debug; debug.break(); print(debug.trace());") == NOX_OK);
     CHECK(strstr(output, "top level of e, line 1\n") != NULL);
-    CHECK(reads == 13);
+    CHECK(reads == 3);
     CHECK(nox_profile_start(vm));
     CHECK(nox_profile_stop(vm, 0));
     nox_pop(vm, 1);

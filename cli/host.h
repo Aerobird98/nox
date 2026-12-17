@@ -17,6 +17,10 @@
 // opened. Running out of memory or a failed read ends the program.
 char *tryReadFile(const char *path);
 
+// Whether standard input has something to read, waiting at most
+// [milliseconds] for it (bytes, not lines: it may still block a while).
+bool inputWaiting(int milliseconds);
+
 // The folder of [path], with its last slash (or "" for none), into [out].
 void folderOf(const char *path, char *out, size_t size);
 

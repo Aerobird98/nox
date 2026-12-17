@@ -18,8 +18,10 @@
  *   time. While the queue is empty and the script is stopped, the adapter
  *   reads the editor's messages.
  *
- * Only one thread reads: while the script runs, the editor's messages wait
- * until it stops (pausing a running script is not offered).
+ * Only one thread reads. While the script runs, the debugger asks every
+ * thousand lines or so whether to pause (pollEditor): the messages that
+ * have come are read then, and a pause, new breakpoints or the end stop
+ * the script there.
  */
 
 #include "dap.h"
@@ -34,6 +36,9 @@
 
 #define QUEUE_SIZE 128
 #define LINE_SIZE  300  // "break", a module name and a line.
+#define VALUES     100000  // variablesReference from here on: a list or map shown; below: a frame.
+#define MAX_SHOWN  200     // Bytes of a value shown.
+#define MAX_ITEMS  1000    // Items of a list or map shown.
 
 typedef struct {
     char *path;
@@ -66,6 +71,13 @@ typedef struct {
     int count;
 
     bool done;        // The editor said to disconnect.
+    bool pausing;     // The editor asked to pause the running script.
+    bool refresh;     // The breakpoints changed while it ran.
+
+    // The lists and maps shown while it is stopped, to look into.
+    NoxHandle **values;
+    int valueCount;
+    int valueCapacity;
 } Adapter;
 
 /* Messages */
@@ -175,6 +187,14 @@ static void resume(Adapter *adapter, const char *command, const char *reason) {
 
 static void serve(Adapter *adapter);
 
+// The lists and maps shown are let go once the script goes on.
+static void forgetValues(Adapter *adapter) {
+    for (int i = 0; i < adapter->valueCount; i++) {
+        nox_unref(adapter->script, adapter->values[i]);
+    }
+    adapter->valueCount = 0;
+}
+
 // The debugger's read function: the next command of the queue. With none,
 // the script is stopped: the editor is told, and its messages are read
 // until one posts a command.
@@ -213,9 +233,37 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
     if (strcmp(next, "continue") == 0 || strcmp(next, "next") == 0 || strcmp(next, "step") == 0 ||
         strcmp(next, "out") == 0 || strcmp(next, "quit") == 0) {
         adapter->stopped = false;
+        forgetValues(adapter);
     }
     snprintf(line, size, "%s", next);
     return true;
+}
+
+// The debugger asks it while the script runs on: the messages that have
+// come are read, and the script stops for a pause (it waits then), for new
+// breakpoints (it goes on with them) and for the end of the session.
+static bool pollEditor(NoxVM *vm, void *data) {
+    (void)vm;
+    Adapter *adapter = (Adapter *)data;
+    while (!adapter->done && inputWaiting(0)) {
+        serve(adapter);
+    }
+    if (adapter->done) {
+        post(adapter, "quit");
+        return true;
+    }
+    if (adapter->refresh) {
+        adapter->refresh = false;
+        postBreakpoints(adapter);
+        post(adapter, "continue");
+        return true;
+    }
+    if (adapter->pausing) {
+        adapter->pausing = false;
+        adapter->reason = "pause";
+        return true;
+    }
+    return false;
 }
 
 // What the debugger says: to the editor's console only for a command typed
@@ -269,10 +317,11 @@ static void runScript(Adapter *adapter) {
         setArguments(adapter->script, adapter->argumentCount, (const char **)adapter->arguments);
         setModuleDirectory(adapter->program);
         scriptName(adapter->program, adapter->name, sizeof(adapter->name));
-        NoxDebugIO io = {readCommand, writeSaid, adapter};
+        NoxDebugIO io = {readCommand, writeSaid, adapter, pollEditor};
         nox_debug_attach(adapter->script, &io);
         code = runSource(adapter->script, adapter->name, source);
         free(source);
+        forgetValues(adapter);
         nox_free(adapter->script);
         adapter->script = NULL;
     }
@@ -382,8 +431,10 @@ static void setBreakpoints(Adapter *adapter, int request, int arguments) {
     nox_set_field(vm, -2, "breakpoints");
     free(path);
     if (adapter->stopped) {
-        postBreakpoints(adapter);  // At once; else at the first stop.
-    }
+        postBreakpoints(adapter);  // At once,
+    } else if (adapter->started) {
+        adapter->refresh = true;  // when the running script is next asked (pollEditor),
+    }                             // or at the first stop.
     respond(adapter, request, NULL);
 }
 
@@ -463,30 +514,89 @@ static void scopes(Adapter *adapter, int request, int arguments) {
     respond(adapter, request, NULL);
 }
 
-// Pushes a value of the script's, on top of its stack, as text (left there).
+// Pushes a value of the script's, on top of its stack, as text (left there),
+// cut short when long: a list or map is looked into instead.
 static void pushShown(Adapter *adapter) {
-    const char *text = nox_stringify(adapter->script, -1, NULL);
-    nox_push_string(adapter->channel.vm, text);
+    size_t length = 0;
+    const char *text = nox_stringify(adapter->script, -1, &length);
+    if (length > MAX_SHOWN) {
+        char shown[MAX_SHOWN + 4];
+        memcpy(shown, text, MAX_SHOWN);
+        memcpy(shown + MAX_SHOWN, "...", 4);
+        nox_push_string(adapter->channel.vm, shown);
+    } else {
+        nox_push_lstring(adapter->channel.vm, text, length);
+    }
     nox_pop(adapter->script, 1);
+}
+
+// The variablesReference of the value on top of the script's stack (left
+// there): a list or map with something in it can be looked into.
+static int referenceOf(Adapter *adapter) {
+    NoxVM *script = adapter->script;
+    if ((!nox_is_list(script, -1) && !nox_is_map(script, -1)) || nox_len(script, -1) <= 0) {
+        return 0;
+    }
+    if (adapter->valueCount == adapter->valueCapacity) {
+        adapter->values = (NoxHandle **)grow(adapter->values, &adapter->valueCapacity, adapter->valueCount,
+                                             sizeof(NoxHandle *));
+    }
+    adapter->values[adapter->valueCount] = nox_ref(script, -1);
+    return VALUES + adapter->valueCount++;
+}
+
+// Adds to the list on top of the channel's stack a variable named [name]
+// whose value is on top of the script's stack (popped).
+static void addVariable(Adapter *adapter, const char *name) {
+    NoxVM *vm = adapter->channel.vm;
+    nox_new_map(vm);
+    setString(vm, "name", name);
+    setNumber(vm, "variablesReference", referenceOf(adapter));
+    pushShown(adapter);
+    nox_set_field(vm, -2, "value");
+    nox_append(vm, -2);
+    nox_pop(adapter->script, 1);
+}
+
+// The items of a list or map shown: [index], or the key.
+static void addItems(Adapter *adapter, int value) {
+    NoxVM *script = adapter->script;
+    int base = nox_get_top(script);
+    nox_push_ref(script, adapter->values[value]);
+    bool list = nox_is_list(script, -1);
+    nox_push_nil(script);
+    for (int count = 0; count < MAX_ITEMS && nox_next(script, -2); count++) {
+        char name[MAX_SHOWN + 4];
+        if (list) {
+            snprintf(name, sizeof(name), "[%d]", (int)nox_to_number(script, -2));
+        } else if (nox_is_string(script, -2)) {
+            snprintf(name, sizeof(name), "%s", nox_to_string(script, -2, NULL));
+        } else {
+            nox_push_value(script, -2);
+            snprintf(name, sizeof(name), "[%s]", nox_stringify(script, -1, NULL));
+            nox_pop(script, 2);
+        }
+        addVariable(adapter, name);  // Pops the item; its key stays for the next.
+    }
+    nox_set_top(script, base);
 }
 
 static void variables(Adapter *adapter, int request, int arguments) {
     NoxVM *vm = adapter->channel.vm;
-    int level = numberField(vm, arguments, "variablesReference") - 1;
+    int reference = numberField(vm, arguments, "variablesReference");
     nox_new_map(vm);
     nox_new_list(vm);
-    for (int i = 0; adapter->script != NULL && level >= 0; i++) {
-        const char *name = nox_get_local(adapter->script, level, i);
-        if (name == NULL) {
+    if (adapter->script != NULL && reference >= VALUES && reference - VALUES < adapter->valueCount) {
+        addItems(adapter, reference - VALUES);
+    }
+    for (int i = 0; adapter->script != NULL && reference > 0 && reference < VALUES; i++) {
+        const char *local = nox_get_local(adapter->script, reference - 1, i);
+        if (local == NULL) {
             break;
         }
-        nox_new_map(vm);
-        setString(vm, "name", name);
-        pushShown(adapter);
-        nox_set_field(vm, -2, "value");
-        setNumber(vm, "variablesReference", 0);
-        nox_append(vm, -2);
-        nox_pop(adapter->script, 1);
+        char name[256];
+        snprintf(name, sizeof(name), "%s", local);  // Its text may go with the value.
+        addVariable(adapter, name);
     }
     nox_set_field(vm, -2, "variables");
     respond(adapter, request, NULL);
@@ -536,9 +646,9 @@ static void evaluate(Adapter *adapter, int request, int arguments) {
         respond(adapter, request, NULL);
     } else if (findVariable(adapter, level, expression)) {
         nox_new_map(vm);
+        setNumber(vm, "variablesReference", referenceOf(adapter));
         pushShown(adapter);
         nox_set_field(vm, -2, "result");
-        setNumber(vm, "variablesReference", 0);
         respond(adapter, request, NULL);
     } else {
         nox_push_nil(vm);
@@ -580,6 +690,17 @@ static void stepOut(Adapter *adapter, int request, int arguments) {
 }
 
 // Ends the session; a script that is stopped is stopped for good.
+// Stops the running script where it is, the next time it is asked
+// (pollEditor).
+static void pause(Adapter *adapter, int request, int arguments) {
+    (void)arguments;
+    if (adapter->script != NULL && !adapter->stopped) {
+        adapter->pausing = true;
+    }
+    nox_push_nil(adapter->channel.vm);
+    respond(adapter, request, NULL);
+}
+
 static void disconnect(Adapter *adapter, int request, int arguments) {
     (void)arguments;
     if (adapter->stopped) {
@@ -607,6 +728,7 @@ static const struct {
     {"next", nextRequest},
     {"stepIn", stepIn},
     {"stepOut", stepOut},
+    {"pause", pause},
     {"disconnect", disconnect},
     {"terminate", disconnect},
     {NULL, NULL},
@@ -655,6 +777,9 @@ int runDebugAdapter(void) {
     Adapter adapter;
     memset(&adapter, 0, sizeof(adapter));
     adapter.reason = "breakpoint";
+    // Unbuffered, so that what waits to be read waits in the pipe, where
+    // inputWaiting sees it, and not in a buffer of the C library.
+    setvbuf(stdin, NULL, _IONBF, 0);
     NoxVM *vm = nox_new(NULL);
     if (vm == NULL) {
         return 70;
@@ -675,5 +800,6 @@ int runDebugAdapter(void) {
         free(adapter.breakpoints[i].path);
     }
     free(adapter.breakpoints);
+    free(adapter.values);
     return 0;
 }

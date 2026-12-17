@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.81.0 (2026-12-17)
+
+The debugger in the editor:
+
+- A list, a map or an object among the variables (or under the pointer) opens to show what is in it, item by item
+- The pause button stops a running script where it is, and a breakpoint set while the script runs takes hold at once
+- `NoxDebugIO.poll` asks the host every thousand lines or so whether to pause the running script; give it `NULL` (a new field: initializers of three fields get a fourth)
+
 ## 0.80.0 (2026-12-17)
 
 Formatting:

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  80
+#define NOX_VERSION_MINOR  81
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.80.0"
+#define NOX_VERSION_STRING "0.81.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -673,12 +673,16 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data);
  * [data] is passed to both. A NULL [io] detaches the debugger and puts debug
  * mode back. Returns false if a debugger is attached already or a profile
  * runs: they share the hook, which the debugger takes while it has
- * something to stop at.
+ * something to stop at. [poll], when not NULL, is asked every thousand
+ * lines or so while the script runs on whether to pause it: true stops it
+ * there as a breakpoint would (an editor's pause button). The hook then
+ * runs all the time, so the script is a little slower.
  */
 typedef struct NoxDebugIO {
     bool (*read)(NoxVM *vm, char *line, size_t size, void *data);
     void (*write)(NoxVM *vm, const char *text, void *data);
     void *data;
+    bool (*poll)(NoxVM *vm, void *data);
 } NoxDebugIO;
 bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io);
 
