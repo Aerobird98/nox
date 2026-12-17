@@ -382,6 +382,8 @@ static void onFinding(NoxVM *vm, NoxErrorType type, const char *chunk, int line,
     addFinding(server, document, type == NOX_ERROR_SYNTAX ? 1 : 2, offset, length, line, message);
 }
 
+static bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
 static bool isNameChar(char c) {
     return isalnum((unsigned char)c) || c == '_';
 }
@@ -1063,6 +1065,22 @@ static void freeStrings(char **strings, int count) {
     free(strings);
 }
 
+// What a name is to the editor's colours (semanticTokens): the legend's
+// types and modifiers, in initialize's order.
+enum { TOKEN_NAMESPACE, TOKEN_CLASS, TOKEN_FUNCTION, TOKEN_PARAMETER, TOKEN_VARIABLE, TOKEN_PROPERTY };
+static const char *tokenTypes[] = {"namespace", "class", "function", "parameter", "variable", "property", NULL};
+enum { MODIFIER_DECLARATION = 1, MODIFIER_READONLY = 2, MODIFIER_DEFAULT_LIBRARY = 4 };
+static const char *tokenModifiers[] = {"declaration", "readonly", "defaultLibrary", NULL};
+
+// Pushes a list of the words of a NULL-ended array.
+static void pushWords(NoxVM *vm, const char *const *words) {
+    nox_new_list(vm);
+    for (int i = 0; words[i] != NULL; i++) {
+        nox_push_string(vm, words[i]);
+        nox_append(vm, -2);
+    }
+}
+
 static void initialize(Server *server, int params, int id) {
     NoxVM *vm = server->vm;
     // initializationOptions: the modules the application provides, the
@@ -1106,6 +1124,22 @@ static void initialize(Server *server, int params, int id) {
     nox_set_field(vm, -2, "foldingRangeProvider");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "workspaceSymbolProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "inlayHintProvider");
+    nox_new_map(vm);
+    nox_push_bool(vm, false);
+    nox_set_field(vm, -2, "resolveProvider");
+    nox_set_field(vm, -2, "documentLinkProvider");
+    nox_new_map(vm);
+    nox_new_map(vm);
+    pushWords(vm, tokenTypes);
+    nox_set_field(vm, -2, "tokenTypes");
+    pushWords(vm, tokenModifiers);
+    nox_set_field(vm, -2, "tokenModifiers");
+    nox_set_field(vm, -2, "legend");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "full");
+    nox_set_field(vm, -2, "semanticTokensProvider");
     nox_new_map(vm);
     nox_new_list(vm);
     nox_push_string(vm, "quickfix");
@@ -1901,6 +1935,45 @@ static void completion(Server *server, int params, int id) {
     respond(server, id, 0, NULL);
 }
 
+#define MAX_PARAMETERS 32
+
+// How the function a name stands for is called (`area(w, h)`), to free:
+// from its declaration ([declaration]) or, for a built-in, its document
+// ([doc]); a built-in called more than one way gives its first. NULL when
+// it is no function anyone says how to call.
+static char *callLabelOf(Server *server, int name, int *declaration, Help **doc) {
+    *declaration = helpingDeclaration(server, name);
+    *doc = *declaration < 0 ? builtInOf(server, name) : NULL;
+    const char *call = *declaration >= 0 ? server->names[*declaration].call : *doc != NULL ? (*doc)->call : NULL;
+    if (call == NULL || strchr(call, '(') == NULL) {
+        return NULL;
+    }
+    const char *end = strchr(call, ')');
+    return copyText(call, end != NULL ? (size_t)(end - call + 1) : strlen(call));
+}
+
+// Where each parameter of a call label is in it, [starts[i], ends[i]);
+// returns how many (at most MAX_PARAMETERS).
+static int parametersOf(const char *label, int *starts, int *ends) {
+    int length = (int)strlen(label);
+    int count = 0;
+    int at = (int)(strchr(label, '(') - label) + 1;
+    while (at < length - 1 && count < MAX_PARAMETERS) {
+        int stop = at;
+        while (stop < length - 1 && label[stop] != ',') {
+            stop++;
+        }
+        int first = at;
+        while (first < stop && label[first] == ' ') {
+            first++;
+        }
+        starts[count] = first;
+        ends[count++] = stop;
+        at = stop + 1;
+    }
+    return count;
+}
+
 // textDocument/signatureHelp: inside the parentheses of a call, how the
 // function is called, with the parameter the cursor is at.
 static void signatureHelp(Server *server, int params, int id) {
@@ -1932,18 +2005,14 @@ static void signatureHelp(Server *server, int params, int id) {
         }
     }
     int name = open > 0 ? nameHolding(server, document, open) : -1;
-    int declaration = name >= 0 ? helpingDeclaration(server, name) : -1;
-    Help *doc = name >= 0 && declaration < 0 ? builtInOf(server, name) : NULL;
-    const char *call = declaration >= 0 ? server->names[declaration].call : doc != NULL ? doc->call : NULL;
-    if (call == NULL) {
+    int declaration;
+    Help *doc;
+    char *label = name >= 0 ? callLabelOf(server, name, &declaration, &doc) : NULL;
+    if (label == NULL) {
         nox_push_nil(vm);
         respond(server, id, 0, NULL);
         return;
     }
-    // A built-in called more than one way shows its first.
-    const char *end = strchr(call, ')');
-    int length = end != NULL ? (int)(end - call + 1) : (int)strlen(call);
-    char *label = copyText(call, (size_t)length);
     char *help = doc != NULL ? builtInHelp(doc) : NULL;
 
     nox_new_map(vm);
@@ -1954,25 +2023,18 @@ static void signatureHelp(Server *server, int params, int id) {
     nox_set_field(vm, -2, "documentation");
     // Each parameter as where it is in the label: [start, end].
     nox_new_list(vm);
-    int at = (int)(strchr(label, '(') - label) + 1;
-    while (at < length - 1) {
-        int stop = at;
-        while (stop < length - 1 && label[stop] != ',') {
-            stop++;
-        }
-        int first = at;
-        while (first < stop && label[first] == ' ') {
-            first++;
-        }
+    int starts[MAX_PARAMETERS];
+    int ends[MAX_PARAMETERS];
+    int count = parametersOf(label, starts, ends);
+    for (int i = 0; i < count; i++) {
         nox_new_map(vm);
         nox_new_list(vm);
-        nox_push_number(vm, first);
+        nox_push_number(vm, starts[i]);
         nox_append(vm, -2);
-        nox_push_number(vm, stop);
+        nox_push_number(vm, ends[i]);
         nox_append(vm, -2);
         nox_set_field(vm, -2, "label");
         nox_append(vm, -2);
-        at = stop + 1;
     }
     nox_set_field(vm, -2, "parameters");
     nox_append(vm, -2);
@@ -1981,6 +2043,255 @@ static void signatureHelp(Server *server, int params, int id) {
     setNumber(vm, "activeParameter", commas);
     free(label);
     free(help);
+    respond(server, id, 0, NULL);
+}
+
+/* Semantic tokens, parameter names and links */
+
+// The word that ends right before byte [offset] of [text], blanks passed
+// over: its start, and its length (0 for none).
+static int wordBefore(const char *text, int offset, int *length) {
+    int end = offset;
+    while (end > 0 && isBlank(text[end - 1])) {
+        end--;
+    }
+    int start = end;
+    while (start > 0 && isNameChar(text[start - 1])) {
+        start--;
+    }
+    *length = end - start;
+    return start;
+}
+
+static bool isWord(const char *text, int start, int length, const char *word) {
+    return length == (int)strlen(word) && strncmp(text + start, word, (size_t)length) == 0;
+}
+
+// Whether the name declared at byte [offset] is a parameter: in the
+// parentheses of `fun name(...)` or of a lambda `fun (...)`.
+static bool isParameter(const char *text, int offset) {
+    int at = offset;
+    while (at > 0 && (isNameChar(text[at - 1]) || isBlank(text[at - 1]) || text[at - 1] == ',' || text[at - 1] == '.')) {
+        at--;
+    }
+    if (at == 0 || text[at - 1] != '(') {
+        return false;
+    }
+    int length;
+    int word = wordBefore(text, at - 1, &length);
+    if (isWord(text, word, length, "fun")) {
+        return true;
+    }
+    int before = wordBefore(text, word, &length);
+    return length > 0 && isWord(text, before, length, "fun");
+}
+
+// The token type of a name and its modifiers; -1 for a name the program
+// does not know.
+static int tokenOf(Server *server, int index, int *modifiers) {
+    Name *name = &server->names[index];
+    *modifiers = isDeclaration(name) ? MODIFIER_DECLARATION : 0;
+    if (name->kind == NOX_NAME_MODULE) {
+        return TOKEN_NAMESPACE;
+    }
+    if (name->declDocument < 0) {
+        Help *doc = builtInOf(server, index);
+        if (doc == NULL) {
+            return name->kind == NOX_NAME_FIELD ? TOKEN_PROPERTY : -1;
+        }
+        *modifiers |= MODIFIER_DEFAULT_LIBRARY;
+        return doc->call != NULL ? TOKEN_FUNCTION : name->kind == NOX_NAME_FIELD ? TOKEN_PROPERTY : TOKEN_VARIABLE;
+    }
+    if (name->module >= 0 || name->moduleName[0] != '\0') {
+        if (name->kind == NOX_NAME_VARIABLE) {
+            return TOKEN_NAMESPACE;
+        }
+    }
+    int declaration = declarationOf(server, index);
+    if (name->kind == NOX_NAME_FIELD) {
+        int value = declaration >= 0 ? helpingDeclaration(server, index) : -1;
+        return value >= 0 && server->names[value].call != NULL ? TOKEN_FUNCTION : TOKEN_PROPERTY;
+    }
+    const char *text = server->documents[name->declDocument].text;
+    if (text == NULL) {
+        return TOKEN_VARIABLE;
+    }
+    int length;
+    int word = wordBefore(text, name->declOffset, &length);
+    if (isWord(text, word, length, "fun")) {
+        return TOKEN_FUNCTION;
+    }
+    if (isWord(text, word, length, "class")) {
+        return TOKEN_CLASS;
+    }
+    if (isWord(text, word, length, "def")) {
+        *modifiers |= MODIFIER_READONLY;
+    }
+    return isParameter(text, name->declOffset) ? TOKEN_PARAMETER : TOKEN_VARIABLE;
+}
+
+// textDocument/semanticTokens/full: what each name of the document is,
+// as the protocol packs it: five numbers a name, each place relative to
+// the one before. Keywords, strings and comments are the grammar's.
+static void semanticTokens(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    nox_new_map(vm);
+    nox_new_list(vm);
+    int line = 0;
+    int start = 0;
+    for (int i = 0; i < server->nameCount && document >= 0; i++) {
+        Name *name = &server->names[i];
+        int modifiers;
+        int type = name->document == document ? tokenOf(server, i, &modifiers) : -1;
+        if (type < 0 || name->end <= name->start) {
+            continue;
+        }
+        int numbers[] = {name->line - line, name->line == line ? name->start - start : name->start,
+                         name->end - name->start, type, modifiers};
+        for (int j = 0; j < 5; j++) {
+            nox_push_number(vm, numbers[j]);
+            nox_append(vm, -2);
+        }
+        line = name->line;
+        start = name->start;
+    }
+    nox_set_field(vm, -2, "data");
+    respond(server, id, 0, NULL);
+}
+
+// The byte after the argument starting at byte [at] of [text]: at the
+// comma or the parenthesis that ends it, past brackets, strings and
+// comments; -1 where the text ends first.
+static int argumentEnd(const char *text, int at) {
+    int depth = 0;
+    for (; text[at] != '\0'; at++) {
+        char c = text[at];
+        if (c == '"') {
+            for (at++; text[at] != '\0' && text[at] != '"'; at++) {
+                if (text[at] == '\\' && text[at + 1] != '\0') {
+                    at++;
+                }
+            }
+            if (text[at] == '\0') {
+                return -1;
+            }
+        } else if (c == '/' && text[at + 1] == '/') {
+            while (text[at + 1] != '\0' && text[at + 1] != '\n') {
+                at++;
+            }
+        } else if (c == '(' || c == '[' || c == '{') {
+            depth++;
+        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
+            depth--;
+        } else if ((c == ',' || c == ')') && depth == 0) {
+            return at;
+        } else if (c == ';' || c == ')' || c == ']' || c == '}') {
+            return -1;
+        }
+    }
+    return -1;
+}
+
+static void addHint(Server *server, Document *document, int offset, const char *label, int length) {
+    NoxVM *vm = server->vm;
+    int line;
+    int character;
+    positionOf(document, offset, &line, &character);
+    nox_new_map(vm);
+    pushPosition(vm, line, character);
+    nox_set_field(vm, -2, "position");
+    char text[80];
+    snprintf(text, sizeof(text), "%.*s:", length < 70 ? length : 70, label);
+    setString(vm, "label", text);
+    setNumber(vm, "kind", 2);  // A parameter.
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "paddingRight");
+    nox_append(vm, -2);
+}
+
+// textDocument/inlayHint: the name of each parameter before its argument
+// in calls of the range, where the function takes two or more (one is
+// plain from the function's name) and the argument is not a name that
+// already says it (`area(w, h)` gets none).
+static void inlayHints(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    int first = 0;
+    int last = -1;
+    if (nox_get_field(vm, params, "range") == NOX_TYPE_MAP) {
+        if (nox_get_field(vm, -1, "start") == NOX_TYPE_MAP) {
+            first = numberField(vm, -1, "line");
+        }
+        nox_pop(vm, 1);
+        if (nox_get_field(vm, -1, "end") == NOX_TYPE_MAP) {
+            last = numberField(vm, -1, "line");
+        }
+        nox_pop(vm, 1);
+    }
+    nox_pop(vm, 1);
+    nox_new_list(vm);
+    for (int i = 0; i < server->nameCount && document >= 0; i++) {
+        Name *name = &server->names[i];
+        if (name->document != document || name->line < first || (last >= 0 && name->line > last) || isDeclaration(name)) {
+            continue;
+        }
+        Document *opened = &server->documents[document];
+        const char *text = opened->text;
+        int open = name->offset + name->length;
+        while (text[open] == ' ') {
+            open++;
+        }
+        int declaration;
+        Help *doc;
+        char *label = text[open] == '(' ? callLabelOf(server, i, &declaration, &doc) : NULL;
+        if (label == NULL) {
+            continue;
+        }
+        int starts[MAX_PARAMETERS];
+        int ends[MAX_PARAMETERS];
+        int count = parametersOf(label, starts, ends);
+        int at = open + 1;
+        for (int j = 0; j < count && count >= 2 && at > 0 && strncmp(label + starts[j], "...", 3) != 0; j++) {
+            while (isBlank(text[at])) {
+                at++;
+            }
+            int end = argumentEnd(text, at);
+            if (end < 0 || end == at) {
+                break;
+            }
+            int argument = end;
+            while (argument > at && isBlank(text[argument - 1])) {
+                argument--;
+            }
+            int length = ends[j] - starts[j];
+            if (argument - at != length || strncmp(text + at, label + starts[j], (size_t)length) != 0) {
+                addHint(server, opened, at, label + starts[j], length);
+            }
+            at = text[end] == ',' ? end + 1 : -1;
+        }
+        free(label);
+    }
+    respond(server, id, 0, NULL);
+}
+
+// textDocument/documentLink: each import's path (or the name it binds),
+// to the module's file.
+static void documentLinks(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    nox_new_list(vm);
+    for (int i = 0; i < server->nameCount && document >= 0; i++) {
+        Name *name = &server->names[i];
+        if (name->document != document || name->module < 0 || (name->kind != NOX_NAME_MODULE && !isDeclaration(name))) {
+            continue;
+        }
+        nox_new_map(vm);
+        pushRange(vm, name->line, name->start, name->end);
+        nox_set_field(vm, -2, "range");
+        setString(vm, "target", server->documents[name->module].uri);
+        nox_append(vm, -2);
+    }
     respond(server, id, 0, NULL);
 }
 
@@ -2050,8 +2361,6 @@ static void addFix(Server *server, const Finding *finding, const char *title, bo
     nox_append(vm, -3);
     nox_pop(vm, 1);
 }
-
-static bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 
 // The bytes [from, to) a fix takes away to drop the declaration `var x;` or
 // `var x = value;` whose name is at [name] of [text], with its line when
@@ -2245,6 +2554,9 @@ static const struct {
     {"textDocument/codeAction", codeActions},
     {"textDocument/foldingRange", foldingRanges},
     {"workspace/symbol", workspaceSymbols},
+    {"textDocument/semanticTokens/full", semanticTokens},
+    {"textDocument/inlayHint", inlayHints},
+    {"textDocument/documentLink", documentLinks},
     {NULL, NULL},
 };
 

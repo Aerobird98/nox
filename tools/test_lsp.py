@@ -96,7 +96,7 @@ def main():
             print("FAIL lsp: %s" % name)
 
     editor = Editor(nox)
-    answer = editor.request("initialize", {"processId": None, "rootUri": None, "capabilities": {},
+    initialized = answer = editor.request("initialize", {"processId": None, "rootUri": None, "capabilities": {},
                                            "initializationOptions": {"modules": ["screen"],
                                                                                     "documents": [os.path.join(folder, "screen.md")],
                                                                                     "libraries": [os.path.join(folder, "lib")]}})
@@ -274,7 +274,42 @@ def main():
     found = result("workspace/symbol", {"query": "TWI"}) or []
     expect("symbols in the workspace", any(f["name"] == "twice" and f["location"]["uri"] == names_uri for f in found))
 
-    answer = editor.request("textDocument/inlayHint", {})
+    # Colours by what a name is: the legend's names, five numbers a name.
+    legend = initialized["result"]["capabilities"]["semanticTokensProvider"]["legend"]
+    data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": names_uri}}) or {}).get("data", [])
+    tokens = {}
+    line = start = 0
+    for i in range(0, len(data), 5):
+        line, start = line + data[i], (start if data[i] == 0 else 0) + data[i + 1]
+        tokens[(line, start)] = (legend["tokenTypes"][data[i + 3]],
+                                 sorted(m for b, m in enumerate(legend["tokenModifiers"]) if data[i + 4] >> b & 1))
+    expect("semantic tokens", [tokens.get(k) for k in ((0, 4), (1, 8), (3, 9), (6, 0), (9, 6))] == [
+        ("variable", ["declaration"]), ("parameter", ["declaration"]), ("parameter", []),
+        ("function", ["defaultLibrary"]), ("function", [])])
+    data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": main_uri}}) or {}).get("data", [])
+    expect("an import is a namespace", data[:5] == [0, 7, 6, legend["tokenTypes"].index("namespace"), 1])
+
+    # Parameter names before arguments, where a function takes two or more.
+    def hints(document):
+        return [(h["position"]["line"], h["position"]["character"], h["label"]) for h in result(
+            "textDocument/inlayHint", {"textDocument": {"uri": document}, "range": {
+                "start": {"line": 0, "character": 0}, "end": {"line": 99, "character": 0}}}) or []]
+    expect("parameter names", hints(main_uri) == [(1, 18, "w:"), (1, 21, "h:")])
+    expect("an application's parameter names", hints(uses_uri) == [(2, 11, "x:"), (2, 14, "y:"), (2, 17, "glyph:")])
+    expect("no parameter names for one parameter", hints(names_uri) == [])
+    calls_uri = uri(os.path.join(folder, "calls.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": calls_uri, "languageId": "nox", "version": 1,
+                                                            "text": 'import shapes;\nvar w = 1;\n'
+                                                                    'print(shapes.area(w, (1)), shapes.area("a,b", [1, 2]));\n'}})
+    expect("no parameter name on an argument of that name, past strings and brackets", hints(calls_uri) ==
+           [(2, 21, "h:"), (2, 39, "w:"), (2, 46, "h:")])
+
+    # An import's path opens the module.
+    links = result("textDocument/documentLink", {"textDocument": {"uri": main_uri}}) or []
+    expect("an import links its module", [(l["range"]["start"]["character"], l["target"]) for l in links] ==
+           [(7, shapes_uri)])
+
+    answer = editor.request("textDocument/typeDefinition", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)
     expect("shutdown answers null", "result" in answer and answer["result"] is None)
