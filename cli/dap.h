@@ -40,8 +40,10 @@ int runDebugAdapter(const DapRunner *runner);
 // frames of a game): each line in the globals of the scripts, as a script
 // of its own; a line that ends with ';' or '}' is statements, any other an
 // expression whose value is said in the console. Errors are reported by
-// the VM's error callback. Serves the editor's other requests too. Does
-// nothing outside a debugging session.
-void runConsole(NoxVM *vm);
+// the VM's error callback. Serves the editor's other requests too; false
+// once the editor has disconnected, when the application should end (the
+// script may be idle between frames, where the debugger cannot stop it).
+// Does nothing outside a debugging session.
+bool runConsole(NoxVM *vm);
 
 #endif

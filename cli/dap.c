@@ -402,14 +402,20 @@ static void runScript(Adapter *adapter) {
     sendEvent(adapter, "terminated");
 }
 
-void runConsole(NoxVM *vm) {
+bool runConsole(NoxVM *vm) {
     Adapter *adapter = running;
     if (adapter == NULL || !adapter->running) {
-        return;
+        return true;
     }
     while (!adapter->done && inputWaiting(0)) {
         serve(adapter);
     }
+    if (adapter->done) {
+        return false;
+    }
+    // A mistake typed in the console is said, not stopped at.
+    bool errors = adapter->errors;
+    adapter->errors = false;
     for (int i = 0; i < adapter->consoleCount; i++) {
         const char *line = adapter->console[i];
         size_t length = strlen(line);
@@ -437,6 +443,8 @@ void runConsole(NoxVM *vm) {
         free(adapter->console[i]);
     }
     adapter->consoleCount = 0;
+    adapter->errors = errors;
+    return true;
 }
 
 /* Requests (Command pattern: `requests` names the function of each) */
