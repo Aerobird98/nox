@@ -63,6 +63,7 @@ typedef struct {
 typedef struct {
     int document;
     int severity;  // 1 error, 2 warning.
+    int offset, length;  // Bytes.
     int startLine, startCharacter, endLine, endCharacter;
     char *message;
 } Finding;
@@ -324,6 +325,8 @@ static void addFinding(Server *server, int document, int severity, int offset, i
         // No place of its own: the whole line.
         offset = lineAt(file->text, line > 0 ? line - 1 : 0, &length);
     }
+    finding.offset = offset;
+    finding.length = length;
     positionOf(file, offset, &finding.startLine, &finding.startCharacter);
     positionOf(file, offset + length, &finding.endLine, &finding.endCharacter);
 
@@ -767,6 +770,55 @@ static void pushPosition(NoxVM *vm, int line, int character) {
     setNumber(vm, "character", character);
 }
 
+// What a finding is, as the check tells it in words: what a quick fix can
+// do about it (textDocument/codeAction).
+typedef enum {
+    FIX_NONE,
+    FIX_UNUSED,       // 'x' is never used: rename it _x, or take it away.
+    FIX_UNREACHABLE,  // Code after a return: take it away.
+    FIX_NAME          // A name nothing declares: the names it may be a typo of.
+} Fix;
+
+static bool startsWith(const char *text, const char *start) { return strncmp(text, start, strlen(start)) == 0; }
+
+static Fix fixOf(const Finding *finding) {
+    const char *message = finding->message;
+    size_t length = strlen(message);
+    const char *unused = "' is never used.";
+    if (length > strlen(unused) && strcmp(message + length - strlen(unused), unused) == 0) {
+        return FIX_UNUSED;
+    }
+    if (startsWith(message, "Unreachable code")) {
+        return FIX_UNREACHABLE;
+    }
+    if (startsWith(message, "Undefined variable '") || (startsWith(message, "Module '") && strstr(message, "' has no '") != NULL)) {
+        return FIX_NAME;
+    }
+    return FIX_NONE;
+}
+
+// A Diagnostic of the protocol. What is never used or never runs is
+// marked unnecessary, which an editor shows faded.
+static void pushDiagnostic(NoxVM *vm, const Finding *finding) {
+    nox_new_map(vm);
+    nox_new_map(vm);
+    pushPosition(vm, finding->startLine, finding->startCharacter);
+    nox_set_field(vm, -2, "start");
+    pushPosition(vm, finding->endLine, finding->endCharacter);
+    nox_set_field(vm, -2, "end");
+    nox_set_field(vm, -2, "range");
+    setNumber(vm, "severity", finding->severity);
+    setString(vm, "source", "nox");
+    setString(vm, "message", finding->message);
+    Fix fix = fixOf(finding);
+    if (fix == FIX_UNUSED || fix == FIX_UNREACHABLE) {
+        nox_new_list(vm);
+        nox_push_number(vm, 1);  // DiagnosticTag.Unnecessary
+        nox_append(vm, -2);
+        nox_set_field(vm, -2, "tags");
+    }
+}
+
 // Sends what was found in a file, if anything was or was before.
 static void publish(Server *server, int document) {
     NoxVM *vm = server->vm;
@@ -791,16 +843,7 @@ static void publish(Server *server, int document) {
         if (finding->document != document) {
             continue;
         }
-        nox_new_map(vm);
-        nox_new_map(vm);
-        pushPosition(vm, finding->startLine, finding->startCharacter);
-        nox_set_field(vm, -2, "start");
-        pushPosition(vm, finding->endLine, finding->endCharacter);
-        nox_set_field(vm, -2, "end");
-        nox_set_field(vm, -2, "range");
-        setNumber(vm, "severity", finding->severity);
-        setString(vm, "source", "nox");
-        setString(vm, "message", finding->message);
+        pushDiagnostic(vm, finding);
         nox_append(vm, -2);
     }
     nox_set_field(vm, -2, "diagnostics");
@@ -1059,6 +1102,12 @@ static void initialize(Server *server, int params, int id) {
     nox_set_field(vm, -2, "documentSymbolProvider");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "documentHighlightProvider");
+    nox_new_map(vm);
+    nox_new_list(vm);
+    nox_push_string(vm, "quickfix");
+    nox_append(vm, -2);
+    nox_set_field(vm, -2, "codeActionKinds");
+    nox_set_field(vm, -2, "codeActionProvider");
     nox_new_map(vm);
     nox_new_list(vm);
     nox_push_string(vm, ".");
@@ -1324,6 +1373,39 @@ static bool isName(Server *server, const char *text) {
     return true;
 }
 
+// The edits of a WorkspaceEdit's changes (uri -> edits) on top: the list
+// of [uri]'s, made when there is none yet.
+static void pushEditsOf(NoxVM *vm, const char *uri) {
+    if (nox_get_field(vm, -1, uri) != NOX_TYPE_LIST) {
+        nox_pop(vm, 1);
+        nox_new_list(vm);
+        nox_push_value(vm, -1);
+        nox_set_field(vm, -3, uri);
+    }
+}
+
+// A WorkspaceEdit giving every name that stands for the same thing as
+// name [found], in every file, the new [text].
+static void pushRenaming(Server *server, int found, const char *text) {
+    NoxVM *vm = server->vm;
+    nox_new_map(vm);  // WorkspaceEdit
+    nox_new_map(vm);  // changes: uri -> edits
+    for (int i = 0; i < server->nameCount; i++) {
+        Name *name = &server->names[i];
+        if (!sameDeclaration(name, &server->names[found])) {
+            continue;
+        }
+        pushEditsOf(vm, server->documents[name->document].uri);
+        nox_new_map(vm);
+        pushRange(vm, name->line, name->start, name->end);
+        nox_set_field(vm, -2, "range");
+        setString(vm, "newText", text);
+        nox_append(vm, -2);
+        nox_pop(vm, 1);
+    }
+    nox_set_field(vm, -2, "changes");
+}
+
 // textDocument/rename: every name that stands for the same thing, in
 // every file, gets the new text.
 static void renameName(Server *server, int params, int id) {
@@ -1333,28 +1415,7 @@ static void renameName(Server *server, int params, int id) {
     if (found >= 0 && (text == NULL || !isName(server, text))) {
         respond(server, id, -32602, "Not a name a variable can have");
     } else if (found >= 0) {
-        nox_new_map(vm);  // WorkspaceEdit
-        nox_new_map(vm);  // changes: uri -> edits
-        for (int i = 0; i < server->nameCount; i++) {
-            Name *name = &server->names[i];
-            if (!sameDeclaration(name, &server->names[found])) {
-                continue;
-            }
-            const char *uri = server->documents[name->document].uri;
-            if (nox_get_field(vm, -1, uri) != NOX_TYPE_LIST) {
-                nox_pop(vm, 1);
-                nox_new_list(vm);
-                nox_push_value(vm, -1);
-                nox_set_field(vm, -3, uri);
-            }
-            nox_new_map(vm);
-            pushRange(vm, name->line, name->start, name->end);
-            nox_set_field(vm, -2, "range");
-            setString(vm, "newText", text);
-            nox_append(vm, -2);
-            nox_pop(vm, 1);
-        }
-        nox_set_field(vm, -2, "changes");
+        pushRenaming(server, found, text);
         respond(server, id, 0, NULL);
     }
     free(text);
@@ -1653,24 +1714,13 @@ static void addModuleNames(Server *server, const char *module) {
     nox_pop(vm, 1);
 }
 
-// textDocument/completion. After `name.` of a module: its names. Else the
-// variables in scope there, the globals of the program and the base
-// functions; the editor picks among them by what was typed.
-static void completion(Server *server, int params, int id) {
+// The names that may stand at byte [start] of [document], with the cursor
+// at [offset], added to the list on top: after `name.` of a module, its
+// names; else the variables in scope there, the globals of the program and
+// the base functions.
+static void addNamesAt(Server *server, int document, int start, int offset) {
     NoxVM *vm = server->vm;
-    int document;
-    int offset;
-    nox_new_list(vm);
-    if (!cursorOf(server, params, &document, &offset)) {
-        respond(server, id, 0, NULL);
-        return;
-    }
     const char *text = server->documents[document].text;
-    int start = offset;
-    while (start > 0 && isNameChar(text[start - 1])) {
-        start--;
-    }
-
     if (start > 0 && text[start - 1] == '.') {
         int module = nameHolding(server, document, start - 1);
         int declaration = module >= 0 ? declarationOf(server, module) : -1;
@@ -1685,7 +1735,6 @@ static void completion(Server *server, int params, int id) {
         } else if (bound != NULL) {
             addModuleNames(server, bound->moduleName);
         }
-        respond(server, id, 0, NULL);
         return;
     }
 
@@ -1707,6 +1756,23 @@ static void completion(Server *server, int params, int id) {
             addItem(vm, help->name, (int)strlen(help->name), ITEM_FUNCTION, help->call, shown);
             free(shown);
         }
+    }
+}
+
+// textDocument/completion: the names that may stand where the cursor is;
+// the editor picks among them by what was typed.
+static void completion(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document;
+    int offset;
+    nox_new_list(vm);
+    if (cursorOf(server, params, &document, &offset)) {
+        const char *text = server->documents[document].text;
+        int start = offset;
+        while (start > 0 && isNameChar(text[start - 1])) {
+            start--;
+        }
+        addNamesAt(server, document, start, offset);
     }
     respond(server, id, 0, NULL);
 }
@@ -1794,6 +1860,236 @@ static void signatureHelp(Server *server, int params, int id) {
     respond(server, id, 0, NULL);
 }
 
+/* Quick fixes (textDocument/codeAction) */
+
+// How many letters must be put in, taken out, changed or swapped with the
+// next to make [a] [b] (optimal string alignment); more than [most] when
+// that is more.
+static int editDistance(const char *a, int aLength, const char *b, int bLength, int most) {
+    enum { LONGEST = 64 };
+    if (aLength >= LONGEST || bLength >= LONGEST || abs(aLength - bLength) > most) {
+        return most + 1;
+    }
+    int rows[3][LONGEST + 1];  // The row before the last, the last, this.
+    for (int j = 0; j <= bLength; j++) {
+        rows[1][j] = j;
+    }
+    for (int i = 1; i <= aLength; i++) {
+        int *before = rows[0], *last = rows[1], *row = rows[2];
+        row[0] = i;
+        for (int j = 1; j <= bLength; j++) {
+            int cost = a[i - 1] != b[j - 1];
+            int best = last[j - 1] + cost;
+            best = last[j] + 1 < best ? last[j] + 1 : best;
+            best = row[j - 1] + 1 < best ? row[j - 1] + 1 : best;
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] && before[j - 2] + 1 < best) {
+                best = before[j - 2] + 1;
+            }
+            row[j] = best;
+        }
+        memcpy(rows[0], last, sizeof(rows[0]));
+        memcpy(rows[1], row, sizeof(rows[1]));
+    }
+    return rows[1][bLength];
+}
+
+// A WorkspaceEdit putting [text] in place of bytes [from, to) of [document].
+static void pushEdit(Server *server, int document, int from, int to, const char *text) {
+    NoxVM *vm = server->vm;
+    nox_new_map(vm);  // WorkspaceEdit
+    nox_new_map(vm);  // changes: uri -> edits
+    pushEditsOf(vm, server->documents[document].uri);
+    nox_new_map(vm);
+    pushSpan(server, document, from, to);
+    nox_set_field(vm, -2, "range");
+    setString(vm, "newText", text);
+    nox_append(vm, -2);
+    nox_pop(vm, 1);
+    nox_set_field(vm, -2, "changes");
+}
+
+// Adds a CodeAction fixing [finding] with the WorkspaceEdit on top (which
+// it takes) to the list below it.
+static void addFix(Server *server, const Finding *finding, const char *title, bool preferred) {
+    NoxVM *vm = server->vm;
+    nox_new_map(vm);
+    setString(vm, "title", title);
+    setString(vm, "kind", "quickfix");
+    nox_push_bool(vm, preferred);
+    nox_set_field(vm, -2, "isPreferred");
+    nox_new_list(vm);
+    pushDiagnostic(vm, finding);
+    nox_append(vm, -2);
+    nox_set_field(vm, -2, "diagnostics");
+    nox_push_value(vm, -2);
+    nox_set_field(vm, -2, "edit");
+    nox_append(vm, -3);
+    nox_pop(vm, 1);
+}
+
+static bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+// The bytes [from, to) a fix takes away to drop the declaration `var x;` or
+// `var x = value;` whose name is at [name] of [text], with its line when
+// it is alone there. False when it is not one so plain: a declaration of
+// several names, or a value with a function, a string or a comment in it.
+static bool plainDeclaration(const char *text, int name, int length, int *from, int *to) {
+    int start = name;
+    while (start > 0 && (text[start - 1] == ' ' || text[start - 1] == '\t')) {
+        start--;
+    }
+    if (start < 4 || (strncmp(text + start - 3, "var", 3) != 0 && strncmp(text + start - 3, "def", 3) != 0) ||
+        start == name || isNameChar(text[start - 4])) {
+        return false;
+    }
+    start -= 3;
+    int end = name + length;
+    int depth = 0;
+    while (text[end] != '\0' && (text[end] != ';' || depth > 0)) {
+        char c = text[end];
+        if (c == '"' || c == '\'' || c == '{' || c == '}' || (c == ',' && depth == 0) ||
+            (c == '/' && (text[end + 1] == '/' || text[end + 1] == '*'))) {
+            return false;
+        }
+        depth += (c == '(' || c == '[') - (c == ')' || c == ']');
+        end++;
+    }
+    if (text[end] != ';') {
+        return false;
+    }
+    end++;
+    // Alone on its line: the line goes.
+    int lineStart = start;
+    while (lineStart > 0 && (text[lineStart - 1] == ' ' || text[lineStart - 1] == '\t')) {
+        lineStart--;
+    }
+    int lineEnd = end;
+    while (text[lineEnd] == ' ' || text[lineEnd] == '\t' || text[lineEnd] == '\r') {
+        lineEnd++;
+    }
+    if ((lineStart == 0 || text[lineStart - 1] == '\n') && (text[lineEnd] == '\n' || text[lineEnd] == '\0')) {
+        *from = lineStart;
+        *to = text[lineEnd] == '\n' ? lineEnd + 1 : lineEnd;
+    } else {
+        // Else the declaration and the blanks after it.
+        *from = start;
+        *to = end;
+        while (text[*to] == ' ' || text[*to] == '\t') {
+            (*to)++;
+        }
+    }
+    return true;
+}
+
+#define MAX_GUESSES 3
+
+// The quick fixes of [finding] in [document], added to the list on top.
+static void addFixes(Server *server, int document, const Finding *finding) {
+    NoxVM *vm = server->vm;
+    const char *text = server->documents[document].text;
+    int found = finding->length > 0 ? nameNumbered(server, document, finding->offset) : -1;
+    char title[256];
+    switch (fixOf(finding)) {
+        case FIX_UNUSED: {
+            if (found >= 0 && isDeclaration(&server->names[found]) && !server->names[found].fixed) {
+                char renamed[80];
+                snprintf(renamed, sizeof(renamed), "_%.*s", finding->length, text + finding->offset);
+                snprintf(title, sizeof(title), "Rename '%.*s' to '%s'", finding->length, text + finding->offset, renamed);
+                pushRenaming(server, found, renamed);
+                addFix(server, finding, title, false);
+            }
+            int from, to;
+            if (plainDeclaration(text, finding->offset, finding->length, &from, &to)) {
+                snprintf(title, sizeof(title), "Remove '%.*s'", finding->length, text + finding->offset);
+                pushEdit(server, document, from, to, "");
+                addFix(server, finding, title, true);
+            }
+            break;
+        }
+        case FIX_UNREACHABLE: {
+            // From the end of what runs, so the line of the code goes too.
+            int from = finding->offset;
+            while (from > 0 && isBlank(text[from - 1])) {
+                from--;
+            }
+            pushEdit(server, document, from, finding->offset + finding->length, "");
+            addFix(server, finding, "Remove the unreachable code", true);
+            break;
+        }
+        case FIX_NAME: {
+            if (found < 0 || isDeclaration(&server->names[found])) {
+                break;
+            }
+            // What may stand there, as completion has it, nearest first.
+            const char *typed = text + finding->offset;
+            int most = finding->length < 3 ? 1 : (finding->length + 1) / 3;
+            char guesses[MAX_GUESSES][64];
+            int distances[MAX_GUESSES];
+            int count = 0;
+            nox_new_list(vm);
+            addNamesAt(server, document, finding->offset, finding->offset + finding->length);
+            for (int i = 0; i < nox_len(vm, -1); i++) {
+                nox_push_number(vm, i);
+                nox_get_index(vm, -2);
+                nox_get_field(vm, -1, "label");
+                size_t length = 0;
+                const char *label = nox_to_string(vm, -1, &length);
+                int distance = editDistance(typed, finding->length, label, (int)length, most);
+                bool kept = count < MAX_GUESSES || distance < distances[MAX_GUESSES - 1];
+                if (distance > 0 && distance <= most && length < sizeof(guesses[0]) && kept) {
+                    // In order of distance; past the last, the farthest goes.
+                    int at = count < MAX_GUESSES ? count++ : MAX_GUESSES - 1;
+                    while (at > 0 && distances[at - 1] > distance) {
+                        distances[at] = distances[at - 1];
+                        memcpy(guesses[at], guesses[at - 1], sizeof(guesses[0]));
+                        at--;
+                    }
+                    distances[at] = distance;
+                    snprintf(guesses[at], sizeof(guesses[0]), "%s", label);
+                }
+                nox_pop(vm, 2);
+            }
+            nox_pop(vm, 1);
+            for (int i = 0; i < count; i++) {
+                snprintf(title, sizeof(title), "Change to '%s'", guesses[i]);
+                pushEdit(server, document, finding->offset, finding->offset + finding->length, guesses[i]);
+                addFix(server, finding, title, i == 0 && (count == 1 || distances[1] > distances[0]));
+            }
+            break;
+        }
+        case FIX_NONE:
+            break;
+    }
+}
+
+// textDocument/codeAction: the quick fixes of what was found on the lines
+// asked about.
+static void codeActions(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    int first = -1;
+    int last = -1;
+    if (nox_get_field(vm, params, "range") == NOX_TYPE_MAP) {
+        nox_get_field(vm, -1, "start");
+        first = numberField(vm, -1, "line");
+        nox_pop(vm, 1);
+        nox_get_field(vm, -1, "end");
+        last = numberField(vm, -1, "line");
+        nox_pop(vm, 1);
+    }
+    nox_pop(vm, 1);
+    nox_new_list(vm);
+    if (document >= 0 && server->documents[document].text != NULL) {
+        for (int i = 0; i < server->findingCount; i++) {
+            Finding *finding = &server->findings[i];
+            if (finding->document == document && finding->startLine <= last && finding->endLine >= first) {
+                addFixes(server, document, finding);
+            }
+        }
+    }
+    respond(server, id, 0, NULL);
+}
+
 static void ignore(Server *server, int params, int id) {
     (void)server;
     (void)params;
@@ -1822,6 +2118,7 @@ static const struct {
     {"textDocument/documentHighlight", highlights},
     {"textDocument/completion", completion},
     {"textDocument/signatureHelp", signatureHelp},
+    {"textDocument/codeAction", codeActions},
     {NULL, NULL},
 };
 

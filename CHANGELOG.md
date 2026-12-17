@@ -5,6 +5,19 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.83.0 (2026-12-17)
+
+Quick fixes in the editor (`textDocument/codeAction` of `nox --lsp`):
+
+- A variable nothing uses can be taken away (`var x = value;` with its line, when its value holds no function, string or comment) or renamed `_x`, the name that says it is meant to be unused
+- Code after a `return`, `break` or `continue` can be taken away
+- A name nothing declares, or that a module does not have, can be changed to one in scope that is one or two letters off (`scroe` to `score`, `shapes.aera` to `shapes.area`), the nearest first
+- What is never used or never runs is marked unnecessary, which an editor shows faded
+
+The check:
+
+- Unreachable code is told as one span, from its first statement to its last, where before only its first token was marked
+
 ## 0.82.0 (2026-12-17)
 
 - An application that embeds Nox can serve the editor's debugger itself: it builds `cli/dap.c` in and gives `runDebugAdapter` a `DapRunner`, which runs the script as the application does (a game in its window), attaching the debugger to each VM it loads the scripts in; the adapter learns the main script's name at its first line
