@@ -153,8 +153,28 @@ def main():
     editor.request("next", dict(threadId=1))
     check("next is a step", editor.until("stopped")["body"]["reason"] == "step")
     editor.request("continue", dict(threadId=1))
+    stopped = editor.until("stopped")["body"]
+    check("stops at an uncaught error", stopped["reason"] == "exception" and stopped.get("text") == "broken")
+    frames = editor.request("stackTrace", dict(threadId=1))["body"]["stackFrames"]
+    check("where the error was raised", frames[0]["line"] == 2)
+    editor.request("continue", dict(threadId=1))
     check("error exit code", editor.until("exited")["body"]["exitCode"] == 70)
     check("error shown", "Error: broken.\nline 2 in 'main'\n" in editor.output())
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
+    # Without the filter, an error does not stop it; a caught one never does.
+    open(main_path, "w").write('try { error("caught"); } else { }\nerror("broken");\n')
+    editor = Editor(nox)
+    caps = editor.request("initialize", dict(adapterID="nox"))["body"]
+    check("the filter is offered", [f["filter"] for f in caps.get("exceptionBreakpointFilters", [])] == ["uncaught"])
+    editor.request("launch", dict(program=main_path))
+    check("filters set", editor.request("setExceptionBreakpoints", dict(filters=[]))["success"])
+    editor.request("configurationDone")
+    exited = editor.until("exited")["body"]
+    check("no stop without the filter", exited["exitCode"] == 70 and
+          not any(e["event"] == "stopped" for e in editor.events))
     editor.request("disconnect")
     editor.process.stdin.close()
     editor.process.wait(timeout=10)

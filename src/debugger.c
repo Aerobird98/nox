@@ -1,7 +1,8 @@
 /* The debugger, and the debug module scripts call it with. A host attaches
    it with nox_debug_attach and gives it a way to read the commands of
    whoever debugs (a terminal, an editor); it stops the script at its first
-   line, at the breakpoints set and where the script calls debug.break(),
+   line, at the breakpoints set, where the script calls debug.break() and
+   where an error that no try catches is raised,
    and lets them look at the stack and the variables and walk on a line or
    a function at a time. What it says goes to the host's write function,
    or through nox_print.
@@ -88,11 +89,12 @@ static void sayFrame(NoxVM *vm, int level, const NoxFrame *frame) {
 
 static void debugHook(NoxVM *vm, int event, int line);
 
-// The hook runs only while it has something to stop at: a script going on
-// with no breakpoints runs at full speed.
+// The hook hears of every line only while it has something to stop at
+// there: a script going on with no breakpoints runs at full speed. Errors
+// no try catches it always hears of.
 static void setHook(NoxVM *vm, Debugger *debugger) {
-    bool needed = debugger->going != GO_ON || debugger->breakpointCount > 0 || debugger->io.poll != NULL;
-    nox_set_hook(vm, needed ? debugHook : NULL, NOX_HOOK_LINE);
+    bool lines = debugger->going != GO_ON || debugger->breakpointCount > 0 || debugger->io.poll != NULL;
+    nox_set_hook(vm, debugHook, NOX_HOOK_ERROR | (lines ? NOX_HOOK_LINE : 0));
 }
 
 /* The commands (Command pattern: a table of names, each with its function). */
@@ -358,9 +360,24 @@ static bool atBreakpoint(Debugger *debugger, const char *module, int line) {
     return false;
 }
 
+// An error no try catches: the script stops where it was raised, with all
+// its functions and variables still there, before it unwinds them.
+static void stopAtError(NoxVM *vm, Debugger *debugger) {
+    nox_get_error(vm);
+    nox_get_field(vm, -1, "message");
+    const char *message = nox_to_string(vm, -1, NULL);
+    say(vm, "Error: %s\n", message != NULL ? message : "");
+    nox_pop(vm, 2);
+    stop(vm, debugger, "Error at");
+    vm->lastError = NIL_VAL;  // Whoever stops next is not told of it.
+}
+
 static void debugHook(NoxVM *vm, int event, int line) {
-    (void)event;
     Debugger *debugger = vm->debugger;
+    if (event == NOX_HOOK_ERROR) {
+        stopAtError(vm, debugger);
+        return;
+    }
     switch (debugger->going) {
         case GO_STEP:
             stop(vm, debugger, "Stepped to");

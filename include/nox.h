@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  83
+#define NOX_VERSION_MINOR  84
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.83.0"
+#define NOX_VERSION_STRING "0.84.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -589,7 +589,11 @@ int nox_yield(NoxVM *vm);
  * nox_set_hook has [hook] called at those marks, for the events in [mask]:
  * NOX_HOOK_CALL (the arguments are in place), NOX_HOOK_LINE and
  * NOX_HOOK_RETURN (the variables are still there). [line] is the line of
- * the function's head, of the statement, or of the return. A NULL hook or
+ * the function's head, of the statement, or of the return. NOX_HOOK_ERROR
+ * is an error that no try block catches, raised at [line] (also in code
+ * compiled without debug mode): the functions are all still there, and
+ * nox_get_error pushes the error. An error the host stops the script
+ * with (nox_interrupt, a step or heap limit) is not reported to it. A NULL hook or
  * a mask of 0 removes it; it may be set and removed at any time, also from
  * inside the hook or by a C function a script calls. Code compiled without
  * debug mode reports nothing, and neither do functions written in C.
@@ -615,6 +619,7 @@ int nox_yield(NoxVM *vm);
 #define NOX_HOOK_CALL   1
 #define NOX_HOOK_RETURN 2
 #define NOX_HOOK_LINE   4
+#define NOX_HOOK_ERROR  8
 
 typedef void (*NoxHookFn)(NoxVM *vm, int event, int line);
 
@@ -663,9 +668,11 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data);
 /* The debugger: whoever debugs stops the script and looks around in it.
  *
  * nox_debug_attach turns debug mode on and attaches it; load the scripts
- * after it. It stops the script at the first line it runs, at breakpoints
- * and where a script calls debug.break() (which does nothing without a
- * debugger), says where and calls [read] of [io] for a line of commands
+ * after it. It stops the script at the first line it runs, at breakpoints,
+ * where a script calls debug.break() (which does nothing without a
+ * debugger) and where an error that no try catches is raised, before the
+ * functions unwind (nox_get_error gives the error while it is stopped
+ * there), says where and calls [read] of [io] for a line of commands
  * (help lists them) until one lets the script go on. [read] puts the line
  * into [line], at most [size] bytes with the terminating zero, and returns
  * false when there are no more, which lets the script run on. What the

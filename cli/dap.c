@@ -67,6 +67,7 @@ typedef struct {
     bool started;     // It has stopped once: the first stop is the entry.
     const char *reason;  // Why it stops next: "step", else "breakpoint".
     bool echo;        // What the debugger says goes to the editor's console.
+    bool errors;      // It stops at errors no try catches (the editor's filter "uncaught").
 
     char queue[QUEUE_SIZE][LINE_SIZE];
     int head;
@@ -222,18 +223,34 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
         }
         adapter->started = true;
     }
+    // Stopped at an error no try catches: the editor shows it there, or the
+    // script goes on to fail when the editor does not want those stops.
+    const char *error = NULL;
+    int top = nox_get_top(vm);
+    if (!adapter->stopped && adapter->count == 0 && nox_get_error(vm) == NOX_TYPE_ERROR) {
+        nox_get_field(vm, -1, "message");
+        error = nox_to_string(vm, -1, NULL);
+        if (!adapter->errors) {
+            post(adapter, "continue");
+        }
+    }
     while (adapter->count == 0) {
         if (!adapter->stopped) {
             adapter->stopped = true;
             NoxVM *channel = adapter->channel.vm;
             nox_new_map(channel);
-            setString(channel, "reason", adapter->reason);
+            setString(channel, "reason", error != NULL ? "exception" : adapter->reason);
+            if (error != NULL) {
+                setString(channel, "text", error);
+                setString(channel, "description", error);
+            }
             setNumber(channel, "threadId", 1);
             sendEvent(adapter, "stopped");
         }
         serve(adapter);
         if (adapter->done && adapter->count == 0) {
             forgetValues(adapter);
+            nox_set_top(vm, top);
             return false;
         }
     }
@@ -246,6 +263,7 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
         forgetValues(adapter);
     }
     snprintf(line, size, "%s", next);
+    nox_set_top(vm, top);  // The error, if it was looked at.
     return true;
 }
 
@@ -374,6 +392,15 @@ static void initialize(Adapter *adapter, int request, int arguments) {
     nox_set_field(vm, -2, "supportsConfigurationDoneRequest");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "supportsEvaluateForHovers");
+    nox_new_list(vm);
+    nox_new_map(vm);
+    setString(vm, "filter", "uncaught");
+    setString(vm, "label", "Uncaught Errors");
+    setString(vm, "description", "Stop where an error that no try catches is raised");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "default");
+    nox_append(vm, -2);
+    nox_set_field(vm, -2, "exceptionBreakpointFilters");
     respond(adapter, request, NULL);
     nox_push_nil(vm);
     sendEvent(adapter, "initialized");
@@ -404,6 +431,25 @@ static void launch(Adapter *adapter, int request, int arguments) {
     nox_pop(vm, 1);
     setModuleDirectory(adapter->program);
     scriptName(adapter->program, adapter->name, sizeof(adapter->name));
+    nox_push_nil(vm);
+    respond(adapter, request, NULL);
+}
+
+// The editor's exception filters: "uncaught" stops at errors no try
+// catches.
+static void setExceptionBreakpoints(Adapter *adapter, int request, int arguments) {
+    NoxVM *vm = adapter->channel.vm;
+    adapter->errors = false;
+    if (nox_get_field(vm, arguments, "filters") == NOX_TYPE_LIST) {
+        for (int i = 0; i < nox_len(vm, -1); i++) {
+            nox_push_number(vm, i);
+            nox_get_index(vm, -2);
+            const char *filter = nox_to_string(vm, -1, NULL);
+            adapter->errors = adapter->errors || (filter != NULL && strcmp(filter, "uncaught") == 0);
+            nox_pop(vm, 1);
+        }
+    }
+    nox_pop(vm, 1);
     nox_push_nil(vm);
     respond(adapter, request, NULL);
 }
@@ -745,6 +791,7 @@ static const struct {
     {"initialize", initialize},
     {"launch", launch},
     {"setBreakpoints", setBreakpoints},
+    {"setExceptionBreakpoints", setExceptionBreakpoints},
     {"configurationDone", configurationDone},
     {"threads", threads},
     {"stackTrace", stackTrace},
@@ -805,6 +852,7 @@ int runDebugAdapter(const DapRunner *runner) {
     memset(&adapter, 0, sizeof(adapter));
     adapter.runner = runner != NULL ? runner : &ownRunner;
     adapter.reason = "breakpoint";
+    adapter.errors = true;  // The filter's default.
     // Unbuffered, so that what waits to be read waits in the pipe, where
     // inputWaiting sees it, and not in a buffer of the C library.
     setvbuf(stdin, NULL, _IONBF, 0);

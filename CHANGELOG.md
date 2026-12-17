@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.84.0 (2026-12-17)
+
+- The debugger stops where an error that no `try` catches is raised, before the error ends the script: the stack and every variable are still there to look at (`nox -d`, and in the editor with the reason "exception" and the error's message; its filter Uncaught Errors, on by default, turns it off)
+- `NOX_HOOK_ERROR`: a hook hears of an error no `try` catches before the stack unwinds, also in code compiled without debug mode; `nox_get_error` gives the error then. Errors the host stops a script with (interrupt, step and heap limits) are not reported to it
+
 ## 0.83.0 (2026-12-17)
 
 Quick fixes in the editor (`textDocument/codeAction` of `nox --lsp`):

@@ -170,7 +170,7 @@ The file is the tracefile of LCOV, which coverage tools and editor extensions (C
 
 ### The debugger
 
-`nox -d main.nox` runs the script in the debugger. It stops at the first line, at the breakpoints set and where the script calls `debug.break()`, says where, and takes commands after `(debug)`:
+`nox -d main.nox` runs the script in the debugger. It stops at the first line, at the breakpoints set, where the script calls `debug.break()` and where an error that no `try` catches is raised (with every function and variable still there, before the error ends the script), says where, and takes commands after `(debug)`:
 
 ```
 Stepped to top level of main, line 1
