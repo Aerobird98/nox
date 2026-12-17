@@ -49,6 +49,7 @@ make            # builds ./nox and build/libnox.a
 ./nox -e "print(1 + 2);"    # runs the code given (also --eval)
 ./nox -c script.nox         # looks for mistakes without running it (also --check)
 ./nox -p script.nox         # runs it and tells where its time went (also --profile)
+./nox -C script.nox         # runs it and writes which lines ran into lcov.info
 ./nox -d script.nox         # runs it in the debugger (also --debug)
 ./nox --lsp                 # the language server editors start (see editors/)
 ./nox --dap                 # the debugger editors start

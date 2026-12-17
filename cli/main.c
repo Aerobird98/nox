@@ -22,14 +22,14 @@ static char *readFile(const char *path) {
 }
 
 // What is done with a script file: the options that take one.
-typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_DEBUG } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
         const char *shortName;
         const char *longName;
         FileMode mode;
-    } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}};
+    } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
@@ -49,6 +49,56 @@ static bool readDebugCommand(NoxVM *vm, char *line, size_t size, void *data) {
 // Runs the script in the file [path] (profiled or in the debugger), or only
 // checks it and the modules it imports (nox_check), which ends with 65 if
 // anything was found.
+// The main script of the program being measured, for coverageFile.
+typedef struct {
+    const char *name;
+    const char *path;
+    char file[NOX_PATH_MAX];
+} MainScript;
+
+static const char *coverageFile(NoxVM *vm, const char *module, void *data) {
+    (void)vm;
+    MainScript *main = (MainScript *)data;
+    return programFile(module, main->name, main->path, main->file, sizeof(main->file)) ? main->file : NULL;
+}
+
+// Writes the coverage of the run into lcov.info, and how much of each file
+// ran onto standard error, from the LH and LF lines of each file.
+static void writeCoverage(NoxVM *vm, const char *name, const char *path) {
+    MainScript main = {name, path, ""};
+    if (!nox_profile_coverage(vm, coverageFile, &main)) {
+        return;
+    }
+    size_t length;
+    const char *lcov = nox_to_string(vm, -1, &length);
+    FILE *file = fopen("lcov.info", "wb");
+    if (file == NULL || fwrite(lcov, 1, length, file) != length) {
+        fprintf(stderr, "Could not write lcov.info.\n");
+    } else {
+        fprintf(stderr, "\nCoverage, written to lcov.info:\n");
+    }
+    if (file != NULL) {
+        fclose(file);
+    }
+    const char *sourceFile = "";
+    int sourceLength = 0, hit = 0;
+    for (const char *line = lcov; *line != '\0';) {
+        int lineLength = (int)strcspn(line, "\n");
+        if (strncmp(line, "SF:", 3) == 0) {
+            sourceFile = line + 3;
+            sourceLength = lineLength - 3;
+        } else if (strncmp(line, "LH:", 3) == 0) {
+            hit = atoi(line + 3);
+        } else if (strncmp(line, "LF:", 3) == 0) {
+            int found = atoi(line + 3);
+            fprintf(stderr, "%6.1f%% %5d of %5d lines  %.*s\n", found > 0 ? 100.0 * hit / found : 100.0, hit, found,
+                    sourceLength, sourceFile);
+        }
+        line += lineLength + (line[lineLength] == '\n');
+    }
+    nox_pop(vm, 1);
+}
+
 static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     char *source = readFile(path);
     char name[256];
@@ -57,14 +107,19 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     if (mode == FILE_CHECK) {
         code = nox_check(vm, name, source) ? 0 : 65;
     } else {
-        if (mode == FILE_PROFILE) {
+        if (mode == FILE_PROFILE || mode == FILE_COVERAGE) {
             nox_profile_start(vm);
         } else if (mode == FILE_DEBUG) {
             NoxDebugIO io = {readDebugCommand, NULL, NULL};
             nox_debug_attach(vm, &io);
         }
         code = runSource(vm, name, source);
-        if (mode == FILE_PROFILE && nox_profile_stop(vm, 0)) {
+        fflush(stdout);  // The script's output before what is said of it.
+        if (mode == FILE_COVERAGE) {
+            writeCoverage(vm, name, path);
+            nox_profile_stop(vm, 0);
+            nox_pop(vm, 1);
+        } else if (mode == FILE_PROFILE && nox_profile_stop(vm, 0)) {
             size_t length;
             const char *report = nox_to_string(vm, -1, &length);
             fputc('\n', stderr);
@@ -720,6 +775,8 @@ static void printUsage(FILE *file, const char *program) {
             "                            it imports, running nothing (also --check)\n"
             "  %s -p script [arguments] run a script and tell where its time went\n"
             "                            (also --profile)\n"
+            "  %s -C script [arguments] run a script and write which lines ran into\n"
+            "                            lcov.info (also --coverage)\n"
             "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
@@ -733,7 +790,7 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {

@@ -2033,6 +2033,11 @@ static void testProfile(void) {
                    "}\n"
                    "var total = 0;\n"
                    "for i in range(7) { total = total + twice(i); }\n") == NOX_OK);
+    // Its coverage: every line that can run, with how often it ran.
+    CHECK(nox_profile_coverage(vm, NULL, NULL));
+    const char *lcov = nox_to_string(vm, -1, NULL);
+    CHECK(lcov != NULL && strcmp(lcov, "SF:p\nDA:1,8\nDA:2,7\nDA:4,1\nDA:5,15\nLH:4\nLF:4\nend_of_record\n") == 0);
+    nox_pop(vm, 1);
     CHECK(nox_profile_stop(vm, 5));
     const char *report = nox_to_string(vm, -1, NULL);
     CHECK(report != NULL && strstr(report, "  7  twice (p:1)\n") != NULL);
@@ -2040,6 +2045,7 @@ static void testProfile(void) {
     CHECK(report != NULL && strstr(report, "  7  p:2\n") != NULL);
     nox_pop(vm, 1);
     CHECK(!nox_profile_stop(vm, 0));
+    CHECK(!nox_profile_coverage(vm, NULL, NULL));
 
     // Debug mode is off again: code loaded now has no marks.
     hookCount = 0;

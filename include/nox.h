@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  78
+#define NOX_VERSION_MINOR  79
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.78.0"
+#define NOX_VERSION_STRING "0.79.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -605,6 +605,17 @@ bool nox_set_local(NoxVM *vm, int level, int index);
  */
 bool nox_profile_start(NoxVM *vm);
 bool nox_profile_stop(NoxVM *vm, int rows);
+
+/* The coverage of the profile so far, before nox_profile_stop: pushes, in
+ * the tracefile format of LCOV (which editors and coverage tools read),
+ * every line of the scripts loaded since nox_profile_start that can run,
+ * with how often it ran; never is 0. A file is named by what [fileOf]
+ * returns for the module (the script's or module's name, as errors name
+ * it), or by the module itself when it is NULL or returns NULL. Returns
+ * false and pushes nothing if no profile runs.
+ */
+typedef const char *(*NoxFileFn)(NoxVM *vm, const char *module, void *data);
+bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data);
 
 /* The debugger: whoever debugs stops the script and looks around in it.
  *

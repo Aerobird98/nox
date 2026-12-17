@@ -166,8 +166,9 @@ static void profileHook(NoxVM *vm, int event, int line) {
         if (event == NOX_HOOK_CALL) {
             profile->sites[profile->function].calls++;
         }
-        if (event != NOX_HOOK_RETURN) {
-            profile->sites[profile->line].calls++;  // A call runs the head.
+        // A call runs the head of a function; the top level has none.
+        if (event == NOX_HOOK_LINE || (event == NOX_HOOK_CALL && frame.start != 0)) {
+            profile->sites[profile->line].calls++;
         }
     } else {
         profile->function = -1;  // The script is done.
@@ -205,6 +206,10 @@ bool nox_profile_start(NoxVM *vm) {
     nox_set_hook(vm, profileHook, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
     profile->last = noxSteadySeconds();
     return true;
+}
+
+void noxProfileLine(VM *vm, const char *module, int line) {
+    siteOf(vm, vm->profile, module, NULL, line);
 }
 
 /* The report. */
@@ -260,6 +265,50 @@ static int ranked(Profile *profile, bool functions, Site **sorted, int rows) {
     }
     qsort(sorted, (size_t)count, sizeof(Site *), bySelf);
     return count < rows ? count : rows;
+}
+
+// Lines first by module, then in order.
+static int byPlace(const void *a, const void *b) {
+    const Site *x = *(Site *const *)a;
+    const Site *y = *(Site *const *)b;
+    int module = strcmp(x->module, y->module);
+    return module != 0 ? module : x->line - y->line;
+}
+
+bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
+    Profile *profile = vm->profile;
+    if (profile == NULL) {
+        return false;
+    }
+    Site **lines = (Site **)noxRawReallocate(vm, NULL, sizeof(Site *) * (size_t)(profile->count + 1));
+    int count = 0;
+    for (int i = 0; i < profile->capacity; i++) {
+        Site *site = &profile->sites[i];
+        if (site->module != NULL && site->function == NULL) {
+            lines[count++] = site;
+        }
+    }
+    qsort(lines, (size_t)count, sizeof(Site *), byPlace);
+
+    // LCOV's tracefile: per file its lines and how often each ran, and
+    // how many there are (LF) and ran (LH).
+    Report text = {vm, NULL, 0, 0};
+    for (int i = 0; i < count;) {
+        const char *module = lines[i]->module;
+        const char *file = fileOf != NULL ? fileOf(vm, module, data) : NULL;
+        add(&text, "SF:%s\n", file != NULL ? file : module);
+        int found = 0, hit = 0;
+        for (; i < count && strcmp(lines[i]->module, module) == 0; i++) {
+            add(&text, "DA:%d,%ld\n", lines[i]->line, lines[i]->calls);
+            found++;
+            hit += lines[i]->calls > 0;
+        }
+        add(&text, "LH:%d\nLF:%d\nend_of_record\n", hit, found);
+    }
+    nox_push_lstring(vm, text.chars != NULL ? text.chars : "", text.length);
+    noxRawReallocate(vm, text.chars, 0);
+    noxRawReallocate(vm, lines, 0);
+    return true;
 }
 
 bool nox_profile_stop(NoxVM *vm, int rows) {

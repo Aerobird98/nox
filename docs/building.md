@@ -95,6 +95,7 @@ The command has these options:
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
 | `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see below). Arguments after it go to `os.args`. |
+| `-C script`, `--coverage script` | Runs the script and writes which of its lines ran into `lcov.info` (see below). Arguments after it go to `os.args`. |
 | `-d script`, `--debug script` | Runs the script in the debugger (see below). Arguments after it go to `os.args`. |
 | `--dap` | Debugs for an editor: the debug adapter protocol on standard input and output, which runs a script in the debugger with breakpoints, stepping and the variables shown (see [editor support](../editors/README.md#debugging)). |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it (see [editor support](../editors/README.md#visual-studio-code)). |
@@ -143,6 +144,18 @@ Total is the time the function was running or waiting on a call.
 ```
 
 A function's self time is spent at its own lines, a C function it calls included; its total time also counts the functions it calls, and is looked at once a millisecond. A function is named with the module and the line it starts on, so two of one name are told apart. The scripts run in debug mode, so a little slower than without the profiler, and the time of a line includes a small share of the marks debug mode puts there: compare the lines with each other rather than with the time of a run without it. An application profiles its own scripts with `nox_profile_start` and `nox_profile_stop`.
+
+### Which lines ran
+
+`nox -C main.nox` runs the script as ever and, when it ends, writes into `lcov.info` in the current folder every line of the script and its modules that can run, with how often it ran, and says how much of each file ran:
+
+```
+Coverage, written to lcov.info:
+  77.8%     7 of     9 lines  main.nox
+  80.0%     4 of     5 lines  shapes.nox
+```
+
+The file is the tracefile of LCOV, which coverage tools and editor extensions (Coverage Gutters for VS Code, say) read to mark the lines that never ran. A line that can run is a statement, the head of a function (it runs when the function is declared and at every call) or a loop that goes around. An application measures its own scripts with `nox_profile_coverage` while a profile runs, before `nox_profile_stop`.
 
 ### The debugger
 
