@@ -863,7 +863,7 @@ int main(int argc, const char *argv[]) {
                 return 64;  // EX_USAGE
             }
             if (mode == FILE_TEST) {
-                return runTests(NULL, argv + 2, argc - 2);  // A VM for each file.
+                return runTests(NULL, NULL, argv + 2, argc - 2);  // A VM for each file.
             }
             script = argv[2];
             rest = 3;

@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename, a debugger and a test runner for the Nox scripting language",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -117,6 +117,11 @@
                 "type": "boolean",
                 "description": "Stop at the first line.",
                 "default": false
+              },
+              "test": {
+                "type": "string",
+                "description": "A test of the program to debug alone: the program runs, then the function of that name (the Testing view's Debug Test sets it).",
+                "default": ""
               },
               "runtime": {
                 "type": "string",

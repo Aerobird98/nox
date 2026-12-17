@@ -4,6 +4,7 @@
 #define nox_cli_dap_h
 
 #include "nox.h"
+#include "test.h"
 
 typedef void (*DapPrintFn)(const char *text, void *data);
 
@@ -19,6 +20,10 @@ typedef struct DapRunner {
     int (*run)(const char *program, char **arguments, int count, const NoxDebugIO *io, DapPrintFn print,
                void *printData, void *data);
     void *data;
+    // What makes the VMs of a test debugged from the editor (a launch
+    // with "test": the name of a test of the program); NULL: the nox
+    // command's.
+    const TestRunner *tests;
 } DapRunner;
 
 // Serves one editor's debugging session until it disconnects; gives the

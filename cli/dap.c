@@ -55,6 +55,7 @@ typedef struct {
     char **arguments;
     int argumentCount;
     bool stopOnEntry;
+    char *test;       // The test of the program to debug ("test"), or NULL.
 
     Breakpoint *breakpoints;
     int breakpointCount;
@@ -361,14 +362,32 @@ static int runOwnScript(const char *program, char **arguments, int count, const 
     return code;
 }
 
-static const DapRunner ownRunner = {runOwnScript, NULL};
+static const DapRunner ownRunner = {runOwnScript, NULL, NULL};
 
 // Runs the launched script to its end under the debugger.
 static void runScript(Adapter *adapter) {
     NoxDebugIO io = {readCommand, writeSaid, adapter, pollEditor};
     adapter->running = true;
-    int code = adapter->runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io,
-                                    printScript, adapter, adapter->runner->data);
+    int code;
+    if (adapter->test != NULL) {
+        // A test: the test runner runs the program and then the test, its
+        // lines (ok or FAIL) in the console with what the scripts print.
+        size_t size = strlen(adapter->program) + strlen(adapter->test) + 2;
+        char *path = (char *)malloc(size);
+        if (path == NULL) {
+            code = 70;
+        } else {
+            snprintf(path, size, "%s:%s", adapter->program, adapter->test);
+            TestOutput output = {printScript, writeScript, &io, adapter};
+            running = adapter;
+            const char *paths[] = {path};
+            code = runTests(adapter->runner->tests, &output, paths, 1);
+            free(path);
+        }
+    } else {
+        code = adapter->runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io, printScript,
+                                    adapter, adapter->runner->data);
+    }
     adapter->running = false;
     adapter->script = NULL;  // Gone, with what it held.
     adapter->valueCount = 0;
@@ -427,6 +446,8 @@ static void launch(Adapter *adapter, int request, int arguments) {
     }
     adapter->stopOnEntry = nox_get_field(vm, arguments, "stopOnEntry") == NOX_TYPE_BOOL && nox_to_bool(vm, -1);
     nox_pop(vm, 1);
+    free(adapter->test);
+    adapter->test = stringField(vm, arguments, "test");
     if (nox_get_field(vm, arguments, "args") == NOX_TYPE_LIST) {
         int count = (int)nox_len(vm, -1);
         adapter->arguments = (char **)calloc((size_t)count + 1, sizeof(char *));
@@ -962,6 +983,7 @@ int runDebugAdapter(const DapRunner *runner) {
     closeChannel(&adapter.channel);
     nox_free(vm);
     free(adapter.program);
+    free(adapter.test);
     for (int i = 0; i < adapter.argumentCount; i++) {
         free(adapter.arguments[i]);
     }

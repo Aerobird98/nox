@@ -271,6 +271,30 @@ def main():
     editor.process.stdin.close()
     check("disconnect while running ends", editor.process.wait(timeout=10) == 0)
 
+    # A test of the program is debugged alone: the script runs, then the
+    # test, which stops at its breakpoint; its line (ok or FAIL) is told.
+    open(main_path, "w").write('var base = 40;\nfun testOther() { error("not this one"); }\n'
+                               'fun testSum() {\n  var sum = base + 2;\n  assert(sum == 41, "sum is %(sum)");\n}\n')
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path, test="testSum"))
+    editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[dict(line=5)]))
+    editor.request("configurationDone")
+    stopped = editor.until("stopped")
+    frames = editor.request("stackTrace", dict(threadId=1))["body"]["stackFrames"]
+    check("a test stops at its breakpoint", stopped["body"]["reason"] == "breakpoint" and frames[0]["line"] == 5 and
+          frames[0]["name"].startswith("testSum"))
+    check("the test's locals are there", editor.request("evaluate", dict(expression="sum", frameId=0))["body"]["result"] == "42")
+    editor.request("setExceptionBreakpoints", dict(filters=[]))
+    editor.request("continue", dict(threadId=1))
+    exited = editor.until("exited")["body"]
+    said = editor.output()
+    check("the failed test is told and ends the run with 70", exited["exitCode"] == 70 and
+          "FAIL %s:5 testSum" % main_path in said and "sum is 42" in said and "not this one" not in said)
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
     for path in (main_path, shapes_path):
         os.remove(path)
     os.rmdir(folder)
