@@ -24,11 +24,24 @@ typedef struct DapRunner {
     // with "test": the name of a test of the program); NULL: the nox
     // command's.
     const TestRunner *tests;
+    // Whether the application calls runConsole between its frames, so
+    // that what is typed in the editor's console runs while the script
+    // runs, not only while it is stopped.
+    bool console;
 } DapRunner;
 
 // Serves one editor's debugging session until it disconnects; gives the
 // code the command ends with. A NULL [runner] runs the script as the nox
 // command does.
 int runDebugAdapter(const DapRunner *runner);
+
+// Runs what was typed in the editor's console while the script ran, in
+// [vm], at a point where the application may run code there (between two
+// frames of a game): each line in the globals of the scripts, as a script
+// of its own; a line that ends with ';' or '}' is statements, any other an
+// expression whose value is said in the console. Errors are reported by
+// the VM's error callback. Serves the editor's other requests too. Does
+// nothing outside a debugging session.
+void runConsole(NoxVM *vm);
 
 #endif
