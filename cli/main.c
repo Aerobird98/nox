@@ -139,7 +139,7 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
         if (mode == FILE_PROFILE || mode == FILE_COVERAGE) {
             nox_profile_start(vm);
         } else if (mode == FILE_DEBUG) {
-            NoxDebugIO io = {readDebugCommand, NULL, NULL};
+            NoxDebugIO io = {readDebugCommand, NULL, NULL, NULL};
             nox_debug_attach(vm, &io);
         }
         code = runSource(vm, name, source);

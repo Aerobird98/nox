@@ -169,6 +169,48 @@ def main():
     editor.process.stdin.close()
     check("disconnect while stopped ends", editor.process.wait(timeout=10) == 0)
 
+    # Lists and maps are looked into, item by item.
+    open(main_path, "w").write('import debug;\nfun f() {\n  var items = [1, [2, 3]];\n'
+                               '  var o = [a = 1, e = [=]];\n  debug.break();\n}\nf();\n')
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path))
+    editor.request("configurationDone")
+    editor.until("stopped")
+    scope = editor.request("scopes", dict(frameId=0))["body"]["scopes"][0]
+    local = {v["name"]: v for v in editor.request("variables", dict(variablesReference=scope["variablesReference"]))["body"]["variables"]}
+    check("a list can be looked into", local.get("items", {}).get("variablesReference", 0) > 0)
+    items = editor.request("variables", dict(variablesReference=local["items"]["variablesReference"]))["body"]["variables"]
+    check("a list's items", [(v["name"], v["value"]) for v in items] == [("[0]", "1"), ("[1]", "[2, 3]")])
+    inner = editor.request("variables", dict(variablesReference=items[1]["variablesReference"]))["body"]["variables"]
+    check("a list in a list", [(v["name"], v["value"]) for v in inner] == [("[0]", "2"), ("[1]", "3")])
+    fields = editor.request("variables", dict(variablesReference=local["o"]["variablesReference"]))["body"]["variables"]
+    check("a map's keys, an empty one not opened", [(v["name"], v["variablesReference"] > 0) for v in fields] ==
+          [("a", False), ("e", False)])
+    hovered = editor.request("evaluate", dict(expression="items", frameId=0, context="hover"))["body"]
+    check("a hovered list can be looked into", hovered["variablesReference"] > 0)
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
+    # A running script stops for a breakpoint set while it runs, and for pause.
+    open(main_path, "w").write('var i = 0;\nfor i < 100000000 {\n  i = i + 1;\n}\n')
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path))
+    editor.request("configurationDone")
+    editor.send("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[dict(line=3)]))
+    stopped = editor.until("stopped")
+    check("a breakpoint set while running stops it", stopped["body"]["reason"] == "breakpoint")
+    editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[]))
+    editor.request("continue", dict(threadId=1))
+    check("pause answers", editor.request("pause", dict(threadId=1))["success"])
+    check("pause stops it", editor.until("stopped")["body"]["reason"] == "pause")
+    editor.request("continue", dict(threadId=1))
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    check("disconnect while running ends", editor.process.wait(timeout=10) == 0)
+
     for path in (main_path, shapes_path):
         os.remove(path)
     os.rmdir(folder)

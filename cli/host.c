@@ -1,8 +1,44 @@
+#ifndef _WIN32
+    // For select under -std=c99.
+    #define _DEFAULT_SOURCE
+    #define _DARWIN_C_SOURCE
+#endif
+
 #include "host.h"
 
+#ifdef _WIN32
+    #include <windows.h>
+#else
+    #include <sys/select.h>
+    #include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+bool inputWaiting(int milliseconds) {
+#ifdef _WIN32
+    // A pipe (an editor's) tells how much waits; a console is waited on.
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD waiting = 0;
+    if (PeekNamedPipe(input, NULL, 0, NULL, &waiting, NULL)) {
+        if (waiting == 0 && milliseconds > 0) {
+            Sleep((DWORD)milliseconds);
+            return PeekNamedPipe(input, NULL, 0, NULL, &waiting, NULL) && waiting > 0;
+        }
+        return waiting > 0;
+    }
+    return WaitForSingleObject(input, (DWORD)milliseconds) == WAIT_OBJECT_0;
+#else
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(STDIN_FILENO, &set);
+    struct timeval timeout;
+    timeout.tv_sec = milliseconds / 1000;
+    timeout.tv_usec = (milliseconds % 1000) * 1000;
+    return select(STDIN_FILENO + 1, &set, NULL, NULL, &timeout) > 0;
+#endif
+}
 
 char *tryReadFile(const char *path) {
     FILE *file = fopen(path, "rb");

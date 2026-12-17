@@ -21,6 +21,7 @@
 
 #define MAX_BREAKPOINTS 64
 #define LINE_SIZE       256
+#define POLL_LINES      1000  // How often io.poll is asked whether to pause.
 
 // How the script goes on when the debugger lets it.
 typedef enum {
@@ -44,6 +45,7 @@ struct sDebugger {
     char last[LINE_SIZE];  // The last command, which an empty line repeats.
     Breakpoint breakpoints[MAX_BREAKPOINTS];
     int breakpointCount;
+    int lines;      // Lines run since io.poll was last asked.
 };
 
 static void say(NoxVM *vm, const char *format, ...) {
@@ -89,7 +91,7 @@ static void debugHook(NoxVM *vm, int event, int line);
 // The hook runs only while it has something to stop at: a script going on
 // with no breakpoints runs at full speed.
 static void setHook(NoxVM *vm, Debugger *debugger) {
-    bool needed = debugger->going != GO_ON || debugger->breakpointCount > 0;
+    bool needed = debugger->going != GO_ON || debugger->breakpointCount > 0 || debugger->io.poll != NULL;
     nox_set_hook(vm, needed ? debugHook : NULL, NOX_HOOK_LINE);
 }
 
@@ -376,6 +378,13 @@ static void debugHook(NoxVM *vm, int event, int line) {
             }
             break;
         case GO_ON:
+            if (debugger->io.poll != NULL && ++debugger->lines >= POLL_LINES) {
+                debugger->lines = 0;
+                if (debugger->io.poll(vm, debugger->io.data)) {
+                    stop(vm, debugger, "Paused at");
+                    return;
+                }
+            }
             break;
     }
     NoxFrame frame;

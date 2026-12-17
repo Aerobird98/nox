@@ -14,6 +14,7 @@
 #endif
 
 #include "line.h"
+#include "host.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -283,13 +284,7 @@ static int readByte(void) {
 }
 
 static bool inputPending(int milliseconds) {
-    fd_set set;
-    FD_ZERO(&set);
-    FD_SET(STDIN_FILENO, &set);
-    struct timeval timeout;
-    timeout.tv_sec = 0;
-    timeout.tv_usec = milliseconds * 1000;
-    return select(STDIN_FILENO + 1, &set, NULL, NULL, &timeout) > 0;
+    return inputWaiting(milliseconds);
 }
 
 static int terminalWidth(void) {
