@@ -4275,6 +4275,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
 
     advance(vm->compiler->parser);
     statements(vm->compiler, TOKEN_EOF);
+    advance(vm->compiler->parser);  // The end: the closing return is on its line.
 
     ObjFunction *function = closeCompiler(vm->compiler);
 
