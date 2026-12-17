@@ -95,6 +95,7 @@ The command has these options:
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
 | `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see below). Arguments after it go to `os.args`. |
+| `-d script`, `--debug script` | Runs the script in the debugger (see below). Arguments after it go to `os.args`. |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it (see [editor support](../editors/README.md#visual-studio-code)). |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
 | `-h`, `--help` | Prints a summary of all this. |
@@ -141,6 +142,42 @@ Total is the time the function was running or waiting on a call.
 ```
 
 A function's self time is spent at its own lines, a C function it calls included; its total time also counts the functions it calls, and is looked at once a millisecond. A function is named with the module and the line it starts on, so two of one name are told apart. The scripts run in debug mode, so a little slower than without the profiler, and the time of a line includes a small share of the marks debug mode puts there: compare the lines with each other rather than with the time of a run without it. An application profiles its own scripts with `nox_profile_start` and `nox_profile_stop`.
+
+### The debugger
+
+`nox -d main.nox` runs the script in the debugger. It stops at the first line, at the breakpoints set and where the script calls `debug.break()`, says where, and takes commands after `(debug)`:
+
+```
+Stepped to top level of main, line 1
+(debug) b shapes:4
+1: shapes:4
+(debug) c
+Breakpoint at area (shapes:2), line 4
+(debug) l
+w = 3
+h = 2
+(debug) w
+> #0 area (shapes:2), line 4
+  #1 top level of main, line 9
+(debug) n
+```
+
+| Command | Does |
+| --- | --- |
+| `continue`, `c` | Goes on to a breakpoint or `debug.break()`. |
+| `step`, `s` | Goes to the next line, into a function it calls. |
+| `next`, `n` | Goes to the next line of this function (or of the one it returns to). |
+| `out`, `o` | Goes on until this function has returned. |
+| `where`, `w` | The functions running, innermost first. |
+| `frame N`, `f N` | Looks at the function N calls up from the innermost: `locals` and `print` show its variables. |
+| `locals`, `l` | The local variables there and their values. |
+| `print NAME`, `p NAME` | A variable there, or a global. |
+| `break [MODULE:]LINE`, `b` | Stops at that line, in the module looked at when none is named; alone it lists the breakpoints. |
+| `delete [N]`, `d` | Removes breakpoint N, or all of them. |
+| `quit`, `q` | Stops the script with an error of kind `"interrupt"`. |
+| `help`, `h` | Lists these. |
+
+An empty line does the last command again, and the end of the input lets the script run on. The scripts run in debug mode, so a little slower; between stops, with no breakpoint set, as fast as ever in it. An application debugs its scripts with `nox_debug_attach`, giving it a function that reads the commands and one that writes what it says.
 
 ## One file
 

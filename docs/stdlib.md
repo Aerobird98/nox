@@ -12,7 +12,7 @@ print(words->join(", "));          // brown, fox, quick, the
 ```
 
 - [Base functions](#base-functions)
-- Modules: [math](#math), [string](#string), [list](#list), [map](#map), [gc](#gc), [time](#time), [utf8](#utf8), [json](#json), [serial](#serial), [io](#io), [os](#os)
+- Modules: [math](#math), [string](#string), [list](#list), [map](#map), [gc](#gc), [time](#time), [utf8](#utf8), [json](#json), [serial](#serial), [debug](#debug), [io](#io), [os](#os)
 - [Methods on values](#methods-on-values)
 - [Errors](#errors)
 - [For embedders](#for-embedders)
@@ -184,6 +184,15 @@ The text is JSON: `{"serial":1,"root":...,"nodes":[...]}`. Every list, map, obje
 
 A userdata is written as what the `save` function of its type gives, which has to be plain data, and read back by its `load` function (see [embedding](embedding.md)). Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`; writing one is an error of kind `"serial"`. So is reading text that is not what `encode` writes, or naming a class `classes` does not have: `No class 'Rat' given`.
 
+### debug
+
+For finding out what a script does while it runs.
+
+| Function | What it does |
+| --- | --- |
+| `break()` | Stops the script here when it runs in a debugger (`nox -d`, or an application's `nox_debug_attach`), which then shows where it is and its variables; does nothing otherwise. |
+| `trace()` | The functions running, innermost first, a line each: `area (shapes:2), line 4`. |
+
 ### io
 
 Whole files by name. What goes wrong (no such file, no permission) is an error of kind `"io"` with the system’s reason in its message.
@@ -218,6 +227,6 @@ These functions count their arguments like the ones written in Nox do: a call wi
 
 ## For embedders
 
-An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8`, `nox_open_json` and `nox_open_serial`. It adds modules of its own, written in C, with `nox_register_module`.
+An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8`, `nox_open_json`, `nox_open_serial` and `nox_open_debug`. It adds modules of its own, written in C, with `nox_register_module`.
 
 The `nox` command also opens `io` and `os`. `nox_open_libs` does not, since they reach outside the VM: an application whose scripts should have them opens them with `nox_open_io` and `nox_open_os`.

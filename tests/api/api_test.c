@@ -2055,6 +2055,87 @@ static void testProfile(void) {
     nox_free(vm);
 }
 
+static char said[256];
+
+static void sayElsewhere(NoxVM *vm, const char *text, void *data) {
+    (void)vm, (void)data;
+    snprintf(said + strlen(said), sizeof(said) - strlen(said), "%s", text);
+}
+
+// The commands a test gives the debugger, one per call, NULL ending them.
+static const char *const *debugCommands;
+
+static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
+    (void)vm;
+    (*(int *)data)++;
+    if (*debugCommands == NULL) return false;
+    snprintf(line, size, "%s\n", *debugCommands++);
+    return true;
+}
+
+// The debugger stops at the first line, at breakpoints and at
+// debug.break(), and its commands show the stack and the variables.
+static void testDebugger(void) {
+    NoxVM *vm = newTestVM();
+    nox_open_libs(vm);
+    int reads = 0;
+    static const char *const commands[] = {
+        "b 3", "c",                     // Stopped at line 1, then at the breakpoint in twice.
+        "l", "w", "f 1", "p total", "", // The locals, the stack, the caller's variable twice.
+        "d 1", "o",                     // Out of twice, back in the loop.
+        "c",                            // On to debug.break().
+        "p total", "zz", "q",           // Then it is stopped.
+        NULL,
+    };
+    debugCommands = commands;
+    NoxDebugIO io = {readCommand, NULL, &reads};
+    CHECK(nox_debug_attach(vm, &io));
+    CHECK(!nox_debug_attach(vm, &io));
+    CHECK(!nox_profile_start(vm));  // They share the hook.
+    CHECK(nox_eval(vm, "d",
+                   "import debug;\n"
+                   "fun twice(n) {\n"
+                   "  return n * 2;\n"
+                   "}\n"
+                   "var total = 0;\n"
+                   "for i in range(3) { total = total + twice(i); }\n"
+                   "debug.break();\n"
+                   "print(\"not reached\");\n") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(output, "Stepped to top level of d, line 1\n") != NULL);
+    CHECK(strstr(output, "Breakpoint at twice (d:2), line 3\n") != NULL);
+    CHECK(strstr(output, "n = 0\n") != NULL);
+    CHECK(strstr(output, "> #0 twice (d:2), line 3\n  #1 top level of d, line 6\n") != NULL);
+    CHECK(strstr(output, "total = 0\ntotal = 0\n") != NULL);  // The empty line did it again.
+    CHECK(strstr(output, "Returned to top level of d, line 6\n") != NULL);
+    CHECK(strstr(output, "debug.break() in top level of d, line 7\ntotal = 6\n") != NULL);
+    CHECK(strstr(output, "No command 'zz'") != NULL);
+    CHECK(strstr(output, "not reached") == NULL);
+    CHECK(reads == 13);
+    CHECK(nox_get_top(vm) == 0);
+
+    // Detached, debug.break() does nothing and the profiler may run.
+    CHECK(nox_debug_attach(vm, NULL));
+    CHECK(nox_eval(vm, "e", "import debug; debug.break(); print(debug.trace());") == NOX_OK);
+    CHECK(strstr(output, "top level of e, line 1\n") != NULL);
+    CHECK(reads == 13);
+    CHECK(nox_profile_start(vm));
+    CHECK(nox_profile_stop(vm, 0));
+    nox_pop(vm, 1);
+
+    // The end of the commands lets the script run on; a VM that ends with
+    // a debugger attached frees it.
+    // What it says may go elsewhere than the script's output.
+    debugCommands = commands + 13;
+    io.write = sayElsewhere;
+    said[0] = '\0';
+    CHECK(nox_debug_attach(vm, &io));
+    CHECK(nox_eval(vm, "f", "var x = 1;\nprint(\"ran\", x);") == NOX_OK);
+    CHECK(strstr(output, "ran 1") != NULL);
+    CHECK(strcmp(said, "Stepped to top level of f, line 1\n") == 0);
+    CHECK(strstr(output, "top level of f") == NULL);
+    nox_free(vm);
+}
+
 static void testHook(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2652,6 +2733,7 @@ int main(void) {
     testNativeYield();
     testHook();
     testProfile();
+    testDebugger();
     testStringViews();
     testStringKeys();
     testCollector();

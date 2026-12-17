@@ -191,7 +191,7 @@ static double clockCost(void) {
 }
 
 bool nox_profile_start(NoxVM *vm) {
-    if (vm->profile != NULL) {
+    if (vm->profile != NULL || vm->debugger != NULL) {
         return false;
     }
     Profile *profile = (Profile *)noxRawReallocate(vm, NULL, sizeof(Profile));

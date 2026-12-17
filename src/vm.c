@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <math.h>
 
+#include "debugger.h"
 #include "memory.h"
 #include "number.h"
 #include "profile.h"
@@ -1424,6 +1425,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->compiler = NULL;
     vm->check = NULL;
     vm->profile = NULL;
+    vm->debugger = NULL;
     vm->errorOffset = -1;
     vm->errorLength = 0;
     vm->objects = NULL;
@@ -1536,6 +1538,7 @@ Value noxPop(VM *vm) {
 void noxFreeVM(VM *vm) {
     vm->gcStopped = true;
     noxFreeProfile(vm);
+    noxFreeDebugger(vm);
 #ifdef NOX_GC_TRACE
     noxTraceReport(vm);
 #endif
@@ -3354,6 +3357,14 @@ dispatch:
                     SYNC_IP();
                     runHook(vm, event);
                     LOAD_FRAME();
+                }
+                // A hook or a debugger that interrupted stops the script
+                // here, not some steps later.
+                if (vm->interrupted) {
+                    SYNC_IP();
+                    if (!pollSignals(vm)) {
+                        goto handleError;
+                    }
                 }
                 DISPATCH();
             }

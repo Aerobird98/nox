@@ -5,6 +5,15 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.77.0 (2026-12-17)
+
+A debugger:
+
+- `nox -d script.nox` (`--debug`) runs the script in the debugger: it stops at the first line, at breakpoints and where the script calls `debug.break()`, and its commands step a line or a function at a time and show the stack and the variables (see [building](docs/building.md#the-debugger))
+- The `debug` module: `break()`, which does nothing without a debugger, and `trace()`, the functions running as a string
+- `nox_debug_attach` gives the debugger to applications, with a function of theirs that reads the commands
+- `nox_interrupt` called from a hook, or by a C function a script in debug mode calls, stops the script at once instead of some steps later
+
 ## 0.76.0 (2026-12-16)
 
 A profiler:

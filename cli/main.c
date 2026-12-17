@@ -69,20 +69,28 @@ static int runSource(NoxVM *vm, const char *name, const char *source) {
 // Runs the script in the file [path], or only checks it and the modules it
 // imports (nox_check), which ends with 65 if anything was found.
 // What is done with a script file: the options that take one.
-typedef enum { RUN, CHECK, PROFILE } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_DEBUG } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
         const char *shortName;
         const char *longName;
         FileMode mode;
-    } options[] = {{"-c", "--check", CHECK}, {"-p", "--profile", PROFILE}};
+    } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
         }
     }
-    return RUN;
+    return FILE_RUN;
+}
+
+// The debugger's commands, typed after a prompt.
+static bool readDebugCommand(NoxVM *vm, char *line, size_t size, void *data) {
+    (void)vm, (void)data;
+    fputs("(debug) ", stdout);
+    fflush(stdout);
+    return fgets(line, (int)size, stdin) != NULL;
 }
 
 static int runFile(NoxVM *vm, const char *path, FileMode mode) {
@@ -90,14 +98,17 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     char name[256];
     scriptName(path, name, sizeof(name));
     int code;
-    if (mode == CHECK) {
+    if (mode == FILE_CHECK) {
         code = nox_check(vm, name, source) ? 0 : 65;
     } else {
-        if (mode == PROFILE) {
+        if (mode == FILE_PROFILE) {
             nox_profile_start(vm);
+        } else if (mode == FILE_DEBUG) {
+            NoxDebugIO io = {readDebugCommand, NULL, NULL};
+            nox_debug_attach(vm, &io);
         }
         code = runSource(vm, name, source);
-        if (mode == PROFILE && nox_profile_stop(vm, 0)) {
+        if (mode == FILE_PROFILE && nox_profile_stop(vm, 0)) {
             size_t length;
             const char *report = nox_to_string(vm, -1, &length);
             fputc('\n', stderr);
@@ -764,6 +775,8 @@ static void printUsage(FILE *file, const char *program) {
             "                            it imports, running nothing (also --check)\n"
             "  %s -p script [arguments] run a script and tell where its time went\n"
             "                            (also --profile)\n"
+            "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
+            "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
             "                            on standard input and output\n"
             "  %s -v                    print the version (also --version)\n"
@@ -773,14 +786,14 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
     const char *script = NULL;  // The file to run,
     const char *code = NULL;    // or the code itself;
     int rest = argc;            // its arguments start here.
-    FileMode mode = RUN;        // What is done with the file.
+    FileMode mode = FILE_RUN;   // What is done with the file.
 
     if (argc > 1) {
         const char *first = argv[1];
@@ -802,7 +815,7 @@ int main(int argc, const char *argv[]) {
             }
             code = argv[2];
             rest = 3;
-        } else if ((mode = fileMode(first)) != RUN) {
+        } else if ((mode = fileMode(first)) != FILE_RUN) {
             if (argc < 3) {
                 fprintf(stderr, "%s: %s needs the script.\n", argv[0], first);
                 return 64;  // EX_USAGE
