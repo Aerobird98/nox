@@ -125,6 +125,8 @@ def main():
     check("hover on a local", editor.request("evaluate", dict(expression="h", frameId=0, context="hover"))["body"]["result"] == "2")
     check("hover on a caller's", editor.request("evaluate", dict(expression="total", frameId=1, context="hover"))["body"]["result"] == "0")
     check("hover on nothing", not editor.request("evaluate", dict(expression="nobody", frameId=0, context="hover"))["success"])
+    answer = editor.request("evaluate", dict(expression="w * h", frameId=0, context="repl"))
+    check("console expression", answer["success"] and answer["body"]["result"] == "0")
     check("console command", editor.request("evaluate", dict(expression="where", frameId=0, context="repl"))["success"])
     check("console shows the answer", editor.said_soon("> #0 area (shapes:1), line 3"))
 

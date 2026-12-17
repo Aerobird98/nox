@@ -911,9 +911,9 @@ static void setVariable(Adapter *adapter, int request, int arguments) {
 }
 
 // A watch or the pointer resting on a name shows a watch expression
-// (nox_debug_watch: hero.hp, items[2], #list). In the debug console, a
-// line is a command of the debugger (help lists them), its answer shown
-// there.
+// (nox_debug_watch: hero.hp, items[2], #list). In the debug console, the
+// same while stopped, its value the answer; a line that is no expression
+// is a command of the debugger (help lists them), its answer shown there.
 static void evaluate(Adapter *adapter, int request, int arguments) {
     NoxVM *vm = adapter->channel.vm;
     char *expression = stringField(vm, arguments, "expression");
@@ -935,18 +935,21 @@ static void evaluate(Adapter *adapter, int request, int arguments) {
     } else if (expression == NULL || adapter->script == NULL || !adapter->stopped) {
         nox_push_nil(vm);
         respond(adapter, request, "Not stopped");
-    } else if (repl) {
-        post(adapter, expression);
-        adapter->echo = true;
-        nox_new_map(vm);
-        setString(vm, "result", "");
-        setNumber(vm, "variablesReference", 0);
-        respond(adapter, request, NULL);
     } else if (nox_debug_watch(adapter->script, level, expression)) {
         nox_new_map(vm);
         setNumber(vm, "variablesReference", referenceOf(adapter));
         pushShown(adapter);
         nox_set_field(vm, -2, "result");
+        respond(adapter, request, NULL);
+    } else if (repl) {
+        // Typed in the console and no expression there: a command of the
+        // debugger (where, break 12, help).
+        nox_pop(adapter->script, 1);  // Why it is no expression.
+        post(adapter, expression);
+        adapter->echo = true;
+        nox_new_map(vm);
+        setString(vm, "result", "");
+        setNumber(vm, "variablesReference", 0);
         respond(adapter, request, NULL);
     } else {
         char why[128];
