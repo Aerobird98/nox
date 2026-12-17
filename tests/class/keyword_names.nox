@@ -5,4 +5,4 @@ class Words {
   var for = 1;
   fun in(self) { return self.for; }
 }
-print(Words()->in ());  // Expect: 1
+print(Words()->in());  // Expect: 1

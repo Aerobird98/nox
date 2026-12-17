@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.92.1 (2026-12-17)
+
+- Fix: the formatter put a space between a field named by a keyword and its call or index (`debug.break ()`, `set->in (1)`); three tests had been written so.
+
 ## 0.92.0 (2026-12-17)
 
 - `nox -p` writes the time of every line into `nox-profile.json` too (`nox_profile_lines`), and the VS Code extension (0.12.0) shows it at the end of each line that took 0.1% of the run or more (`nox.showProfile`).

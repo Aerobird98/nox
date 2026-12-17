@@ -220,7 +220,9 @@ static bool formatSpace(const Format *format, const Piece *piece, bool spaced) {
     }
     if (type == TOKEN_LEFT_PAREN || type == TOKEN_LEFT_BRACKET) {
         // A call, an index, or a function's parameters (fun f(, fun(, fun +().
-        if (before == TOKEN_FUN || format->beforeLast.type == TOKEN_FUN) {
+        // A field may be named by a keyword: debug.break(), event.in[0].
+        if (before == TOKEN_FUN || format->beforeLast.type == TOKEN_FUN || format->beforeLast.type == TOKEN_DOT ||
+            format->beforeLast.type == TOKEN_ARROW) {
             return false;
         }
         return !endsValue(before);

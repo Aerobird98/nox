@@ -2101,6 +2101,11 @@ static void testProfile(void) {
     CHECK(nox_profile_coverage(vm, NULL, NULL));
     lcov = nox_to_string(vm, -1, NULL);
     CHECK(lcov != NULL && strcmp(lcov, "SF:s\nDA:2,1\nLH:1\nLF:1\nend_of_record\n") == 0);
+    nox_pop(vm, 1);
+    // The time of each line, as JSON: the file's lines with their runs.
+    CHECK(nox_profile_lines(vm, NULL, NULL));
+    const char *times = nox_to_string(vm, -1, NULL);
+    CHECK(times != NULL && strncmp(times, "{\"seconds\": ", 12) == 0 && strstr(times, "\"s\": [[2, 1, ") != NULL);
     nox_free(vm);
 }
 
@@ -2123,6 +2128,9 @@ static void testFormat(void) {
     checkFormat(vm, "", "");
     checkFormat(vm, "\n\n  var  a=1 ;\n\n\n\nprint( a+-1 ,#[a] ) ;\n\n",
                 "var a = 1;\n\nprint(a + -1, #[a]);\n");
+    // A field named by a keyword is called and indexed as any other.
+    checkFormat(vm, "debug.break ( );\nprint(event.in [0], x->match (1));\n",
+                "debug.break();\nprint(event.in[0], x->match(1));\n");
     // Blocks, brackets opened together, and a statement going on.
     checkFormat(vm,
                 "fun f(x){\n"
