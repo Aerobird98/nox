@@ -213,6 +213,36 @@ def main():
     editor.process.stdin.close()
     editor.process.wait(timeout=10)
 
+    # A condition, a hit count and a logpoint; watches are expressions.
+    open(main_path, "w").write('var hero = [hp = 10];\nfor i in range(10) {\n  hero.hp = hero.hp - 1;\n}\n')
+    editor = Editor(nox)
+    caps = editor.request("initialize", dict(adapterID="nox"))["body"]
+    check("conditions offered", caps.get("supportsConditionalBreakpoints") and caps.get("supportsLogPoints") and
+          caps.get("supportsHitConditionalBreakpoints"))
+    editor.request("launch", dict(program=main_path))
+    editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[
+        dict(line=3, condition="hero.hp < 5 and i % 2 == 0")]))
+    editor.request("configurationDone")
+    editor.until("stopped")
+    watched = editor.request("evaluate", dict(expression="hero.hp * 2", frameId=0, context="watch"))["body"]
+    check("a condition stops where it is true", watched.get("result") == "8")
+    check("a watch that cannot be worked out says why", "No variable 'nobody'" in
+          editor.request("evaluate", dict(expression="nobody + 1", frameId=0, context="watch")).get("message", ""))
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path))
+    editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[
+        dict(line=3, logMessage="hp {hero.hp}", hitCondition="9")]))
+    editor.request("configurationDone")
+    editor.until("exited")
+    check("a logpoint prints from its hit count on", editor.output().count("hp ") == 2 and "hp 2\n" in editor.output())
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
     # A running script stops for a breakpoint set while it runs, and for pause.
     open(main_path, "w").write('var i = 0;\nfor i < 100000000 {\n  i = i + 1;\n}\n')
     editor = Editor(nox)

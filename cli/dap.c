@@ -35,7 +35,7 @@
 #include "protocol.h"
 
 #define QUEUE_SIZE 128
-#define LINE_SIZE  300  // "break", a module name and a line.
+#define LINE_SIZE  600  // "break", a module name, a line and its options.
 #define VALUES     100000  // variablesReference from here on: a list or map shown; below: a frame.
 #define MAX_SHOWN  200     // Bytes of a value shown.
 #define MAX_ITEMS  1000    // Items of a list or map shown.
@@ -43,6 +43,7 @@
 typedef struct {
     char *path;
     int line;
+    char options[280];  // The debugger's: after, every, if and log (see `break`).
 } Breakpoint;
 
 typedef struct {
@@ -176,7 +177,8 @@ static void postBreakpoints(Adapter *adapter) {
         char module[256];
         if (moduleOfPath(adapter, adapter->breakpoints[i].path, module, sizeof(module))) {
             char command[LINE_SIZE];
-            snprintf(command, sizeof(command), "break %s:%d", module, adapter->breakpoints[i].line);
+            snprintf(command, sizeof(command), "break %.256s:%d%s", module, adapter->breakpoints[i].line,
+                     adapter->breakpoints[i].options);
             post(adapter, command);
         }
     }
@@ -392,6 +394,12 @@ static void initialize(Adapter *adapter, int request, int arguments) {
     nox_set_field(vm, -2, "supportsConfigurationDoneRequest");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "supportsEvaluateForHovers");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "supportsConditionalBreakpoints");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "supportsHitConditionalBreakpoints");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "supportsLogPoints");
     nox_new_list(vm);
     nox_new_map(vm);
     setString(vm, "filter", "uncaught");
@@ -454,6 +462,32 @@ static void setExceptionBreakpoints(Adapter *adapter, int request, int arguments
     respond(adapter, request, NULL);
 }
 
+// A SourceBreakpoint's condition, hit condition and log message (on top)
+// as the options of the debugger's `break`. A hit condition "N" (or ">= N")
+// stops from the Nth time on, "% N" at every Nth.
+static void readBreakpointOptions(NoxVM *vm, Breakpoint *breakpoint) {
+    char *condition = stringField(vm, -1, "condition");
+    char *hits = stringField(vm, -1, "hitCondition");
+    char *log = stringField(vm, -1, "logMessage");
+    size_t size = sizeof(breakpoint->options);
+    int length = 0;
+    breakpoint->options[0] = '\0';
+    const char *count = hits != NULL ? hits + strcspn(hits, "0123456789") : "";
+    if (*count != '\0') {
+        bool every = strchr(hits, '%') != NULL;
+        length += snprintf(breakpoint->options, size, " %s %d", every ? "every" : "after", atoi(count));
+    }
+    if (condition != NULL && condition[strspn(condition, " \t")] != '\0' && length < (int)size) {
+        length += snprintf(breakpoint->options + length, size - (size_t)length, " if %s", condition);
+    }
+    if (log != NULL && log[0] != '\0' && length < (int)size) {
+        snprintf(breakpoint->options + length, size - (size_t)length, " log %s", log);
+    }
+    free(condition);
+    free(hits);
+    free(log);
+}
+
 static void setBreakpoints(Adapter *adapter, int request, int arguments) {
     NoxVM *vm = adapter->channel.vm;
     char *path = NULL;
@@ -485,14 +519,17 @@ static void setBreakpoints(Adapter *adapter, int request, int arguments) {
             nox_push_number(vm, i);
             nox_get_index(vm, -2);
             int line = numberField(vm, -1, "line");
-            nox_pop(vm, 1);
             if (line <= 0) {
+                nox_pop(vm, 1);
                 continue;
             }
             adapter->breakpoints = (Breakpoint *)grow(adapter->breakpoints, &adapter->breakpointCapacity,
                                                       adapter->breakpointCount, sizeof(Breakpoint));
-            adapter->breakpoints[adapter->breakpointCount].path = copyText(path, strlen(path));
-            adapter->breakpoints[adapter->breakpointCount++].line = line;
+            Breakpoint *breakpoint = &adapter->breakpoints[adapter->breakpointCount++];
+            breakpoint->path = copyText(path, strlen(path));
+            breakpoint->line = line;
+            readBreakpointOptions(vm, breakpoint);
+            nox_pop(vm, 1);
             nox_new_map(vm);
             nox_push_bool(vm, true);
             nox_set_field(vm, -2, "verified");
@@ -675,30 +712,10 @@ static void variables(Adapter *adapter, int request, int arguments) {
     respond(adapter, request, NULL);
 }
 
-// Pushes onto the script's stack the variable [name] of the function
-// [level] calls up, or the global; false if there is none.
-static bool findVariable(Adapter *adapter, int level, const char *name) {
-    NoxVM *script = adapter->script;
-    for (int i = 0;; i++) {
-        const char *local = nox_get_local(script, level, i);
-        if (local == NULL) {
-            break;
-        }
-        if (strcmp(local, name) == 0) {
-            return true;
-        }
-        nox_pop(script, 1);
-    }
-    if (nox_get_global(script, name) != NOX_TYPE_NIL) {
-        return true;
-    }
-    nox_pop(script, 1);
-    return false;
-}
-
-// A watch or the pointer resting on a name shows a variable. In the debug
-// console, a line is a command of the debugger (help lists them), its
-// answer shown there.
+// A watch or the pointer resting on a name shows a watch expression
+// (nox_debug_watch: hero.hp, items[2], #list). In the debug console, a
+// line is a command of the debugger (help lists them), its answer shown
+// there.
 static void evaluate(Adapter *adapter, int request, int arguments) {
     NoxVM *vm = adapter->channel.vm;
     char *expression = stringField(vm, arguments, "expression");
@@ -717,15 +734,18 @@ static void evaluate(Adapter *adapter, int request, int arguments) {
         setString(vm, "result", "");
         setNumber(vm, "variablesReference", 0);
         respond(adapter, request, NULL);
-    } else if (findVariable(adapter, level, expression)) {
+    } else if (nox_debug_watch(adapter->script, level, expression)) {
         nox_new_map(vm);
         setNumber(vm, "variablesReference", referenceOf(adapter));
         pushShown(adapter);
         nox_set_field(vm, -2, "result");
         respond(adapter, request, NULL);
     } else {
+        char why[128];
+        snprintf(why, sizeof(why), "%s", nox_to_string(adapter->script, -1, NULL));
+        nox_pop(adapter->script, 1);
         nox_push_nil(vm);
-        respond(adapter, request, "No such variable here");
+        respond(adapter, request, why);
     }
     free(expression);
     free(context);

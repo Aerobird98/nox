@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  84
+#define NOX_VERSION_MINOR  85
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.84.0"
+#define NOX_VERSION_STRING "0.85.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -692,6 +692,14 @@ typedef struct NoxDebugIO {
     bool (*poll)(NoxVM *vm, void *data);
 } NoxDebugIO;
 bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io);
+
+/* Pushes the value of a watch expression in function [level] (0: the
+ * innermost), as the debugger's print and the conditions of its
+ * breakpoints read them: names (a local, else a global), numbers,
+ * strings, true, false, nil, `.field`, `[index]`, `#`, `-`, `not`, `+ - * /
+ * %`, comparisons, `and` and `or`. Nothing is called, so a hook may use it.
+ * False when it cannot be worked out, with the reason pushed instead. */
+bool nox_debug_watch(NoxVM *vm, int level, const char *expression);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with

@@ -11,17 +11,20 @@
    its state, which hangs on the VM like the profiler's: the hook is called
    at every statement and gets nothing but the VM. */
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "debugger.h"
+#include "lexer.h"
 #include "memory.h"
+#include "number.h"
 #include "vm.h"
 
 #define MAX_BREAKPOINTS 64
-#define LINE_SIZE       256
+#define LINE_SIZE       600  // A command: a breakpoint with a condition and a log text fits.
 #define POLL_LINES      1000  // How often io.poll is asked whether to pause.
 
 // How the script goes on when the debugger lets it.
@@ -32,9 +35,16 @@ typedef enum {
     GO_OUT,    // To the next line of a caller.
 } Going;
 
+#define CONDITION_SIZE 128
+
 typedef struct {
     char module[64];
     int line;
+    char condition[CONDITION_SIZE];  // A watch expression it stops only when true at; "" for none.
+    char log[CONDITION_SIZE];        // Said instead of stopping, `{watch}` worked out in it; "" for none.
+    int after;   // It stops from this hit on (0 or 1: from the first) ...
+    int every;   // ... and then only at every this many (0 or 1: each).
+    int hits;    // How often the script came to it.
 } Breakpoint;
 
 struct sDebugger {
@@ -95,6 +105,312 @@ static void debugHook(NoxVM *vm, int event, int line);
 static void setHook(NoxVM *vm, Debugger *debugger) {
     bool lines = debugger->going != GO_ON || debugger->breakpointCount > 0 || debugger->io.poll != NULL;
     nox_set_hook(vm, debugHook, NOX_HOOK_ERROR | (lines ? NOX_HOOK_LINE : 0));
+}
+
+/* Watch expressions (Interpreter pattern): what `print`, a breakpoint's
+   condition and a log message read. A small part of Nox's expressions,
+   read with the lexer and worked out on the stack, so that the hook runs
+   no script: names (a local variable of the frame looked at, else a
+   global), numbers, strings, true, false, nil, `.field`, `[index]`, `#`,
+   `-`, `not`, `+ - * / %`, comparisons, `and` and `or`. Nothing is called:
+   no function, no operator of a class. */
+
+typedef struct {
+    NoxVM *vm;
+    int level;
+    Lexer lexer;
+    Token current;
+    char error[96];
+} Watch;
+
+static void watchAdvance(Watch *watch) { watch->current = noxLexToken(&watch->lexer); }
+
+static bool watchMatch(Watch *watch, TokenType type) {
+    if (watch->current.type != type) {
+        return false;
+    }
+    watchAdvance(watch);
+    return true;
+}
+
+static bool watchFail(Watch *watch, const char *format, const Token *token) {
+    if (watch->error[0] == '\0') {
+        snprintf(watch->error, sizeof(watch->error), format, token != NULL ? token->length : 0,
+                 token != NULL ? token->chars : "");
+    }
+    return false;
+}
+
+// The two values on top become the one on top. The API has no way to drop
+// a value below another, so the stack of the VM is used here (and for ==).
+static void watchCollapse(NoxVM *vm) {
+    vm->stackTop[-2] = vm->stackTop[-1];
+    vm->stackTop--;
+}
+
+// Pushes the variable [name] of frame [level]: a local, else a global.
+static bool pushVariable(NoxVM *vm, int level, const char *name) {
+    for (int index = 0;; index++) {
+        const char *local = nox_get_local(vm, level, index);
+        if (local == NULL) {
+            break;
+        }
+        if (strcmp(local, name) == 0) {
+            return true;
+        }
+        nox_pop(vm, 1);
+    }
+    if (nox_get_global(vm, name) != NOX_TYPE_NIL) {
+        return true;
+    }
+    nox_pop(vm, 1);
+    return false;
+}
+
+static bool watchOr(Watch *watch, bool live);
+
+// Each leaves one value on top: nil where it is not [live] (the side of an
+// `and` or `or` not looked at), which is read but not worked out.
+static bool watchPrimary(Watch *watch, bool live) {
+    NoxVM *vm = watch->vm;
+    Token token = watch->current;
+    watchAdvance(watch);
+    switch (token.type) {
+        case TOKEN_NUMBER: {
+            char text[64];
+            snprintf(text, sizeof(text), "%.*s", token.length < 63 ? token.length : 63, token.chars);
+            nox_push_number(vm, noxStringToNumber(text, NULL));
+            return true;
+        }
+        case TOKEN_STRING:
+            nox_push_lstring(vm, token.chars + 1, (size_t)(token.length - 2));
+            return true;
+        case TOKEN_TRUE:
+        case TOKEN_FALSE:
+            nox_push_bool(vm, token.type == TOKEN_TRUE);
+            return true;
+        case TOKEN_NIL:
+            nox_push_nil(vm);
+            return true;
+        case TOKEN_LEFT_PAREN:
+            if (!watchOr(watch, live)) {
+                return false;
+            }
+            return watchMatch(watch, TOKEN_RIGHT_PAREN) || watchFail(watch, "Expect ')'.%.*s", NULL);
+        case TOKEN_IDENTIFIER: {
+            char name[64];
+            snprintf(name, sizeof(name), "%.*s", token.length < 63 ? token.length : 63, token.chars);
+            if (!live) {
+                nox_push_nil(vm);
+                return true;
+            }
+            return pushVariable(vm, watch->level, name) || watchFail(watch, "No variable '%.*s' here.", &token);
+        }
+        default:
+            return watchFail(watch, "Cannot watch '%.*s'.", &token);
+    }
+}
+
+static bool watchPostfix(Watch *watch, bool live) {
+    NoxVM *vm = watch->vm;
+    if (!watchPrimary(watch, live)) {
+        return false;
+    }
+    for (;;) {
+        if (watchMatch(watch, TOKEN_DOT)) {
+            Token name = watch->current;
+            if (!watchMatch(watch, TOKEN_IDENTIFIER)) {
+                return watchFail(watch, "Expect a name after '.'.%.*s", NULL);
+            }
+            if (live) {
+                char field[64];
+                snprintf(field, sizeof(field), "%.*s", name.length < 63 ? name.length : 63, name.chars);
+                if (!nox_is_map(vm, -1)) {
+                    return watchFail(watch, "No field '%.*s' here: not a map or an object.", &name);
+                }
+                nox_get_field(vm, -1, field);
+                watchCollapse(vm);
+            }
+        } else if (watchMatch(watch, TOKEN_LEFT_BRACKET)) {
+            if (!watchOr(watch, live)) {
+                return false;
+            }
+            if (!watchMatch(watch, TOKEN_RIGHT_BRACKET)) {
+                return watchFail(watch, "Expect ']'.%.*s", NULL);
+            }
+            if (live && !nox_get_index(vm, -2)) {
+                return watchFail(watch, "Cannot index that.%.*s", NULL);
+            }
+            watchCollapse(vm);
+        } else {
+            return true;
+        }
+    }
+}
+
+static bool watchUnary(Watch *watch, bool live) {
+    NoxVM *vm = watch->vm;
+    Token op = watch->current;
+    if (watchMatch(watch, TOKEN_MINUS) || watchMatch(watch, TOKEN_NOT) || watchMatch(watch, TOKEN_HASHTAG)) {
+        if (!watchUnary(watch, live)) {
+            return false;
+        }
+        if (!live) {
+            return true;
+        }
+        if (op.type == TOKEN_NOT) {
+            bool truth = nox_to_bool(vm, -1);
+            nox_pop(vm, 1);
+            nox_push_bool(vm, !truth);
+        } else if (op.type == TOKEN_HASHTAG) {
+            int length = nox_len(vm, -1);
+            nox_pop(vm, 1);
+            if (length < 0) {
+                return watchFail(watch, "Only a string, a list or a map has a length.%.*s", NULL);
+            }
+            nox_push_number(vm, length);
+        } else {
+            if (!nox_is_number(vm, -1)) {
+                return watchFail(watch, "Only a number can be negated.%.*s", NULL);
+            }
+            double number = nox_to_number(vm, -1);
+            nox_pop(vm, 1);
+            nox_push_number(vm, -number);
+        }
+        return true;
+    }
+    return watchPostfix(watch, live);
+}
+
+// The binary operators, tightest first; and the levels between them.
+typedef enum { LEVEL_FACTOR, LEVEL_TERM, LEVEL_COMPARISON, LEVEL_AND, LEVEL_OR } WatchLevel;
+
+static WatchLevel levelOf(TokenType type, bool *found) {
+    *found = true;
+    switch (type) {
+        case TOKEN_STAR: case TOKEN_SLASH: case TOKEN_PERCENT: return LEVEL_FACTOR;
+        case TOKEN_PLUS: case TOKEN_MINUS: return LEVEL_TERM;
+        case TOKEN_EQUAL_EQUAL: case TOKEN_BANG_EQUAL: case TOKEN_LESS: case TOKEN_LESS_EQUAL:
+        case TOKEN_GREATER: case TOKEN_GREATER_EQUAL: return LEVEL_COMPARISON;
+        case TOKEN_AND: return LEVEL_AND;
+        case TOKEN_OR: return LEVEL_OR;
+        default: *found = false; return LEVEL_OR;
+    }
+}
+
+// Works out [op] on the two values on top, leaving its result.
+static bool watchApply(Watch *watch, const Token *op) {
+    NoxVM *vm = watch->vm;
+    if (op->type == TOKEN_EQUAL_EQUAL || op->type == TOKEN_BANG_EQUAL) {
+        bool equal = noxValuesEqual(vm->stackTop[-2], vm->stackTop[-1]);
+        nox_pop(vm, 2);
+        nox_push_bool(vm, equal == (op->type == TOKEN_EQUAL_EQUAL));
+        return true;
+    }
+    bool strings = nox_is_string(vm, -2) && nox_is_string(vm, -1);
+    if (!strings && (!nox_is_number(vm, -2) || !nox_is_number(vm, -1))) {
+        return watchFail(watch, "Operands of '%.*s' must be numbers.", op);
+    }
+    double a = strings ? strcmp(nox_to_string(vm, -2, NULL), nox_to_string(vm, -1, NULL)) : nox_to_number(vm, -2);
+    double b = strings ? 0 : nox_to_number(vm, -1);
+    nox_pop(vm, 2);
+    switch (op->type) {
+        case TOKEN_LESS: nox_push_bool(vm, a < b); return true;
+        case TOKEN_LESS_EQUAL: nox_push_bool(vm, a <= b); return true;
+        case TOKEN_GREATER: nox_push_bool(vm, a > b); return true;
+        case TOKEN_GREATER_EQUAL: nox_push_bool(vm, a >= b); return true;
+        default: break;
+    }
+    if (strings) {
+        return watchFail(watch, "Operands of '%.*s' must be numbers.", op);
+    }
+    switch (op->type) {
+        case TOKEN_PLUS: nox_push_number(vm, a + b); break;
+        case TOKEN_MINUS: nox_push_number(vm, a - b); break;
+        case TOKEN_STAR: nox_push_number(vm, a * b); break;
+        case TOKEN_SLASH: nox_push_number(vm, a / b); break;
+        default: nox_push_number(vm, a - b * floor(a / b)); break;  // Floored, as Nox's %.
+    }
+    return true;
+}
+
+// The operators of [level] and those tighter, left to right; `and` and `or`
+// look at their right side only when the left does not decide.
+static bool watchBinary(Watch *watch, WatchLevel level, bool live);
+
+// An operand of the operators of [level]: what binds tighter.
+static bool watchOperand(Watch *watch, WatchLevel level, bool live) {
+    return level == LEVEL_FACTOR ? watchUnary(watch, live) : watchBinary(watch, (WatchLevel)(level - 1), live);
+}
+
+static bool watchBinary(Watch *watch, WatchLevel level, bool live) {
+    NoxVM *vm = watch->vm;
+    if (!watchOperand(watch, level, live)) {
+        return false;
+    }
+    for (;;) {
+        bool found;
+        Token op = watch->current;
+        if (levelOf(op.type, &found) != level || !found) {
+            return true;
+        }
+        watchAdvance(watch);
+        if (level == LEVEL_AND || level == LEVEL_OR) {
+            bool truth = nox_to_bool(vm, -1);
+            bool decided = live && (level == LEVEL_AND ? !truth : truth);
+            if (!watchOperand(watch, level, live && !decided)) {
+                return false;
+            }
+            if (decided || !live) {
+                nox_pop(vm, 1);  // The left side stands.
+            } else {
+                watchCollapse(vm);
+            }
+        } else {
+            if (!watchOperand(watch, level, live)) {
+                return false;
+            }
+            if (!live) {
+                nox_pop(vm, 1);
+            } else if (!watchApply(watch, &op)) {
+                return false;
+            }
+        }
+    }
+}
+
+static bool watchOr(Watch *watch, bool live) { return watchBinary(watch, LEVEL_OR, live); }
+
+// Pushes the value of watch expression [text] in frame [level]; else
+// pushes nothing, says why in [error] and returns false.
+static bool evaluate(NoxVM *vm, int level, const char *text, char *error, size_t size) {
+    Watch watch;
+    watch.vm = vm;
+    watch.level = level;
+    watch.error[0] = '\0';
+    noxInitLexer(&watch.lexer, text);
+    watchAdvance(&watch);
+    int top = nox_get_top(vm);
+    bool ok = nox_check_stack(vm, 64) && watchOr(&watch, true);
+    if (ok && watch.current.type != TOKEN_EOF) {
+        ok = watchFail(&watch, "Unexpected '%.*s'.", &watch.current);
+    }
+    if (!ok) {
+        nox_set_top(vm, top);
+        snprintf(error, size, "%s", watch.error[0] != '\0' ? watch.error : "Cannot watch that.");
+        return false;
+    }
+    nox_set_top(vm, top + 1);
+    return true;
+}
+
+bool nox_debug_watch(NoxVM *vm, int level, const char *expression) {
+    char error[128];
+    if (evaluate(vm, level, expression, error, sizeof(error))) {
+        return true;
+    }
+    nox_push_string(vm, error);
+    return false;
 }
 
 /* The commands (Command pattern: a table of names, each with its function). */
@@ -167,36 +483,40 @@ static bool commandLocals(NoxVM *vm, Debugger *debugger, const char *argument) {
     return false;
 }
 
-// print NAME: a local variable of the frame looked at, else a global.
+// print WATCH: the value of a watch expression in the frame looked at.
 // cppcheck-suppress constParameterCallback
 static bool commandPrint(NoxVM *vm, Debugger *debugger, const char *argument) {
     if (*argument == '\0') {
-        say(vm, "Print what? Give a name.\n");
+        say(vm, "Print what? Give a name, or an expression such as hero.hp * 2.\n");
         return false;
     }
-    for (int index = 0;; index++) {
-        const char *name = nox_get_local(vm, debugger->level, index);
-        if (name == NULL) {
-            break;
-        }
-        bool found = strcmp(name, argument) == 0;
-        if (found) {
-            say(vm, "%s = %s\n", name, nox_stringify(vm, -1, NULL));
-            nox_pop(vm, 1);
-        }
-        nox_pop(vm, 1);
-        if (found) {
-            return false;
-        }
-    }
-    if (nox_get_global(vm, argument) == NOX_TYPE_NIL) {
-        say(vm, "No variable '%s' here.\n", argument);
-    } else {
+    char error[128];
+    if (evaluate(vm, debugger->level, argument, error, sizeof(error))) {
         say(vm, "%s = %s\n", argument, nox_stringify(vm, -1, NULL));
-        nox_pop(vm, 1);
+        nox_pop(vm, 2);  // The value and its string form.
+    } else {
+        say(vm, "%s\n", error);
     }
-    nox_pop(vm, 1);
     return false;
+}
+
+static void sayBreakpoint(NoxVM *vm, int number, const Breakpoint *breakpoint) {
+    char options[3 * CONDITION_SIZE];
+    int length = 0;
+    options[0] = '\0';
+    if (breakpoint->after > 1) {
+        length += snprintf(options + length, sizeof(options) - (size_t)length, " after %d", breakpoint->after);
+    }
+    if (breakpoint->every > 1) {
+        length += snprintf(options + length, sizeof(options) - (size_t)length, " every %d", breakpoint->every);
+    }
+    if (breakpoint->condition[0] != '\0') {
+        length += snprintf(options + length, sizeof(options) - (size_t)length, " if %s", breakpoint->condition);
+    }
+    if (breakpoint->log[0] != '\0') {
+        snprintf(options + length, sizeof(options) - (size_t)length, " log %s", breakpoint->log);
+    }
+    say(vm, "%d: %s:%d%s\n", number, breakpoint->module, breakpoint->line, options);
 }
 
 static void listBreakpoints(NoxVM *vm, Debugger *debugger) {
@@ -204,19 +524,73 @@ static void listBreakpoints(NoxVM *vm, Debugger *debugger) {
         say(vm, "No breakpoints.\n");
     }
     for (int i = 0; i < debugger->breakpointCount; i++) {
-        say(vm, "%d: %s:%d\n", i + 1, debugger->breakpoints[i].module, debugger->breakpoints[i].line);
+        sayBreakpoint(vm, i + 1, &debugger->breakpoints[i]);
     }
 }
 
-// break [MODULE:]LINE: a breakpoint, in the module of the frame looked at
-// when none is named; with nothing, the list of them.
+// Copies [text] up to [end] (or its end), without the blanks around it.
+static void copyTrimmed(char *out, size_t size, const char *text, const char *end) {
+    while (*text == ' ' || *text == '\t') {
+        text++;
+    }
+    if (end == NULL) {
+        end = text + strlen(text);
+    }
+    while (end > text && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n')) {
+        end--;
+    }
+    snprintf(out, size, "%.*s", (int)(end - text), text);
+}
+
+// Reads the options after a breakpoint's place: `after N` (from the Nth
+// time on), `every N`, `if WATCH` (only where it is true) and `log TEXT`
+// (said instead of stopping, `{WATCH}` worked out in it), in that order.
+static bool readOptions(NoxVM *vm, Breakpoint *breakpoint, const char *options) {
+    for (;;) {
+        while (*options == ' ' || *options == '\t') {
+            options++;
+        }
+        if (strncmp(options, "after ", 6) == 0 || strncmp(options, "every ", 6) == 0) {
+            int *count = options[0] == 'a' ? &breakpoint->after : &breakpoint->every;
+            char *end;
+            *count = (int)strtol(options + 6, &end, 10);
+            if (end == options + 6 || *count < 1) {
+                say(vm, "'after' and 'every' take a count: break 12 after 10.\n");
+                return false;
+            }
+            options = end;
+        } else if (strncmp(options, "if ", 3) == 0) {
+            const char *log = strstr(options, " log ");
+            copyTrimmed(breakpoint->condition, sizeof(breakpoint->condition), options + 3, log);
+            options = log != NULL ? log : options + strlen(options);
+        } else if (strncmp(options, "log ", 4) == 0) {
+            copyTrimmed(breakpoint->log, sizeof(breakpoint->log), options + 4, NULL);
+            return true;
+        } else if (*options == '\0' || *options == '\r' || *options == '\n') {
+            return true;
+        } else {
+            say(vm, "After the line come 'after N', 'every N', 'if WATCH' or 'log TEXT'.\n");
+            return false;
+        }
+    }
+}
+
+// break [MODULE:]LINE [OPTIONS]: a breakpoint, in the module of the frame
+// looked at when none is named (see readOptions); with nothing, the list
+// of them.
 static bool commandBreak(NoxVM *vm, Debugger *debugger, const char *argument) {
     if (*argument == '\0') {
         listBreakpoints(vm, debugger);
         return false;
     }
     Breakpoint breakpoint;
-    const char *colon = strrchr(argument, ':');
+    memset(&breakpoint, 0, sizeof(breakpoint));
+    const char *place = argument;
+    const char *placeEnd = place + strcspn(place, " \t");
+    const char *colon = NULL;
+    for (const char *c = place; c < placeEnd; c++) {
+        colon = *c == ':' ? c : colon;
+    }
     if (colon != NULL) {
         size_t length = (size_t)(colon - argument);
         if (length >= sizeof(breakpoint.module)) {
@@ -237,9 +611,9 @@ static bool commandBreak(NoxVM *vm, Debugger *debugger, const char *argument) {
         say(vm, "A breakpoint needs a line: break 12, or break module:12.\n");
     } else if (debugger->breakpointCount == MAX_BREAKPOINTS) {
         say(vm, "There can be no more than %d breakpoints.\n", MAX_BREAKPOINTS);
-    } else {
+    } else if (readOptions(vm, &breakpoint, placeEnd)) {
         debugger->breakpoints[debugger->breakpointCount++] = breakpoint;
-        say(vm, "%d: %s:%d\n", debugger->breakpointCount, breakpoint.module, breakpoint.line);
+        sayBreakpoint(vm, debugger->breakpointCount, &breakpoint);
     }
     return false;
 }
@@ -284,8 +658,8 @@ static const struct {
     {"where", "w", commandWhere, "the functions running, innermost first"},
     {"frame", "f", commandFrame, "frame N: look at the function N calls up"},
     {"locals", "l", commandLocals, "the local variables there"},
-    {"print", "p", commandPrint, "print NAME: a variable there, or a global"},
-    {"break", "b", commandBreak, "break [MODULE:]LINE: stop there; alone: list them"},
+    {"print", "p", commandPrint, "print WATCH: a variable there or a global, hero.hp, items[1], #items < 3"},
+    {"break", "b", commandBreak, "break [MODULE:]LINE [after N] [every N] [if WATCH] [log TEXT {WATCH}]: stop there; alone: list them"},
     {"delete", "d", commandDelete, "delete [N]: remove breakpoint N, or all"},
     {"quit", "q", commandQuit, "stop the script with an error"},
     {"help", "h", commandHelp, "this"},
@@ -351,13 +725,74 @@ static void stop(NoxVM *vm, Debugger *debugger, const char *why) {
     setHook(vm, debugger);
 }
 
-static bool atBreakpoint(Debugger *debugger, const char *module, int line) {
-    for (int i = 0; i < debugger->breakpointCount; i++) {
-        if (debugger->breakpoints[i].line == line && strcmp(debugger->breakpoints[i].module, module) == 0) {
+// Says a logpoint's text, each `{WATCH}` in it worked out, as the script
+// prints.
+static void sayLog(NoxVM *vm, const char *text) {
+    char out[512];
+    size_t length = 0;
+    while (*text != '\0' && length < sizeof(out) - 2) {  // Room for the newline and the zero.
+        const char *close = *text == '{' ? strchr(text, '}') : NULL;
+        if (close == NULL) {
+            out[length++] = *text++;
+            continue;
+        }
+        char watch[CONDITION_SIZE];
+        char error[128];
+        snprintf(watch, sizeof(watch), "%.*s", (int)(close - text - 1), text + 1);
+        const char *shown = error;
+        if (evaluate(vm, 0, watch, error, sizeof(error))) {
+            shown = nox_stringify(vm, -1, NULL);
+        }
+        length += (size_t)snprintf(out + length, sizeof(out) - length, "%s", shown);
+        length = length < sizeof(out) - 2 ? length : sizeof(out) - 2;
+        if (shown != error) {
+            nox_pop(vm, 2);
+        }
+        text = close + 1;
+    }
+    out[length++] = '\n';
+    out[length] = '\0';
+    nox_print(vm, out);
+}
+
+// Whether the script stops at the breakpoint it came to: its count, its
+// condition (a condition that cannot be worked out stops it, saying why);
+// a logpoint says its text and lets it go on.
+static bool stopsAt(NoxVM *vm, Breakpoint *breakpoint) {
+    breakpoint->hits++;
+    if (breakpoint->hits < breakpoint->after ||
+        (breakpoint->every > 1 && (breakpoint->hits - (breakpoint->after > 1 ? breakpoint->after : 1)) % breakpoint->every != 0)) {
+        return false;
+    }
+    if (breakpoint->condition[0] != '\0') {
+        char error[128];
+        if (!evaluate(vm, 0, breakpoint->condition, error, sizeof(error))) {
+            say(vm, "Condition %s: %s\n", breakpoint->condition, error);
             return true;
         }
+        bool truth = nox_to_bool(vm, -1);
+        nox_pop(vm, 1);
+        if (!truth) {
+            return false;
+        }
     }
-    return false;
+    if (breakpoint->log[0] != '\0') {
+        sayLog(vm, breakpoint->log);
+        return false;
+    }
+    return true;
+}
+
+// Whether the script stops at a breakpoint of [line] of [module].
+static bool atBreakpoint(NoxVM *vm, Debugger *debugger, const char *module, int line) {
+    bool stops = false;
+    for (int i = 0; i < debugger->breakpointCount; i++) {
+        Breakpoint *breakpoint = &debugger->breakpoints[i];
+        if (breakpoint->line == line && strcmp(breakpoint->module, module) == 0 && stopsAt(vm, breakpoint)) {
+            stops = true;
+        }
+    }
+    return stops;
 }
 
 // An error no try catches: the script stops where it was raised, with all
@@ -405,7 +840,7 @@ static void debugHook(NoxVM *vm, int event, int line) {
             break;
     }
     NoxFrame frame;
-    if (debugger->breakpointCount > 0 && nox_get_frame(vm, 0, &frame) && atBreakpoint(debugger, frame.module, line)) {
+    if (debugger->breakpointCount > 0 && nox_get_frame(vm, 0, &frame) && atBreakpoint(vm, debugger, frame.module, line)) {
         stop(vm, debugger, "Breakpoint at");
     }
 }

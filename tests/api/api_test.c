@@ -2019,6 +2019,16 @@ static void errorHook(NoxVM *vm, int event, int line) {
              local != NULL ? nox_stringify(vm, -1, NULL) : "");
     strcat(hookLog, entry);
     nox_set_top(vm, 0);
+    // Watch expressions, worked out without calling anything.
+    CHECK(nox_debug_watch(vm, 0, "n * 2 + #\"ab\" - 1 == 9 and (n > 0 or nobody)"));
+    CHECK(nox_to_bool(vm, -1));
+    nox_pop(vm, 1);
+    CHECK(!nox_debug_watch(vm, 0, "nobody + 1"));
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "No variable 'nobody' here.") == 0);
+    nox_pop(vm, 1);
+    CHECK(!nox_debug_watch(vm, 0, "n n"));
+    nox_pop(vm, 1);
+    CHECK(nox_get_top(vm) == 0);
 }
 
 // Sets the logging hook from a native, as a breakpoint function would.
