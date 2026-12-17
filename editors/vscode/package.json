@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename, a debugger and a test runner for the Nox scripting language",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -19,6 +19,11 @@
     "Debuggers"
   ],
   "contributes": {
+    "configurationDefaults": {
+      "[nox]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
     "languages": [
       {
         "id": "nox",
