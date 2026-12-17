@@ -51,6 +51,7 @@ make            # builds ./nox and build/libnox.a
 ./nox -p script.nox         # runs it and tells where its time went (also --profile)
 ./nox -d script.nox         # runs it in the debugger (also --debug)
 ./nox --lsp                 # the language server editors start (see editors/)
+./nox --dap                 # the debugger editors start
 ./nox --version
 make test       # runs the test suite (needs Python 3)
 ```

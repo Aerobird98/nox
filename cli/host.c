@@ -99,3 +99,68 @@ void openLibraries(NoxVM *vm) {
     nox_open_io(vm);
     nox_open_os(vm);
 }
+
+// Modules are looked up next to the main script (or in the current directory
+// for the REPL): `import name;` loads `name.nox` from there, and
+// `import folder.name;` loads `folder/name.nox`.
+static char moduleDirectory[4096] = "";
+
+void setModuleDirectory(const char *scriptPath) {
+    folderOf(scriptPath, moduleDirectory, sizeof(moduleDirectory));
+}
+
+const char *moduleFolder(void) {
+    return moduleDirectory;
+}
+
+bool moduleFile(const char *name, char *out, size_t size) {
+    return modulePath(moduleDirectory, name, out, size);
+}
+
+bool loadModule(NoxVM *vm, const char *name) {
+    char path[NOX_PATH_MAX];
+    char *source = moduleFile(name, path, sizeof(path)) ? tryReadFile(path) : NULL;
+    if (source == NULL) {
+        return false;
+    }
+
+    nox_push_string(vm, source);
+    free(source);
+    return true;
+}
+
+// What the command ends with after the script [source] has run: the
+// script's own answer if it returned a number from its top level (`return
+// 3;`), otherwise 0, or the code of the kind of failure.
+int runSource(NoxVM *vm, const char *name, const char *source) {
+    NoxResult result = nox_load(vm, name, source);
+    if (result == NOX_OK) {
+        result = nox_call(vm, 0);
+    }
+    switch (result) {
+        case NOX_SYNTAX_ERROR:
+            return 65;  // EX_DATAERR
+        case NOX_RUNTIME_ERROR:
+            return 70;  // EX_SOFTWARE
+        default:
+            break;
+    }
+    int code = 0;
+    if (nox_is_number(vm, -1)) {
+        double number = nox_to_number(vm, -1);
+        code = number >= 0 && number <= 255 ? (int)number : 1;
+    }
+    nox_pop(vm, 1);
+    return code;
+}
+
+// Puts what follows the script on the command line into os.args.
+void setArguments(NoxVM *vm, int count, const char *arguments[]) {
+    nox_get_module(vm, "os");
+    nox_get_field(vm, -1, "args");
+    for (int i = 0; i < count; i++) {
+        nox_push_string(vm, arguments[i]);
+        nox_append(vm, -2);
+    }
+    nox_pop(vm, 2);
+}

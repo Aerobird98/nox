@@ -41,12 +41,8 @@
 
 #include "host.h"
 #include "nox.h"
+#include "protocol.h"
 #include "stdlib_docs.h"
-
-#ifdef _WIN32
-    #include <fcntl.h>
-    #include <io.h>
-#endif
 
 /* Files */
 
@@ -117,8 +113,7 @@ typedef enum { EVENT_CHECK } EventType;
 
 typedef struct {
     NoxVM *vm;  // For JSON, and nothing else.
-    NoxHandle *decode;
-    NoxHandle *encode;
+    Channel channel;  // server->vm's.
 
     Document *documents;
     int documentCount;
@@ -155,46 +150,7 @@ typedef struct {
     bool shutdown;  // The editor asked for it; exit then ends with 0.
 } Server;
 
-static void *grow(void *items, int *capacity, int count, size_t size) {
-    if (count < *capacity) {
-        return items;
-    }
-    *capacity = *capacity < 8 ? 8 : *capacity * 2;
-    void *grown = realloc(items, (size_t)*capacity * size);
-    if (grown == NULL) {
-        fprintf(stderr, "nox --lsp: out of memory\n");
-        exit(70);
-    }
-    return grown;
-}
 
-static char *copyText(const char *text, size_t length) {
-    char *copy = (char *)malloc(length + 1);
-    if (copy == NULL) {
-        fprintf(stderr, "nox --lsp: out of memory\n");
-        exit(70);
-    }
-    memcpy(copy, text, length);
-    copy[length] = '\0';
-    return copy;
-}
-
-// Whether two paths name the same file: slashes either way, and on Windows
-// in any case.
-static bool samePath(const char *a, const char *b) {
-    for (; *a != '\0' && *b != '\0'; a++, b++) {
-        char x = *a == '\\' ? '/' : *a;
-        char y = *b == '\\' ? '/' : *b;
-#ifdef _WIN32
-        x = (char)tolower((unsigned char)x);
-        y = (char)tolower((unsigned char)y);
-#endif
-        if (x != y) {
-            return false;
-        }
-    }
-    return *a == *b;
-}
 
 static int hexValue(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -766,39 +722,13 @@ static void checkAll(Server *server) {
 
 /* Messages */
 
-// Writes one message: [body] after its header.
-static void sendText(const char *body) {
-    fprintf(stdout, "Content-Length: %zu\r\n\r\n%s", strlen(body), body);
-    fflush(stdout);
-}
 
-// The value on top of the stack as JSON text, popped; "null" for nil.
-static char *encodeTop(Server *server) {
-    NoxVM *vm = server->vm;
-    if (nox_type(vm, -1) == NOX_TYPE_NIL) {
-        nox_pop(vm, 1);
-        return copyText("null", 4);
-    }
-    nox_push_ref(vm, server->encode);
-    nox_push_value(vm, -2);
-    char *text = NULL;
-    if (nox_call(vm, 1) == NOX_OK) {
-        size_t length = 0;
-        const char *chars = nox_to_string(vm, -1, &length);
-        text = copyText(chars != NULL ? chars : "null", chars != NULL ? length : 4);
-        nox_pop(vm, 1);
-    } else {
-        text = copyText("null", 4);
-    }
-    nox_pop(vm, 1);
-    return text;
-}
 
 // Sends the message whose fields are on top of the stack, with [key] set to
 // [value] (JSON text) after them, and pops it. JSON cannot hold a nil in a
 // map, and "result": null is what some answers are.
 static void sendWith(Server *server, const char *key, const char *value) {
-    char *fields = encodeTop(server);
+    char *fields = encodeTop(&server->channel);
     size_t length = strlen(fields);
     char *body = (char *)malloc(length + strlen(key) + strlen(value) + 8);
     if (body == NULL) {
@@ -811,21 +741,12 @@ static void sendWith(Server *server, const char *key, const char *value) {
     free(fields);
 }
 
-static void setString(NoxVM *vm, const char *key, const char *value) {
-    nox_push_string(vm, value);
-    nox_set_field(vm, -2, key);
-}
-
-static void setNumber(NoxVM *vm, const char *key, double value) {
-    nox_push_number(vm, value);
-    nox_set_field(vm, -2, key);
-}
 
 // Answers the request with the id at [id] by the value on top of the stack
 // (popped), or by an error when [code] is not 0.
 static void respond(Server *server, int id, int code, const char *error) {
     NoxVM *vm = server->vm;
-    char *result = code == 0 ? encodeTop(server) : NULL;
+    char *result = code == 0 ? encodeTop(&server->channel) : NULL;
     nox_new_map(vm);
     setString(vm, "jsonrpc", "2.0");
     nox_push_value(vm, id);
@@ -884,7 +805,7 @@ static void publish(Server *server, int document) {
     }
     nox_set_field(vm, -2, "diagnostics");
     nox_set_field(vm, -2, "params");
-    char *body = encodeTop(server);
+    char *body = encodeTop(&server->channel);
     sendText(body);
     free(body);
 }
@@ -920,17 +841,6 @@ static void processEvents(Server *server) {
 // of its id (nil for a notification). It answers a request itself.
 typedef void (*Handler)(Server *server, int params, int id);
 
-// The string field [key] of the map at [index], copied, or NULL.
-static char *stringField(NoxVM *vm, int index, const char *key) {
-    char *text = NULL;
-    if (nox_get_field(vm, index, key) == NOX_TYPE_STRING) {
-        size_t length = 0;
-        const char *chars = nox_to_string(vm, -1, &length);
-        text = copyText(chars, length);
-    }
-    nox_pop(vm, 1);
-    return text;
-}
 
 /* Help from documents */
 
@@ -1247,12 +1157,6 @@ static void didSave(Server *server, int params, int id) {
 
 /* Names: where a name is declared, where it is used, renaming it */
 
-// The number field [key] of the map at [index], or -1.
-static int numberField(NoxVM *vm, int index, const char *key) {
-    int number = nox_get_field(vm, index, key) == NOX_TYPE_NUMBER ? (int)nox_to_number(vm, -1) : -1;
-    nox_pop(vm, 1);
-    return number;
-}
 
 // The name at the textDocument and position of the params, or -1.
 static int nameAt(Server *server, int params) {
@@ -1782,49 +1686,13 @@ static const struct {
 
 /* The loop */
 
-static bool startsWithNoCase(const char *text, const char *prefix) {
-    for (; *prefix != '\0'; text++, prefix++) {
-        if (tolower((unsigned char)*text) != tolower((unsigned char)*prefix)) {
-            return false;
-        }
-    }
-    return true;
-}
 
-// The body of the next message, to free; NULL when the input has ended.
-static char *readMessage(void) {
-    long length = -1;
-    char line[512];
-    for (;;) {
-        if (fgets(line, sizeof(line), stdin) == NULL) {
-            return NULL;
-        }
-        if (line[0] == '\r' || line[0] == '\n') {
-            if (length >= 0) {
-                break;
-            }
-            continue;
-        }
-        if (startsWithNoCase(line, "Content-Length:")) {
-            length = strtol(line + 15, NULL, 10);
-        }
-    }
-    char *body = (char *)malloc((size_t)length + 1);
-    if (body == NULL || fread(body, 1, (size_t)length, stdin) != (size_t)length) {
-        free(body);
-        return NULL;
-    }
-    body[length] = '\0';
-    return body;
-}
 
 // Handles one message: decoded, then given to the command of its method.
 static int handle(Server *server, const char *body) {
     NoxVM *vm = server->vm;
     nox_set_top(vm, 0);
-    nox_push_ref(vm, server->decode);
-    nox_push_string(vm, body);
-    if (nox_call(vm, 1) != NOX_OK || !nox_is_map(vm, 1)) {
+    if (!decodeMessage(&server->channel, body)) {
         return -1;  // Not a message: nothing to answer to.
     }
     char *method = stringField(vm, 1, "method");
@@ -1861,11 +1729,6 @@ static void quiet(NoxVM *vm, NoxErrorType type, const char *chunk, int line, con
 }
 
 int runLanguageServer(void) {
-#ifdef _WIN32
-    // The headers end with \r\n, and a byte counted is a byte read.
-    _setmode(_fileno(stdin), _O_BINARY);
-    _setmode(_fileno(stdout), _O_BINARY);
-#endif
     Server server;
     memset(&server, 0, sizeof(server));
     NoxConfig config;
@@ -1889,12 +1752,7 @@ int runLanguageServer(void) {
         readHelp(&server, stdlib);
     }
     free(stdlib);
-    nox_get_module(server.vm, "json");
-    nox_get_field(server.vm, -1, "decode");
-    server.decode = nox_ref(server.vm, -1);
-    nox_get_field(server.vm, -2, "encode");
-    server.encode = nox_ref(server.vm, -1);
-    nox_set_top(server.vm, 0);
+    openChannel(&server.channel, server.vm);
 
     int code = 1;  // The input ended before exit.
     char *body;
@@ -1931,8 +1789,7 @@ int runLanguageServer(void) {
         free(server.helps[i].text);
     }
     free(server.helps);
-    nox_unref(server.vm, server.decode);
-    nox_unref(server.vm, server.encode);
+    closeChannel(&server.channel);
     nox_free(server.vm);
     return code;
 }

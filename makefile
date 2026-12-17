@@ -146,6 +146,7 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit
 	@ python3 tools/test_repl.py ./$(NM)
 	@ python3 tools/test_cli.py ./$(NM)
 	@ python3 tools/test_lsp.py ./$(NM)
+	@ python3 tools/test_dap.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test
@@ -190,6 +191,7 @@ sanitize: clean
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ python3 tools/test_lsp.py ./$(NM)
+	@ python3 tools/test_dap.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test 10
@@ -337,6 +339,7 @@ msan: clean
 	@ python3 tools/test_repl.py ./$(NM)
 	@ python3 tools/test_cli.py ./$(NM)
 	@ python3 tools/test_lsp.py ./$(NM)
+	@ python3 tools/test_dap.py ./$(NM)
 	@ ./$(OBJDIR)/api_test
 	@ ./$(OBJDIR)/unit_test $(TEST_SCRIPTS)
 	@ ./$(OBJDIR)/oom_test 10
@@ -424,6 +427,7 @@ coverage: clean
 	  python3 tools/test_repl.py ./$(NM) && \
 	  python3 tools/test_cli.py ./$(NM) && \
 	  python3 tools/test_lsp.py ./$(NM) && \
+	  python3 tools/test_dap.py ./$(NM) && \
 	  ./$(OBJDIR)/api_test && \
 	  ./$(OBJDIR)/unit_test $(TEST_SCRIPTS) && \
 	  ./$(OBJDIR)/oom_test 10 && \
@@ -469,6 +473,7 @@ single: amalgamation
 	@ python3 tools/test_repl.py $(SINGLE)/$(NM)
 	@ python3 tools/test_cli.py $(SINGLE)/$(NM)
 	@ python3 tools/test_lsp.py $(SINGLE)/$(NM)
+	@ python3 tools/test_dap.py $(SINGLE)/$(NM)
 	@ ./$(SINGLE)/api_test
 	@ ./$(SINGLE)/oom_test
 

@@ -1,5 +1,6 @@
 // The Nox extension: highlighting comes from the grammar; this starts the
-// language server of the nox command (nox --lsp), which does the rest.
+// language server of the nox command (nox --lsp), which does the rest, and
+// has the nox command debug scripts (nox --dap).
 const path = require("path");
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
@@ -18,7 +19,7 @@ function paths(settings, key) {
 // Starts the server with the settings as they are now.
 function start() {
   const settings = vscode.workspace.getConfiguration("nox");
-  const command = settings.get("path") || "nox";
+  const command = noxCommand();
   client = new LanguageClient(
     "nox",
     "Nox",
@@ -41,7 +42,7 @@ function start() {
   );
   return client.start().catch((error) => {
     vscode.window.showWarningMessage(
-      `Nox: could not start "${command} --lsp" (${error.message}). Set nox.path to the nox command, version 0.75.0 or later.`
+      `Nox: could not start "${command} --lsp" (${error.message}). Set nox.path to the nox command, version 0.78.0 or later.`
     );
   });
 }
@@ -52,8 +53,40 @@ function stop() {
   return stopping;
 }
 
+// The nox command of the settings.
+function noxCommand() {
+  return vscode.workspace.getConfiguration("nox").get("path") || "nox";
+}
+
+// Debugging: the nox command is the debug adapter. F5 with no launch.json
+// debugs the script open in the editor.
+const debugging = {
+  createDebugAdapterDescriptor() {
+    return new vscode.DebugAdapterExecutable(noxCommand(), ["--dap"]);
+  },
+  resolveDebugConfiguration(folder, config) {
+    if (!config.type && !config.request && !config.name) {
+      const editor = vscode.window.activeTextEditor;
+      if (editor && editor.document.languageId === "nox") {
+        config.type = "nox";
+        config.name = "Debug this script";
+        config.request = "launch";
+        config.program = "${file}";
+      }
+    }
+    if (!config.program) {
+      return vscode.window.showInformationMessage("Nox: no script to debug.").then(() => undefined);
+    }
+    return config;
+  },
+};
+
 function activate(context) {
   start();
+  context.subscriptions.push(
+    vscode.debug.registerDebugAdapterDescriptorFactory("nox", debugging),
+    vscode.debug.registerDebugConfigurationProvider("nox", debugging)
+  );
   // A changed setting starts the server again with it.
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {

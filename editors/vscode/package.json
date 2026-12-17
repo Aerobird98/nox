@@ -1,8 +1,8 @@
 {
   "name": "nox-language",
   "displayName": "Nox",
-  "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references and rename for the Nox scripting language",
-  "version": "0.5.0",
+  "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename and a debugger for the Nox scripting language",
+  "version": "0.6.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -15,7 +15,8 @@
   },
   "categories": [
     "Programming Languages",
-    "Linters"
+    "Linters",
+    "Debuggers"
   ],
   "contributes": {
     "languages": [
@@ -48,7 +49,7 @@
         "nox.path": {
           "type": "string",
           "default": "nox",
-          "description": "The nox command that serves as the language server (nox --lsp): a name on PATH or a whole path."
+          "description": "The nox command that serves as the language server (nox --lsp) and the debugger (nox --dap): a name on PATH or a whole path."
         },
         "nox.modules": {
           "type": "array",
@@ -75,11 +76,74 @@
           "description": "Folders where the application finds modules written in Nox (relative to the workspace folder, or whole paths), checked like the program's own (for Lucerna: lib)."
         }
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "nox"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "nox",
+        "label": "Nox",
+        "languages": [
+          "nox"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The script to run.",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What the script finds in os.args.",
+                "default": []
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first line.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "nox",
+            "request": "launch",
+            "name": "Debug this script",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Nox: debug a script",
+            "description": "Runs a script in the debugger.",
+            "body": {
+              "type": "nox",
+              "request": "launch",
+              "name": "Debug ${1:script}",
+              "program": "^\"\\${workspaceFolder}/${1:main.nox}\""
+            }
+          }
+        ]
+      }
+    ]
   },
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:nox"
+    "onLanguage:nox",
+    "onDebugResolve:nox",
+    "onDebugDynamicConfigurations:nox"
   ],
   "dependencies": {
     "vscode-languageclient": "^9.0.1"

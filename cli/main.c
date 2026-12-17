@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dap.h"
 #include "host.h"
 #include "line.h"
 #include "lsp.h"
@@ -20,54 +21,6 @@ static char *readFile(const char *path) {
     return source;
 }
 
-// Modules are looked up next to the main script (or in the current directory
-// for the REPL): `import name;` loads `name.nox` from there, and
-// `import folder.name;` loads `folder/name.nox`.
-static char moduleDirectory[4096] = "";
-
-static void setModuleDirectory(const char *scriptPath) {
-    folderOf(scriptPath, moduleDirectory, sizeof(moduleDirectory));
-}
-
-static bool loadModule(NoxVM *vm, const char *name) {
-    char path[NOX_PATH_MAX];
-    char *source = modulePath(moduleDirectory, name, path, sizeof(path)) ? tryReadFile(path) : NULL;
-    if (source == NULL) {
-        return false;
-    }
-
-    nox_push_string(vm, source);
-    free(source);
-    return true;
-}
-
-// What the command ends with after the script [source] has run: the
-// script's own answer if it returned a number from its top level (`return
-// 3;`), otherwise 0, or the code of the kind of failure.
-static int runSource(NoxVM *vm, const char *name, const char *source) {
-    NoxResult result = nox_load(vm, name, source);
-    if (result == NOX_OK) {
-        result = nox_call(vm, 0);
-    }
-    switch (result) {
-        case NOX_SYNTAX_ERROR:
-            return 65;  // EX_DATAERR
-        case NOX_RUNTIME_ERROR:
-            return 70;  // EX_SOFTWARE
-        default:
-            break;
-    }
-    int code = 0;
-    if (nox_is_number(vm, -1)) {
-        double number = nox_to_number(vm, -1);
-        code = number >= 0 && number <= 255 ? (int)number : 1;
-    }
-    nox_pop(vm, 1);
-    return code;
-}
-
-// Runs the script in the file [path], or only checks it and the modules it
-// imports (nox_check), which ends with 65 if anything was found.
 // What is done with a script file: the options that take one.
 typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_DEBUG } FileMode;
 
@@ -93,6 +46,9 @@ static bool readDebugCommand(NoxVM *vm, char *line, size_t size, void *data) {
     return fgets(line, (int)size, stdin) != NULL;
 }
 
+// Runs the script in the file [path] (profiled or in the debugger), or only
+// checks it and the modules it imports (nox_check), which ends with 65 if
+// anything was found.
 static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     char *source = readFile(path);
     char name[256];
@@ -118,17 +74,6 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
     }
     free(source);
     return code;
-}
-
-// Puts what follows the script on the command line into os.args.
-static void setArguments(NoxVM *vm, int count, const char *arguments[]) {
-    nox_get_module(vm, "os");
-    nox_get_field(vm, -1, "args");
-    for (int i = 0; i < count; i++) {
-        nox_push_string(vm, arguments[i]);
-        nox_append(vm, -2);
-    }
-    nox_pop(vm, 2);
 }
 
 /* The REPL */
@@ -779,6 +724,8 @@ static void printUsage(FILE *file, const char *program) {
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
             "                            on standard input and output\n"
+            "  %s --dap                 debug for an editor: the debug adapter protocol\n"
+            "                            on standard input and output\n"
             "  %s -v                    print the version (also --version)\n"
             "  %s -h                    print this (also --help)\n"
             "\n"
@@ -786,7 +733,7 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
@@ -803,6 +750,9 @@ int main(int argc, const char *argv[]) {
         }
         if (strcmp(first, "--lsp") == 0) {
             return runLanguageServer();
+        }
+        if (strcmp(first, "--dap") == 0) {
+            return runDebugAdapter();
         }
         if (strcmp(first, "-h") == 0 || strcmp(first, "--help") == 0) {
             printUsage(stdout, argv[0]);

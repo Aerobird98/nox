@@ -1,6 +1,7 @@
 /* What the nox command gives scripts: the files of their modules and the
-   libraries. Shared by running them (main.c) and by the language server
-   (lsp.c), so a script is checked against what it will run with. */
+   libraries. Shared by running them (main.c), the language server (lsp.c)
+   and the debug adapter (dap.c), so a script is checked and debugged with
+   what it runs with. */
 
 #ifndef nox_cli_host_h
 #define nox_cli_host_h
@@ -31,5 +32,23 @@ void scriptName(const char *path, char *name, size_t size);
 // io and os (the command is the user's own: scripts get files and
 // commands).
 void openLibraries(NoxVM *vm);
+
+// Modules are looked up next to the main script (or in the current folder
+// for code given on the command line): setModuleDirectory names that
+// script, and loadModule is the config's load function that reads them.
+void setModuleDirectory(const char *scriptPath);
+bool loadModule(NoxVM *vm, const char *name);
+// That folder, with its last slash, and the file of the module [name] in it.
+const char *moduleFolder(void);
+bool moduleFile(const char *name, char *out, size_t size);
+
+// Loads and runs [source] as the script [name]: what the command ends
+// with, the number the script returned from its top level (0 without one,
+// 1 out of 0 to 255), or 65 for a syntax error and 70 for an error while
+// running.
+int runSource(NoxVM *vm, const char *name, const char *source);
+
+// Puts the arguments that follow the script into os.args.
+void setArguments(NoxVM *vm, int count, const char *arguments[]);
 
 #endif
