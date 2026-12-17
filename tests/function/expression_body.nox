@@ -1,5 +1,4 @@
 // A body that is one expression, with no semicolon, returns its value.
-import list;
 
 var double = fun(x) { x * 2 };
 print(double(21));  // Expect: 42
@@ -43,5 +42,4 @@ print(f(), f(), f->done(), g(), g());  // Expect: 1 2 true 3 nil
 
 // The value survives the defers and the locals of the function.
 fun closing(x) { x->upper() }
-import string;
 print(closing("up"));  // Expect: UP

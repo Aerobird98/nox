@@ -38,6 +38,11 @@ void sendText(const char *body);
 // number (-1 if none). The setters set a field of the map on top.
 char *stringField(NoxVM *vm, int index, const char *key);
 int numberField(NoxVM *vm, int index, const char *key);
+// The items of the list field [key] of the map at [index] as text, copied
+// (a NULL-ended array, NULL if none), and how many there are in [count];
+// freeStrings lets them go.
+char **stringsField(NoxVM *vm, int index, const char *key, int *count);
+void freeStrings(char **strings, int count);
 void setString(NoxVM *vm, const char *key, const char *value);
 void setNumber(NoxVM *vm, const char *key, double value);
 

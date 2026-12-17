@@ -164,6 +164,23 @@ def main():
     editor.process.stdin.close()
     editor.process.wait(timeout=10)
 
+    # Next over a call that resumes a fiber goes over it, not into it.
+    open(main_path, "w").write('var f = fiber(fun() {\n  var a = 1;\n  yield a;\n});\nf();\nvar b = 2;\n')
+    editor = Editor(nox)
+    editor.request("initialize", dict(adapterID="nox"))
+    editor.request("launch", dict(program=main_path, stopOnEntry=True))
+    editor.request("configurationDone")
+    editor.until("stopped")
+    lines = []
+    for _ in range(2):
+        editor.request("next", dict(threadId=1))
+        editor.until("stopped")
+        lines.append(editor.request("stackTrace", dict(threadId=1))["body"]["stackFrames"][0]["line"])
+    check("next over a fiber", lines == [5, 6])
+    editor.request("disconnect")
+    editor.process.stdin.close()
+    editor.process.wait(timeout=10)
+
     # Without the filter, an error does not stop it; a caught one never does.
     open(main_path, "w").write('try { error("caught"); } else { }\nerror("broken");\n')
     editor = Editor(nox)

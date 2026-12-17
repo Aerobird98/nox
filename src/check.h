@@ -28,8 +28,9 @@ bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, vo
 void noxCheckWarn(VM *vm, CheckPlace place, const char *format, ...);
 // The script imports the module [path] at [line]: gives the number the
 // check knows the module by. [topLevel] says the import runs as soon as
-// the script does, not later in a function.
-int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel);
+// the script does, not later in a function; [global] is the slot of the
+// global variable it binds, or -1 for a local one.
+int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel, int global);
 // Where the check keeps which module the global variable in [slot] was
 // bound to by an import: a number of noxCheckImport, or -1.
 int *noxCheckGlobalImport(VM *vm, int slot);

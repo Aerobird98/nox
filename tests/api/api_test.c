@@ -1538,6 +1538,13 @@ static void testCheck(void) {
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
     nox_free(vm);
 
+    // An import of the top level is unused only if no script uses it.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main", "import string;\nimport math as m;\nimport json as _json;\nprint(m.pi);\n"));
+    CHECK(strstr(errors, "[warning main:1] 'string' is never used.") != NULL);
+    CHECK(strstr(errors, "'m'") == NULL && strstr(errors, "_json") == NULL);
+    nox_free(vm);
+
     // Syntax errors are reported as such, in a module too; a module that
     // could not be compiled is not asked for names.
     vm = newCheckVM();
@@ -2179,6 +2186,8 @@ static void testFormat(void) {
                 "{\n"
                 "  // Inside.\n"
                 "}\n");
+    // Windows line ends stay.
+    checkFormat(vm, "var a=1;\r\n\r\n\r\nprint( a ); // A.\r\n", "var a = 1;\r\n\r\nprint(a);  // A.\r\n");
     // A source that is no tokens is not formatted.
     CHECK(!nox_format(vm, "print(\"no end);"));
     const char *message = nox_to_string(vm, -1, NULL);

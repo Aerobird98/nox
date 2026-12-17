@@ -160,6 +160,35 @@ char *stringField(NoxVM *vm, int index, const char *key) {
     return text;
 }
 
+char **stringsField(NoxVM *vm, int index, const char *key, int *count) {
+    *count = 0;
+    char **strings = NULL;
+    if (nox_get_field(vm, index, key) == NOX_TYPE_LIST) {
+        int length = (int)nox_len(vm, -1);
+        strings = (char **)calloc((size_t)length + 1, sizeof(char *));
+        if (strings == NULL) {
+            outOfMemory();
+        }
+        for (int i = 0; i < length; i++) {
+            nox_push_number(vm, i);
+            nox_get_index(vm, -2);
+            size_t size = 0;
+            const char *text = nox_stringify(vm, -1, &size);
+            strings[(*count)++] = copyText(text, size);
+            nox_pop(vm, 2);  // The item and its text.
+        }
+    }
+    nox_pop(vm, 1);
+    return strings;
+}
+
+void freeStrings(char **strings, int count) {
+    for (int i = 0; i < count; i++) {
+        free(strings[i]);
+    }
+    free(strings);
+}
+
 int numberField(NoxVM *vm, int index, const char *key) {
     int number = nox_get_field(vm, index, key) == NOX_TYPE_NUMBER ? (int)nox_to_number(vm, -1) : -1;
     nox_pop(vm, 1);

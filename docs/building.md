@@ -121,7 +121,7 @@ line 7 in 'main': Unreachable code after 'return'.
 - A name read from a module that does not have it. For a module of the program, that is a key missing from the map it returns, when it returns one written out (`return [area = area, sides = 4];`) and nothing assigns the name to it; for a built-in module, a name it does not hold.
 - A global variable that nothing declares, the built-in names and the globals of the host aside.
 - A module that cannot be found, and modules that import each other, at their top level, in a circle.
-- A local variable, function, class or import that nothing uses. A parameter, a loop variable and a name that starts with an underscore (`_unused`) are never reported. The top level of the main script is global, so its names are not either: another script may use them.
+- A local variable, function, class or import that nothing uses. A parameter, a loop variable and a name that starts with an underscore (`_unused`) are never reported. The top level of the main script is global, so its names are not either: another script may use them. An import there is, when no script of the program uses it.
 - Code after a `return`, `break` or `continue` in the same block.
 
 It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a build. An application with modules of its own (a game engine, say) checks with `nox_check` from C, after it has registered them.
@@ -134,6 +134,7 @@ It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a
 - One space or none between tokens by what they are: none after `(`, `[`, `.`, `->` and a prefix `-`, `!`, `#` or `~`, or before `)`, `]`, `,` and `;`, or between a name and the paren of its call or the bracket of its index; one around a binary operator and inside braces (`{ x }`). Around a `:` it stays as written.
 - Comments stay where they were. Those at the ends of lines that follow each other are lined up two spaces after the longest code, with a comment line that goes on with one.
 - At most one empty line in a row, none at the start or the end, and no space at the end of a line.
+- Lines end as the file's first line does: `\r\n` stays `\r\n` (a file of Windows), so formatting changes no line of a checkout that converts line ends.
 
 The line breaks stay as they were: it never joins or splits lines. It works on tokens, so it formats a script with a mistake the compiler would stop at too, and checks that the result has the same tokens as the source. It ends with 65 if a file cannot be read as tokens (an unterminated string). The language server formats the same way (Format Document in VS Code), and an application formats with `nox_format`.
 

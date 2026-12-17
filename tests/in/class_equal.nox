@@ -1,5 +1,4 @@
 // `in` and list.find find an object by the `==` of its class.
-import list;
 
 class Point {
   var x, y;

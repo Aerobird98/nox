@@ -1,5 +1,4 @@
 // A comma may follow the last parameter and the last argument.
-import list;
 fun add(
   a,
   b,

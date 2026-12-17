@@ -557,6 +557,16 @@ static int declarationOf(Server *server, int name) {
     return found->declDocument >= 0 ? nameNumbered(server, found->declDocument, found->declOffset) : -1;
 }
 
+// What a name stands for: its declaration, and for a key `area = area` of
+// a map a module returns, the name its value is. -1 for none.
+static int meaningOf(Server *server, int name) {
+    int declaration = declarationOf(server, name);
+    if (declaration >= 0 && server->names[declaration].value >= 0) {
+        declaration = server->names[declaration].value;
+    }
+    return declaration;
+}
+
 // In file order, each once: a module of two programs is told twice. Then
 // the keys `area = area` learn the name their value is.
 static void sortNames(Server *server) {
@@ -1035,36 +1045,6 @@ static void readHelp(Server *server, const char *document) {
     }
 }
 
-// The strings of the list field [key] of the map at [index], copied, and
-// how many there are in [count].
-static char **stringsField(NoxVM *vm, int index, const char *key, int *count) {
-    *count = 0;
-    char **strings = NULL;
-    if (nox_get_field(vm, index, key) == NOX_TYPE_LIST) {
-        int length = nox_len(vm, -1);
-        strings = (char **)calloc((size_t)length + 1, sizeof(char *));
-        for (int i = 0; i < length && strings != NULL; i++) {
-            nox_push_number(vm, i);
-            nox_get_index(vm, -2);
-            if (nox_is_string(vm, -1)) {
-                size_t size = 0;
-                const char *text = nox_to_string(vm, -1, &size);
-                strings[(*count)++] = copyText(text, size);
-            }
-            nox_pop(vm, 1);
-        }
-    }
-    nox_pop(vm, 1);
-    return strings;
-}
-
-static void freeStrings(char **strings, int count) {
-    for (int i = 0; i < count; i++) {
-        free(strings[i]);
-    }
-    free(strings);
-}
-
 // What a name is to the editor's colours (semanticTokens): the legend's
 // types and modifiers, in initialize's order.
 enum { TOKEN_NAMESPACE, TOKEN_CLASS, TOKEN_FUNCTION, TOKEN_PARAMETER, TOKEN_VARIABLE, TOKEN_PROPERTY };
@@ -1296,15 +1276,20 @@ static void pushLocation(Server *server, int document, int line, int start, int 
     nox_set_field(vm, -2, "range");
 }
 
-// textDocument/definition: where the name is declared; for the name of an
-// import (or its path), the module's file.
+// textDocument/definition: where the name is declared (for a module's
+// `ui.arrange`, its `fun arrange`, not the key the module returns it by);
+// for the name of an import (or its path), the module's file.
 static void definition(Server *server, int params, int id) {
     int found = nameAt(server, params);
     Name *name = found >= 0 ? &server->names[found] : NULL;
+    int meaning = found >= 0 ? meaningOf(server, found) : -1;
     if (name == NULL) {
         nox_push_nil(server->vm);
     } else if (name->module >= 0 && (isDeclaration(name) || name->declDocument < 0)) {
         pushLocation(server, name->module, 0, 0, 0);
+    } else if (meaning >= 0) {
+        Name *value = &server->names[meaning];
+        pushLocation(server, value->document, value->line, value->start, value->end);
     } else if (name->declDocument >= 0) {
         pushLocation(server, name->declDocument, name->declLine, name->declStart, name->declEnd);
     } else {
@@ -1516,10 +1501,7 @@ static int nameHolding(Server *server, int document, int offset) {
 // The declaration whose help a name shows: what it stands for, and for a
 // key `area = area`, the name its value is. -1 for none.
 static int helpingDeclaration(Server *server, int name) {
-    int declaration = declarationOf(server, name);
-    if (declaration >= 0 && server->names[declaration].value >= 0) {
-        declaration = server->names[declaration].value;
-    }
+    int declaration = meaningOf(server, name);
     return declaration >= 0 && server->names[declaration].help != NULL ? declaration : -1;
 }
 
@@ -2362,20 +2344,29 @@ static void addFix(Server *server, const Finding *finding, const char *title, bo
     nox_pop(vm, 1);
 }
 
-// The bytes [from, to) a fix takes away to drop the declaration `var x;` or
-// `var x = value;` whose name is at [name] of [text], with its line when
-// it is alone there. False when it is not one so plain: a declaration of
-// several names, or a value with a function, a string or a comment in it.
+// The bytes [from, to) a fix takes away to drop the declaration `var x;`,
+// `var x = value;` or `import x;` whose name is at [name] of [text], with
+// its line when it is alone there. False when it is not one so plain: a
+// declaration of several names, or a value with a function, a string or a
+// comment in it.
 static bool plainDeclaration(const char *text, int name, int length, int *from, int *to) {
     int start = name;
     while (start > 0 && (text[start - 1] == ' ' || text[start - 1] == '\t')) {
         start--;
     }
-    if (start < 4 || (strncmp(text + start - 3, "var", 3) != 0 && strncmp(text + start - 3, "def", 3) != 0) ||
-        start == name || isNameChar(text[start - 4])) {
+    static const char *const keywords[] = {"var", "def", "import"};
+    int keyword = 0;
+    for (int i = 0; i < 3 && keyword == 0 && start < name; i++) {
+        int size = (int)strlen(keywords[i]);
+        if (start >= size && strncmp(text + start - size, keywords[i], (size_t)size) == 0 &&
+            (start == size || !isNameChar(text[start - size - 1]))) {
+            keyword = size;
+        }
+    }
+    if (keyword == 0) {
         return false;
     }
-    start -= 3;
+    start -= keyword;
     int end = name + length;
     int depth = 0;
     while (text[end] != '\0' && (text[end] != ';' || depth > 0)) {

@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename, a debugger and a test runner for the Nox scripting language",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -132,6 +132,14 @@
                 "type": "string",
                 "description": "A test of the program to debug alone: the program runs, then the function of that name (the Testing view's Debug Test sets it).",
                 "default": ""
+              },
+              "libraries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Folders where the runtime finds modules written in Nox, so breakpoints there are known (default: nox.libraries).",
+                "default": []
               },
               "runtime": {
                 "type": "string",

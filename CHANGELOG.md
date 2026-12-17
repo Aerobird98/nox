@@ -5,6 +5,17 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.93.0 (2026-12-17)
+
+From trying the tools out on a game (Lucerna's Avernus) on Windows:
+
+- Fix: `nox --dap` knew no breakpoint in a module of the application's libraries (Lucerna's `lib/turn.nox`): it showed it set but never stopped there. A launch names those folders in `"libraries"`, which the VS Code extension (0.13.0) fills from `nox.libraries`; the stack shows their files too.
+- Fix: Step Over (`next`) over a call that resumes a fiber stopped inside the fiber; the debugger counts the functions of the fibers waiting for it as well.
+- `nox -c` and the language server report an import of the top level that no script of the program uses, and the light bulb takes it away with its line.
+- Go to Definition on a module's name (`ui.arrange`) goes to its declaration (`fun arrange`), not to the key the module returns it by.
+- The formatter keeps Windows line ends (`\r\n`): lines end as the file's first line does.
+- The six tests that imported a module they did not use no longer do.
+
 ## 0.92.1 (2026-12-17)
 
 - Fix: the formatter put a space between a field named by a keyword and its call or index (`debug.break ()`, `set->in (1)`); three tests had been written so.
