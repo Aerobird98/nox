@@ -54,6 +54,12 @@ function stop() {
   return stopping;
 }
 
+// What runs the tests: nox.testCommand, an application that embeds Nox and
+// serves --test with its own modules (lucerna), else the nox command.
+function testCommand() {
+  return vscode.workspace.getConfiguration("nox").get("testCommand") || noxCommand();
+}
+
 // The nox command of the settings.
 function noxCommand() {
   return vscode.workspace.getConfiguration("nox").get("path") || "nox";
@@ -86,7 +92,7 @@ const debugging = {
 
 // Tests, in the Testing view: the functions named test... of the files
 // named *_test.nox. Which they are is asked of the language server's
-// outline; nox -t runs them and says how each went (see runTests).
+// outline; nox --test runs them and says how each went (see runTests).
 const TEST_FILES = "**/*_test.nox";
 
 function testing(context) {
@@ -152,10 +158,10 @@ function testing(context) {
   );
 }
 
-// Runs nox -t on [arg] and tells [run] how each of [tests] went from what
-// it prints: a line "ok   FILE:LINE NAME" or "FAIL FILE:LINE NAME" for each
-// test, the error of a failure under it indented by four spaces; the rest
-// is what the tests printed.
+// Runs the tests of [arg] (testCommand --test) and tells [run] how each of
+// [tests] went from what it prints: a line "ok   FILE:LINE NAME" or
+// "FAIL FILE:LINE NAME" for each test, the error of a failure under it
+// indented by four spaces; the rest is what the tests printed.
 function runTests(run, file, tests, arg, token) {
   return new Promise((resolve) => {
     const byName = new Map(tests.map((test) => [test.label, test]));
@@ -198,7 +204,8 @@ function runTests(run, file, tests, arg, token) {
         run.appendOutput(line + "\r\n");
       }
     };
-    const child = spawn(noxCommand(), ["-t", arg], { cwd: path.dirname(file.uri.fsPath) });
+    const command = testCommand();
+    const child = spawn(command, ["--test", arg], { cwd: path.dirname(file.uri.fsPath) });
     token.onCancellationRequested(() => child.kill());
     child.stdout.on("data", (data) => {
       const lines = (rest + data.toString()).split(/\r?\n/);
@@ -207,7 +214,7 @@ function runTests(run, file, tests, arg, token) {
     });
     child.stderr.on("data", (data) => run.appendOutput(data.toString().replace(/\r?\n/g, "\r\n")));
     child.on("error", (error) => {
-      tests.forEach((test) => run.errored(test, new vscode.TestMessage(`Could not start "${noxCommand()} -t" (${error.message}). Set nox.path to the nox command, 0.87.0 or later.`)));
+      tests.forEach((test) => run.errored(test, new vscode.TestMessage(`Could not start "${command} --test" (${error.message}). Set nox.path to the nox command, 0.87.0 or later, or nox.testCommand.`)));
       resolve();
     });
     child.on("close", () => {

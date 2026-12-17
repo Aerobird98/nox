@@ -128,8 +128,29 @@ static const char *splitName(const char *path, char *file, size_t size) {
     return only;
 }
 
+// The nox command's VMs: the libraries, and modules beside the file.
+static NoxVM *openVM(const char *file, NoxErrorFn error, void *data) {
+    (void)data;
+    NoxConfig config;
+    nox_init_config(&config);
+    config.load = loadModule;
+    config.error = error;
+    NoxVM *vm = nox_new(&config);
+    if (vm != NULL) {
+        openLibraries(vm);
+        setArguments(vm, 0, NULL);
+        setModuleDirectory(file);
+    }
+    return vm;
+}
+
+static void closeVM(NoxVM *vm, void *data) {
+    (void)data;
+    nox_free(vm);
+}
+
 // Runs the tests of one file; counts them in [passed] and [failed].
-static int testFile(const char *path, int *passed, int *failed) {
+static int testFile(const TestRunner *runner, const char *path, int *passed, int *failed) {
     char file[NOX_PATH_MAX];
     const char *only = splitName(path, file, sizeof(file));
     char *source = tryReadFile(file);
@@ -137,19 +158,12 @@ static int testFile(const char *path, int *passed, int *failed) {
         fprintf(stderr, "Could not open file '%s'.\n", file);
         return 74;  // EX_IOERR
     }
-    NoxConfig config;
-    nox_init_config(&config);
-    config.load = loadModule;
-    config.error = keepError;
-    NoxVM *vm = nox_new(&config);
+    NoxVM *vm = runner->open(file, keepError, runner->data);
     if (vm == NULL) {
         free(source);
         fprintf(stderr, "Not enough memory to create the VM.\n");
         return 70;  // EX_SOFTWARE
     }
-    openLibraries(vm);
-    setArguments(vm, 0, NULL);
-    setModuleDirectory(file);
     char name[256];
     scriptName(file, name, sizeof(name));
 
@@ -202,15 +216,16 @@ static int testFile(const char *path, int *passed, int *failed) {
         free(tests.tests);
     }
     fflush(stdout);
-    nox_free(vm);
+    runner->close(vm, runner->data);
     free(source);
     return status;
 }
 
-int runTests(const char *const *paths, int count) {
+int runTests(const TestRunner *runner, const char *const *paths, int count) {
+    static const TestRunner own = {openVM, closeVM, NULL};
     int status = 0, passed = 0, failed = 0;
     for (int i = 0; i < count; i++) {
-        int fileStatus = testFile(paths[i], &passed, &failed);
+        int fileStatus = testFile(runner != NULL ? runner : &own, paths[i], &passed, &failed);
         if (status == 0) {
             status = fileStatus;
         }
