@@ -1,6 +1,7 @@
 // The Nox extension: highlighting comes from the grammar; this starts the
 // language server of the nox command (nox --lsp), which does the rest, and
-// has the nox command debug scripts (nox --dap).
+// has the nox command debug scripts (nox --dap) and run tests (nox -t).
+const { spawn } = require("child_process");
 const path = require("path");
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
@@ -83,8 +84,146 @@ const debugging = {
   },
 };
 
+// Tests, in the Testing view: the functions named test... of the files
+// named *_test.nox. Which they are is asked of the language server's
+// outline; nox -t runs them and says how each went (see runTests).
+const TEST_FILES = "**/*_test.nox";
+
+function testing(context) {
+  const controller = vscode.tests.createTestController("nox", "Nox");
+  context.subscriptions.push(controller);
+
+  // The item of a file, with an item for each of its tests.
+  async function discover(uri) {
+    let file = controller.items.get(uri.toString());
+    if (!file) {
+      file = controller.createTestItem(uri.toString(), path.basename(uri.fsPath), uri);
+      controller.items.add(file);
+    }
+    const symbols = (await vscode.commands.executeCommand("vscode.executeDocumentSymbolProvider", uri)) || [];
+    const tests = symbols
+      .filter((symbol) => symbol.kind === vscode.SymbolKind.Function && /^test/.test(symbol.name))
+      .map((symbol) => {
+        const test = controller.createTestItem(`${uri.toString()}:${symbol.name}`, symbol.name, uri);
+        test.range = symbol.range;
+        return test;
+      });
+    file.children.replace(tests);
+    return file;
+  }
+
+  controller.resolveHandler = async (item) => {
+    if (item) {
+      return;
+    }
+    for (const uri of await vscode.workspace.findFiles(TEST_FILES, "**/node_modules/**")) {
+      await discover(uri);
+    }
+  };
+  const watcher = vscode.workspace.createFileSystemWatcher(TEST_FILES);
+  watcher.onDidCreate(discover);
+  watcher.onDidChange(discover);
+  watcher.onDidDelete((uri) => controller.items.delete(uri.toString()));
+  context.subscriptions.push(watcher);
+
+  controller.createRunProfile(
+    "Run",
+    vscode.TestRunProfileKind.Run,
+    async (request, token) => {
+      const run = controller.createTestRun(request);
+      const asked = request.include || [];
+      if (asked.length === 0) {
+        controller.items.forEach((file) => asked.push(file));
+      }
+      for (const item of asked) {
+        if (token.isCancellationRequested) {
+          break;
+        }
+        const file = item.parent ? item.parent : await discover(item.uri);
+        const tests = item.parent ? [item] : [];
+        file.children.forEach((test) => item.parent || tests.push(test));
+        tests.forEach((test) => run.started(test));
+        const arg = item.parent ? `${item.uri.fsPath}:${item.label}` : item.uri.fsPath;
+        await runTests(run, file, tests, arg, token);
+      }
+      run.end();
+    },
+    true
+  );
+}
+
+// Runs nox -t on [arg] and tells [run] how each of [tests] went from what
+// it prints: a line "ok   FILE:LINE NAME" or "FAIL FILE:LINE NAME" for each
+// test, the error of a failure under it indented by four spaces; the rest
+// is what the tests printed.
+function runTests(run, file, tests, arg, token) {
+  return new Promise((resolve) => {
+    const byName = new Map(tests.map((test) => [test.label, test]));
+    const told = new Set();
+    let failing = null;
+    let rest = "";
+    const finishFailure = () => {
+      if (failing) {
+        const message = new vscode.TestMessage(failing.text.join("\n"));
+        message.location = new vscode.Location(file.uri, new vscode.Position(failing.line - 1, 0));
+        // A script that fails before its tests fails them all.
+        const failed = failing.test === file ? tests.filter((test) => !told.has(test)) : [failing.test];
+        failed.forEach((test) => {
+          told.add(test);
+          run.failed(test, message);
+        });
+        failing = null;
+      }
+    };
+    const readLine = (line) => {
+      const result = /^(ok  |FAIL) (.*):(\d+)(?: (\w+))?$/.exec(line);
+      if (failing && line.startsWith("    ")) {
+        failing.text.push(line.slice(4));
+        return;
+      }
+      finishFailure();
+      if (result) {
+        const test = result[4] ? byName.get(result[4]) : file;
+        if (test) {
+          told.add(test);
+          if (result[1] === "ok  ") {
+            run.passed(test);
+          } else {
+            failing = { test, line: Number(result[3]), text: [] };
+          }
+          return;
+        }
+      }
+      if (!/^\d+ passed, \d+ failed$/.test(line)) {
+        run.appendOutput(line + "\r\n");
+      }
+    };
+    const child = spawn(noxCommand(), ["-t", arg], { cwd: path.dirname(file.uri.fsPath) });
+    token.onCancellationRequested(() => child.kill());
+    child.stdout.on("data", (data) => {
+      const lines = (rest + data.toString()).split(/\r?\n/);
+      rest = lines.pop();
+      lines.forEach(readLine);
+    });
+    child.stderr.on("data", (data) => run.appendOutput(data.toString().replace(/\r?\n/g, "\r\n")));
+    child.on("error", (error) => {
+      tests.forEach((test) => run.errored(test, new vscode.TestMessage(`Could not start "${noxCommand()} -t" (${error.message}). Set nox.path to the nox command, 0.87.0 or later.`)));
+      resolve();
+    });
+    child.on("close", () => {
+      if (rest) {
+        readLine(rest);
+      }
+      finishFailure();
+      tests.filter((test) => !told.has(test)).forEach((test) => run.skipped(test));
+      resolve();
+    });
+  });
+}
+
 function activate(context) {
   start();
+  testing(context);
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory("nox", debugging),
     vscode.debug.registerDebugConfigurationProvider("nox", debugging)

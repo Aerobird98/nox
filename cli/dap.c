@@ -400,6 +400,8 @@ static void initialize(Adapter *adapter, int request, int arguments) {
     nox_set_field(vm, -2, "supportsHitConditionalBreakpoints");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "supportsLogPoints");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "supportsSetVariable");
     nox_new_list(vm);
     nox_new_map(vm);
     setString(vm, "filter", "uncaught");
@@ -712,6 +714,77 @@ static void variables(Adapter *adapter, int request, int arguments) {
     respond(adapter, request, NULL);
 }
 
+// Pops the value on top of the script's stack into variable [name] of what
+// [reference] shows: a function's locals, or a list's or map's items.
+static bool storeVariable(Adapter *adapter, int reference, const char *name) {
+    NoxVM *script = adapter->script;
+    if (reference > 0 && reference < VALUES) {
+        for (int i = 0;; i++) {
+            const char *local = nox_get_local(script, reference - 1, i);
+            if (local == NULL) {
+                break;
+            }
+            bool found = strcmp(local, name) == 0;
+            nox_pop(script, 1);
+            if (found) {
+                return nox_set_local(script, reference - 1, i);
+            }
+        }
+    } else if (reference >= VALUES && reference - VALUES < adapter->valueCount) {
+        int base = nox_get_top(script) - 1;
+        nox_push_ref(script, adapter->values[reference - VALUES]);
+        if (nox_is_list(script, -1) && name[0] == '[') {
+            nox_push_number(script, atoi(name + 1));
+        } else if (nox_is_map(script, -1) && name[0] != '[') {
+            nox_push_string(script, name);
+        } else {
+            nox_set_top(script, base);
+            return false;
+        }
+        nox_push_value(script, base + 1);  // The value.
+        bool stored = nox_set_index(script, base + 2);
+        nox_set_top(script, base);
+        return stored;
+    }
+    nox_pop(script, 1);
+    return false;
+}
+
+// setVariable: a variable shown gets the value of a watch expression
+// typed for it (`12`, `"goblin"`, `hp * 2`).
+static void setVariable(Adapter *adapter, int request, int arguments) {
+    NoxVM *vm = adapter->channel.vm;
+    int reference = numberField(vm, arguments, "variablesReference");
+    char *name = stringField(vm, arguments, "name");
+    char *value = stringField(vm, arguments, "value");
+    int level = reference > 0 && reference < VALUES ? reference - 1 : 0;
+    if (name == NULL || value == NULL || adapter->script == NULL || !adapter->stopped) {
+        nox_push_nil(vm);
+        respond(adapter, request, "Not stopped");
+    } else if (!nox_debug_watch(adapter->script, level, value)) {
+        char why[128];
+        snprintf(why, sizeof(why), "%s", nox_to_string(adapter->script, -1, NULL));
+        nox_pop(adapter->script, 1);
+        nox_push_nil(vm);
+        respond(adapter, request, why);
+    } else {
+        nox_push_value(adapter->script, -1);  // One to keep, one to show.
+        if (!storeVariable(adapter, reference, name)) {
+            nox_pop(adapter->script, 1);
+            nox_push_nil(vm);
+            respond(adapter, request, "That cannot be set");
+        } else {
+            nox_new_map(vm);
+            setNumber(vm, "variablesReference", referenceOf(adapter));
+            pushShown(adapter);
+            nox_set_field(vm, -2, "value");
+            respond(adapter, request, NULL);
+        }
+    }
+    free(name);
+    free(value);
+}
+
 // A watch or the pointer resting on a name shows a watch expression
 // (nox_debug_watch: hero.hp, items[2], #list). In the debug console, a
 // line is a command of the debugger (help lists them), its answer shown
@@ -818,6 +891,7 @@ static const struct {
     {"scopes", scopes},
     {"variables", variables},
     {"evaluate", evaluate},
+    {"setVariable", setVariable},
     {"continue", continueRequest},
     {"next", nextRequest},
     {"stepIn", stepIn},

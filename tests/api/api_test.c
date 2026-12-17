@@ -2210,6 +2210,31 @@ static void testOutline(void) {
     nox_free(vm);
 }
 
+static char bracketed[256];
+
+static void tellBracket(NoxVM *vm, int open, int close, void *data) {
+    (void)vm, (void)data;
+    size_t used = strlen(bracketed);
+    snprintf(bracketed + used, sizeof(bracketed) - used, "%d-%d;", open, close);
+}
+
+// The brackets, as each closes; none in strings or comments.
+static void testBrackets(void) {
+    NoxVM *vm = newTestVM();
+    bracketed[0] = '\0';
+    CHECK(nox_brackets(vm, "fun f(a) {\n  // }\n  print([a, \"(\"]);\n}\n", tellBracket, NULL));
+    CHECK(strcmp(bracketed, "5-7;26-33;25-34;9-37;") == 0);
+    if (strcmp(bracketed, "5-7;26-33;25-34;9-37;") != 0) fprintf(stderr, "bracketed: %s\n", bracketed);
+    bracketed[0] = '\0';
+    CHECK(nox_brackets(vm, "f(( {]) }", tellBracket, NULL));
+    CHECK(strcmp(bracketed, "2-6;") == 0);
+    bracketed[0] = '\0';
+    CHECK(!nox_brackets(vm, "f(1)\nprint(\"no end);", tellBracket, NULL));
+    CHECK(strcmp(bracketed, "1-3;") == 0);
+    CHECK(nox_get_top(vm) == 0);
+    nox_free(vm);
+}
+
 static char said[256];
 
 static void sayElsewhere(NoxVM *vm, const char *text, void *data) {
@@ -2921,6 +2946,7 @@ int main(void) {
     testProfile();
     testFormat();
     testOutline();
+    testBrackets();
     testDebugger();
     testStringViews();
     testStringKeys();

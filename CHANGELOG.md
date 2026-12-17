@@ -5,6 +5,17 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.87.0 (2026-12-17)
+
+- `nox -t` (`--test`) runs tests: the top-level functions named `test...` of the scripts given, each file in a VM of its own; `FILE:NAME` runs one. A line for each test, `ok` or `FAIL` with the file, line and name, the error of a failure under it.
+- The VS Code extension (0.8.0) lists the tests of `*_test.nox` files in the Testing view and runs them with `nox -t`.
+
+## 0.86.0 (2026-12-17)
+
+- `nox --lsp` folds blocks, lists, calls and runs of `//` comments (`textDocument/foldingRange`), and finds declarations in every `.nox` file it knows (`workspace/symbol`, Ctrl+T in VS Code).
+- `nox --dap` sets a variable while the script is stopped (`setVariable`): a local, a list item or a map key, to a value written as a watch.
+- `nox_brackets` tells each pair of brackets of a script, read as tokens.
+
 ## 0.85.0 (2026-12-17)
 
 - Breakpoints with conditions, hit counts and log messages: `break 12 after 10 every 2 if hero.hp < 5 log hp is {hero.hp}` in the debugger, and a breakpoint's condition, hit count (`10`, `% 3`) and log message (a logpoint, which prints and goes on) in the editor

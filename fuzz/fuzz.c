@@ -67,6 +67,15 @@ static void ignoreSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *da
     (void)vm, (void)symbol, (void)index, (void)data;
 }
 
+// Every pair of brackets is an opening and its own closing one, in order.
+static void checkBracket(NoxVM *vm, int open, int close, void *data) {
+    const char *source = (const char *)data;
+    (void)vm;
+    if (open < 0 || close <= open) abort();
+    char a = source[open], b = source[close];
+    if (!((a == '{' && b == '}') || (a == '[' && b == ']') || (a == '(' && b == ')'))) abort();
+}
+
 // The formatter keeps the tokens (it refuses only what is no tokens) and
 // leaves what it wrote as it is.
 static void checkFormat(NoxVM *vm, const char *source) {
@@ -109,6 +118,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         }
         checkFormat(vm, source);
         nox_outline(vm, source, ignoreSymbol, NULL);
+        nox_brackets(vm, source, checkBracket, (void *)source);
         nox_eval(vm, "fuzz", source);
         nox_free(vm);
     }

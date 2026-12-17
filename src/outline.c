@@ -1,7 +1,8 @@
 /* The outline of a script (nox_outline): its declarations at the top level
-   and in its classes, for an editor's outline and its "go to symbol". It
-   reads the pieces of the lexer (noxLexPiece), as the formatter does, so a
-   script the compiler would stop at has an outline too.
+   and in its classes, for an editor's outline and its "go to symbol"; and
+   its pairs of brackets (nox_brackets), for folding. Both read the pieces
+   of the lexer (noxLexPiece), as the formatter does, so a script the
+   compiler would stop at has them too.
 */
 
 #include <string.h>
@@ -189,5 +190,51 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
     }
     noxRawReallocate(vm, outline.symbols, 0);
     noxRawReallocate(vm, outline.open, 0);
+    return ok;
+}
+
+bool nox_brackets(NoxVM *vm, const char *source, NoxBracketFn fn, void *data) {
+    Lexer lexer;
+    noxInitLexer(&lexer, source);
+    int *open = NULL;  // The bytes of the brackets still open.
+    int depth = 0;
+    int capacity = 0;
+    bool ok = true;
+    for (;;) {
+        Piece piece;
+        Token error;
+        if (!noxLexPiece(&lexer, &piece, &error)) {
+            ok = false;
+            break;
+        }
+        int offset = (int)(piece.start - source);
+        if (piece.type == TOKEN_EOF) {
+            break;
+        } else if (piece.type == TOKEN_LEFT_BRACE || piece.type == TOKEN_LEFT_BRACKET || piece.type == TOKEN_LEFT_PAREN) {
+            if (depth == capacity) {
+                int grown = capacity < 16 ? 16 : capacity * 2;
+                int *more = (int *)noxRawReallocate(vm, open, sizeof(int) * (size_t)grown);
+                if (more == NULL) {
+                    ok = false;
+                    break;
+                }
+                open = more;
+                capacity = grown;
+            }
+            open[depth++] = offset;
+        } else if ((piece.type == TOKEN_RIGHT_BRACE || piece.type == TOKEN_RIGHT_BRACKET || piece.type == TOKEN_RIGHT_PAREN) &&
+                   depth > 0) {
+            // A closing bracket closes the nearest open one of its kind; those
+            // opened after it were never closed (the script has a mistake).
+            char opening = source[offset] == '}' ? '{' : source[offset] == ']' ? '[' : '(';
+            int at = depth - 1;
+            while (at >= 0 && source[open[at]] != opening) at--;
+            if (at >= 0) {
+                depth = at;
+                fn(vm, open[depth], offset, data);
+            }
+        }
+    }
+    noxRawReallocate(vm, open, 0);
     return ok;
 }

@@ -209,6 +209,10 @@ def main():
           [("a", False), ("e", False)])
     hovered = editor.request("evaluate", dict(expression="items", frameId=0, context="hover"))["body"]
     check("a hovered list can be looked into", hovered["variablesReference"] > 0)
+    answer = editor.request("setVariable", dict(variablesReference=scope["variablesReference"], name="items", value="#items + 40"))
+    check("a local is set", answer["success"] and answer["body"]["value"] == "42")
+    check("a list's item is set", editor.request("setVariable", dict(
+        variablesReference=hovered["variablesReference"], name="[0]", value="\"one\""))["body"]["value"] == "one")
     editor.request("disconnect")
     editor.process.stdin.close()
     editor.process.wait(timeout=10)
@@ -228,6 +232,12 @@ def main():
     check("a condition stops where it is true", watched.get("result") == "8")
     check("a watch that cannot be worked out says why", "No variable 'nobody'" in
           editor.request("evaluate", dict(expression="nobody + 1", frameId=0, context="watch")).get("message", ""))
+    hero = editor.request("evaluate", dict(expression="hero", frameId=0, context="watch"))["body"]
+    answer = editor.request("setVariable", dict(variablesReference=hero["variablesReference"], name="hp", value="hero.hp + 100"))
+    check("a map's item is set", answer["success"] and answer["body"]["value"] == "104")
+    check("a value that cannot be worked out is refused", not editor.request("setVariable", dict(
+        variablesReference=hero["variablesReference"], name="hp", value="nobody"))["success"])
+    check("the value set is seen", editor.request("evaluate", dict(expression="hero.hp", frameId=0, context="watch"))["body"]["result"] == "104")
     editor.request("disconnect")
     editor.process.stdin.close()
     editor.process.wait(timeout=10)

@@ -29,6 +29,10 @@ def main():
     broken = os.path.join(folder, "broken.nox")
     with open(broken, "w", encoding="utf-8") as file:
         file.write('print("unterminated);\n')
+    tested = os.path.join(folder, "game_test.nox")
+    with open(tested, "w", encoding="utf-8") as file:
+        file.write('import clean;\nfun testFloor() { assert(clean == 9); }\nfun helper(x) { assert(x > 1, "too small"); }\n'
+                   'fun testSmall() {\n  print("small");\n  helper(0);\n}\nfun notATest() { error("ran"); }\n')
     dashed = os.path.join(folder, "-dash.nox")
     with open(dashed, "w", encoding="utf-8") as file:
         file.write('print("dashed");\n')
@@ -92,7 +96,7 @@ def main():
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
         if name.startswith("debug") and "> #0 top level of clean, line 1" not in run.stdout:
             problems.append("stdout %r lacks the stack" % run.stdout)
-        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout):
+        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout):
             problems.append("help does not mention --eval")
         if name == "format rewrites the files":
             formatted = open(messy, encoding="utf-8").read()
@@ -119,6 +123,7 @@ def main():
     os.remove(os.path.join(folder, "lcov.info"))
     os.remove(script)
     os.remove(dashed)
+    os.remove(tested)
     os.remove(messy)
     os.remove(broken)
     os.remove(checked)

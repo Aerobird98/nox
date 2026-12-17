@@ -1102,6 +1102,10 @@ static void initialize(Server *server, int params, int id) {
     nox_set_field(vm, -2, "documentSymbolProvider");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "documentHighlightProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "foldingRangeProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "workspaceSymbolProvider");
     nox_new_map(vm);
     nox_new_list(vm);
     nox_push_string(vm, "quickfix");
@@ -1576,11 +1580,13 @@ static void pushSpan(Server *server, int document, int from, int to) {
     nox_set_field(vm, -2, "end");
 }
 
+// The protocol's numbers of NOX_SYMBOL_FUNCTION, CLASS, METHOD, FIELD,
+// VARIABLE and CONSTANT.
+static const int symbolKinds[] = {12, 5, 6, 8, 13, 14};
+
 // A DocumentSymbol for symbol [index], with those in it as its children.
 static void pushSymbol(Server *server, int document, const Symbols *symbols, int index) {
-    // The protocol's numbers of NOX_SYMBOL_FUNCTION, CLASS, METHOD, FIELD,
-    // VARIABLE and CONSTANT.
-    static const int kinds[] = {12, 5, 6, 8, 13, 14};
+    const int *kinds = symbolKinds;
     NoxVM *vm = server->vm;
     const NoxSymbol *symbol = &symbols->symbols[index];
     const char *text = server->documents[document].text;
@@ -1619,6 +1625,124 @@ static void documentSymbols(Server *server, int params, int id) {
         }
     }
     free(symbols.symbols);
+    respond(server, id, 0, NULL);
+}
+
+// workspace/symbol: the declarations of every file the server has met
+// (those open and the modules they import) whose names hold what was
+// typed (any case), for "go to symbol in workspace".
+static void workspaceSymbols(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    char *query = stringField(vm, params, "query");
+    nox_new_list(vm);
+    for (int document = 0; document < server->documentCount; document++) {
+        const char *path = server->documents[document].path;
+        size_t length = strlen(path);
+        if (length < 4 || strcmp(path + length - 4, ".nox") != 0) {
+            continue;
+        }
+        bool loaded = server->documents[document].text == NULL;
+        const char *text = textOf(server, document);
+        Symbols symbols = {NULL, 0};
+        if (text != NULL) {
+            nox_outline(vm, text, addSymbol, &symbols);
+        }
+        for (int i = 0; i < symbols.count; i++) {
+            const NoxSymbol *symbol = &symbols.symbols[i];
+            bool found = query == NULL || query[0] == '\0';
+            for (int at = 0; !found && at + (int)strlen(query) <= symbol->length; at++) {
+                found = true;
+                for (int j = 0; query[j] != '\0' && found; j++) {
+                    found = tolower((unsigned char)text[symbol->offset + at + j]) == tolower((unsigned char)query[j]);
+                }
+            }
+            if (!found) {
+                continue;
+            }
+            nox_new_map(vm);
+            nox_push_lstring(vm, text + symbol->offset, (size_t)symbol->length);
+            nox_set_field(vm, -2, "name");
+            setNumber(vm, "kind", symbolKinds[symbol->kind]);
+            if (symbol->parent >= 0) {
+                const NoxSymbol *parent = &symbols.symbols[symbol->parent];
+                nox_push_lstring(vm, text + parent->offset, (size_t)parent->length);
+                nox_set_field(vm, -2, "containerName");
+            }
+            nox_new_map(vm);
+            setString(vm, "uri", server->documents[document].uri);
+            pushSpan(server, document, symbol->offset, symbol->offset + symbol->length);
+            nox_set_field(vm, -2, "range");
+            nox_set_field(vm, -2, "location");
+            nox_append(vm, -2);
+        }
+        free(symbols.symbols);
+        if (loaded) {
+            replaceText(&server->documents[document], NULL);  // Only an open file keeps its text.
+        }
+    }
+    free(query);
+    respond(server, id, 0, NULL);
+}
+
+// A FoldingRange from line [start] to line [end], of [kind] (NULL: code).
+static void addFold(NoxVM *vm, int start, int end, const char *kind) {
+    nox_new_map(vm);
+    setNumber(vm, "startLine", start);
+    setNumber(vm, "endLine", end);
+    if (kind != NULL) {
+        setString(vm, "kind", kind);
+    }
+    nox_append(vm, -2);
+}
+
+typedef struct {
+    Server *server;
+    int document;
+} Folding;
+
+// A pair of brackets on lines of their own folds what is between them; the
+// line of the closing one stays in sight.
+static void addBracketFold(NoxVM *vm, int open, int close, void *data) {
+    Folding *folding = (Folding *)data;
+    Document *document = &folding->server->documents[folding->document];
+    int start, end, character;
+    positionOf(document, open, &start, &character);
+    positionOf(document, close, &end, &character);
+    if (end - 1 > start) {
+        addFold(vm, start, end - 1, NULL);
+    }
+}
+
+// textDocument/foldingRange: brackets over several lines, and runs of
+// line comments.
+static void foldingRanges(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    nox_new_list(vm);
+    const char *text = document >= 0 ? server->documents[document].text : NULL;
+    if (text != NULL) {
+        Folding folding = {server, document};
+        nox_brackets(vm, text, addBracketFold, &folding);
+        int run = -1;  // The first line of the comments that run on to here.
+        int line = 0;
+        for (const char *at = text; *at != '\0'; line++) {
+            const char *start = at + strspn(at, " \t");
+            bool comment = start[0] == '/' && start[1] == '/';
+            if (comment && run < 0) {
+                run = line;
+            } else if (!comment && run >= 0) {
+                if (line - 1 > run) {
+                    addFold(vm, run, line - 1, "comment");
+                }
+                run = -1;
+            }
+            const char *next = strchr(at, '\n');
+            at = next != NULL ? next + 1 : at + strlen(at);
+        }
+        if (run >= 0 && line - 1 > run) {
+            addFold(vm, run, line - 1, "comment");
+        }
+    }
     respond(server, id, 0, NULL);
 }
 
@@ -2119,6 +2243,8 @@ static const struct {
     {"textDocument/completion", completion},
     {"textDocument/signatureHelp", signatureHelp},
     {"textDocument/codeAction", codeActions},
+    {"textDocument/foldingRange", foldingRanges},
+    {"workspace/symbol", workspaceSymbols},
     {NULL, NULL},
 };
 
