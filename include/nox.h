@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  79
+#define NOX_VERSION_MINOR  80
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.79.0"
+#define NOX_VERSION_STRING "0.80.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -231,6 +231,49 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * in the VM, so a VM is best used for checking or for running, not both.
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
+
+/* Formats [source] the one way Nox code is written (nox fmt): two spaces
+ * of indent per bracket, one space or none between tokens by what they are,
+ * comments at the ends of neighbouring lines lined up, at most one empty
+ * line in a row. Line breaks stay where they were, and the tokens are
+ * checked to be the same as before. Pushes the result and returns true;
+ * pushes a message ("line N: ...") and returns false if the source cannot
+ * be read as tokens (an unterminated string, a stray character).
+ */
+bool nox_format(NoxVM *vm, const char *source);
+
+/* What a declaration of nox_outline is. */
+typedef enum {
+    NOX_SYMBOL_FUNCTION,  /* fun name() at the top level */
+    NOX_SYMBOL_CLASS,
+    NOX_SYMBOL_METHOD,    /* fun name() in a class, an operator's too */
+    NOX_SYMBOL_FIELD,     /* var name in a class */
+    NOX_SYMBOL_VARIABLE,  /* var name at the top level */
+    NOX_SYMBOL_CONSTANT   /* def name at the top level */
+} NoxSymbolKind;
+
+/* A declaration of a script: its name (bytes [offset], [length]), the
+   bytes from its first word to its end ([start], [end]: the closing brace,
+   or the semicolon), and the index of the class it is in among those told
+   before it (-1 at the top level). */
+typedef struct NoxSymbol {
+    NoxSymbolKind kind;
+    int offset;
+    int length;
+    int start;
+    int end;
+    int parent;
+} NoxSymbol;
+
+typedef void (*NoxSymbolFn)(NoxVM *vm, const NoxSymbol *symbol, int index, void *data);
+
+/* Tells [fn] the declarations of [source] at its top level and in its
+ * classes, in order, as an editor's outline shows them: it reads the
+ * tokens only, so a script with a mistake has an outline too. Returns
+ * false where the source cannot be read as tokens (what was told before
+ * stays told).
+ */
+bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data);
 
 /* What a name of nox_check_names is. */
 typedef enum {

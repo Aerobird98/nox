@@ -58,13 +58,13 @@ for row in data {
 }
 
 var archer = breeds["troll archer"]->spawn();
-print(archer->attack(), archer.health);              // Expect: The troll archer fires an arrow 25
+print(archer->attack(), archer.health);  // Expect: The troll archer fires an arrow 25
 
 var wizard = breeds["troll wizard"]->spawn();
-print(wizard.health);                                // Expect: 15
-print(wizard.breed->kind(breeds.troll));             // Expect: true
-print(wizard.breed->kind(breeds.dragon));            // Expect: false
+print(wizard.health);                      // Expect: 15
+print(wizard.breed->kind(breeds.troll));   // Expect: true
+print(wizard.breed->kind(breeds.dragon));  // Expect: false
 
 // A class says what a thing is to the language; a breed says what it is to
 // the game. Both questions have an answer.
-print(wizard is Monster, wizard.breed is Breed);     // Expect: true true
+print(wizard is Monster, wizard.breed is Breed);  // Expect: true true

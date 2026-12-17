@@ -32,7 +32,7 @@ class Node {
   }
 
   fun _mark(self) {
-    if self._dirty { return; }   // Below a dirty node all are dirty already.
+    if self._dirty { return; }  // Below a dirty node all are dirty already.
     self._dirty = true;
     for child in self._children { child->_mark(); }
   }
@@ -63,12 +63,12 @@ fun render(counter) {
 }
 
 var counter = [count = 0];
-print(render(counter));   // Expect: 100,0 100,30 102,31 103,33
-print(counter.count);     // Expect: 4
+print(render(counter));  // Expect: 100,0 100,30 102,31 103,33
+print(counter.count);    // Expect: 4
 
 // Nothing moved: nothing is worked out again.
 render(counter);
-print(counter.count);     // Expect: 4
+print(counter.count);  // Expect: 4
 
 // The ship sails for three frames' worth of moves before it is drawn, and
 // the parrot hops once. Four nodes are worked out, once each.
@@ -76,10 +76,10 @@ ship->move(5, 0);
 ship->move(5, 0);
 ship->move(5, 0);
 parrot->move(0, 1);
-print(render(counter));   // Expect: 115,0 115,30 117,31 118,34
-print(counter.count);     // Expect: 8
+print(render(counter));  // Expect: 115,0 115,30 117,31 118,34
+print(counter.count);    // Expect: 8
 
 // Moving only the pirate leaves the ship and the nest alone.
 pirate->move(-1, 0);
 render(counter);
-print(counter.count);     // Expect: 10
+print(counter.count);  // Expect: 10

@@ -5,6 +5,19 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.80.0 (2026-12-17)
+
+Formatting:
+
+- `nox -f a.nox b.nox` (`--format`) writes scripts the one way, in place: two spaces of indent per bracket, one space or none between tokens by what they are, comments at the ends of neighbouring lines lined up; line breaks stay, and there are no settings (see [building](docs/building.md#formatting))
+- The language server formats a document the same way (Format Document), and `nox_format` gives an application the same
+- The examples are formatted with it
+
+In the editor:
+
+- The language server gives the outline of a document (Ctrl+Shift+O, the Outline view): its declarations at the top level and in its classes, and highlights the uses of the name under the cursor in the file
+- `nox_outline` tells an application the same declarations; it reads tokens only, so a script with a mistake has an outline too
+
 ## 0.79.0 (2026-12-17)
 
 Coverage:

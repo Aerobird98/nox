@@ -22,14 +22,15 @@ static char *readFile(const char *path) {
 }
 
 // What is done with a script file: the options that take one.
-typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
         const char *shortName;
         const char *longName;
         FileMode mode;
-    } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE}};
+    } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE},
+                   {"-f", "--format", FILE_FORMAT}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
@@ -97,6 +98,34 @@ static void writeCoverage(NoxVM *vm, const char *name, const char *path) {
         line += lineLength + (line[lineLength] == '\n');
     }
     nox_pop(vm, 1);
+}
+
+// Formats each file of [paths] in place (nox_format), writing only those
+// that change; ends with 65 if one cannot be read as tokens.
+static int formatFiles(NoxVM *vm, const char *const *paths, int count) {
+    int status = 0;
+    for (int i = 0; i < count; i++) {
+        char *source = readFile(paths[i]);
+        size_t length;
+        bool formatted = nox_format(vm, source);
+        const char *text = nox_to_string(vm, -1, &length);
+        if (!formatted) {
+            fprintf(stderr, "%s: %s\n", paths[i], text);
+            status = 65;
+        } else if (strlen(source) != length || memcmp(source, text, length) != 0) {
+            FILE *file = fopen(paths[i], "wb");
+            if (file == NULL || fwrite(text, 1, length, file) != length) {
+                fprintf(stderr, "Could not write %s.\n", paths[i]);
+                status = 74;  // EX_IOERR
+            }
+            if (file != NULL) {
+                fclose(file);
+            }
+        }
+        nox_pop(vm, 1);
+        free(source);
+    }
+    return status;
 }
 
 static int runFile(NoxVM *vm, const char *path, FileMode mode) {
@@ -777,6 +806,8 @@ static void printUsage(FILE *file, const char *program) {
             "                            (also --profile)\n"
             "  %s -C script [arguments] run a script and write which lines ran into\n"
             "                            lcov.info (also --coverage)\n"
+            "  %s -f script...          format the scripts in place: indent, spaces\n"
+            "                            and comments the one way (also --format)\n"
             "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
@@ -790,7 +821,8 @@ static void printUsage(FILE *file, const char *program) {
             "number the script returns from its top level, 0 without one, 65 for\n"
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
-            program, program, program, program, program, program, program, program, program, program, program, program);
+            program, program, program, program, program, program, program, program, program, program, program, program,
+            program);
 }
 
 int main(int argc, const char *argv[]) {
@@ -868,7 +900,7 @@ int main(int argc, const char *argv[]) {
         status = runSource(vm, "eval", code);
     } else {
         setModuleDirectory(script);
-        status = runFile(vm, script, mode);
+        status = mode == FILE_FORMAT ? formatFiles(vm, argv + 2, argc - 2) : runFile(vm, script, mode);
     }
 
     nox_free(vm);

@@ -202,6 +202,39 @@ def main():
            place(helpers_uri, 1, 8, 13))
     expect("a module of a library is no missing module", editor.diagnostics.get(uses_uri, []) == [])
 
+    # Highlights: the uses of a name in this document, its declaration written.
+    expect("a name's uses are highlighted", result("textDocument/documentHighlight", at(names_uri, 2, 3)) == [
+        {"range": place(names_uri, line, start, start + 5)["range"], "kind": kind}
+        for line, start, kind in ((0, 4, 3), (2, 2, 2), (6, 10, 2))])
+
+    # The outline: top-level declarations, a class holding its members.
+    outline_uri = uri(os.path.join(folder, "outline.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": outline_uri, "languageId": "nox", "version": 1,
+                                                            "text": "def A = 1;\nvar b, c;\nclass P {\n  var x;\n"
+                                                                    "  fun +(self, o) { if o { } }\n}\n"
+                                                                    "var f = fun(y) { var inner; };\n"}})
+    symbols = result("textDocument/documentSymbol", {"textDocument": {"uri": outline_uri}}) or []
+
+    def shape(symbol):
+        return [symbol["name"], symbol["kind"], [shape(child) for child in symbol["children"]]]
+    expect("the outline names the declarations", [shape(symbol) for symbol in symbols] == [
+        ["A", 14, []], ["b", 13, []], ["c", 13, []], ["P", 5, [["x", 8, []], ["+", 6, []]]], ["f", 13, []]])
+    expect("a class spans to its brace", len(symbols) > 3 and symbols[3]["range"] == {
+        "start": {"line": 2, "character": 0}, "end": {"line": 5, "character": 1}} and
+        symbols[3]["selectionRange"]["start"] == {"line": 2, "character": 6})
+
+    # Formatting: one edit with the whole text, as nox_format writes it.
+    messy_uri = uri(os.path.join(folder, "messy.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": messy_uri, "languageId": "nox", "version": 1,
+                                                            "text": "fun f(x){\nreturn x+1;   // One more.\n}"}})
+    edits = result("textDocument/formatting", {"textDocument": {"uri": messy_uri}, "options": {}})
+    expect("formatting gives the whole text", edits == [{
+        "range": {"start": {"line": 0, "character": 0}, "end": {"line": 2, "character": 1}},
+        "newText": "fun f(x) {\n  return x + 1;  // One more.\n}\n"}])
+    editor.notify("textDocument/didChange", {"textDocument": {"uri": messy_uri, "version": 2}, "contentChanges": [
+        {"text": edits[0]["newText"] if edits else ""}]})
+    expect("formatted text needs no edit", result("textDocument/formatting", {"textDocument": {"uri": messy_uri}}) == [])
+
     answer = editor.request("textDocument/foldingRange", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)

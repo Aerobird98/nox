@@ -12,7 +12,7 @@ var breeds = [
   goblin = [health = 20, attack = "claws", resists = ["cold"]],
   wizard = [prototype = "goblin", attack = "fire bolt", spells = ["heal"]],
   archer = [prototype = "goblin", attack = "arrows"],
-  chief  = [prototype = "archer", health = 45]
+  chief = [prototype = "archer", health = 45]
 ];
 
 // Looks a breed up, filling in what it leaves out from its prototypes.
@@ -50,12 +50,12 @@ print(breed("wizard"));
 // Expect: ["health" = 20, "attack" = "fire bolt", "resists" = ["cold"], "spells" = ["heal"]]
 
 var chief = Monster("chief");
-print(chief.health, chief.attack);   // Expect: 45 arrows
+print(chief.health, chief.attack);  // Expect: 45 arrows
 
 chief.health -= 30;
 var twin = chief->clone();
 twin.health -= 5;
-print(chief.health, twin.health);    // Expect: 15 10
+print(chief.health, twin.health);  // Expect: 15 10
 
 // A spawner makes more of whatever it was given.
 fun spawner(prototype) {
@@ -64,4 +64,4 @@ fun spawner(prototype) {
 
 var spawn = spawner(Monster("goblin"));
 var horde = for i in range(3) { spawn() };
-print(#horde, horde[2].attack);      // Expect: 3 claws
+print(#horde, horde[2].attack);  // Expect: 3 claws

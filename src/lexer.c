@@ -491,3 +491,41 @@ Token noxLexToken(Lexer *lexer) {
 
     return errorToken(lexer, "Unexpected character.");
 }
+
+bool noxLexPiece(Lexer *lexer, Piece *piece, Token *error) {
+    Token token = noxLexToken(lexer);
+    piece->type = token.type;
+    piece->start = token.chars;
+    piece->end = token.chars + token.length;
+    piece->line = token.line;
+    if (token.type == TOKEN_ERROR) {
+        *error = token;
+        return false;
+    }
+    if (token.type != TOKEN_INTERPOLATION) {
+        return true;
+    }
+    // "a %(b) c" comes as INTERPOLATION "a %(", b, STRING ") c""; a piece
+    // that starts with ")" goes on with the string around it.
+    for (int open = 1; open > 0;) {
+        token = noxLexToken(lexer);
+        if (token.type == TOKEN_ERROR) {
+            *error = token;
+            return false;
+        }
+        if (token.type == TOKEN_EOF) {
+            error->chars = "Unterminated string.";
+            error->length = (int)strlen(error->chars);
+            error->line = token.line;
+            return false;
+        }
+        if (token.type == TOKEN_INTERPOLATION && token.chars[0] != ')') {
+            open++;
+        } else if (token.type == TOKEN_STRING && token.chars[0] == ')') {
+            open--;
+        }
+        piece->end = token.chars + token.length;
+    }
+    piece->type = TOKEN_STRING;
+    return true;
+}

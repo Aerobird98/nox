@@ -67,15 +67,15 @@ class Pool {
 var pool = Pool(4);
 print(pool->create(0, 1, 2), pool->create(10, -1, 3), pool->create(5, 0, 1));
 // Expect: true true true
-print(pool->create(7, 2, 5), pool->create(8, 2, 5));   // Expect: true false
-print(pool->live());   // Expect: 4
+print(pool->create(7, 2, 5), pool->create(8, 2, 5));  // Expect: true false
+print(pool->live());                                  // Expect: 4
 
-pool->animate();       // The particle with one frame to live dies.
-print(pool->live());   // Expect: 3
-print(pool->create(9, 0, 2));   // Expect: true
+pool->animate();               // The particle with one frame to live dies.
+print(pool->live());           // Expect: 3
+print(pool->create(9, 0, 2));  // Expect: true
 
 for frame in range(5) { pool->animate(); }
-print(pool->live());   // Expect: 0
+print(pool->live());  // Expect: 0
 
 // Ten bursts of six sparks that live two frames. Every other burst finds
 // the pool still full of the last one and shows nothing; the pool never
@@ -87,4 +87,4 @@ for i in range(10) {
   }
   pool->animate();
 }
-print(pool.size, shown);   // Expect: 4 20
+print(pool.size, shown);  // Expect: 4 20

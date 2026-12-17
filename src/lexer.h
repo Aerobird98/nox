@@ -108,4 +108,17 @@ typedef struct sLexer {
 void noxInitLexer(Lexer *lexer, const char *source);
 Token noxLexToken(Lexer *lexer);
 
+// A token, or a whole string with the interpolations in it, for tools that
+// read the source as it is written (the formatter, the outline): a string
+// is one piece of type TOKEN_STRING from its opening to its closing quote.
+typedef struct sPiece {
+    TokenType type;
+    const char *start;
+    const char *end;
+    int line;
+} Piece;
+
+// The next piece; false at what the lexer refuses, which is in [error].
+bool noxLexPiece(Lexer *lexer, Piece *piece, Token *error);
+
 #endif

@@ -63,6 +63,24 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
     return 0;
 }
 
+static void ignoreSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
+    (void)vm, (void)symbol, (void)index, (void)data;
+}
+
+// The formatter keeps the tokens (it refuses only what is no tokens) and
+// leaves what it wrote as it is.
+static void checkFormat(NoxVM *vm, const char *source) {
+    bool formatted = nox_format(vm, source);
+    const char *text = nox_to_string(vm, -1, NULL);
+    if (!formatted) {
+        if (text == NULL || strstr(text, "a bug in it") != NULL) abort();
+    } else {
+        if (!nox_format(vm, text) || strcmp(nox_to_string(vm, -1, NULL), text) != 0) abort();
+        nox_pop(vm, 1);
+    }
+    nox_pop(vm, 1);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     // The API takes a C string: the script ends at its first zero byte.
     char *source = (char *)malloc(size + 1);
@@ -89,6 +107,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             nox_set_debug(vm, true);
             nox_set_hook(vm, lookAround, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
         }
+        checkFormat(vm, source);
+        nox_outline(vm, source, ignoreSymbol, NULL);
         nox_eval(vm, "fuzz", source);
         nox_free(vm);
     }
