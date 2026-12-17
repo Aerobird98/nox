@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  85
+#define NOX_VERSION_MINOR  86
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.85.0"
+#define NOX_VERSION_STRING "0.86.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -274,6 +274,16 @@ typedef void (*NoxSymbolFn)(NoxVM *vm, const NoxSymbol *symbol, int index, void 
  * stays told).
  */
 bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data);
+
+typedef void (*NoxBracketFn)(NoxVM *vm, int open, int close, void *data);
+
+/* Tells [fn] each pair of brackets of [source] ({ }, [ ] and ( ), not
+ * those inside strings or comments) by the bytes of the two, as each
+ * closes: for an editor's folding. A closing bracket closes the nearest
+ * open one of its kind; one with none open is passed over. Like
+ * nox_outline it reads the tokens
+ * only, and returns false where the source cannot be read as tokens. */
+bool nox_brackets(NoxVM *vm, const char *source, NoxBracketFn fn, void *data);
 
 /* What a name of nox_check_names is. */
 typedef enum {

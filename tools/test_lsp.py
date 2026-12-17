@@ -261,7 +261,20 @@ def main():
     expect("the nearest name is preferred", [a["title"] for a in actions if a.get("isPreferred")] == [
         "Remove the unreachable code", "Remove 'spare'", "Change to 'count'"])
 
-    answer = editor.request("textDocument/foldingRange", {})
+    # Folding: brackets over several lines, runs of line comments.
+    fold_uri = uri(os.path.join(folder, "fold.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": fold_uri, "languageId": "nox", "version": 1,
+                                                            "text": "// One.\n// Two.\nfun f() {\n  var m = [\n    a = 1,\n"
+                                                                    "  ];\n  return \"{\";\n}\nf();\n"}})
+    folds = result("textDocument/foldingRange", {"textDocument": {"uri": fold_uri}}) or []
+    expect("folding ranges", sorted((f["startLine"], f["endLine"], f.get("kind")) for f in folds) ==
+           [(0, 1, "comment"), (2, 6, None), (3, 4, None)])
+
+    # Symbols of every file of the program, by part of their name.
+    found = result("workspace/symbol", {"query": "TWI"}) or []
+    expect("symbols in the workspace", any(f["name"] == "twice" and f["location"]["uri"] == names_uri for f in found))
+
+    answer = editor.request("textDocument/inlayHint", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)
     expect("shutdown answers null", "result" in answer and answer["result"] is None)
