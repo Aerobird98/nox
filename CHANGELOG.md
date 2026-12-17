@@ -13,6 +13,10 @@ The debugger in the editor:
 - The pause button stops a running script where it is, and a breakpoint set while the script runs takes hold at once
 - `NoxDebugIO.poll` asks the host every thousand lines or so whether to pause the running script; give it `NULL` (a new field: initializers of three fields get a fourth)
 
+Fixed:
+
+- A step limit stops operators of classes that call one another too (`==` asking `!=`, found by the fuzzer): a call of an operator function counts toward it like any call, where before a script could run on past the limit for as long as such calls took
+
 ## 0.80.0 (2026-12-17)
 
 Formatting:

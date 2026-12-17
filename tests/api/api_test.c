@@ -2702,6 +2702,17 @@ static void testHostProtection(void) {
     errors[0] = '\0';
     CHECK(nox_eval(vm, "t", "fun spin(n) { try { return spin(n + 1); } else { return spin(0); } }\nspin(0);") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] Step limit reached.") != NULL);
+    // Operators that call one another count too: here `==` asks `!=`,
+    // which asks `==`, twice as many each level down.
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "class N { var v; var n; fun init(self, n) { self.v = self.n = n; }\n"
+                   "  fun ==(self, o) { if self.v != o.v { return false; }\n"
+                   "    if self.n == nil or o.n == nil { return self.n == o.n; }\n"
+                   "    return not (self.n != o.n); } }\n"
+                   "fun chain() { var x = N(nil); for i in range(50) { x = N(x); } return x; }\n"
+                   "print(chain() == chain());") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Step limit reached.") != NULL);
     nox_set_step_limit(vm, 100000);
     output[0] = '\0';
     for (int i = 0; i < 5; i++) {

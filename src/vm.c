@@ -1175,6 +1175,11 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
         return -1;
     }
 
+    // A call like any other: it counts toward the step limit, or operators
+    // that call one another (`==` asking `!=`) would run on past it.
+    if (--vm->poll <= 0 && !pollSignals(vm)) {
+        return -1;
+    }
     if (!noxEnsureStack(vm, 2)) {
         return -1;
     }
