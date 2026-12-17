@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.91.0 (2026-12-17)
+
+- `nox --dap` steps back for an application that can go back a step (`DapRunner.back`, a game to before the player's last action): Step Back runs the script on to the end of its frame without its breakpoints, `runConsole` goes back there, and the debugger stops where the program calls `debug.break()`, its breakpoints set again.
+
 ## 0.90.0 (2026-12-17)
 
 - `nox --lsp` colours names by what they are (`textDocument/semanticTokens/full`: functions, classes, parameters, modules, built-ins, a `def` read-only), shows the names of the parameters before the arguments of a call of a function that takes two or more (`textDocument/inlayHint`), and links the path of an import to the module's file (`textDocument/documentLink`).

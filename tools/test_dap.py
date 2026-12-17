@@ -223,6 +223,7 @@ def main():
     caps = editor.request("initialize", dict(adapterID="nox"))["body"]
     check("conditions offered", caps.get("supportsConditionalBreakpoints") and caps.get("supportsLogPoints") and
           caps.get("supportsHitConditionalBreakpoints"))
+    check("no Step Back without an application that goes back", not caps.get("supportsStepBack"))
     editor.request("launch", dict(program=main_path))
     editor.request("setBreakpoints", dict(source=dict(path=main_path), breakpoints=[
         dict(line=3, condition="hero.hp < 5 and i % 2 == 0")]))

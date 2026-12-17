@@ -81,6 +81,11 @@ typedef struct {
     bool done;        // The editor said to disconnect.
     bool pausing;     // The editor asked to pause the running script.
     bool refresh;     // The breakpoints changed while it ran.
+    // Step Back: asked (the script runs on to its frame's end without its
+    // breakpoints), then taken (runConsole went back; the program stops
+    // where it arrives, and its breakpoints are set again there).
+    bool backAsked;
+    bool backing;
 
     // The lists and maps shown while it is stopped, to look into.
     NoxHandle **values;
@@ -240,6 +245,13 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
             post(adapter, "continue");
         }
     }
+    if (adapter->backing && !adapter->stopped && adapter->count == 0) {
+        // Arrived where Step Back went: the breakpoints again.
+        adapter->backing = false;
+        adapter->refresh = false;
+        adapter->reason = "step";
+        postBreakpoints(adapter);
+    }
     while (adapter->count == 0) {
         if (!adapter->stopped) {
             adapter->stopped = true;
@@ -286,7 +298,7 @@ static bool pollEditor(NoxVM *vm, void *data) {
         post(adapter, "quit");
         return true;
     }
-    if (adapter->refresh) {
+    if (adapter->refresh && !adapter->backAsked && !adapter->backing) {
         adapter->refresh = false;
         postBreakpoints(adapter);
         post(adapter, "continue");
@@ -365,7 +377,7 @@ static int runOwnScript(const char *program, char **arguments, int count, const 
     return code;
 }
 
-static const DapRunner ownRunner = {runOwnScript, NULL, NULL, false};
+static const DapRunner ownRunner = {runOwnScript, NULL, NULL, false, NULL};
 
 // Runs the launched script to its end under the debugger.
 static void runScript(Adapter *adapter) {
@@ -412,6 +424,13 @@ bool runConsole(NoxVM *vm) {
     }
     if (adapter->done) {
         return false;
+    }
+    if (adapter->backAsked) {
+        adapter->backAsked = false;
+        adapter->backing = adapter->runner->back(adapter->runner->data);
+        if (!adapter->backing) {
+            adapter->refresh = true;  // Its breakpoints again, as it runs on.
+        }
     }
     // A mistake typed in the console is said, not stopped at.
     bool errors = adapter->errors;
@@ -469,6 +488,8 @@ static void initialize(Adapter *adapter, int request, int arguments) {
     nox_set_field(vm, -2, "supportsLogPoints");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "supportsSetVariable");
+    nox_push_bool(vm, adapter->runner->back != NULL);
+    nox_set_field(vm, -2, "supportsStepBack");
     nox_new_list(vm);
     nox_new_map(vm);
     setString(vm, "filter", "uncaught");
@@ -934,6 +955,19 @@ static void stepOut(Adapter *adapter, int request, int arguments) {
     moveOn(adapter, request, "out", "step");
 }
 
+// Step Back: the script runs on without its breakpoints to the end of its
+// frame, where runConsole goes back (DapRunner.back).
+static void stepBack(Adapter *adapter, int request, int arguments) {
+    (void)arguments;
+    if (adapter->stopped && adapter->runner->back != NULL && adapter->runner->console && adapter->test == NULL) {
+        adapter->backAsked = true;
+        post(adapter, "delete");
+        resume(adapter, "continue", "step");
+    }
+    nox_push_nil(adapter->channel.vm);
+    respond(adapter, request, NULL);
+}
+
 // Ends the session; a script that is stopped is stopped for good.
 // Stops the running script where it is, the next time it is asked
 // (pollEditor).
@@ -975,6 +1009,7 @@ static const struct {
     {"next", nextRequest},
     {"stepIn", stepIn},
     {"stepOut", stepOut},
+    {"stepBack", stepBack},
     {"pause", pause},
     {"disconnect", disconnect},
     {"terminate", disconnect},
