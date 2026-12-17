@@ -4,6 +4,7 @@
 #include "lexer.h"
 #include "memory.h"
 #include "number.h"
+#include "profile.h"
 #include "vm.h"
 
 #if defined(DEBUG) || defined(NOX_ASSERTS)
@@ -372,6 +373,12 @@ static void emitHook(Compiler *compiler, int event, int line) {
     if (compiler->vm->debugMarks) {
         emitOpAtLine(compiler, OP_HOOK, line);
         emitByteAtLine(compiler, (uint8_t)event, line);
+    }
+    // A profile counts how often the lines run: those of statements, and
+    // the heads of functions (not the top level's, which has none).
+    bool runs = event == NOX_HOOK_LINE || (event == NOX_HOOK_CALL && compiler->enclosing != NULL);
+    if (compiler->vm->profile != NULL && runs) {
+        noxProfileLine(compiler->vm, compiler->function->module->chars, line);
     }
 }
 // What is at [line] is about to run: a statement, or a loop going around.

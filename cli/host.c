@@ -117,6 +117,14 @@ bool moduleFile(const char *name, char *out, size_t size) {
     return modulePath(moduleDirectory, name, out, size);
 }
 
+bool programFile(const char *module, const char *mainName, const char *mainPath, char *out, size_t size) {
+    if (strcmp(module, mainName) == 0) {
+        snprintf(out, size, "%s", mainPath);
+        return strlen(mainPath) < size;
+    }
+    return moduleFile(module, out, size);
+}
+
 bool loadModule(NoxVM *vm, const char *name) {
     char path[NOX_PATH_MAX];
     char *source = moduleFile(name, path, sizeof(path)) ? tryReadFile(path) : NULL;

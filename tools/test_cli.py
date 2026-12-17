@@ -11,7 +11,7 @@ import tempfile
 
 
 def main():
-    nox = sys.argv[1] if len(sys.argv) > 1 else "./nox"
+    nox = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "./nox")
     folder = tempfile.mkdtemp()
     script = os.path.join(folder, "args.nox")
     with open(script, "w", encoding="utf-8") as file:
@@ -58,6 +58,8 @@ def main():
         ("profile, long, with arguments", ["--profile", script, "4"], 4, '["4"]', "args:2"),
         ("profile after an error", ["-p", checked], 70, None, "self %"),
         ("profile without script", ["--profile"], 64, "", "needs the script"),
+        ("coverage runs the script", ["-C", clean], 9, "2", "of     3 lines  "),
+        ("coverage, long", ["--coverage", clean], 9, "2", "lcov.info"),
         ("debug stops at the first line", ["-d", clean], 70, None, "Interrupted"),
         ("debug, long", ["--debug", clean], 70, None, "Interrupted"),
         ("script named with a dash", ["--", dashed], 0, "dashed", ""),
@@ -67,7 +69,8 @@ def main():
     failed = 0
     for name, arguments, code, stdout, stderr in cases:
         given = "w\nn\n\nq\n" if name.startswith("debug") else None
-        run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", input=given, stdin=None if given else subprocess.DEVNULL, timeout=20)
+        run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", input=given, stdin=None if given else subprocess.DEVNULL, timeout=20,
+                             cwd=folder if name.startswith("coverage") else None)  # It writes lcov.info there.
         problems = []
         if run.returncode != code:
             problems.append("code %d, expected %d" % (run.returncode, code))
@@ -85,6 +88,7 @@ def main():
             failed += 1
             print("FAIL command: %s: %s" % (name, "; ".join(problems)))
 
+    os.remove(os.path.join(folder, "lcov.info"))
     os.remove(script)
     os.remove(dashed)
     os.remove(checked)

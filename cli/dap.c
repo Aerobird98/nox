@@ -415,9 +415,7 @@ static void pushSource(Adapter *adapter, const char *module) {
     nox_new_map(vm);
     setString(vm, "name", module);
     char path[NOX_PATH_MAX];
-    if (strcmp(module, adapter->name) == 0) {
-        setString(vm, "path", adapter->program);
-    } else if (moduleFile(module, path, sizeof(path))) {
+    if (programFile(module, adapter->name, adapter->program, path, sizeof(path))) {
         setString(vm, "path", path);
     }
 }

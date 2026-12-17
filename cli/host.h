@@ -41,6 +41,9 @@ bool loadModule(NoxVM *vm, const char *name);
 // That folder, with its last slash, and the file of the module [name] in it.
 const char *moduleFolder(void);
 bool moduleFile(const char *name, char *out, size_t size);
+// The file of [module] in the program whose main script is [mainPath],
+// named [mainName] by errors: the script itself or a module of its folder.
+bool programFile(const char *module, const char *mainName, const char *mainPath, char *out, size_t size);
 
 // Loads and runs [source] as the script [name]: what the command ends
 // with, the number the script returned from its top level (0 without one,

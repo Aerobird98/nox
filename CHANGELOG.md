@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.79.0 (2026-12-17)
+
+Coverage:
+
+- `nox -C script.nox` (`--coverage`) runs the script and writes which of its lines ran, and how often, into `lcov.info`, the format coverage tools and editors read, and says how much of each file ran (see [building](docs/building.md#which-lines-ran))
+- `nox_profile_coverage` gives an application the same of a profile that runs
+
 ## 0.78.0 (2026-12-17)
 
 The debugger in the editor:
