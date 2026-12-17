@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  92
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.92.1"
+#define NOX_VERSION_MINOR  93
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.93.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -236,7 +236,8 @@ bool nox_check(NoxVM *vm, const char *name, const char *source);
  * of indent per bracket, one space or none between tokens by what they are,
  * comments at the ends of neighbouring lines lined up, at most one empty
  * line in a row. Line breaks stay where they were, and the tokens are
- * checked to be the same as before. Pushes the result and returns true;
+ * checked to be the same as before. Lines end as the source's first line
+ * does: with "\r\n" (Windows) or "\n". Pushes the result and returns true;
  * pushes a message ("line N: ...") and returns false if the source cannot
  * be read as tokens (an unterminated string, a stray character).
  */

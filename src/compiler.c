@@ -3544,7 +3544,8 @@ static void importStmt(Compiler *compiler) {
     if (compiler->vm->check != NULL && !parser->hadError) {
         Token whole = first;
         whole.length = (int)(last.chars + last.length - first.chars);
-        int unit = noxCheckImport(compiler->vm, path, length, placeOf(parser, &whole), compiler->enclosing == NULL);
+        int unit = noxCheckImport(compiler->vm, path, length, placeOf(parser, &whole), compiler->enclosing == NULL,
+                                  compiler->scopeDepth == 0 ? global : -1);
         *importOf(compiler, &name, compiler->scopeDepth == 0 ? global : -1) = unit;
         // Without `as` the variable has the module's name: renaming it
         // would rename what is imported.

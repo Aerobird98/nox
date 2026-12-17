@@ -10,7 +10,6 @@ class Big {
   fun ==(self, other) { return #self.items == #other.items; }
 }
 import list;
-import string;
 
 var total = Big([]);
 for i in range(200) {

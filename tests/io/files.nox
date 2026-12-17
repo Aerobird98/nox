@@ -1,5 +1,4 @@
 import io;
-import string;
 import list;
 
 var path = "build/nox_test_io.txt";

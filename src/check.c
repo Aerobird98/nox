@@ -79,6 +79,7 @@ typedef struct sGlobalDeclaration {
 typedef struct sImport {
     int unit;
     CheckPlace place;
+    int global;  // The slot of the global variable it binds; -1: a local.
 } Import;
 
 // A script of the program: the one being checked, or a module.
@@ -193,7 +194,7 @@ static int addUnit(VM *vm, const char *name, int length, UnitState state) {
     return check->unitCount++;
 }
 
-int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel) {
+int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel, int global) {
     Check *check = vm->check;
     int found = -1;
     // The script being checked is the first unit, and no module: it cannot
@@ -221,6 +222,7 @@ int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool 
         }
         unit->imports[unit->importCount].unit = found;
         unit->imports[unit->importCount].place = place;
+        unit->imports[unit->importCount].global = global;
         unit->importCount++;
     }
 
@@ -428,6 +430,18 @@ static void findCircles(VM *vm, int index) {
     unit->visit = 2;
 }
 
+// Whether any script of the program uses the global variable in [slot].
+static bool globalUsed(Check *check, int slot) {
+    for (int i = 0; i < check->unitCount; i++) {
+        for (int j = 0; j < check->units[i].globalCount; j++) {
+            if (check->units[i].globals[j].slot == slot) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // What takes the whole program to tell.
 static void reportProgram(VM *vm) {
     Check *check = vm->check;
@@ -442,6 +456,18 @@ static void reportProgram(VM *vm) {
             Member *member = &unit->members[j];
             if (!member->isWrite && lacksField(vm, member->unit, member)) {
                 report(vm, i, member->place, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
+            }
+        }
+
+        // An import of the top level is a global variable, which any
+        // script may use: unused only if none does (a local one is told
+        // when its scope ends). `import m as _m;` is imported for what it
+        // does when it runs.
+        for (int j = 0; j < unit->importCount; j++) {
+            int slot = unit->imports[j].global;
+            const char *name = slot >= 0 ? AS_STRING(vm->globalNames.values[slot])->chars : "_";
+            if (name[0] != '_' && !globalUsed(check, slot)) {
+                report(vm, i, unit->imports[j].place, "'%s' is never used.", name);
             }
         }
 

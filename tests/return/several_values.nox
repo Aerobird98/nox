@@ -15,5 +15,4 @@ fun guarded() {
   defer { log->push("closed"); }
   try { return log, #log; } else {}
 }
-import list;
 print(guarded());  // Expect: [["closed"], 0]

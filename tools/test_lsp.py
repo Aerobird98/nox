@@ -144,8 +144,8 @@ def main():
     def result(method, params):
         return editor.request(method, params).get("result")
 
-    expect("a module's name goes to its key", result("textDocument/definition", at(main_uri, 1, 14)) ==
-           place(shapes_uri, 1, 8, 12))
+    expect("a module's name goes to its function", result("textDocument/definition", at(main_uri, 1, 14)) ==
+           place(shapes_uri, 0, 4, 8))
     expect("an imported variable goes to its import", result("textDocument/definition", at(main_uri, 1, 7)) ==
            place(main_uri, 0, 7, 13))
     expect("an import goes to the module's file", result("textDocument/definition", at(main_uri, 0, 9)) ==
@@ -199,7 +199,7 @@ def main():
     labels = [item["label"] for item in result("textDocument/completion", at(uses_uri, 2, 7)) or []]
     expect("an application's module offers the names of its document", labels == ["put"])
     expect("a module of a library is found", result("textDocument/definition", at(uses_uri, 3, 15)) ==
-           place(helpers_uri, 1, 8, 13))
+           place(helpers_uri, 0, 4, 9))
     expect("a module of a library is no missing module", editor.diagnostics.get(uses_uri, []) == [])
 
     # Highlights: the uses of a name in this document, its declaration written.
@@ -238,7 +238,7 @@ def main():
     # Quick fixes: what is never used or never runs is faded and can go, a
     # name nothing declares can be one in scope it is a typo of.
     fixes_uri = uri(os.path.join(folder, "fixes.nox"))
-    fixes = "var count = 0;\nfun f(n) {\n  var spare = n + 1;\n  return n;\n  print(n);\n  count = n;\n}\nprint(f(1), cuont);\n"
+    fixes = "var count = 0;\nfun f(n) {\n  var spare = n + 1;\n  return n;\n  print(n);\n  count = n;\n}\nprint(f(1), cuont);\nimport math;\n"
     editor.notify("textDocument/didOpen", {"textDocument": {"uri": fixes_uri, "languageId": "nox", "version": 1,
                                                             "text": fixes}}, until=(fixes_uri,))
     found = {d["message"]: d for d in editor.diagnostics.get(fixes_uri, [])}
@@ -248,7 +248,7 @@ def main():
     expect("unused and unreachable are faded", unreachable.get("tags") == [1] and
            found.get("'spare' is never used.", {}).get("tags") == [1])
     actions = result("textDocument/codeAction", {"textDocument": {"uri": fixes_uri}, "range": {
-        "start": {"line": 0, "character": 0}, "end": {"line": 8, "character": 0}}, "context": {"diagnostics": []}}) or []
+        "start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 0}}, "context": {"diagnostics": []}}) or []
     fixed = {a["title"]: a["edit"]["changes"][fixes_uri] for a in actions}
 
     def edit(start, end, text):
@@ -258,8 +258,9 @@ def main():
     expect("an unused variable can go with its line", fixed.get("Remove 'spare'") == edit((2, 0), (3, 0), ""))
     expect("an unused variable can be marked so", fixed.get("Rename 'spare' to '_spare'") == edit((2, 6), (2, 11), "_spare"))
     expect("a typo gets the name it is near", fixed.get("Change to 'count'") == edit((7, 12), (7, 17), "count"))
-    expect("the nearest name is preferred", [a["title"] for a in actions if a.get("isPreferred")] == [
-        "Remove the unreachable code", "Remove 'spare'", "Change to 'count'"])
+    expect("an unused import can go", fixed.get("Remove 'math'") == edit((8, 0), (9, 0), ""))
+    expect("the nearest name is preferred", sorted(a["title"] for a in actions if a.get("isPreferred")) == [
+        "Change to 'count'", "Remove 'math'", "Remove 'spare'", "Remove the unreachable code"])
 
     # Folding: brackets over several lines, runs of line comments.
     fold_uri = uri(os.path.join(folder, "fold.nox"))

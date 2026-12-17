@@ -57,6 +57,8 @@ typedef struct {
     int argumentCount;
     bool stopOnEntry;
     char *test;       // The test of the program to debug ("test"), or NULL.
+    char **libraries; // Folders of the application's modules written in Nox
+    int libraryCount; // ("libraries"), looked in after the program's.
     char *console[CONSOLE_SIZE];  // Lines typed in the console while it ran,
     int consoleCount;             // for runConsole.
 
@@ -155,19 +157,28 @@ static void post(Adapter *adapter, const char *command) {
     snprintf(line, LINE_SIZE, "%s", command);
 }
 
-// The module a file is to the script: the script itself, or the module of
-// its folder that `import` names with dots. False for another file.
-static bool moduleOfPath(Adapter *adapter, const char *path, char *out, size_t size) {
-    if (adapter->program != NULL && samePath(path, adapter->program)) {
-        snprintf(out, size, "%s", adapter->name);
-        return true;
-    }
-    const char *folder = moduleFolder();
-    size_t length = strlen(folder);
+// The folders modules are found in: the program's (-1), then the
+// application's libraries, as its loader looks.
+static const char *folderAt(const Adapter *adapter, int i) {
+    return i < 0 ? moduleFolder() : adapter->libraries[i];
+}
+
+// The module [path] is in [folder], named by `import` with dots, into
+// [out]; false if it is not a .nox file there.
+static bool moduleIn(const char *folder, const char *path, char *out, size_t size) {
     char start[NOX_PATH_MAX];
-    snprintf(start, sizeof(start), "%.*s", (int)(strlen(path) < length ? strlen(path) : length), path);
+    size_t length = strlen(folder);
+    // A folder named without its last slash gets one.
+    const char *slash = length > 0 && strchr("/\\", folder[length - 1]) == NULL ? "/" : "";
+    length += strlen(slash);
     size_t pathLength = strlen(path);
-    if (!samePath(start, folder) || pathLength < length + 5 || strcmp(path + pathLength - 4, ".nox") != 0) {
+    if (length >= sizeof(start) || pathLength < length + 5 || strcmp(path + pathLength - 4, ".nox") != 0) {
+        return false;
+    }
+    snprintf(start, sizeof(start), "%s%s", folder, slash);
+    char head[NOX_PATH_MAX];
+    snprintf(head, sizeof(head), "%.*s", (int)length, path);
+    if (!samePath(head, start)) {
         return false;
     }
     snprintf(out, size, "%.*s", (int)(pathLength - length - 4), path + length);
@@ -177,6 +188,40 @@ static bool moduleOfPath(Adapter *adapter, const char *path, char *out, size_t s
         }
     }
     return true;
+}
+
+// The module a file is to the script: the script itself, or a module of
+// its folder or of a library's. False for another file.
+static bool moduleOfPath(Adapter *adapter, const char *path, char *out, size_t size) {
+    if (adapter->program != NULL && samePath(path, adapter->program)) {
+        snprintf(out, size, "%s", adapter->name);
+        return true;
+    }
+    for (int i = -1; i < adapter->libraryCount; i++) {
+        if (moduleIn(folderAt(adapter, i), path, out, size)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The file of [module], found as its loader finds it: the script, else the
+// first folder that has it.
+static bool fileOfModule(Adapter *adapter, const char *module, char *out, size_t size) {
+    if (strcmp(module, adapter->name) == 0) {
+        snprintf(out, size, "%s", adapter->program);
+        return true;
+    }
+    for (int i = -1; i < adapter->libraryCount; i++) {
+        if (modulePath(folderAt(adapter, i), module, out, size)) {
+            FILE *file = fopen(out, "rb");
+            if (file != NULL) {
+                fclose(file);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // Has the debugger's breakpoints made anew from the editor's.
@@ -517,18 +562,8 @@ static void launch(Adapter *adapter, int request, int arguments) {
     nox_pop(vm, 1);
     free(adapter->test);
     adapter->test = stringField(vm, arguments, "test");
-    if (nox_get_field(vm, arguments, "args") == NOX_TYPE_LIST) {
-        int count = (int)nox_len(vm, -1);
-        adapter->arguments = (char **)calloc((size_t)count + 1, sizeof(char *));
-        for (int i = 0; adapter->arguments != NULL && i < count; i++) {
-            nox_push_number(vm, i);
-            nox_get_index(vm, -2);
-            const char *text = nox_stringify(vm, -1, NULL);
-            adapter->arguments[adapter->argumentCount++] = copyText(text, strlen(text));
-            nox_pop(vm, 2);
-        }
-    }
-    nox_pop(vm, 1);
+    adapter->arguments = stringsField(vm, arguments, "args", &adapter->argumentCount);
+    adapter->libraries = stringsField(vm, arguments, "libraries", &adapter->libraryCount);
     setModuleDirectory(adapter->program);
     scriptName(adapter->program, adapter->name, sizeof(adapter->name));
     nox_push_nil(vm);
@@ -668,7 +703,7 @@ static void pushSource(Adapter *adapter, const char *module) {
     nox_new_map(vm);
     setString(vm, "name", module);
     char path[NOX_PATH_MAX];
-    if (programFile(module, adapter->name, adapter->program, path, sizeof(path))) {
+    if (fileOfModule(adapter, module, path, sizeof(path))) {
         setString(vm, "path", path);
     }
 }
@@ -1080,10 +1115,8 @@ int runDebugAdapter(const DapRunner *runner) {
     for (int i = 0; i < adapter.consoleCount; i++) {
         free(adapter.console[i]);
     }
-    for (int i = 0; i < adapter.argumentCount; i++) {
-        free(adapter.arguments[i]);
-    }
-    free(adapter.arguments);
+    freeStrings(adapter.arguments, adapter.argumentCount);
+    freeStrings(adapter.libraries, adapter.libraryCount);
     for (int i = 0; i < adapter.breakpointCount; i++) {
         free(adapter.breakpoints[i].path);
     }

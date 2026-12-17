@@ -86,6 +86,11 @@ const debugging = {
     if (!config.program) {
       return vscode.window.showInformationMessage("Nox: no script to debug.").then(() => undefined);
     }
+    // The application's modules written in Nox, so their breakpoints are
+    // known (nox.libraries, unless the launch names its own).
+    if (!config.libraries) {
+      config.libraries = paths(vscode.workspace.getConfiguration("nox"), "libraries");
+    }
     return config;
   },
 };

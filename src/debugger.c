@@ -73,12 +73,13 @@ static void say(NoxVM *vm, const char *format, ...) {
     }
 }
 
-// How many functions are running.
+// How many functions are running: those of the running fiber and of the
+// fibers waiting for it, so that `next` over a call that resumes a fiber
+// does not stop in it.
 static int depthOf(NoxVM *vm) {
-    NoxFrame frame;
-    int depth = 0;
-    while (nox_get_frame(vm, depth, &frame)) {
-        depth++;
+    int depth = vm->frameCount;
+    for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
+        depth += fiber->caller != NULL ? fiber->caller->state.frameCount : vm->mainState.frameCount;
     }
     return depth;
 }
