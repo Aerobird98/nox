@@ -4025,13 +4025,15 @@ static void classStmt(Compiler *compiler) {
 
     emitOp(compiler, OP_CLASS);
     emitShort(compiler, nameConstant);
-    // A local class can be named by its own functions.
-    initializeVariable(compiler);
 
+    // What it inherits from cannot name the class (it is not there yet:
+    // the slot of a local class holds it while it is made)...
     if (match(parser, TOKEN_IS)) {
         parsePrecedence(compiler, PREC_CALL);
         emitOp(compiler, OP_INHERIT);
     }
+    // ...but a local class can be named by its own functions.
+    initializeVariable(compiler);
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before class body");
     parser->classDepth++;

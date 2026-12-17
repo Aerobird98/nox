@@ -132,30 +132,128 @@ function testing(context) {
   watcher.onDidDelete((uri) => controller.items.delete(uri.toString()));
   context.subscriptions.push(watcher);
 
-  controller.createRunProfile(
+  // What a request asks for, file by file: the file's item, its tests to
+  // run, and the argument of --test (FILE, or FILE:NAME for one test).
+  async function asked(request) {
+    const items = request.include ? [...request.include] : [];
+    if (items.length === 0) {
+      controller.items.forEach((file) => items.push(file));
+    }
+    const runs = [];
+    for (const item of items) {
+      const file = item.parent ? item.parent : await discover(item.uri);
+      const tests = [];
+      if (item.parent) {
+        tests.push(item);
+      } else {
+        file.children.forEach((test) => tests.push(test));
+      }
+      runs.push({ file, tests, arg: item.parent ? `${item.uri.fsPath}:${item.label}` : item.uri.fsPath });
+    }
+    return runs;
+  }
+
+  async function runAll(request, token) {
+    const run = controller.createTestRun(request);
+    for (const { file, tests, arg } of await asked(request)) {
+      if (token.isCancellationRequested) {
+        break;
+      }
+      tests.forEach((test) => run.started(test));
+      await runTests(run, file, tests, arg, token);
+    }
+    run.end();
+  }
+
+  // Run: once, or (continuously) again at every save of a script until
+  // stopped.
+  const running = controller.createRunProfile(
     "Run",
     vscode.TestRunProfileKind.Run,
     async (request, token) => {
-      const run = controller.createTestRun(request);
-      const asked = request.include || [];
-      if (asked.length === 0) {
-        controller.items.forEach((file) => asked.push(file));
+      await runAll(request, token);
+      if (request.continuous) {
+        const saved = vscode.workspace.onDidSaveTextDocument((document) => {
+          if (document.languageId === "nox" && !token.isCancellationRequested) {
+            runAll(request, token);
+          }
+        });
+        token.onCancellationRequested(() => saved.dispose());
       }
-      for (const item of asked) {
-        if (token.isCancellationRequested) {
-          break;
-        }
-        const file = item.parent ? item.parent : await discover(item.uri);
-        const tests = item.parent ? [item] : [];
-        file.children.forEach((test) => item.parent || tests.push(test));
-        tests.forEach((test) => run.started(test));
-        const arg = item.parent ? `${item.uri.fsPath}:${item.label}` : item.uri.fsPath;
-        await runTests(run, file, tests, arg, token);
-      }
-      run.end();
     },
     true
   );
+  running.supportsContinuousRun = true;
+
+  // Debug: each test in the debugger (a launch with "test"), one after the
+  // other; it passed if its run ended with 0.
+  controller.createRunProfile("Debug", vscode.TestRunProfileKind.Debug, async (request, token) => {
+    const run = controller.createTestRun(request);
+    for (const { file, tests } of await asked(request)) {
+      for (const test of tests) {
+        if (token.isCancellationRequested) {
+          break;
+        }
+        run.started(test);
+        const code = await debugTest(file, test);
+        if (code === 0) {
+          run.passed(test);
+        } else {
+          run.failed(test, new vscode.TestMessage("The test failed: the Debug Console says how."));
+        }
+      }
+    }
+    run.end();
+  });
+}
+
+// The code each debug session ended with, by its id, as its adapter told
+// it (the "exited" event).
+const exitCodes = new Map();
+const tracking = {
+  createDebugAdapterTracker(session) {
+    return {
+      onDidSendMessage(message) {
+        if (message.type === "event" && message.event === "exited") {
+          exitCodes.set(session.id, message.body.exitCode);
+        }
+      },
+    };
+  },
+};
+
+// Debugs one test of a file; gives the code the run ended with (undefined
+// if it did not start or was stopped).
+async function debugTest(file, test) {
+  const name = `Test ${test.label} (${path.basename(file.uri.fsPath)})`;
+  const config = { type: "nox", request: "launch", name, program: file.uri.fsPath, test: test.label };
+  const runtime = vscode.workspace.getConfiguration("nox").get("testCommand");
+  if (runtime) {
+    config.runtime = runtime;
+  }
+  return new Promise((resolve) => {
+    let session;
+    const started = vscode.debug.onDidStartDebugSession((s) => {
+      if (s.name === name) {
+        session = s;
+      }
+    });
+    const ended = vscode.debug.onDidTerminateDebugSession((s) => {
+      if (session && s.id === session.id) {
+        started.dispose();
+        ended.dispose();
+        resolve(exitCodes.get(s.id));
+        exitCodes.delete(s.id);
+      }
+    });
+    vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(file.uri), config).then((ok) => {
+      if (!ok) {
+        started.dispose();
+        ended.dispose();
+        resolve(undefined);
+      }
+    });
+  });
 }
 
 // Runs the tests of [arg] (testCommand --test) and tells [run] how each of
@@ -233,7 +331,8 @@ function activate(context) {
   testing(context);
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory("nox", debugging),
-    vscode.debug.registerDebugConfigurationProvider("nox", debugging)
+    vscode.debug.registerDebugConfigurationProvider("nox", debugging),
+    vscode.debug.registerDebugAdapterTrackerFactory("nox", tracking)
   );
   // A changed setting starts the server again with it.
   context.subscriptions.push(

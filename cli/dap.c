@@ -35,6 +35,7 @@
 #include "protocol.h"
 
 #define QUEUE_SIZE 128
+#define CONSOLE_SIZE 16  // Console lines that wait for runConsole.
 #define LINE_SIZE  600  // "break", a module name, a line and its options.
 #define VALUES     100000  // variablesReference from here on: a list or map shown; below: a frame.
 #define MAX_SHOWN  200     // Bytes of a value shown.
@@ -55,6 +56,9 @@ typedef struct {
     char **arguments;
     int argumentCount;
     bool stopOnEntry;
+    char *test;       // The test of the program to debug ("test"), or NULL.
+    char *console[CONSOLE_SIZE];  // Lines typed in the console while it ran,
+    int consoleCount;             // for runConsole.
 
     Breakpoint *breakpoints;
     int breakpointCount;
@@ -361,14 +365,32 @@ static int runOwnScript(const char *program, char **arguments, int count, const 
     return code;
 }
 
-static const DapRunner ownRunner = {runOwnScript, NULL};
+static const DapRunner ownRunner = {runOwnScript, NULL, NULL, false};
 
 // Runs the launched script to its end under the debugger.
 static void runScript(Adapter *adapter) {
     NoxDebugIO io = {readCommand, writeSaid, adapter, pollEditor};
     adapter->running = true;
-    int code = adapter->runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io,
-                                    printScript, adapter, adapter->runner->data);
+    running = adapter;
+    int code;
+    if (adapter->test != NULL) {
+        // A test: the test runner runs the program and then the test, its
+        // lines (ok or FAIL) in the console with what the scripts print.
+        size_t size = strlen(adapter->program) + strlen(adapter->test) + 2;
+        char *path = (char *)malloc(size);
+        if (path == NULL) {
+            code = 70;
+        } else {
+            snprintf(path, size, "%s:%s", adapter->program, adapter->test);
+            TestOutput output = {printScript, writeScript, &io, adapter};
+            const char *paths[] = {path};
+            code = runTests(adapter->runner->tests, &output, paths, 1);
+            free(path);
+        }
+    } else {
+        code = adapter->runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io, printScript,
+                                    adapter, adapter->runner->data);
+    }
     adapter->running = false;
     adapter->script = NULL;  // Gone, with what it held.
     adapter->valueCount = 0;
@@ -378,6 +400,51 @@ static void runScript(Adapter *adapter) {
     sendEvent(adapter, "exited");
     nox_push_nil(vm);
     sendEvent(adapter, "terminated");
+}
+
+bool runConsole(NoxVM *vm) {
+    Adapter *adapter = running;
+    if (adapter == NULL || !adapter->running) {
+        return true;
+    }
+    while (!adapter->done && inputWaiting(0)) {
+        serve(adapter);
+    }
+    if (adapter->done) {
+        return false;
+    }
+    // A mistake typed in the console is said, not stopped at.
+    bool errors = adapter->errors;
+    adapter->errors = false;
+    for (int i = 0; i < adapter->consoleCount; i++) {
+        const char *line = adapter->console[i];
+        size_t length = strlen(line);
+        while (length > 0 && (line[length - 1] == ' ' || line[length - 1] == '\t')) {
+            length--;
+        }
+        bool statements = length > 0 && (line[length - 1] == ';' || line[length - 1] == '}');
+        size_t size = length + 16;
+        char *code = (char *)malloc(size);
+        if (code != NULL) {
+            snprintf(code, size, statements ? "%.*s\n" : "return %.*s\n;", (int)length, line);
+            int top = nox_get_top(vm);
+            NoxResult result = nox_load(vm, "console", code);
+            if (result == NOX_OK) {
+                result = nox_call(vm, 0);
+            }
+            if (result == NOX_OK && !statements) {
+                const char *shown = nox_stringify(vm, -1, NULL);
+                sendOutput(adapter, "console", shown != NULL ? shown : "");
+                sendOutput(adapter, "console", "\n");
+            }
+            nox_set_top(vm, top);
+            free(code);
+        }
+        free(adapter->console[i]);
+    }
+    adapter->consoleCount = 0;
+    adapter->errors = errors;
+    return true;
 }
 
 /* Requests (Command pattern: `requests` names the function of each) */
@@ -427,6 +494,8 @@ static void launch(Adapter *adapter, int request, int arguments) {
     }
     adapter->stopOnEntry = nox_get_field(vm, arguments, "stopOnEntry") == NOX_TYPE_BOOL && nox_to_bool(vm, -1);
     nox_pop(vm, 1);
+    free(adapter->test);
+    adapter->test = stringField(vm, arguments, "test");
     if (nox_get_field(vm, arguments, "args") == NOX_TYPE_LIST) {
         int count = (int)nox_len(vm, -1);
         adapter->arguments = (char **)calloc((size_t)count + 1, sizeof(char *));
@@ -797,10 +866,20 @@ static void evaluate(Adapter *adapter, int request, int arguments) {
     if (level < 0) {
         level = 0;
     }
-    if (expression == NULL || adapter->script == NULL || !adapter->stopped) {
+    bool repl = context != NULL && strcmp(context, "repl") == 0;
+    if (expression != NULL && repl && adapter->running && !adapter->stopped && adapter->runner->console &&
+        adapter->consoleCount < CONSOLE_SIZE) {
+        // Run between two frames by runConsole.
+        adapter->console[adapter->consoleCount++] = expression;
+        expression = NULL;
+        nox_new_map(vm);
+        setString(vm, "result", "");
+        setNumber(vm, "variablesReference", 0);
+        respond(adapter, request, NULL);
+    } else if (expression == NULL || adapter->script == NULL || !adapter->stopped) {
         nox_push_nil(vm);
         respond(adapter, request, "Not stopped");
-    } else if (context != NULL && strcmp(context, "repl") == 0) {
+    } else if (repl) {
         post(adapter, expression);
         adapter->echo = true;
         nox_new_map(vm);
@@ -962,6 +1041,10 @@ int runDebugAdapter(const DapRunner *runner) {
     closeChannel(&adapter.channel);
     nox_free(vm);
     free(adapter.program);
+    free(adapter.test);
+    for (int i = 0; i < adapter.consoleCount; i++) {
+        free(adapter.console[i]);
+    }
     for (int i = 0; i < adapter.argumentCount; i++) {
         free(adapter.arguments[i]);
     }

@@ -1,0 +1,5 @@
+// A local class is not there yet while what it inherits from is worked
+// out: naming it there is naming a variable in its own initializer.
+{
+  class Own is (Own = 1) {} // Expect syntax error: Cannot resolve variable near 'Own'.
+}

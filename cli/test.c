@@ -6,12 +6,29 @@
 
 #include "test.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "host.h"
 #include "nox.h"
+
+// Says a line of the runner's own where the output goes.
+static void say(const TestOutput *output, const char *format, ...) {
+    char text[1024];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    output->say(text, output->data);
+}
+
+static void sayOut(const char *text, void *data) {
+    (void)data;
+    fputs(text, stdout);
+    fflush(stdout);  // Before what a script prints next.
+}
 
 // The error of the test that runs, kept by keepError.
 static struct {
@@ -90,17 +107,16 @@ static int failedLine(const char *name, int otherwise) {
     return otherwise;
 }
 
-// Prints the kept error under a failure, each line indented.
-static void printFailure(void) {
+// Says the kept error under a failure, each line indented.
+static void sayFailure(const TestOutput *output) {
     for (const char *line = failure.text; *line != '\0';) {
         size_t length = strcspn(line, "\n");
-        printf("    %.*s\n", (int)length, line);
+        say(output, "    %.*s\n", (int)length, line);
         line += length + (line[length] == '\n');
     }
 }
 
 static void startKeeping(void) {
-    fflush(stdout);  // The script's output before what is said of it.
     failure.keeping = true;
     failure.length = 0;
     failure.text[0] = '\0';
@@ -129,12 +145,15 @@ static const char *splitName(const char *path, char *file, size_t size) {
 }
 
 // The nox command's VMs: the libraries, and modules beside the file.
-static NoxVM *openVM(const char *file, NoxErrorFn error, void *data) {
+static NoxVM *openVM(const char *file, NoxWriteFn write, NoxErrorFn error, void *data) {
     (void)data;
     NoxConfig config;
     nox_init_config(&config);
     config.load = loadModule;
     config.error = error;
+    if (write != NULL) {
+        config.write = write;
+    }
     NoxVM *vm = nox_new(&config);
     if (vm != NULL) {
         openLibraries(vm);
@@ -150,7 +169,7 @@ static void closeVM(NoxVM *vm, void *data) {
 }
 
 // Runs the tests of one file; counts them in [passed] and [failed].
-static int testFile(const TestRunner *runner, const char *path, int *passed, int *failed) {
+static int testFile(const TestRunner *runner, const TestOutput *output, const char *path, int *passed, int *failed) {
     char file[NOX_PATH_MAX];
     const char *only = splitName(path, file, sizeof(file));
     char *source = tryReadFile(file);
@@ -158,11 +177,14 @@ static int testFile(const TestRunner *runner, const char *path, int *passed, int
         fprintf(stderr, "Could not open file '%s'.\n", file);
         return 74;  // EX_IOERR
     }
-    NoxVM *vm = runner->open(file, keepError, runner->data);
+    NoxVM *vm = runner->open(file, output->write, keepError, runner->data);
     if (vm == NULL) {
         free(source);
         fprintf(stderr, "Not enough memory to create the VM.\n");
         return 70;  // EX_SOFTWARE
+    }
+    if (output->debug != NULL) {
+        nox_debug_attach(vm, output->debug);
     }
     char name[256];
     scriptName(file, name, sizeof(name));
@@ -175,8 +197,8 @@ static int testFile(const TestRunner *runner, const char *path, int *passed, int
     }
     failure.keeping = false;
     if (result != NOX_OK) {
-        printf("FAIL %s:%d\n", file, failedLine(name, 1));
-        printFailure();
+        say(output, "FAIL %s:%d\n", file, failedLine(name, 1));
+        sayFailure(output);
         (*failed)++;
         status = result == NOX_SYNTAX_ERROR ? 65 : 70;
     } else {
@@ -199,37 +221,40 @@ static int testFile(const TestRunner *runner, const char *path, int *passed, int
             failure.keeping = false;
             nox_set_top(vm, 0);
             if (result == NOX_OK) {
-                printf("ok   %s:%d %s\n", file, line, testName);
+                say(output, "ok   %s:%d %s\n", file, line, testName);
                 (*passed)++;
             } else {
-                printf("FAIL %s:%d %s\n", file, failedLine(name, line), testName);
-                printFailure();
+                say(output, "FAIL %s:%d %s\n", file, failedLine(name, line), testName);
+                sayFailure(output);
                 (*failed)++;
                 status = 70;  // EX_SOFTWARE
             }
         }
         if (only != NULL && !found) {
-            printf("FAIL %s: no test %s\n", file, only);
+            say(output, "FAIL %s: no test %s\n", file, only);
             (*failed)++;
             status = 70;
         }
         free(tests.tests);
     }
-    fflush(stdout);
     runner->close(vm, runner->data);
     free(source);
     return status;
 }
 
-int runTests(const TestRunner *runner, const char *const *paths, int count) {
+int runTests(const TestRunner *runner, const TestOutput *output, const char *const *paths, int count) {
     static const TestRunner own = {openVM, closeVM, NULL};
+    static const TestOutput standard = {sayOut, NULL, NULL, NULL};
+    if (output == NULL) {
+        output = &standard;
+    }
     int status = 0, passed = 0, failed = 0;
     for (int i = 0; i < count; i++) {
-        int fileStatus = testFile(runner != NULL ? runner : &own, paths[i], &passed, &failed);
+        int fileStatus = testFile(runner != NULL ? runner : &own, output, paths[i], &passed, &failed);
         if (status == 0) {
             status = fileStatus;
         }
     }
-    printf("%d passed, %d failed\n", passed, failed);
+    say(output, "%d passed, %d failed\n", passed, failed);
     return status;
 }

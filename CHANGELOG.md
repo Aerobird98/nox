@@ -5,6 +5,14 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.89.0 (2026-12-17)
+
+- `nox --dap` debugs one test of a program: a launch with `"test"` runs the program and then that test under the debugger, its `ok` or `FAIL` line in the console. `DapRunner.tests` names the application's `TestRunner` for it.
+- `runTests` takes a `TestOutput`: where its lines and the scripts' output go, and the debugger the VMs run under; `TestRunner.open` is given where the script prints.
+- A live console while the script runs: an application that sets `DapRunner.console` calls `runConsole` between its frames, which runs what was typed in the editor's console in the scripts' globals (an expression's value is said; a line ending in `;` or `}` is statements).
+- Fix: what a local class inherits from could assign to the class's own name and crash the VM (grammar fuzzing, seed 566); the class is named only after it, as a variable in its own initializer is.
+- The VS Code extension (0.10.0) debugs a test from the Testing view (Debug Test), and runs the tests again at every save (continuous run).
+
 ## 0.88.0 (2026-12-17)
 
 - `TestRunner` (`cli/test.h`): an application that embeds Nox runs the tests of `nox -t` in VMs it makes itself, with its own modules (`lucerna --test`).
