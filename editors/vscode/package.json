@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename, a debugger and a test runner for the Nox scripting language",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -50,6 +50,11 @@
           "type": "string",
           "default": "nox",
           "description": "The nox command that serves as the language server (nox --lsp) and the debugger (nox --dap): a name on PATH or a whole path."
+        },
+        "nox.testCommand": {
+          "type": "string",
+          "default": "",
+          "description": "What runs the tests of the Testing view with --test: empty for the nox command (nox.path), or an application that embeds Nox and serves --test with its own modules (for Lucerna: the lucerna command, 0.106.0 or later)."
         },
         "nox.modules": {
           "type": "array",
