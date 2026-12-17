@@ -3,8 +3,8 @@ fun show() {
   print(later);
 }
 var later = "defined";
-show(); // Expect: defined
+show();  // Expect: defined
 fun early() {
   return missing;
 }
-early(); // Expect runtime error: Undefined variable 'missing'.
+early();  // Expect runtime error: Undefined variable 'missing'.

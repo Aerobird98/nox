@@ -17,9 +17,9 @@ fun early(leave) {
   if leave { return "early"; }
   return "late";
 }
-print(early(true)); // Expect: cleanup
+print(early(true));  // Expect: cleanup
 // Expect: early
-print(early(false)); // Expect: cleanup
+print(early(false));  // Expect: cleanup
 // Expect: late
 
 // A block of its own, not only that of a function.
@@ -57,7 +57,7 @@ fun value() {
   defer { x = 2; }
   return x;
 }
-print(value()); // Expect: 1
+print(value());  // Expect: 1
 
 // What the block sees is the variable, not a copy of it.
 fun counts() {
@@ -69,7 +69,7 @@ fun counts() {
   }
   return log;
 }
-print(counts()); // Expect: [5]
+print(counts());  // Expect: [5]
 
 // Nested: a deferred block can defer.
 fun nested() {
@@ -116,8 +116,8 @@ fun draw(canvas, fail) {
   return canvas.depth;
 }
 var canvas = Canvas();
-print(draw(canvas, false), canvas.depth); // Expect: 1 0
-try { draw(canvas, true); } else e { print(e.message, canvas.depth); } // Expect: cannot draw 0
+print(draw(canvas, false), canvas.depth);                               // Expect: 1 0
+try { draw(canvas, true); } else e { print(e.message, canvas.depth); }  // Expect: cannot draw 0
 
 // In init, which returns the object whatever it does.
 class Thing {
@@ -126,14 +126,14 @@ class Thing {
     defer { self.ready = true; }
   }
 }
-print(Thing().ready); // Expect: true
+print(Thing().ready);  // Expect: true
 
 // A function that calls itself as deep as any other.
 fun deep(n) {
   defer { if n == 0 { print("bottom"); } }
   if n > 0 { deep(n - 1); }
 }
-deep(5000); // Expect: bottom
+deep(5000);  // Expect: bottom
 
 // In a fiber the block runs when the fiber gets there.
 var steps = fiber(fun() {
@@ -141,10 +141,10 @@ var steps = fiber(fun() {
   yield 1;
   yield 2;
 });
-print(steps(), steps()); // Expect: 1 2
-print(steps(), steps->done()); // Expect: fiber done
+print(steps(), steps());        // Expect: 1 2
+print(steps(), steps->done());  // Expect: fiber done
 // Expect: nil true
 
 // defer is a word of the language, but still a name after a dot or as a key.
 var words = [defer = 1];
-print(words.defer); // Expect: 1
+print(words.defer);  // Expect: 1

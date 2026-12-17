@@ -1,4 +1,4 @@
 import no_return;
-print(no_return); // Expect: nil
+print(no_return);  // Expect: nil
 // x stayed inside the module.
-print("ok"); // Expect: ok
+print("ok");  // Expect: ok

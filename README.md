@@ -14,7 +14,7 @@ Nox is a small, fast scripting language made to live inside other programs.
 
 ## A taste
 
-```
+```nox
 class Ship {
   var name;
   var speed = 0;

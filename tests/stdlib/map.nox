@@ -1,8 +1,8 @@
 import map;
 var m = [a = 1, b = 2];
-print(map.keys(m), map.values(m)); // Expect: ["a", "b"] [1, 2]
-print("a" in m, "z" in m); // Expect: true false
-print(map.remove(m, "a"), map.remove(m, "z"), m); // Expect: 1 nil ["b" = 2]
+print(map.keys(m), map.values(m));                 // Expect: ["a", "b"] [1, 2]
+print("a" in m, "z" in m);                         // Expect: true false
+print(map.remove(m, "a"), map.remove(m, "z"), m);  // Expect: 1 nil ["b" = 2]
 var c = map.copy(m);
 c.b = 3;
-print(m.b, c.b); // Expect: 2 3
+print(m.b, c.b);  // Expect: 2 3

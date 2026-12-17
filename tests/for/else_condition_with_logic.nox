@@ -6,4 +6,4 @@ for go and i < 3 or false {
 } else {
   print("else");
 }
-print(i); // Expect: 3
+print(i);  // Expect: 3

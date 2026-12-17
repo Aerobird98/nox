@@ -5,5 +5,5 @@ class Vec {
   fun str(self) { return "custom"; }
 }
 var v = Vec();
-print(v, str(v), "%(v)", [v]); // Expect: Vec [x = 1] Vec [x = 1] Vec [x = 1] [Vec [x = 1]]
-print(v->str()); // Expect: custom
+print(v, str(v), "%(v)", [v]);  // Expect: Vec [x = 1] Vec [x = 1] Vec [x = 1] [Vec [x = 1]]
+print(v->str());                // Expect: custom

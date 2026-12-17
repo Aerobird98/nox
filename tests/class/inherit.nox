@@ -18,18 +18,18 @@ class Puppy is Dog {
 }
 
 var dog = Dog("Rex");
-print(dog->describe()); // Expect: Rex barks on 4 legs
-print(dog->learn()->learn().tricks, dog); // Expect: 2 Dog [name = "Rex", legs = 4, tricks = 2]
-print(Puppy("Rex")->describe()); // Expect: Rex jr barks softly on 3 legs
-print(Animal("Cat")->describe()); // Expect: Cat makes a sound on 4 legs
+print(dog->describe());                    // Expect: Rex barks on 4 legs
+print(dog->learn()->learn().tricks, dog);  // Expect: 2 Dog [name = "Rex", legs = 4, tricks = 2]
+print(Puppy("Rex")->describe());           // Expect: Rex jr barks softly on 3 legs
+print(Animal("Cat")->describe());          // Expect: Cat makes a sound on 4 legs
 
 // is looks up the chain.
 var puppy = Puppy("Bo");
-print(puppy is Puppy, puppy is Dog, puppy is Animal, dog is Puppy); // Expect: true true true false
-print(1 is Animal, [=] is Animal, Dog is Animal, nil is Animal); // Expect: false false false false
-print(not (dog is Puppy) and dog is Dog == true); // Expect: true
+print(puppy is Puppy, puppy is Dog, puppy is Animal, dog is Puppy);  // Expect: true true true false
+print(1 is Animal, [=] is Animal, Dog is Animal, nil is Animal);     // Expect: false false false false
+print(not (dog is Puppy) and dog is Dog == true);                    // Expect: true
 
 // A class can come out of any expression that names one.
 var zoo = [base = Animal];
 class Bird is zoo.base { var legs2 = 2; }
-print(Bird("Tweety")->speak()); // Expect: Tweety makes a sound
+print(Bird("Tweety")->speak());  // Expect: Tweety makes a sound

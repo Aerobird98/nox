@@ -14,8 +14,8 @@ fun chain(length, last) {
   for i in range(length) { node = Node(i, node); }
   return node;
 }
-print(chain(50, 1) == chain(50, 1), chain(50, 1) == chain(50, 2)); // Expect: true false
-print(chain(50, 1) != chain(50, 1), chain(50, 1) != chain(50, 2)); // Expect: false true
+print(chain(50, 1) == chain(50, 1), chain(50, 1) == chain(50, 2));  // Expect: true false
+print(chain(50, 1) != chain(50, 1), chain(50, 1) != chain(50, 2));  // Expect: false true
 
 // Too deep for `!=`, which has to wait for each answer: an error, not a crash.
-try { print(chain(5000, 1) != chain(5000, 1)); } else e { print(e.kind, e.message); } // Expect: overflow Too many nested native calls
+try { print(chain(5000, 1) != chain(5000, 1)); } else e { print(e.kind, e.message); }  // Expect: overflow Too many nested native calls

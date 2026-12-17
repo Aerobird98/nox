@@ -15,4 +15,4 @@ for i < 300 {
   result = outer("a")("b")("c" .. i);
   i = i + 1;
 }
-print(result); // Expect: abc299
+print(result);  // Expect: abc299

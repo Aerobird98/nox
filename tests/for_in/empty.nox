@@ -4,4 +4,4 @@ for x in [] {
 for k in [=] {
   print("never");
 }
-print("done"); // Expect: done
+print("done");  // Expect: done

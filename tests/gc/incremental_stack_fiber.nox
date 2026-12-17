@@ -29,5 +29,5 @@ fun deep(n) {
   return deep(n - 1) + mine[0] - n;
 }
 
-print(deep(50), #ballast); // Expect: 12502500 50000
+print(deep(50), #ballast);  // Expect: 12502500 50000
 gc.start();

@@ -16,6 +16,6 @@
       Make sure that f still closes over a.
     */
     var b = "b";
-    f(); // Expect: a
+    f();  // Expect: a
   }
 }

@@ -13,4 +13,4 @@ for {
   log = log .. i;
   i = i + 1;
 }
-print(log); // Expect: 02
+print(log);  // Expect: 02

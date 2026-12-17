@@ -1,7 +1,7 @@
 // Values stored into objects the collector may already have looked at.
 fun churn(n) {
-    var junk = nil;
-    for i in range(n) { junk = [i, "junk " .. i]; }
+  var junk = nil;
+  for i in range(n) { junk = [i, "junk " .. i]; }
 }
 
 // Strings built by appending: the old ones are views of the newest buffer,
@@ -9,12 +9,12 @@ fun churn(n) {
 var kept = [];
 var text = "a string that is long enough not to be interned at all, really";
 for i in range(320) {
-    if i % 40 == 0 { kept[#kept] = text; }
-    text ..= "+";
-    churn(6);
+  if i % 40 == 0 { kept[#kept] = text; }
+  text ..= "+";
+  churn(6);
 }
 var ok = true;
 for i, part in kept {
-    if #part != 62 + i * 40 or part[-1] != (if i == 0 { "y" } else { "+" }) { ok = false; }
+  if #part != 62 + i * 40 or part[-1] != (if i == 0 { "y" } else { "+" }) { ok = false; }
 }
-print(ok, #kept); // Expect: true 8
+print(ok, #kept);  // Expect: true 8

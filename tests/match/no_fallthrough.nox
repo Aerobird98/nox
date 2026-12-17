@@ -1,7 +1,7 @@
 var x = "a";
 match x {
   "a" {
-    print("first"); // Expect: first
+    print("first");  // Expect: first
   }
   "a" {
     print("second");

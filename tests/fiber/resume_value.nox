@@ -5,6 +5,6 @@ var echo = fiber(fun(x) {
     x = yield x * 2;
   }
 });
-print(echo(1)); // Expect: 2
-print(echo(5)); // Expect: 10
-print(echo()); // Expect runtime error: Operands must be numbers.
+print(echo(1));  // Expect: 2
+print(echo(5));  // Expect: 10
+print(echo());   // Expect runtime error: Operands must be numbers.

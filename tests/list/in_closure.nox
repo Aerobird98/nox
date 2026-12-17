@@ -7,4 +7,4 @@ fun make() {
 }
 var push = make();
 push(1);
-print(push(2)); // Expect: [1, 2]
+print(push(2));  // Expect: [1, 2]

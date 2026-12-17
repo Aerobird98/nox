@@ -1,1 +1,1 @@
-print("\u{D800}"); // Expect syntax error: Invalid Unicode code point
+print("\u{D800}");  // Expect syntax error: Invalid Unicode code point

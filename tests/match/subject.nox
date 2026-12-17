@@ -10,7 +10,7 @@ fun name(n) {
     return "many";
   }
 }
-print(name(1)); // Expect: one
-print(name(2)); // Expect: two or three
-print(name(3)); // Expect: two or three
-print(name(9)); // Expect: many
+print(name(1));  // Expect: one
+print(name(2));  // Expect: two or three
+print(name(3));  // Expect: two or three
+print(name(9));  // Expect: many

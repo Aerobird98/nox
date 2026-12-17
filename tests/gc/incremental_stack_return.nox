@@ -18,5 +18,5 @@ fun dive(n) {
 }
 
 gc.stop();
-print(dive(5000)); // Expect: 5000
+print(dive(5000));  // Expect: 5000
 gc.start();

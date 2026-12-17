@@ -13,7 +13,7 @@ fun arrange(items) {
 try {
   arrange([1, 2]);
 } else e {
-  print(e.line); // Expect: 6
+  print(e.line);  // Expect: 6
   for frame in e.trace {
     if frame.native {
       print(frame.name, "native");
@@ -28,7 +28,7 @@ try {
 // Expect: trace_native 14
 
 // Inside a fiber too, and the trace goes on with whoever resumed it.
-var worker = fiber(fun () {
+var worker = fiber(fun() {
   arrange(["a", 2]);
 });
 

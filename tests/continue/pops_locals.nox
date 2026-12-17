@@ -12,5 +12,5 @@ for i < 5 {
   }
 }
 var check = "ok";
-print(sum); // Expect: 80
-print(check); // Expect: ok
+print(sum);    // Expect: 80
+print(check);  // Expect: ok

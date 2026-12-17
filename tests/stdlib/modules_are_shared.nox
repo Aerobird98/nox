@@ -3,4 +3,4 @@ fun f() {
   import math;
   return math;
 }
-print(f() == math); // Expect: true
+print(f() == math);  // Expect: true

@@ -15,13 +15,13 @@ This is the tour of the whole language. The formal rules are in the [grammar](gr
 
 Line-comments begin with slashes `//` and end at the end of the line:
 
-```
+```nox
 // This is a line-comment.
 ```
 
 Block-comments begin with slash-asterisk `/*` and end with asterisk-slash `*/`. They can span multiple lines:
 
-```
+```nox
 /* This
    is
    a
@@ -31,7 +31,7 @@ Block-comments begin with slash-asterisk `/*` and end with asterisk-slash `*/`. 
 
 Unlike C and other languages, block comments can nest in Nox:
 
-```
+```nox
 /* This is /* a nested */ block-comment. */
 ```
 
@@ -138,7 +138,7 @@ If built-in *value*s and their *literal*s are atoms, then **expression**s must b
 
 Nox features the basic arithmetic **operator**s we know and love from C and other languages:
 
-```
+```nox
 add + me;
 subtract - me;
 multiply * me;
@@ -152,7 +152,7 @@ The modulo `%` operator is floored, so the result takes the sign of the divisor,
 
 The minus `-` operator can be used to negate a number as well:
 
-```
+```nox
 -negateMe;
 ```
 
@@ -160,7 +160,7 @@ The minus `-` operator can be used to negate a number as well:
 
 Then we have a few more operators that always return a Boolean result:
 
-```
+```nox
 less < than;
 lessThan <= orEqual;
 greater > than;
@@ -171,8 +171,8 @@ All of these operators work on two numbers or on two strings, and it’s an erro
 
 Comparisons can be **chained**, as in mathematics: `a < b <= c` means `a < b and b <= c`, except that `b` is evaluated only once. The chain stops at the first comparison that fails, without evaluating what comes after it:
 
-```
-if 0 <= index < #list { }
+```nox
+if 0 <= index < #list {}
 low < middle < high;
 ```
 
@@ -180,27 +180,27 @@ Only these four operators chain. `==` and `!=` compare the results on their two 
 
 We can test two *value*s of any kind for equality or inequality:
 
-```
-1 == 2;         // false
-"cat" != "dog"; // true
+```nox
+1 == 2;          // false
+"cat" != "dog";  // true
 ```
 
 Even different types. *Value*s of different types are _never_ equivalent. Nox dislikes implicit type conversions:
 
-```
-3.14 == "pi"; // false
+```nox
+3.14 == "pi";  // false
 ```
 
 The arithmetic, ordering and equality operators can be given a meaning for the objects of a [class](#classes).
 
 The `in` operator asks whether something is in a container, and `not in` whether it is missing. It is the same word a `for` loop uses to walk a container, and it looks at the same things the loop would give: the items of a list, the keys of a map (the fields of an object), the numbers of a range. In a string it looks for a piece of any length:
 
-```
-2 in [1, 2, 3];          // true
-"name" in [name = "Nox"]; // true: maps are asked for a key.
-"ox" in "Nox";           // true
-4 in range(0, 10, 2);    // true
-5 not in [1, 2, 3];      // true
+```nox
+2 in [1, 2, 3];            // true
+"name" in [name = "Nox"];  // true: maps are asked for a key.
+"ox" in "Nox";             // true
+4 in range(0, 10, 2);      // true
+5 not in [1, 2, 3];        // true
 ```
 
 An item of a list is found if it `==` what is looked for, which a [class](#classes) can decide for its objects.
@@ -211,45 +211,45 @@ Write `x not in list` and not `not x in list`: `not` on its own belongs to `x`. 
 
 The `not` logical operator or a prefix bang `!` returns `false` if its operand is `true`, and vice versa:
 
-```
-not true;  // false
-not false; // true
+```nox
+not true;   // false
+not false;  // true
 
-!true;     // false
-!false;    // true
+!true;   // false
+!false;  // true
 ```
 
 An `and` logical operator or ampersands `&&` determines if two *value*s are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
-```
-true and false; // false
-true and true;  // true
+```nox
+true and false;  // false
+true and true;   // true
 
-true && false; // false
-true && true;  // true
+true && false;  // false
+true && true;   // true
 ```
 
 And an `or` logical operator or pipes `||` determines if _either_ of two *value*s (or both) are `true`. It returns the left operand if it’s `true` and the right operand otherwise:
 
-```
-false or false; // false
-false or true;  // true
+```nox
+false or false;  // false
+false or true;   // true
 
-false || false; // false
-false || true;  // true
+false || false;  // false
+false || true;   // true
 ```
 
 ### Bitwise
 
 The bitwise operators treat their operands as 32-bit unsigned integers, so the result is never negative: a number is truncated toward zero and wrapped into the range first, which makes `-1` the same as `0xffffffff`:
 
-```
-0b1100 & 0b1010; // 8, and: bits set in both
-0b1100 | 0b1010; // 14, or: bits set in either
-0b1100 ^ 0b1010; // 6, xor: bits set in only one
-~0;              // 4294967295, not: every bit flipped
-1 << 4;          // 16, shift left
-0xff00 >> 8;     // 255, shift right
+```nox
+0b1100 & 0b1010;  // 8, and: bits set in both
+0b1100 | 0b1010;  // 14, or: bits set in either
+0b1100 ^ 0b1010;  // 6, xor: bits set in only one
+~0;               // 4294967295, not: every bit flipped
+1 << 4;           // 16, shift left
+0xff00 >> 8;      // 255, shift right
 ```
 
 The shifts fill with zeros, and shifting by 32 or more leaves `0`. Unlike in C, these operators bind tighter than the comparisons, so `flags & mask == 0` tests what it reads as. It’s an error to use them on anything but numbers.
@@ -258,18 +258,18 @@ The shifts fill with zeros, and shifting by 32 or more leaves `0`. Unlike in C, 
 
 The dots `..` operator joins two strings into one. A number is as good as a string here and is written the way `print` shows it:
 
-```
+```nox
 concatenate .. me;
-"item " .. 3;      // item 3
-1 .. 2;            // 12
+"item " .. 3;  // item 3
+1 .. 2;        // 12
 ```
 
 Anything else is an error, so that a `nil` that shouldn’t be there doesn’t quietly end up in the text. To put any *value* in a string, interpolate it or pass it to `str`.
 
 The same dots join two lists into a new list with the elements of both; neither list is changed, and a list is only joined with a list:
 
-```
-[1, 2] .. [3];     // [1, 2, 3]
+```nox
+[1, 2] .. [3];  // [1, 2, 3]
 var all = defaults .. extras;
 ```
 
@@ -277,40 +277,40 @@ var all = defaults .. extras;
 
 Two maps join the same way, into a new map with the keys of the left one and then the new keys of the right one; where both have a key, the right one wins. That is how settings override defaults:
 
-```
+```nox
 var defaults = [width = 800, title = "Nox"];
-defaults .. [title = "Game"];   // ["width" = 800, "title" = "Game"]
+defaults .. [title = "Game"];  // ["width" = 800, "title" = "Game"]
 ```
 
 Objects, classes and modules are not plain maps and are not joined.
 
 A string *literal* can also hold *expression*s: `%(` … `)` inside it is replaced by the string form of the _expression_ between the parentheses, which may be anything, even another string with interpolations of its own. Write `\%` for a plain percent sign in front of a parenthesis:
 
-```
+```nox
 var name = "Nox";
-"Hello, %(name)!";             // Hello, Nox!
-"2 + 2 = %(2 + 2)";            // 2 + 2 = 4
-"%(#name) letters, 100\%(ish)"; // 3 letters, 100%(ish)
+"Hello, %(name)!";               // Hello, Nox!
+"2 + 2 = %(2 + 2)";              // 2 + 2 = 4
+"%(#name) letters, 100\%(ish)";  // 3 letters, 100%(ish)
 ```
 
 An interpolated _value_ can be given a **format** after a colon: a width, a dot with a number of decimals, or both. The width is the least number of characters the _value_ takes; a shorter one is padded with spaces in front, or after it when the width starts with a minus, and a longer one is never cut. A width that starts with a zero pads a number with zeros instead:
 
-```
+```nox
 var price = 3.14159;
 var count = 42;
-"%(price:.2)";        // 3.14
-"[%(count:5)]";       // [   42]
-"[%(count:-5)]";      // [42   ]
-"[%(count:05)]";      // [00042]
-"[%(price:8.2)]";     // [    3.14]
-"[%("nox":6)]";       // [   nox]
+"%(price:.2)";     // 3.14
+"[%(count:5)]";    // [   42]
+"[%(count:-5)]";   // [42   ]
+"[%(count:05)]";   // [00042]
+"[%(price:8.2)]";  // [    3.14]
+"[%("nox":6)]";    // [   nox]
 ```
 
 Any _value_ can have a width, but only a number can have decimals or zeros: on anything else they are an error. The width can be at most 255 and the decimals at most 99.
 
 A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
 
-```
+```nox
 #MeasureMe
 ```
 
@@ -318,37 +318,37 @@ A hashtag `#` operator is used to get the length of a string. The length of a st
 
 Brackets `[ ]` after a list, map or string read one of its elements. Lists and strings are indexed from `0`, and a negative index counts from the end, so `-1` is the last element. Indexing a string gives a one-character string. Reading outside a list or string is an error, while reading a missing map key gives `nil`:
 
-```
+```nox
 var list = [10, 20, 30];
-list[0];          // 10
-list[-1];         // 30
-"hello"[1];       // "e"
+list[0];     // 10
+list[-1];    // 30
+"hello"[1];  // "e"
 
 var map = [name = "Nox"];
-map["name"];      // "Nox"
-map.name;         // The same: a dot reads a string key.
-map.missing;      // nil
+map["name"];  // "Nox"
+map.name;     // The same: a dot reads a string key.
+map.missing;  // nil
 ```
 
 Lists and maps can be changed in place with any kind of assignment. Assigning at index `#list` appends to a list, and assigning `nil` to a map key removes it:
 
-```
+```nox
 list[0] = 1;
 list[#list] = 40;  // Append.
 list[1] += 5;
 map.version = 2;
-map.name = nil;    // Remove the key.
+map.name = nil;  // Remove the key.
 ```
 
 A **slice** copies a part of a list or a string, or gives a part of a range: `list[start:end]` is a new list with the elements from `start` up to, but not including, `end`. Either bound can be left out, meaning the beginning or the end, and negative bounds count from the end. Unlike an index, a bound that is out of range is not an error: the slice just stops at the edge.
 
-```
+```nox
 var list = [10, 20, 30, 40];
-list[1:3];        // [20, 30]
-list[:2];         // [10, 20]
-list[-2:];        // [30, 40]
-list[:];          // A copy of the whole list.
-"hello world"[:5]; // "hello"
+list[1:3];          // [20, 30]
+list[:2];           // [10, 20]
+list[-2:];          // [30, 40]
+list[:];            // A copy of the whole list.
+"hello world"[:5];  // "hello"
 ```
 
 The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents. A range cannot change, so like a string it is compared by what it holds: `range(3) == range(0, 3)`, and either finds the other as the key of a map.
@@ -382,9 +382,9 @@ It shows which *expression*s have higher precedence — which ones bind more tig
 
 In cases where the precedence isn’t what you want, you can use parentheses `( )` to group stuff:
 
-```
-12 + 12 / 2;   // 18
-(12 + 12) / 2; // 12
+```nox
+12 + 12 / 2;    // 18
+(12 + 12) / 2;  // 12
 ```
 
 ## Statements
@@ -393,20 +393,20 @@ Nox has both *expression*s and **statement**s. Where an _expression_’s main jo
 
 A semi-colon `;` is used to separate *statement*s:
 
-```
+```nox
 statement; statement;
 statement;
 ```
 
 An _expression_ followed by a semi-colon `;` promotes the _expression_ to _statement-hood_. This is called an **expression statement**:
 
-```
+```nox
 "expression";
 ```
 
 If you want to pack a series of *statement*s where a single one is expected, wrap them up in a **block**. Nox uses braces `{ }` for *block*s, they also “create” **scopes** which we will discuss later:
 
-```
+```nox
 {
   statement;
   statement;
@@ -417,40 +417,40 @@ If you want to pack a series of *statement*s where a single one is expected, wra
 
 We declare variables using `var` *statement*s. Variables are named slots for storing *value*s and since Nox is dynamically typed, they can store *value*s of any type and a single one can even store *value*s of different types at different times. This means that variables do not have types, only values do. There are no type definitions in the language. All values carry their own type:
 
-```
+```nox
 var someVar = "value";
 ```
 
 If the initializer is omitted, the variable’s _value_ defaults to `nil`.
 
-```
+```nox
 var nilVar;
 ```
 
 We can reference already defined variables through their identifier:
 
-```
+```nox
 someVar;
 ```
 
 And assign to them with the equality `=` operator. It’s an error to reference or assign to a variable that isn’t defined. Nox doesn’t roll with implicit variable definition:
 
-```
+```nox
 someVar = "value";
 ```
 
 Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
 
-```
+```nox
 count += 1;
 name ..= "!";
 ```
 
 A script declares a name once. A second `var`, `def`, `fun`, `class` or `import` of the same name at the top level of one script is a syntax error, as it already is inside a block, since it is nearly always a slip that silently replaces the first value:
 
-```
+```nox
 var score = 1;
-var score = 2;   // Syntax error: 'score' is already declared in this script.
+var score = 2;  // Syntax error: 'score' is already declared in this script.
 ```
 
 Each script is checked by itself, so a line typed into the REPL or a script the application runs again declares its names anew and replaces the earlier ones.
@@ -459,33 +459,33 @@ Each script is checked by itself, so a line typed into the REPL or a script the 
 
 A `def` *statement* declares a **constant**: a variable that must be given a _value_ and can’t be assigned to afterwards. Assigning to one is an error the compiler reports before the script runs. It is the name that is fixed, not what it refers to: a list or map held by a constant can still change.
 
-```
+```nox
 def maxSpeed = 120;
-maxSpeed = 130;      // Error: Cannot assign to constant 'maxSpeed'.
+maxSpeed = 130;  // Error: Cannot assign to constant 'maxSpeed'.
 
 def colors = ["red"];
-colors[0] = "green"; // Fine: the list changes, the constant still names it.
+colors[0] = "green";  // Fine: the list changes, the constant still names it.
 ```
 
 ### Several values at once
 
 `var` and `def` can declare several names at once, and an assignment can have several targets. With as many *value*s as names, each name gets its own _value_. All *value*s are evaluated before anything is stored, so two variables can be swapped without a helper:
 
-```
+```nox
 var width, height = 4, 3;
 width, height = height, width;
-print(width, height); // 3 4
+print(width, height);  // 3 4
 ```
 
 With a single _value_ on the right, it must be a list holding exactly one element per name, and it is **unpacked**. This is how a function returns more than one _value_:
 
-```
+```nox
 fun divide(a, b) {
-    return a \ b, a % b;
+  return a \ b, a % b;
 }
 
 var quotient, remainder = divide(17, 5);
-print(quotient, remainder); // 3 2
+print(quotient, remainder);  // 3 2
 ```
 
 `return a, b;` is short for `return [a, b];`: the *value*s are put into a list, so the same function can also be used as one _value_, `divide(17, 5)[0]`.
@@ -496,22 +496,22 @@ Targets can be variables, list elements and map fields. They are stored from lef
 
 Nox’s `if` *statement*s are like its `for` loops; the _expression_ need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
 
-```
+```nox
 if condition {
-    statement;
-    statement;
+  statement;
+  statement;
 }
 else if condition {
-    statement;
-    statement;
+  statement;
+  statement;
 }
 else if condition {
-    statement;
-    statement;
+  statement;
+  statement;
 }
 else {
-    statement;
-    statement;
+  statement;
+  statement;
 }
 ```
 
@@ -519,29 +519,29 @@ else {
 
 When one _value_ has to be compared against many, `match` is clearer than a chain of `if`s. The subject is evaluated once and compared with `==` against each case in order. A case may list several *value*s separated by commas. Only the first matching case runs, there is no fall-through, and the optional `else` runs when nothing matched:
 
-```
+```nox
 match value {
-    1 {
-        statement;
-    }
-    2, 3 {
-        statement;
-    }
-} else {
+  1 {
     statement;
+  }
+  2, 3 {
+    statement;
+  }
+} else {
+  statement;
 }
 ```
 
 Without a subject, `match` runs the first case whose _expression_ is truthy, so it is a tidy replacement for long `if`/`else if` chains. Like `if`, the `else` clause can be another `match`:
 
-```
+```nox
 match {
-    x < 0 { statement; }
-    x > 100, x == 42 { statement; }
+  x < 0 { statement; }
+  x > 100, x == 42 { statement; }
 } else match y {
-    "a" { statement; }
+  "a" { statement; }
 } else {
-    statement;
+  statement;
 }
 ```
 
@@ -549,12 +549,12 @@ match {
 
 Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Since there must always be a _value_, the `else` is required. Only the chosen branch is evaluated:
 
-```
+```nox
 var size = if count > 10 { "big" } else { "small" };
 
 var name = match digit {
-    0 { "zero" }
-    1, 2, 3 { "few" }
+  0 { "zero" }
+  1, 2, 3 { "few" }
 } else { "many" };
 
 return if n < 0 { -n } else { n };
@@ -566,88 +566,88 @@ At the start of a statement the two keywords keep their statement meaning.
 
 C’s “while” _statement_ is spelled `for` in Nox which is its only looping construct. Unlike C and other languages, there are no parentheses surrounding the condition of `for` *statement*s and the braces `{ }` are always required.
 
-```
+```nox
 for condition {
-    statement;
-    statement;
+  statement;
+  statement;
 }
 ```
 
 If you omit the loop condition it loops forever, so an infinite loop is compactly expressed.
 
-```
+```nox
 for {
-    statement;
-    statement;
+  statement;
+  statement;
 }
 ```
 
 `break` leaves the innermost loop right away and `continue` jumps straight to its next condition check. Both are only allowed inside a loop.
 
-```
+```nox
 for {
-    if done { break; }
-    if skip { continue; }
-    statement;
+  if done { break; }
+  if skip { continue; }
+  statement;
 }
 ```
 
 `for` … `in` walks over the elements of a list, the keys of a map (in the order they were added), the characters of a string or the numbers of a range, or resumes a fiber until it finishes (see [Fibers](#fibers)). With two names, the first gets the index (or the key) and the second the element (or the value). The loop variables are new in every iteration, so a closure made in the body keeps its own copy:
 
-```
+```nox
 for item in list {
-    statement;
+  statement;
 }
 for index, item in list {
-    statement;
+  statement;
 }
 for key, value in map {
-    statement;
+  statement;
 }
 for i in range(10) {
-    statement; // i goes from 0 to 9
+  statement;  // i goes from 0 to 9
 }
 ```
 
 A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check or the iterable was empty. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
 
-```
+```nox
 for condition {
-    statement;
+  statement;
 } else for otherCondition {
-    statement;
+  statement;
 } else {
-    statement; // neither loop ran
+  statement;  // neither loop ran
 }
 ```
 
 Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the statement, with one or two names:
 
-```
+```nox
 var numbers = [1, 2, 3, 4, 5];
 
-var squares = for n in numbers { n * n };       // [1, 4, 9, 16, 25]
+var squares = for n in numbers { n * n };  // [1, 4, 9, 16, 25]
 var labels = for i, n in numbers { "%(i): %(n)" };
 var table = for x in range(3) { for y in range(3) { x * y } };
 ```
 
 When the body is an `if` without an `else`, the iterations that take no branch add nothing, so the list is filtered:
 
-```
+```nox
 var evens = for n in numbers { if n % 2 == 0 { n } };  // [2, 4]
 var picked = for i in [0, 2, 4] { numbers[i] };        // [1, 3, 5]
 ```
 
 A loop with a condition works the same way: it collects for as long as the condition holds.
 
-```
+```nox
 var n = 40;
-var halves = for n > 1 { n = n \ 2 };                 // [20, 10, 5, 2, 1]
+var halves = for n > 1 { n = n \ 2 };  // [20, 10, 5, 2, 1]
 ```
 
 A branch of the body may be just `break`, which ends the loop with the list as it is. That is also how a `for` without a condition comes to an end:
 
-```
+```nox
 var leading = for n in numbers { if n > 3 { break } else { n } };  // [1, 2, 3]
 
 var n = 6;
@@ -661,19 +661,19 @@ There is no `continue` and no `else` clause here: leaving out the `else` of the 
 
 We declare functions with `fun` *statement*s. They are kinds of *literal*s — notations that produce *value*s of a built-in type:
 
-```
+```nox
 fun someFun() {}
 ```
 
 You can declare a function with **parameter**s as well:
 
-```
+```nox
 fun someFun(a, b) {}
 ```
 
 The body of a function is surrounded by braces `{ }` and it functions much like *block*s. Inside them you can return a _value_ using a `return` _statement_. If execution reaches the end of the body without hitting a `return`, the function implicitly returns `nil`:
 
-```
+```nox
 fun someFun() {
   return value;
 }
@@ -681,25 +681,25 @@ fun someFun() {
 
 A function call with **argument**s looks the same as it does in C and other languages:
 
-```
+```nox
 someFun(a, b);
 ```
 
 You can call a function without passing anything to it as well. Remember, functions are first-class in Nox so the parentheses are mandatory:
 
-```
-someFun(); // This is a function call.
+```nox
+someFun();  // This is a function call.
 ```
 
 If you leave them off, it doesn’t call the function, it just refers to it:
 
-```
-someFun;   // This is just a reference.
+```nox
+someFun;  // This is just a reference.
 ```
 
 Leave off the name and `fun` becomes an _expression_ that produces an **anonymous function**. It can be stored, passed to another function or returned, and like any function it can capture the variables around it:
 
-```
+```nox
 var add = fun(a, b) { return a + b; };
 
 fun counter() {
@@ -712,9 +712,9 @@ fun() { print("called right away"); }();
 
 A body that is nothing but one _expression_, with no semicolon after it, returns the _value_ of that _expression_. It is the short way to write the small functions that get passed around:
 
-```
+```nox
 var double = fun(x) { x * 2 };
-print(double(21));                    // 42
+print(double(21));  // 42
 
 fun area(w, h) { w * h }
 names->sort(fun(a, b) { #a < #b });
@@ -724,7 +724,7 @@ This is only for a body of a single _expression_: with a semicolon it is a _stat
 
 A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
 
-```
+```nox
 window.open(
   "Nox",
   800,
@@ -736,7 +736,7 @@ window.open(
 
 A function kept in a map needs the map it works on, so it takes it as its first parameter, by convention named `self`:
 
-```
+```nox
 var counter = [
   count = 0,
   add = fun(self, n) { self.count += n; return self; }
@@ -746,25 +746,25 @@ counter.add(counter, 2);
 
 Writing the object twice gets old quickly, so an arrow `->` does it for you. `object->name(arguments)` looks up `name` in the object and calls it with the object itself as the first argument. The object is evaluated only once, and the calls chain:
 
-```
-counter->add(2);          // The same as counter.add(counter, 2).
+```nox
+counter->add(2);  // The same as counter.add(counter, 2).
 counter->add(1)->add(1);
 ```
 
 An arrow is always a call, so parentheses must follow the name, and like a field the name can be a keyword. It works on maps, on the objects of a class and on the userdata values of a host program. Calling a name the object does not have is an error:
 
-```
-counter->reset(); // Error: Can only call functions and fibers (method 'reset' is nil).
+```nox
+counter->reset();  // Error: Can only call functions and fibers (method 'reset' is nil).
 ```
 
 Strings, lists and numbers have methods too: the functions of the `string`, `list` and `math` [modules](stdlib.md), which take the value as their first argument. No `import` is needed. A plain map that has no key of that name falls back to the `map` module in the same way:
 
-```
-"hello"->upper();        // "HELLO", the same as string.upper("hello").
-list->push(4);           // list.push(list, 4).
-3.7->floor();            // 3
-[a = 1]->keys();         // ["a"]
-"hello"->shout();        // Error: No method 'shout' on a string.
+```nox
+"hello"->upper();  // "HELLO", the same as string.upper("hello").
+list->push(4);     // list.push(list, 4).
+3.7->floor();      // 3
+[a = 1]->keys();   // ["a"]
+"hello"->shout();  // Error: No method 'shout' on a string.
 ```
 
 A dot and an arrow never do the same thing by accident: `counter.add(2)` passes one argument where `add` expects two, and fails right there.
@@ -773,7 +773,7 @@ A dot and an arrow never do the same thing by accident: `counter.add(2)` passes 
 
 A map with functions in it is an object already, but every such object carries its own functions and nothing says what it should look like. A **class** says it once: which fields its objects have and which functions work on them.
 
-```
+```nox
 class Enemy {
   var hp = 10;
   var x, y;
@@ -786,15 +786,15 @@ class Enemy {
 
 var enemy = Enemy(3, 4);
 enemy->hit(4);
-print(enemy.hp, enemy->alive()); // 6 true
-print(enemy);                    // Enemy [hp = 6, x = 3, y = 4, items = []]
+print(enemy.hp, enemy->alive());  // 6 true
+print(enemy);                     // Enemy [hp = 6, x = 3, y = 4, items = []]
 ```
 
 A `class` *statement* declares a variable, like `fun` does. Its body holds only fields (`var`) and functions (`fun`).
 
 **Fields.** Every object of a class has exactly the fields the class declares, from the moment it is made; one declared without an initial value starts as `nil`. An initial value is computed anew for every object, so `var items = [];` gives each object a list of its own, and it can use `self`, the object being made. Reading or assigning a field the class does not declare is an error, where a map would quietly give `nil` or grow:
 
-```
+```nox
 enemy.hpp = 5;  // Error: Enemy has no field 'hpp'.
 ```
 
@@ -802,7 +802,7 @@ Assigning `nil` to a field keeps the field. `#object` is the number of fields an
 
 **Functions.** A function of a class is an ordinary function. One that works on an object takes it as its first parameter and is called with an arrow, `enemy->hit(4)`. One that does not is called on the class with a dot:
 
-```
+```nox
 class Vector {
   var x, y;
   fun init(self, x, y) { self.x = x; self.y = y; }
@@ -817,7 +817,7 @@ Calling a name the object's class does not have is an error that says so: `Enemy
 
 **Inheritance.** `class Boss is Enemy` makes a class that starts with everything `Enemy` has: its fields, its functions and its `init`. It can add fields and functions, and replace a function by declaring one with the same name; the one it replaced is still there on the parent class, called with a dot and the object spelled out:
 
-```
+```nox
 class Boss is Enemy {
   var rage = 0;
 
@@ -829,41 +829,41 @@ class Boss is Enemy {
 
 var boss = Boss(0, 0);
 boss->hit(10);
-print(boss.hp, boss.rage); // 5 1
+print(boss.hp, boss.rage);  // 5 1
 ```
 
 A class inherits from one class, and it cannot declare a field its parent already has.
 
 **is.** `value is Class` tells whether a value is an object of the class, or of a class that inherits from it:
 
-```
-boss is Boss;   // true
-boss is Enemy;  // true
-enemy is Boss;  // false
-5 is Enemy;     // false
-enemy is not Boss; // true: the opposite, as `not in` is of `in`.
+```nox
+boss is Boss;       // true
+boss is Enemy;      // true
+enemy is Boss;      // false
+5 is Enemy;         // false
+enemy is not Boss;  // true: the opposite, as `not in` is of `in`.
 ```
 
 With a string on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
 
-```
-5 is "number";       // true
-items is "list";     // true
-boss is "object";    // true, and boss is "map" is false
-name is not "nil";   // true if there is a name
+```nox
+5 is "number";      // true
+items is "list";    // true
+boss is "object";   // true, and boss is "map" is false
+name is not "nil";  // true if there is a name
 ```
 
 Any other string is an error and not a quiet `false`, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself.
 
 **Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.
 
-```
+```nox
 class Account {
   var _balance = 0;
 
   fun deposit(self, amount) { self._balance += amount; return self; }
   fun balance(self) { return self._balance; }
-  fun _audit(self) { }
+  fun _audit(self) {}
 }
 
 var account = Account()->deposit(50);
@@ -878,14 +878,14 @@ The underscore means nothing anywhere else: plain maps and variables can use suc
 
 **Operators.** A class can say what a handful of operators mean for its objects, with a function named after the sign:
 
-```
+```nox
 class Vec {
   var x, y;
   fun init(self, x, y) { self.x = x; self.y = y; }
 
   fun +(self, other) { return Vec(self.x + other.x, self.y + other.y); }
-  fun *(self, k)     { return Vec(self.x * k, self.y * k); }
-  fun -(self)        { return Vec(-self.x, -self.y); }
+  fun *(self, k) { return Vec(self.x * k, self.y * k); }
+  fun -(self) { return Vec(-self.x, -self.y); }
   fun ==(self, other) { return other is Vec and self.x == other.x and self.y == other.y; }
 }
 
@@ -920,21 +920,21 @@ Whatever went wrong, the `else` block always receives the same kind of _value_, 
 - `line` – the line the error happened on.
 - `trace` – the calls that led there, innermost first, as a list of `[name = function, module = script or module, line = number]`. A built-in function that was waiting for a function it called, such as `list.sort` for its comparison, is there as `[name = function, native = true]`: it has no line. A very deep trace keeps its first and last ten calls with a `[skipped = count]` entry between them.
 
-```
+```nox
 try {
-    var count = nil;
-    var sum = count + 1;
+  var count = nil;
+  var sum = count + 1;
 } else e {
-    print(e);        // Operands must be numbers (local 'count' is nil)
-    print(e.kind);   // type
-    print(e.line);   // 3
+  print(e);       // Operands must be numbers (local 'count' is nil)
+  print(e.kind);  // type
+  print(e.line);  // 3
 }
 
 try {
-    error([code = 404, reason = "not found"]);
+  error([code = 404, reason = "not found"]);
 } else e {
-    print(e.kind);        // error
-    print(e.value.code);  // 404
+  print(e.kind);        // error
+  print(e.value.code);  // 404
 }
 ```
 
@@ -959,19 +959,19 @@ A `memory` error comes in two forms. When one large thing doesn’t fit, such as
 
 `error` takes a kind of your own as its second _argument_, so that a handler can pick out the errors it knows about and pass the rest on. Raising an error that was caught passes it on unchanged: it keeps its kind and its trace, so an uncaught error is always reported where it first happened:
 
-```
+```nox
 fun load(path) {
-    error("No such file: " .. path, "io");
+  error("No such file: " .. path, "io");
 }
 
 try {
-    load("save.dat");
+  load("save.dat");
 } else e {
-    if e.kind == "io" {
-        print("Starting a new game.");
-    } else {
-        error(e);    // Not ours to handle.
-    }
+  if e.kind == "io" {
+    print("Starting a new game.");
+  } else {
+    error(e);  // Not ours to handle.
+  }
 }
 ```
 
@@ -992,14 +992,14 @@ A `defer` block is set aside and runs when the block it is written in ends, whic
 
 ```nox
 fun draw(canvas, sprite) {
-    canvas->push();
-    defer { canvas->pop(); }
+  canvas->push();
+  defer { canvas->pop(); }
 
-    if sprite.hidden {
-        return;              // pop() runs here,
-    }
-    canvas->blit(sprite);    // and here if blit raises an error,
-}                            // and here otherwise.
+  if sprite.hidden {
+    return;  // pop() runs here,
+  }
+  canvas->blit(sprite);  // and here if blit raises an error,
+}                        // and here otherwise.
 ```
 
 Several deferred blocks run last one first, so things are undone in the opposite order they were done. The block the `defer` is written in can be any block: the body of a loop ends on every turn, and its deferred blocks run each time.
@@ -1012,21 +1012,21 @@ A deferred block can't `return`, and a `break` or `continue` in it can't reach a
 
 Code can be split into **modules**. `import name;` runs the module called `name` and binds the _value_ it returns to a variable of the same name. A module is an ordinary script whose variables and functions stay private to it; it usually ends by returning a map of what it wants to share. Each module runs only once, later imports reuse its _value_, and a module that imports itself (even through others) is an error. Where modules come from is up to the application embedding Nox; the `nox` command looks for `name.nox` next to the script it runs:
 
-```
+```nox
 // shapes.nox
 fun area(w, h) { return w * h; }
 return [area = area];
 
 // main.nox
 import shapes;
-print(shapes.area(2, 3)); // 6
+print(shapes.area(2, 3));  // 6
 ```
 
 A module can live in a folder: the name is then a path with dots, and the variable is named after its last part. `as` gives the variable another name, which also helps when two modules end the same way:
 
-```
-import shapes.square;          // shapes/square.nox, bound to square
-import shapes.solid.cube as c; // shapes/solid/cube.nox, bound to c
+```nox
+import shapes.square;           // shapes/square.nox, bound to square
+import shapes.solid.cube as c;  // shapes/solid/cube.nox, bound to c
 print(square.area(3), c.volume(2));
 ```
 
@@ -1040,25 +1040,25 @@ Nox is a lexically scoped language. A variable usage thus refers to the precedin
 
 In Nox, every _block_ “creates” a scope which can have its own variables visible only inside its body:
 
-```
+```nox
 {
   var a = 1;
-  print(a);       // 1
+  print(a);  // 1
   {
     var b = 2;
-    print(a);     // 1
-    print(b);     // 2
+    print(a);  // 1
+    print(b);  // 2
     {
       var c = 3;
-      print(a);   // 1
-      print(b);   // 2
-      print(c);   // 3
+      print(a);  // 1
+      print(b);  // 2
+      print(c);  // 3
     }
-    print(a);     // 1
-    print(b);     // 2
+    print(a);  // 1
+    print(b);  // 2
     //print(c);   // Error: Undefined variable 'c'.
   }
-  print(a);       // 1
+  print(a);  // 1
   //print(b);     // Error: Undefined variable 'b'.
   //print(c);     // Error: Undefined variable 'c'.
 }
@@ -1066,19 +1066,19 @@ In Nox, every _block_ “creates” a scope which can have its own variables vis
 
 It’s an error to have two variables with the same identifier in the same scope:
 
-```
+```nox
 {
   var a = 1;
-  var a = 1; // Error: 'a' is already declared in this scope near 'a'.
+  var a = 1;  // Error: 'a' is already declared in this scope near 'a'.
 }
 ```
 
 But it’s OK to have two variables with the same identifier in different scopes, even when the scopes overlap such that both are visible at the same time. That’s _shadowing_ and is not an error:
 
-```
+```nox
 {
   var a = 1;
-  print(a);    // 1
+  print(a);  // 1
   {
     var a = 2;
     print(a);  // 2
@@ -1088,7 +1088,7 @@ But it’s OK to have two variables with the same identifier in different scopes
 
 Since functions are first-class, they can “close over” and hold onto the variables they need. We call functions that do this **closures**. A variable used by a closure is called an **upvalue** inside its body:
 
-```
+```nox
 fun outer() {
   var outsideInner = "outside inner";
 
@@ -1109,26 +1109,26 @@ Here, `inner()` accesses a variable declared outside of its body in the surround
 
 A **fiber** is a function that can stop halfway and carry on later: a lightweight coroutine with its own stack. `fiber(fn)` makes one from a function taking at most one parameter. Calling the fiber runs it until it reaches `yield`, which hands a _value_ back to the caller and suspends the fiber right there. The next call resumes it, and the argument of that call becomes the value of the `yield` _expression_. When the function returns, the fiber is done; resuming it again is an error, and `fiber->done()` tells whether that has happened:
 
-```
+```nox
 var gen = fiber(fun() {
   yield 1;
   yield 2;
   return 3;
 });
-print(gen(), gen(), gen());   // 1 2 3
-print(gen->done());           // true
+print(gen(), gen(), gen());  // 1 2 3
+print(gen->done());          // true
 
-var echo = fiber(fun(x) {      // The first call's argument goes to x.
+var echo = fiber(fun(x) {  // The first call's argument goes to x.
   for true {
-    x = yield x * 2;            // Later ones arrive here.
+    x = yield x * 2;  // Later ones arrive here.
   }
 });
-print(echo(1), echo(5));      // 2 10
+print(echo(1), echo(5));  // 2 10
 ```
 
 `for` … `in` resumes a fiber until it is done, so a fiber works as a generator. What it finally returns is not a loop value:
 
-```
+```nox
 fun range(n) {
   return fiber(fun() {
     var i = 0;
@@ -1140,7 +1140,7 @@ fun range(n) {
 }
 
 for i in range(3) {
-  print(i);                   // 0, 1, 2
+  print(i);  // 0, 1, 2
 }
 ```
 

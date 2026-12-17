@@ -11,4 +11,4 @@ var f = fiber(fun() {
   var base = 1;
   deep(200, fun() { return base; });
 });
-print(f()); // Expect: 20101
+print(f());  // Expect: 20101

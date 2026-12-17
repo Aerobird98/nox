@@ -6,9 +6,9 @@ bad();
 try {
   bad();
 } else e {
-  print(e); // Expect: boom
+  print(e);  // Expect: boom
 }
-print(bad->done()); // Expect: true
+print(bad->done());  // Expect: true
 
 // A try inside the fiber catches its own errors.
 var safe = fiber(fun() {
@@ -19,5 +19,5 @@ var safe = fiber(fun() {
     yield "caught " .. e.message;
   }
 });
-print(safe()); // Expect: 1
-print(safe()); // Expect: caught inside
+print(safe());  // Expect: 1
+print(safe());  // Expect: caught inside

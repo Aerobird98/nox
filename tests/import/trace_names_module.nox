@@ -1,5 +1,5 @@
 // A trace says which script or module each function is in.
-import mathx; // Expect: loading mathx
+import mathx;  // Expect: loading mathx
 
 fun run() {
   return mathx.square(nil);
@@ -16,4 +16,4 @@ try {
 // Expect: run trace_names_module 5
 // Expect: trace_names_module trace_names_module 9
 
-run(); // Expect runtime error: line 3 in 'square' of 'mathx'
+run();  // Expect runtime error: line 3 in 'square' of 'mathx'

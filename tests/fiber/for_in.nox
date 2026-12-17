@@ -22,10 +22,10 @@ for i, x in count(2) {
 for x in count(0) {
   print("never");
 } else {
-  print("empty"); // Expect: empty
+  print("empty");  // Expect: empty
 }
 var r = count(5);
 for x in r {
   if x == 1 { break; }
 }
-print(r()); // Expect: 2
+print(r());  // Expect: 2

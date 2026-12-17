@@ -113,6 +113,9 @@ Example:
   is an `arity` error and not a quiet nil.
 - Tests can also expect failures with `// Expect runtime error: ...` and
   `// Expect syntax error: ...`.
+- Nox code is written the one way `nox -f` writes it, in scripts and in
+  the `nox` blocks of documents: `python3 tools/format.py` does it, and
+  `make test` checks it.
 - `make test` must pass. `make sanitize` (ASan and UBSan), `make msan`
   (MemorySanitizer) and `make stress` (a collection on every allocation)
   must pass for changes to the VM, the compiler or the garbage collector.

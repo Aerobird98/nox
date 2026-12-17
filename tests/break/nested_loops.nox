@@ -11,4 +11,4 @@ for i < 3 {
   }
   i = i + 1;
 }
-print(log); // Expect: 00;01;10;11;20;21;
+print(log);  // Expect: 00;01;10;11;20;21;

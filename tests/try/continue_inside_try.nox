@@ -7,4 +7,4 @@ for x in [1, 2, 3] {
     caught += e.value;
   }
 }
-print(caught); // Expect: 4
+print(caught);  // Expect: 4

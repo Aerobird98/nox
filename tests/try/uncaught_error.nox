@@ -1,1 +1,1 @@
-error("not caught"); // Expect runtime error: not caught.
+error("not caught");  // Expect runtime error: not caught.

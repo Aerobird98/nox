@@ -7,4 +7,4 @@ for i < 7 {
   }
   odd = odd .. i;
 }
-print(odd); // Expect: 1357
+print(odd);  // Expect: 1357

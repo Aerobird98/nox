@@ -5,4 +5,4 @@ try {
   error("x");
 } else {
 }
-print(f()); // Expect: kept
+print(f());  // Expect: kept

@@ -19,5 +19,5 @@ for i < 5000 {
   i = i + 1;
 }
 
-print(a()); // Expect: a:5001
-print(b()); // Expect: b:1
+print(a());  // Expect: a:5001
+print(b());  // Expect: b:1

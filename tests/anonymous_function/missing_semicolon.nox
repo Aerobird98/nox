@@ -1,1 +1,1 @@
-fun() {} // Expect syntax error: Expect semicolon ';' after expression.
+fun() {}  // Expect syntax error: Expect semicolon ';' after expression.

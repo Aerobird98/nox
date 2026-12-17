@@ -164,4 +164,4 @@ for depth < 300 {
   total += #f7();
   depth += 1;
 }
-print(total); // Expect: 15920
+print(total);  // Expect: 15920

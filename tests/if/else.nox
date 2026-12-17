@@ -1,26 +1,26 @@
 // Evaluate the 'else' expression if the condition is false.
 if true {
-    print("good");
+  print("good");
 }
 else
 {
-    print("bad"); // Expect: good
+  print("bad");  // Expect: good
 }
 if false
 {
-    print("bad");
+  print("bad");
 }
 else
 {
-    print("good"); // Expect: good
+  print("good");  // Expect: good
 }
 
 // Allow 'if' after 'else'.
 if false
 {
-    nil;
+  nil;
 }
 else if true
 {
-    print("else if"); // Expect: else if
+  print("else if");  // Expect: else if
 }

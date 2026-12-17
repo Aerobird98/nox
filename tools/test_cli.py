@@ -5,7 +5,6 @@ script and the code it ends with.
 Usage: tools/test_cli.py path/to/nox
 """
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -107,18 +106,6 @@ def main():
         if problems:
             failed += 1
             print("FAIL command: %s: %s" % (name, "; ".join(problems)))
-
-    # The examples are written the one way: formatting changes nothing.
-    examples = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "patterns")
-    copies = os.path.join(folder, "examples")
-    shutil.copytree(examples, copies)
-    names = sorted(name for name in os.listdir(copies) if name.endswith(".nox"))
-    subprocess.run([nox, "-f"] + [os.path.join(copies, name) for name in names], timeout=20)
-    for name in names:
-        if open(os.path.join(copies, name), encoding="utf-8").read() != open(os.path.join(examples, name), encoding="utf-8").read():
-            failed += 1
-            print("FAIL command: examples/patterns/%s is not formatted (nox -f)" % name)
-    shutil.rmtree(copies)
 
     os.remove(os.path.join(folder, "lcov.info"))
     os.remove(script)

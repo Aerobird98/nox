@@ -3,5 +3,5 @@
 var done = false;
 var f = fiber(fun() { done = true; });
 f();
-print(done, f->done()); // Expect: true true
-1->done(); // Expect runtime error: No method 'done' on a number.
+print(done, f->done());  // Expect: true true
+1->done();               // Expect runtime error: No method 'done' on a number.

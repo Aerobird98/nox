@@ -8,7 +8,7 @@ fun cleanup() {
   try {
     fails();
   } else e {
-    print("cleaning up"); // Expect: cleaning up
+    print("cleaning up");  // Expect: cleaning up
     error(e);
   }
 }
@@ -16,8 +16,8 @@ fun cleanup() {
 try {
   cleanup();
 } else e {
-  print(e.message, e.line); // Expect: deep 4
-  print(e.trace[0].name);   // Expect: fails
+  print(e.message, e.line);  // Expect: deep 4
+  print(e.trace[0].name);    // Expect: fails
 }
 
 cleanup();

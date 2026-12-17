@@ -9,4 +9,4 @@ for i < 4 {
 } else {
   log = "else";
 }
-print(log); // Expect: 134
+print(log);  // Expect: 134

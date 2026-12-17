@@ -29,4 +29,4 @@ for round in range(20) {
   sum += tree->total();
 }
 gc.collect();
-print(sum, Node(1).label); // Expect: 2420 node 0
+print(sum, Node(1).label);  // Expect: 2420 node 0

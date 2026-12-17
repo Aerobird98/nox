@@ -2049,5 +2049,5 @@ fun f()
   0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0;
   0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0; 0;
 
-  0; // Expect syntax error: Too many constants in chunk near '0'.
+  0;  // Expect syntax error: Too many constants in chunk near '0'.
 }

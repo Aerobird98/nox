@@ -17,4 +17,4 @@ for i in range(200) {
   total = total + Big(["item " .. i]);
   if total != total + Big([]) { print("wrong"); }
 }
-print(#total.items, #str(total) > 1000); // Expect: 200 true
+print(#total.items, #str(total) > 1000);  // Expect: 200 true
