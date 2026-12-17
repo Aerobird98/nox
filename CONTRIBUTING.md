@@ -108,6 +108,10 @@ Example:
   `math.random`, which measured 7% faster inside the VM. Measure with
   `valgrind --tool=callgrind` and compare the instruction counts: wall time
   is too noisy for differences this small.
+  `python3 tools/bench.py --count` does it for the benchmarks, and CI's
+  `bench` job compares a pull request with its base so: a benchmark that
+  runs more than 3% more instructions fails it, unless the pull request
+  says why that is worth it and the owner merges it as it is.
 - A function added to a library gives the number of arguments it takes in
   its table entry (`nox_set_arity` for one pushed by hand), so a wrong count
   is an `arity` error and not a quiet nil.
