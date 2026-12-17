@@ -2141,6 +2141,36 @@ static void testFormat(void) {
     nox_free(vm);
 }
 
+static char outlined[256];
+
+static void tellSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
+    const char *source = (const char *)data;
+    (void)vm;
+    snprintf(outlined + strlen(outlined), sizeof(outlined) - strlen(outlined), "%d:%d %.*s %d-%d %d;", index,
+             (int)symbol->kind, symbol->length, source + symbol->offset, symbol->start, symbol->end, symbol->parent);
+}
+
+// The outline: declarations at the top level and in classes, with where
+// they start and end.
+static void testOutline(void) {
+    NoxVM *vm = newTestVM();
+    const char *source = "def A = 1;\nclass P is Q {\n  var x, y;\n  fun ==(a, b) { { } }\n}\n"
+                         "fun f() { var local; fun inner() { } }\nvar g = fun() { }; fun(){ }();\n";
+    outlined[0] = '\0';
+    CHECK(nox_outline(vm, source, tellSymbol, (void *)source));
+    CHECK(strcmp(outlined, "0:5 A 0-10 -1;1:1 P 11-62 -1;2:3 x 28-37 1;3:3 y 28-37 1;4:2 == 40-60 1;"
+                           "5:0 f 63-101 -1;6:4 g 102-120 -1;") == 0);
+    if (strcmp(outlined, "0:5 A 0-10 -1;1:1 P 11-62 -1;2:3 x 28-37 1;3:3 y 28-37 1;4:2 == 40-60 1;"
+                         "5:0 f 63-101 -1;6:4 g 102-120 -1;") != 0) {
+        fprintf(stderr, "outlined: %s\n", outlined);
+    }
+    outlined[0] = '\0';
+    CHECK(!nox_outline(vm, "fun f() { }\nprint(\"no end);", tellSymbol, (void *)"fun f() { }"));
+    CHECK(strcmp(outlined, "0:0 f 0-11 -1;") == 0);
+    CHECK(nox_get_top(vm) == 0);
+    nox_free(vm);
+}
+
 static char said[256];
 
 static void sayElsewhere(NoxVM *vm, const char *text, void *data) {
@@ -2820,6 +2850,7 @@ int main(void) {
     testHook();
     testProfile();
     testFormat();
+    testOutline();
     testDebugger();
     testStringViews();
     testStringKeys();

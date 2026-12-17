@@ -31,15 +31,6 @@
 #define FORMAT_INDENT 2      // Spaces per level.
 #define FORMAT_COMMENT_GAP 2 // Spaces between code and the comment after it.
 
-// A token, or a whole string with the interpolations in it (written as it
-// was: a string is never changed).
-typedef struct {
-    TokenType type;
-    const char *start;
-    const char *end;
-    int line;
-} Piece;
-
 // A line of the result. Its code and its comment are in Format.text.
 typedef struct {
     int indent;          // Levels.
@@ -93,47 +84,6 @@ static void formatPut(Format *format, const char *chars, size_t length) {
     memcpy(format->text + format->length, chars, length);
     format->length += length;
     format->text[format->length] = '\0';
-}
-
-/* Reading the source. */
-
-// The next piece; false at a token the lexer refuses, in [error].
-static bool formatNextPiece(Lexer *lexer, Piece *piece, Token *error) {
-    Token token = noxLexToken(lexer);
-    piece->type = token.type;
-    piece->start = token.chars;
-    piece->end = token.chars + token.length;
-    piece->line = token.line;
-    if (token.type == TOKEN_ERROR) {
-        *error = token;
-        return false;
-    }
-    if (token.type != TOKEN_INTERPOLATION) {
-        return true;
-    }
-    // "a %(b) c" comes as INTERPOLATION "a %(", b, STRING ") c""; a piece
-    // that starts with ")" goes on with the string around it.
-    for (int open = 1; open > 0;) {
-        token = noxLexToken(lexer);
-        if (token.type == TOKEN_ERROR) {
-            *error = token;
-            return false;
-        }
-        if (token.type == TOKEN_EOF) {
-            error->chars = "Unterminated string.";
-            error->length = (int)strlen(error->chars);
-            error->line = token.line;
-            return false;
-        }
-        if (token.type == TOKEN_INTERPOLATION && token.chars[0] != ')') {
-            open++;
-        } else if (token.type == TOKEN_STRING && token.chars[0] == ')') {
-            open--;
-        }
-        piece->end = token.chars + token.length;
-    }
-    piece->type = TOKEN_STRING;
-    return true;
 }
 
 static bool isOpener(TokenType type) {
@@ -399,7 +349,7 @@ static int formatGap(Format *format, const char *from, const char *to, bool *spa
             } while (nesting > 0 && c < to);
         }
         const char *end = c;
-        while (end > start && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r')) {
+        while (end > start && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n')) {
             end--;
         }
         size_t length = (size_t)(end - start);
@@ -516,7 +466,7 @@ static bool formatSameTokens(const char *a, const char *b) {
     for (;;) {
         Piece x, y;
         Token error;
-        if (!formatNextPiece(&first, &x, &error) || !formatNextPiece(&second, &y, &error)) {
+        if (!noxLexPiece(&first, &x, &error) || !noxLexPiece(&second, &y, &error)) {
             return false;
         }
         if (x.type != y.type || x.end - x.start != y.end - y.start || memcmp(x.start, y.start, (size_t)(x.end - x.start)) != 0) {
@@ -556,7 +506,7 @@ bool nox_format(NoxVM *vm, const char *source) {
     for (;;) {
         Piece piece;
         Token error;
-        if (!formatNextPiece(&lexer, &piece, &error)) {
+        if (!noxLexPiece(&lexer, &piece, &error)) {
             formatFree(&format);
             formatFail(vm, error.line, "%.*s", error.length, error.chars);
             return false;

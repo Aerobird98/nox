@@ -13,6 +13,11 @@ Formatting:
 - The language server formats a document the same way (Format Document), and `nox_format` gives an application the same
 - The examples are formatted with it
 
+In the editor:
+
+- The language server gives the outline of a document (Ctrl+Shift+O, the Outline view): its declarations at the top level and in its classes, and highlights the uses of the name under the cursor in the file
+- `nox_outline` tells an application the same declarations; it reads tokens only, so a script with a mistake has an outline too
+
 ## 0.79.0 (2026-12-17)
 
 Coverage:

@@ -1055,6 +1055,10 @@ static void initialize(Server *server, int params, int id) {
     nox_set_field(vm, -2, "hoverProvider");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "documentFormattingProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "documentSymbolProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "documentHighlightProvider");
     nox_new_map(vm);
     nox_new_list(vm);
     nox_push_string(vm, ".");
@@ -1223,6 +1227,30 @@ static void definition(Server *server, int params, int id) {
 }
 
 // textDocument/references: every name that stands for the same thing.
+// Pushes a list of every name that stands for the same thing as [found]:
+// in every file as locations, or in [document] only as highlights.
+static void pushUses(Server *server, int found, bool withDeclaration, int document) {
+    NoxVM *vm = server->vm;
+    nox_new_list(vm);
+    for (int i = 0; i < server->nameCount && found >= 0; i++) {
+        Name *name = &server->names[i];
+        if (!sameDeclaration(name, &server->names[found]) || (!withDeclaration && isDeclaration(name))) {
+            continue;
+        }
+        if (document < 0) {
+            pushLocation(server, name->document, name->line, name->start, name->end);
+        } else if (name->document == document) {
+            nox_new_map(vm);
+            pushRange(vm, name->line, name->start, name->end);
+            nox_set_field(vm, -2, "range");
+            setNumber(vm, "kind", isDeclaration(name) ? 3 : 2);  // Write, Read.
+        } else {
+            continue;
+        }
+        nox_append(vm, -2);
+    }
+}
+
 static void references(Server *server, int params, int id) {
     NoxVM *vm = server->vm;
     int found = nameAt(server, params);
@@ -1233,14 +1261,15 @@ static void references(Server *server, int params, int id) {
     }
     nox_pop(vm, 1);
 
-    nox_new_list(vm);
-    for (int i = 0; i < server->nameCount && found >= 0; i++) {
-        Name *name = &server->names[i];
-        if (sameDeclaration(name, &server->names[found]) && (withDeclaration || !isDeclaration(name))) {
-            pushLocation(server, name->document, name->line, name->start, name->end);
-            nox_append(vm, -2);
-        }
-    }
+    pushUses(server, found, withDeclaration, -1);
+    respond(server, id, 0, NULL);
+}
+
+// textDocument/documentHighlight: the uses of the name in this document,
+// its declaration marked as written.
+static void highlights(Server *server, int params, int id) {
+    int found = nameAt(server, params);
+    pushUses(server, found, true, found >= 0 ? server->names[found].document : -1);
     respond(server, id, 0, NULL);
 }
 
@@ -1453,6 +1482,82 @@ static void formatDocument(Server *server, int params, int id) {
     } else if (text != NULL) {
         nox_pop(vm, 1);  // The message: the findings tell what is wrong.
     }
+    respond(server, id, 0, NULL);
+}
+
+// The declarations of a document, from nox_outline.
+typedef struct {
+    NoxSymbol *symbols;
+    int count;
+} Symbols;
+
+static void addSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
+    (void)vm;
+    Symbols *symbols = (Symbols *)data;
+    if (index == symbols->count) {
+        NoxSymbol *grown = (NoxSymbol *)realloc(symbols->symbols, sizeof(NoxSymbol) * (size_t)(index + 1));
+        if (grown != NULL) {
+            symbols->symbols = grown;
+            symbols->symbols[symbols->count++] = *symbol;
+        }
+    }
+}
+
+static void pushSpan(Server *server, int document, int from, int to) {
+    NoxVM *vm = server->vm;
+    int line, character;
+    nox_new_map(vm);
+    positionOf(&server->documents[document], from, &line, &character);
+    pushPosition(vm, line, character);
+    nox_set_field(vm, -2, "start");
+    positionOf(&server->documents[document], to, &line, &character);
+    pushPosition(vm, line, character);
+    nox_set_field(vm, -2, "end");
+}
+
+// A DocumentSymbol for symbol [index], with those in it as its children.
+static void pushSymbol(Server *server, int document, const Symbols *symbols, int index) {
+    // The protocol's numbers of NOX_SYMBOL_FUNCTION, CLASS, METHOD, FIELD,
+    // VARIABLE and CONSTANT.
+    static const int kinds[] = {12, 5, 6, 8, 13, 14};
+    NoxVM *vm = server->vm;
+    const NoxSymbol *symbol = &symbols->symbols[index];
+    const char *text = server->documents[document].text;
+    nox_new_map(vm);
+    nox_push_lstring(vm, text + symbol->offset, (size_t)symbol->length);
+    nox_set_field(vm, -2, "name");
+    setNumber(vm, "kind", kinds[symbol->kind]);
+    pushSpan(server, document, symbol->start, symbol->end);
+    nox_set_field(vm, -2, "range");
+    pushSpan(server, document, symbol->offset, symbol->offset + symbol->length);
+    nox_set_field(vm, -2, "selectionRange");
+    nox_new_list(vm);
+    for (int i = index + 1; i < symbols->count; i++) {
+        if (symbols->symbols[i].parent == index) {
+            pushSymbol(server, document, symbols, i);
+            nox_append(vm, -2);
+        }
+    }
+    nox_set_field(vm, -2, "children");
+}
+
+// textDocument/documentSymbol: the outline of the document, its classes
+// holding their members.
+static void documentSymbols(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    Symbols symbols = {NULL, 0};
+    if (document >= 0 && server->documents[document].text != NULL) {
+        nox_outline(vm, server->documents[document].text, addSymbol, &symbols);
+    }
+    nox_new_list(vm);
+    for (int i = 0; i < symbols.count; i++) {
+        if (symbols.symbols[i].parent < 0) {
+            pushSymbol(server, document, &symbols, i);
+            nox_append(vm, -2);
+        }
+    }
+    free(symbols.symbols);
     respond(server, id, 0, NULL);
 }
 
@@ -1713,6 +1818,8 @@ static const struct {
     {"textDocument/rename", renameName},
     {"textDocument/hover", hover},
     {"textDocument/formatting", formatDocument},
+    {"textDocument/documentSymbol", documentSymbols},
+    {"textDocument/documentHighlight", highlights},
     {"textDocument/completion", completion},
     {"textDocument/signatureHelp", signatureHelp},
     {NULL, NULL},
