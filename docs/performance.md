@@ -29,6 +29,7 @@ python3 tools/bench.py --lua --wren --python  # with the others (--lua-bin, --wr
 python3 tools/bench.py --lua --lua-bin luajit # LuaJIT (a script running `luajit -joff "$@"` for its interpreter)
 python3 tools/bench.py --save before.json     # then, after a change:
 python3 tools/bench.py --compare before.json
+python3 tools/bench.py --count --save before.json  # instructions (callgrind), then --compare
 ```
 
 ## Garbage collection pauses

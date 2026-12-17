@@ -64,6 +64,32 @@ static const char *coverageFile(NoxVM *vm, const char *module, void *data) {
     return programFile(module, main->name, main->path, main->file, sizeof(main->file)) ? main->file : NULL;
 }
 
+// Writes the string on top of the stack into [name] in the current
+// folder; false (and said) if it could not.
+static bool writeTop(NoxVM *vm, const char *name) {
+    size_t length;
+    const char *text = nox_to_string(vm, -1, &length);
+    FILE *file = fopen(name, "wb");
+    bool written = file != NULL && fwrite(text, 1, length, file) == length;
+    if (file != NULL) {
+        fclose(file);
+    }
+    if (!written) {
+        fprintf(stderr, "Could not write %s.\n", name);
+    }
+    return written;
+}
+
+// Writes the time of each line of the run into nox-profile.json, for an
+// editor to show beside the lines.
+static void writeLineTimes(NoxVM *vm, const char *name, const char *path) {
+    MainScript main = {name, path, ""};
+    if (nox_profile_lines(vm, coverageFile, &main)) {
+        writeTop(vm, "nox-profile.json");
+        nox_pop(vm, 1);
+    }
+}
+
 // Writes the coverage of the run into lcov.info, and how much of each file
 // ran onto standard error, from the LH and LF lines of each file.
 static void writeCoverage(NoxVM *vm, const char *name, const char *path) {
@@ -71,16 +97,9 @@ static void writeCoverage(NoxVM *vm, const char *name, const char *path) {
     if (!nox_profile_coverage(vm, coverageFile, &main)) {
         return;
     }
-    size_t length;
-    const char *lcov = nox_to_string(vm, -1, &length);
-    FILE *file = fopen("lcov.info", "wb");
-    if (file == NULL || fwrite(lcov, 1, length, file) != length) {
-        fprintf(stderr, "Could not write lcov.info.\n");
-    } else {
+    const char *lcov = nox_to_string(vm, -1, NULL);
+    if (writeTop(vm, "lcov.info")) {
         fprintf(stderr, "\nCoverage, written to lcov.info:\n");
-    }
-    if (file != NULL) {
-        fclose(file);
     }
     const char *sourceFile = "";
     int sourceLength = 0, hit = 0;
@@ -149,12 +168,15 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
             writeCoverage(vm, name, path);
             nox_profile_stop(vm, 0);
             nox_pop(vm, 1);
-        } else if (mode == FILE_PROFILE && nox_profile_stop(vm, 0)) {
-            size_t length;
-            const char *report = nox_to_string(vm, -1, &length);
-            fputc('\n', stderr);
-            fwrite(report, 1, length, stderr);
-            nox_pop(vm, 1);
+        } else if (mode == FILE_PROFILE) {
+            writeLineTimes(vm, name, path);
+            if (nox_profile_stop(vm, 0)) {
+                size_t length;
+                const char *report = nox_to_string(vm, -1, &length);
+                fputc('\n', stderr);
+                fwrite(report, 1, length, stderr);
+                nox_pop(vm, 1);
+            }
         }
     }
     free(source);

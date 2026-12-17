@@ -4,6 +4,7 @@ script and the code it ends with.
 
 Usage: tools/test_cli.py path/to/nox
 """
+import json
 import os
 import subprocess
 import sys
@@ -83,7 +84,7 @@ def main():
     for name, arguments, code, stdout, stderr in cases:
         given = "w\nn\n\nq\n" if name.startswith("debug") else None
         run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", input=given, stdin=None if given else subprocess.DEVNULL, timeout=20,
-                             cwd=folder if name.startswith("coverage") else None)  # It writes lcov.info there.
+                             cwd=folder if name.startswith(("coverage", "profile")) else None)  # It writes lcov.info, nox-profile.json there.
         problems = []
         if run.returncode != code:
             problems.append("code %d, expected %d" % (run.returncode, code))
@@ -97,6 +98,12 @@ def main():
             problems.append("stdout %r lacks the stack" % run.stdout)
         if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout):
             problems.append("help does not mention --eval")
+        if name == "profile runs the script":
+            # The time of each line, for an editor: the file's lines that ran.
+            profile = json.load(open(os.path.join(folder, "nox-profile.json"), encoding="utf-8"))
+            lines = profile["files"].get(os.path.abspath(clean)) or next(iter(profile["files"].values()), [])
+            if profile["seconds"] <= 0 or [line[:2] for line in lines] != [[1, 1], [2, 1], [3, 1]]:
+                problems.append("nox-profile.json is %r" % profile)
         if name == "format rewrites the files":
             formatted = open(messy, encoding="utf-8").read()
             if formatted != "fun f(x) {\n  return x + 1;\n}\n":
@@ -108,6 +115,7 @@ def main():
             print("FAIL command: %s: %s" % (name, "; ".join(problems)))
 
     os.remove(os.path.join(folder, "lcov.info"))
+    os.remove(os.path.join(folder, "nox-profile.json"))
     os.remove(script)
     os.remove(dashed)
     os.remove(tested)

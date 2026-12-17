@@ -347,6 +347,34 @@ jobs:
       - name: Compare the builds
         run: make DIFF_M32=1 FUZZ_SEED=${{ github.run_number }} differential
 
+  # A pull request runs no benchmark slower than its base does: the
+  # instructions each runs (callgrind), which wall time on a shared runner
+  # is too noisy to tell. More than 3% more fails; the table is in the
+  # run's summary.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - name: Count the base's instructions
+        run: |
+          git worktree add ../base ${{ github.event.pull_request.base.sha }}
+          make -C ../base
+          python3 tools/bench.py --count --nox ../base/nox --save base.json
+      - name: Count this branch's and compare
+        run: |
+          make
+          set -o pipefail
+          python3 tools/bench.py --count --compare base.json --fail 3 | tee bench.txt
+      - name: Show the table in the summary
+        if: always()
+        run: |
+          [ -f bench.txt ] && { echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+
   msvc:
     runs-on: windows-latest
     defaults:

@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename, a debugger and a test runner for the Nox scripting language",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -60,6 +60,11 @@
           "type": "string",
           "default": "",
           "description": "What runs the tests of the Testing view with --test: empty for the nox command (nox.path), or an application that embeds Nox and serves --test with its own modules (for Lucerna: the lucerna command, 0.106.0 or later)."
+        },
+        "nox.showProfile": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the time of each line from the nox-profile.json of the workspace (written by nox -p, or lucerna --profile) at the end of the line."
         },
         "nox.modules": {
           "type": "array",
@@ -164,7 +169,8 @@
     "onLanguage:nox",
     "onDebugResolve:nox",
     "onDebugDynamicConfigurations:nox",
-    "workspaceContains:**/*_test.nox"
+    "workspaceContains:**/*_test.nox",
+    "workspaceContains:**/nox-profile.json"
   ],
   "dependencies": {
     "vscode-languageclient": "^9.0.1"

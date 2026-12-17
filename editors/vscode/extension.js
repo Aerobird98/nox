@@ -326,9 +326,84 @@ function runTests(run, file, tests, arg, token) {
   });
 }
 
+// The profile of the last run (nox -p, lucerna --profile): the time of
+// each line from nox-profile.json, shown at the end of the line. A line
+// that took less than PROFILE_LEAST of the run shows nothing.
+const PROFILE_FILE = "**/nox-profile.json";
+const PROFILE_LEAST = 0.001;
+
+function profiling(context) {
+  const decoration = vscode.window.createTextEditorDecorationType({
+    after: { color: new vscode.ThemeColor("editorCodeLens.foreground"), margin: "0 0 0 2em" },
+    overviewRulerColor: new vscode.ThemeColor("editorOverviewRuler.warningForeground"),
+    overviewRulerLane: vscode.OverviewRulerLane.Right,
+  });
+  let times = new Map();  // A file's path: its lines, line -> [runs, seconds, share].
+  const key = (file) => (process.platform === "win32" ? path.normalize(file).toLowerCase() : path.normalize(file));
+
+  function show(editor) {
+    const lines = editor.document.languageId === "nox" && vscode.workspace.getConfiguration("nox").get("showProfile")
+      ? times.get(key(editor.document.uri.fsPath)) : undefined;
+    const shown = [];
+    for (const [line, [runs, seconds, share]] of lines || []) {
+      if (share < PROFILE_LEAST || line < 1 || line > editor.document.lineCount) {
+        continue;
+      }
+      const end = editor.document.lineAt(line - 1).range.end;
+      const time = seconds >= 1 ? seconds.toFixed(2) + " s" : (seconds * 1000).toFixed(seconds >= 0.01 ? 0 : 1) + " ms";
+      const percent = (share * 100).toFixed(1) + "%";
+      shown.push({
+        range: new vscode.Range(end, end),
+        hoverMessage: `${percent} of the run's time at this line, ${time}, in ${runs} runs`,
+        renderOptions: { after: { contentText: `${percent}  ${time}  \u00d7${runs}` } },
+      });
+    }
+    editor.setDecorations(decoration, shown);
+  }
+
+  function read(uri) {
+    vscode.workspace.fs.readFile(uri).then((bytes) => {
+      let profile;
+      try {
+        profile = JSON.parse(Buffer.from(bytes).toString("utf8"));
+      } catch (error) {
+        return;
+      }
+      times = new Map();
+      const folder = path.dirname(uri.fsPath);
+      for (const [file, lines] of Object.entries(profile.files || {})) {
+        const whole = path.isAbsolute(file) ? file : path.join(folder, file);
+        times.set(key(whole), new Map(lines.map(([line, runs, seconds]) =>
+          [line, [runs, seconds, profile.seconds > 0 ? seconds / profile.seconds : 0]])));
+      }
+      vscode.window.visibleTextEditors.forEach(show);
+    }, () => {});
+  }
+
+  const watcher = vscode.workspace.createFileSystemWatcher(PROFILE_FILE);
+  watcher.onDidCreate(read);
+  watcher.onDidChange(read);
+  watcher.onDidDelete(() => {
+    times = new Map();
+    vscode.window.visibleTextEditors.forEach(show);
+  });
+  vscode.workspace.findFiles(PROFILE_FILE, "**/node_modules/**", 1).then((found) => found.forEach(read));
+  context.subscriptions.push(
+    decoration,
+    watcher,
+    vscode.window.onDidChangeVisibleTextEditors((editors) => editors.forEach(show)),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("nox.showProfile")) {
+        vscode.window.visibleTextEditors.forEach(show);
+      }
+    })
+  );
+}
+
 function activate(context) {
   start();
   testing(context);
+  profiling(context);
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory("nox", debugging),
     vscode.debug.registerDebugConfigurationProvider("nox", debugging),
@@ -337,7 +412,7 @@ function activate(context) {
   // A changed setting starts the server again with it.
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("nox")) {
+      if (event.affectsConfiguration("nox") && !event.affectsConfiguration("nox.showProfile")) {
         stop().then(start);
       }
     })
