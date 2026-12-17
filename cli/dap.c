@@ -59,7 +59,9 @@ typedef struct {
     int breakpointCount;
     int breakpointCapacity;
 
-    NoxVM *script;    // The VM the script runs in, while it does.
+    const DapRunner *runner;  // What runs the script.
+    bool running;     // The script runs (or is stopped): it was launched and has not ended.
+    NoxVM *script;    // The VM it runs in, as the debugger last asked from it.
     char name[256];   // The script's name in its VM.
     bool stopped;     // The debugger waits for commands.
     bool started;     // It has stopped once: the first stop is the entry.
@@ -199,19 +201,26 @@ static void forgetValues(Adapter *adapter) {
 // the script is stopped: the editor is told, and its messages are read
 // until one posts a command.
 static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
-    (void)vm;
     Adapter *adapter = (Adapter *)data;
     adapter->echo = false;
-    if (!adapter->started) {
-        // The first stop, at the first line: the breakpoints, then on
-        // unless the editor wants to stop at the entry.
-        adapter->started = true;
+    if (vm != adapter->script) {
+        // The first stop of a VM, at its first line (an application may
+        // load the scripts again in a new one): the breakpoints, then on,
+        // unless the editor wants to stop at the entry of the first. The
+        // main script's name is that of the module running there.
+        adapter->script = vm;
+        adapter->valueCount = 0;  // Those of a VM before are gone with it.
+        NoxFrame frame;
+        if (nox_get_frame(vm, 0, &frame) && frame.start == 0) {
+            snprintf(adapter->name, sizeof(adapter->name), "%s", frame.module);
+        }
         postBreakpoints(adapter);
-        if (!adapter->stopOnEntry) {
+        if (adapter->started || !adapter->stopOnEntry) {
             resume(adapter, "continue", "breakpoint");
         } else {
             adapter->reason = "entry";
         }
+        adapter->started = true;
     }
     while (adapter->count == 0) {
         if (!adapter->stopped) {
@@ -224,6 +233,7 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
         }
         serve(adapter);
         if (adapter->done && adapter->count == 0) {
+            forgetValues(adapter);
             return false;
         }
     }
@@ -276,13 +286,18 @@ static void writeSaid(NoxVM *vm, const char *text, void *data) {
     }
 }
 
-/* The script's VM */
+/* Running the script */
 
 static Adapter *running;  // The adapter whose script runs: its output goes there.
 
+// What the script prints, to the editor's console.
+static void printScript(const char *text, void *data) {
+    sendOutput((Adapter *)data, "stdout", text);
+}
+
 static void writeScript(NoxVM *vm, const char *text) {
     (void)vm;
-    sendOutput(running, "stdout", text);
+    printScript(text, running);
 }
 
 static void reportScript(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
@@ -292,39 +307,51 @@ static void reportScript(NoxVM *vm, NoxErrorType type, const char *chunk, int li
     sendOutput(running, "stderr", text);
 }
 
-// Runs the launched script to its end under the debugger.
-static void runScript(Adapter *adapter) {
-    char *source = tryReadFile(adapter->program);
+// The nox command's runner: the script in a VM of its own, as nox runs it.
+static int runOwnScript(const char *program, char **arguments, int count, const NoxDebugIO *io,
+                        DapPrintFn print, void *printData, void *data) {
+    (void)print, (void)data;
+    char *source = tryReadFile(program);
     if (source == NULL) {
         char text[NOX_PATH_MAX + 64];
-        snprintf(text, sizeof(text), "Could not open file '%s'.\n", adapter->program);
-        sendOutput(adapter, "stderr", text);
+        snprintf(text, sizeof(text), "Could not open file '%s'.\n", program);
+        sendOutput((Adapter *)printData, "stderr", text);
+        return 74;  // EX_IOERR, as the command.
     }
-    int code = 74;  // EX_IOERR, as the command.
-    if (source != NULL) {
-        NoxConfig config;
-        nox_init_config(&config);
-        config.load = loadModule;
-        config.write = writeScript;
-        config.error = reportScript;
-        adapter->script = nox_new(&config);
-        if (adapter->script == NULL) {
-            free(source);
-            return;
-        }
-        running = adapter;
-        openLibraries(adapter->script);
-        setArguments(adapter->script, adapter->argumentCount, (const char **)adapter->arguments);
-        setModuleDirectory(adapter->program);
-        scriptName(adapter->program, adapter->name, sizeof(adapter->name));
-        NoxDebugIO io = {readCommand, writeSaid, adapter, pollEditor};
-        nox_debug_attach(adapter->script, &io);
-        code = runSource(adapter->script, adapter->name, source);
+    NoxConfig config;
+    nox_init_config(&config);
+    config.load = loadModule;
+    config.write = writeScript;
+    config.error = reportScript;
+    NoxVM *vm = nox_new(&config);
+    if (vm == NULL) {
         free(source);
-        forgetValues(adapter);
-        nox_free(adapter->script);
-        adapter->script = NULL;
+        return 70;
     }
+    running = (Adapter *)printData;
+    openLibraries(vm);
+    setArguments(vm, count, (const char **)arguments);
+    setModuleDirectory(program);
+    char name[256];
+    scriptName(program, name, sizeof(name));
+    nox_debug_attach(vm, io);
+    int code = runSource(vm, name, source);
+    free(source);
+    nox_free(vm);
+    return code;
+}
+
+static const DapRunner ownRunner = {runOwnScript, NULL};
+
+// Runs the launched script to its end under the debugger.
+static void runScript(Adapter *adapter) {
+    NoxDebugIO io = {readCommand, writeSaid, adapter, pollEditor};
+    adapter->running = true;
+    int code = adapter->runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io,
+                                    printScript, adapter, adapter->runner->data);
+    adapter->running = false;
+    adapter->script = NULL;  // Gone, with what it held.
+    adapter->valueCount = 0;
     NoxVM *vm = adapter->channel.vm;
     nox_new_map(vm);
     setNumber(vm, "exitCode", code);
@@ -432,7 +459,7 @@ static void setBreakpoints(Adapter *adapter, int request, int arguments) {
     free(path);
     if (adapter->stopped) {
         postBreakpoints(adapter);  // At once,
-    } else if (adapter->started) {
+    } else if (adapter->running) {
         adapter->refresh = true;  // when the running script is next asked (pollEditor),
     }                             // or at the first stop.
     respond(adapter, request, NULL);
@@ -442,7 +469,7 @@ static void configurationDone(Adapter *adapter, int request, int arguments) {
     (void)arguments;
     nox_push_nil(adapter->channel.vm);
     respond(adapter, request, NULL);
-    if (adapter->program != NULL && adapter->script == NULL) {
+    if (adapter->program != NULL && !adapter->running) {
         runScript(adapter);
     }
 }
@@ -694,7 +721,7 @@ static void stepOut(Adapter *adapter, int request, int arguments) {
 // (pollEditor).
 static void pause(Adapter *adapter, int request, int arguments) {
     (void)arguments;
-    if (adapter->script != NULL && !adapter->stopped) {
+    if (adapter->running && !adapter->stopped) {
         adapter->pausing = true;
     }
     nox_push_nil(adapter->channel.vm);
@@ -773,9 +800,10 @@ static void serve(Adapter *adapter) {
     free(body);
 }
 
-int runDebugAdapter(void) {
+int runDebugAdapter(const DapRunner *runner) {
     Adapter adapter;
     memset(&adapter, 0, sizeof(adapter));
+    adapter.runner = runner != NULL ? runner : &ownRunner;
     adapter.reason = "breakpoint";
     // Unbuffered, so that what waits to be read waits in the pipe, where
     // inputWaiting sees it, and not in a buffer of the C library.

@@ -48,6 +48,8 @@ F5 in a `.nox` file runs it in the debugger of the nox command, `nox --dap`: cli
 }
 ```
 
+An application that embeds Nox debugs its scripts the same way when it serves the protocol with `--dap` itself (it builds `cli/dap.c` in and runs the script as it does its own: see `DapRunner` in `cli/dap.h`). `"runtime"` in the `launch.json` names it, and `"program"` is the script it runs: for a Lucerna game, `"runtime": "C:\\lucerna\\lucerna.exe"` and `"program": "${workspaceFolder}/games/avernus/main.nox"` (extension 0.7.0).
+
 Any editor that speaks the Language Server Protocol can run `nox --lsp` the same way, with `modules` in its `initializationOptions`, and one that speaks the Debug Adapter Protocol `nox --dap` with the `launch` arguments above. From VS Code 1.64 on, `.nox` files show the icon of Nox beside their names. The grammar itself, `vscode/syntaxes/nox.tmLanguage.json`, is a TextMate grammar: Sublime Text, TextMate and the tools built on them can load it as it is.
 
 ## Vim and Neovim

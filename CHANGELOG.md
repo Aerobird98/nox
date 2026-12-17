@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.82.0 (2026-12-17)
+
+- An application that embeds Nox can serve the editor's debugger itself: it builds `cli/dap.c` in and gives `runDebugAdapter` a `DapRunner`, which runs the script as the application does (a game in its window), attaching the debugger to each VM it loads the scripts in; the adapter learns the main script's name at its first line
+- The VS Code extension (0.7.0) starts such an application for a launch with `"runtime"`
+
 ## 0.81.0 (2026-12-17)
 
 The debugger in the editor:

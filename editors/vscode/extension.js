@@ -58,11 +58,13 @@ function noxCommand() {
   return vscode.workspace.getConfiguration("nox").get("path") || "nox";
 }
 
-// Debugging: the nox command is the debug adapter. F5 with no launch.json
-// debugs the script open in the editor.
+// Debugging: the nox command is the debug adapter, or the application of
+// the launch's "runtime" (one that embeds Nox and serves --dap, as lucerna
+// does). F5 with no launch.json debugs the script open in the editor.
 const debugging = {
-  createDebugAdapterDescriptor() {
-    return new vscode.DebugAdapterExecutable(noxCommand(), ["--dap"]);
+  createDebugAdapterDescriptor(session) {
+    const runtime = session.configuration.runtime;
+    return new vscode.DebugAdapterExecutable(runtime || noxCommand(), ["--dap"]);
   },
   resolveDebugConfiguration(folder, config) {
     if (!config.type && !config.request && !config.name) {
