@@ -156,7 +156,7 @@ Total is the time the function was running or waiting on a call.
    25.1     1000000  method:21
 ```
 
-A function's self time is spent at its own lines, a C function it calls included; its total time also counts the functions it calls, and is looked at once a millisecond. A function is named with the module and the line it starts on, so two of one name are told apart. The scripts run in debug mode, so a little slower than without the profiler, and the time of a line includes a small share of the marks debug mode puts there: compare the lines with each other rather than with the time of a run without it. An application profiles its own scripts with `nox_profile_start` and `nox_profile_stop`.
+A function's self time is spent at its own lines, a C function it calls included; its total time also counts the functions it calls, and is looked at once a millisecond. A function is named with the module and the line it starts on, so two of one name are told apart. The scripts run in debug mode, so a little slower than without the profiler, and the time of a line includes a small share of the marks debug mode puts there: compare the lines with each other rather than with the time of a run without it. It also writes the time of every line into `nox-profile.json` in the current folder, which the VS Code extension shows at the end of each line that took 0.1% of the run or more (the setting `nox.showProfile` turns it off). An application profiles its own scripts with `nox_profile_start` and `nox_profile_stop`. (`nox_profile_lines` gives the time of each line).
 
 ### Which lines ran
 

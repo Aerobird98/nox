@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  91
+#define NOX_VERSION_MINOR  92
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.91.0"
+#define NOX_VERSION_STRING "0.92.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -674,6 +674,15 @@ bool nox_profile_stop(NoxVM *vm, int rows);
  */
 typedef const char *(*NoxFileFn)(NoxVM *vm, const char *module, void *data);
 bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data);
+
+/* The time of every line of the profile so far, before nox_profile_stop,
+ * for an editor to show beside the lines: pushes JSON text,
+ * {"seconds": S, "files": {FILE: [[LINE, RUNS, SECONDS], ...], ...}}, S
+ * being all the time spent in the scripts and SECONDS a line's own, the
+ * files named as by nox_profile_coverage. Returns false and pushes nothing
+ * if no profile runs.
+ */
+bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data);
 
 /* The debugger: whoever debugs stops the script and looks around in it.
  *

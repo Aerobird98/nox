@@ -18,6 +18,7 @@
 
 #include "clock.h"
 #include "memory.h"
+#include "number.h"
 #include "profile.h"
 #include "vm.h"
 
@@ -278,22 +279,30 @@ static int byPlace(const void *a, const void *b) {
     return module != 0 ? module : x->line - y->line;
 }
 
-bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
-    Profile *profile = vm->profile;
-    if (profile == NULL) {
-        return false;
-    }
+// The lines of the profile that can run, sorted by file and line, to
+// free (noxRawReallocate); their number in [count].
+static Site **linesOf(VM *vm, Profile *profile, int *count) {
     Site **lines = (Site **)noxRawReallocate(vm, NULL, sizeof(Site *) * (size_t)(profile->count + 1));
-    int count = 0;
+    *count = 0;
     for (int i = 0; i < profile->capacity; i++) {
         Site *site = &profile->sites[i];
         // Not the lines time was only spent at (the top level's start, a
         // return), unless they ran: a module compiled before the profile.
         if (site->module != NULL && site->function == NULL && (site->runs || site->calls > 0)) {
-            lines[count++] = site;
+            lines[(*count)++] = site;
         }
     }
-    qsort(lines, (size_t)count, sizeof(Site *), byPlace);
+    qsort(lines, (size_t)*count, sizeof(Site *), byPlace);
+    return lines;
+}
+
+bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
+    Profile *profile = vm->profile;
+    if (profile == NULL) {
+        return false;
+    }
+    int count;
+    Site **lines = linesOf(vm, profile, &count);
 
     // LCOV's tracefile: per file its lines and how often each ran, and
     // how many there are (LF) and ran (LH).
@@ -311,6 +320,59 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
         add(&text, "LH:%d\nLF:%d\nend_of_record\n", hit, found);
     }
     nox_push_lstring(vm, text.chars != NULL ? text.chars : "", text.length);
+    noxRawReallocate(vm, text.chars, 0);
+    noxRawReallocate(vm, lines, 0);
+    return true;
+}
+
+// [text] as a JSON string.
+static void addJsonString(Report *text, const char *chars) {
+    add(text, "\"");
+    for (const unsigned char *c = (const unsigned char *)chars; *c != '\0'; c++) {
+        if (*c == '"' || *c == '\\') {
+            add(text, "\\%c", *c);
+        } else if (*c < 0x20) {
+            add(text, "\\u%04x", *c);
+        } else {
+            add(text, "%c", *c);
+        }
+    }
+    add(text, "\"");
+}
+
+// [seconds] as JSON writes a number, whatever the locale.
+static void addSeconds(Report *text, double seconds) {
+    char number[64];
+    noxFormatDouble(number, sizeof(number), 'f', 6, seconds);
+    add(text, "%s", number);
+}
+
+bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data) {
+    Profile *profile = vm->profile;
+    if (profile == NULL) {
+        return false;
+    }
+    int count;
+    Site **lines = linesOf(vm, profile, &count);
+    Report text = {vm, NULL, 0, 0};
+    add(&text, "{\"seconds\": ");
+    addSeconds(&text, profile->spent);
+    add(&text, ", \"files\": {");
+    for (int i = 0; i < count;) {
+        const char *module = lines[i]->module;
+        const char *file = fileOf != NULL ? fileOf(vm, module, data) : NULL;
+        add(&text, i > 0 ? ",\n  " : "\n  ");
+        addJsonString(&text, file != NULL ? file : module);
+        add(&text, ": [");
+        for (int first = i; i < count && strcmp(lines[i]->module, module) == 0; i++) {
+            add(&text, "%s[%d, %ld, ", i > first ? ", " : "", lines[i]->line, lines[i]->calls);
+            addSeconds(&text, lines[i]->self);
+            add(&text, "]");
+        }
+        add(&text, "]");
+    }
+    add(&text, "\n}}\n");
+    nox_push_lstring(vm, text.chars, text.length);
     noxRawReallocate(vm, text.chars, 0);
     noxRawReallocate(vm, lines, 0);
     return true;

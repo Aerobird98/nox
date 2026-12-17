@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.92.0 (2026-12-17)
+
+- `nox -p` writes the time of every line into `nox-profile.json` too (`nox_profile_lines`), and the VS Code extension (0.12.0) shows it at the end of each line that took 0.1% of the run or more (`nox.showProfile`).
+
 ## 0.91.0 (2026-12-17)
 
 - `nox --dap` steps back for an application that can go back a step (`DapRunner.back`, a game to before the player's last action): Step Back runs the script on to the end of its frame without its breakpoints, `runConsole` goes back there, and the debugger stops where the program calls `debug.break()`, its breakpoints set again.
