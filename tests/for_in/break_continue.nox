@@ -11,4 +11,4 @@ for x in [1] {
 } else {
   print("never");
 }
-print("after"); // Expect: after
+print("after");  // Expect: after

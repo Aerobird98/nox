@@ -6,18 +6,18 @@ class Enemy {
 var enemy = Enemy();
 
 // The errors are ordinary ones.
-try { enemy.speed = 1; } else error { print(error.kind, error.message); } // Expect: name Enemy has no field 'speed'
-try { enemy[1] = 1; } else error { print(error.kind, error.message); } // Expect: name Enemy has no such field
-try { enemy[1]; } else error { print(error.message); } // Expect: Enemy has no such field
-try { enemy.hit = 1; } else error { print(error.message); } // Expect: Enemy has no field 'hit'
-try { Enemy.speed = 1; } else error { print(error.kind); } // Expect: type
-try { map.remove(enemy, "hp"); } else error { print(error.kind); } // Expect: argument
-try { enemy(); } else error { print(error.message); } // Expect: Can only call functions and fibers (global 'enemy' is an object)
-try { enemy is 5; } else error { print(error.message); } // Expect: The right side of 'is' must be a class or the name of a type (got a number)
+try { enemy.speed = 1; } else error { print(error.kind, error.message); }  // Expect: name Enemy has no field 'speed'
+try { enemy[1] = 1; } else error { print(error.kind, error.message); }     // Expect: name Enemy has no such field
+try { enemy[1]; } else error { print(error.message); }                     // Expect: Enemy has no such field
+try { enemy.hit = 1; } else error { print(error.message); }                // Expect: Enemy has no field 'hit'
+try { Enemy.speed = 1; } else error { print(error.kind); }                 // Expect: type
+try { map.remove(enemy, "hp"); } else error { print(error.kind); }         // Expect: argument
+try { enemy(); } else error { print(error.message); }                      // Expect: Can only call functions and fibers (global 'enemy' is an object)
+try { enemy is 5; } else error { print(error.message); }                   // Expect: The right side of 'is' must be a class or the name of a type (got a number)
 
 // The map module reads an object like a map, and a copy is an object of
 // the same class.
-print(map.keys(enemy), "hp" in enemy); // Expect: ["hp"] true
+print(map.keys(enemy), "hp" in enemy);  // Expect: ["hp"] true
 var copy = map.copy(enemy);
-try { copy.speed = 1; } else error { print(error.message); } // Expect: Enemy has no field 'speed'
-print(type(copy), copy, copy->hit()); // Expect: object Enemy [hp = 10] 1
+try { copy.speed = 1; } else error { print(error.message); }  // Expect: Enemy has no field 'speed'
+print(type(copy), copy, copy->hit());                         // Expect: object Enemy [hp = 10] 1

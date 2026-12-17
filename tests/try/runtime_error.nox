@@ -1,10 +1,10 @@
 try {
   var x = 1 + nil;
 } else e {
-  print(e); // Expect: Operands must be numbers (right operand is nil)
+  print(e);  // Expect: Operands must be numbers (right operand is nil)
 }
 try {
   [1][5];
 } else e {
-  print(e); // Expect: List index 5 out of bounds (length 1)
+  print(e);  // Expect: List index 5 out of bounds (length 1)
 }

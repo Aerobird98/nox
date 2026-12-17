@@ -7,4 +7,4 @@ fun counter() {
 }
 var c = counter();
 c();
-print(c()); // Expect: 2
+print(c());  // Expect: 2

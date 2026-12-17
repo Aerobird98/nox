@@ -1,5 +1,5 @@
 try {
   error("a");
 } else e {
-  error("from else"); // Expect runtime error: from else.
+  error("from else");  // Expect runtime error: from else.
 }

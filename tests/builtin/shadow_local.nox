@@ -4,10 +4,10 @@ fun describe(type) {
   var str = "<%(type)>";
   return str;
 }
-print(describe("x")); // Expect: <x>
+print(describe("x"));  // Expect: <x>
 {
   var print = 1;
   var range = print + 1;
   assert(range == 2);
 }
-print(type(1), str(2)); // Expect: number 2
+print(type(1), str(2));  // Expect: number 2

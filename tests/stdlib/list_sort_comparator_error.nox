@@ -2,5 +2,5 @@ import list;
 try {
   list.sort([1, 2, 3], fun(a, b) { error("stop"); });
 } else e {
-  print(e); // Expect: stop
+  print(e);  // Expect: stop
 }

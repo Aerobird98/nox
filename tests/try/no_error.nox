@@ -1,6 +1,6 @@
 try {
-  print("body"); // Expect: body
+  print("body");  // Expect: body
 } else e {
   print("never");
 }
-print("after"); // Expect: after
+print("after");  // Expect: after

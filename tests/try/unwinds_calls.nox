@@ -3,9 +3,9 @@ fun middle() { var local = "m"; inner(); return local; }
 try {
   middle();
 } else e {
-  print(e); // Expect: deep
+  print(e);  // Expect: deep
 }
 // The stack is back to normal afterwards.
 var a = 1;
 var b = 2;
-print(a + b); // Expect: 3
+print(a + b);  // Expect: 3

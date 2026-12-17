@@ -27,4 +27,4 @@ gc.step(100);  // Start a cycle: it stops with part of the stack marked.
 f();           // Up and down again: the same slots hold new lists now.
 gc.collect();
 gc.start();
-print(f(), #ballast); // Expect: 100010000 50000
+print(f(), #ballast);  // Expect: 100010000 50000

@@ -5,4 +5,4 @@
     block
     comment.
 */
-err; // Expect runtime error: Undefined variable 'err'.
+err;  // Expect runtime error: Undefined variable 'err'.

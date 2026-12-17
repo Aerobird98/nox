@@ -9,8 +9,8 @@ fun make() {
   return Node()->push(1)->push(2);
 }
 var node = make();
-print(node.value, node.next.value, node.next.next.value, node.next.next.next); // Expect: 2 1 0 nil
+print(node.value, node.next.value, node.next.next.value, node.next.next.next);  // Expect: 2 1 0 nil
 {
   class Inner { var a = 1; }
-  print(Inner().a); // Expect: 1
+  print(Inner().a);  // Expect: 1
 }

@@ -13,5 +13,5 @@ for i < 10 {
   i = i + 1;
 }
 var after = "after";
-print(result); // Expect: ab2
-print(after); // Expect: after
+print(result);  // Expect: ab2
+print(after);   // Expect: after

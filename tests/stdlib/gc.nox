@@ -4,20 +4,20 @@ import gc;
 gc.collect();
 var before = gc.bytes();
 var keep = for i in range(1000) { [i] };
-print(gc.bytes() > before); // Expect: true
+print(gc.bytes() > before);  // Expect: true
 keep = nil;
 gc.collect();
-print(gc.bytes() <= before); // Expect: true
+print(gc.bytes() <= before);  // Expect: true
 
 // Stopped, nothing is freed until the script steps the collector itself.
 gc.stop();
 var junk;
 for i in range(20000) { junk = [i, i]; }
 var grown = gc.bytes();
-print(grown > before + 20000 * 16); // Expect: true
+print(grown > before + 20000 * 16);  // Expect: true
 var steps = 0;
 for !gc.step(16) { steps += 1; }
-print(steps > 0, gc.bytes() < grown); // Expect: true true
+print(steps > 0, gc.bytes() < grown);  // Expect: true true
 gc.start();
 
 // Settings: nil or nothing leaves one as it is.
@@ -26,5 +26,5 @@ gc.tune(nil, 200);
 gc.tune(300);
 gc.tune();
 for i in range(20000) { junk = [i, i]; }
-print(type(gc.step())); // Expect: bool
-print(gc.collect(), gc.stop(), gc.start(), gc.tune()); // Expect: nil nil nil nil
+print(type(gc.step()));                                 // Expect: bool
+print(gc.collect(), gc.stop(), gc.start(), gc.tune());  // Expect: nil nil nil nil

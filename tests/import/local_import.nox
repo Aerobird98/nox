@@ -1,4 +1,4 @@
 {
   import counter;
-  print(counter.next()); // Expect: 1
+  print(counter.next());  // Expect: 1
 }

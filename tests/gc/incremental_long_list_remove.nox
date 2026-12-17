@@ -13,4 +13,4 @@ for round in range(10) {
 
 var sum = 0;
 for item in items { sum += item[0]; }
-print(#items, sum); // Expect: 3000 4498500
+print(#items, sum);  // Expect: 3000 4498500

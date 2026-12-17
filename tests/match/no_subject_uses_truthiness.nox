@@ -5,7 +5,7 @@ match {
     print("two");
   }
   x {
-    print("truthy"); // Expect: truthy
+    print("truthy");  // Expect: truthy
   }
 }
 match {
@@ -13,5 +13,5 @@ match {
     print("never");
   }
 } else {
-  print("else"); // Expect: else
+  print("else");  // Expect: else
 }

@@ -10,10 +10,10 @@ fun counter() {
 }
 var c = counter();
 var get = c();
-print(get()); // Expect: 1
+print(get());  // Expect: 1
 c();
 c();
-print(get()); // Expect: 3
+print(get());  // Expect: 3
 
 var shared = 0;
 var f = fiber(fun() {
@@ -22,6 +22,6 @@ var f = fiber(fun() {
   shared += 10;
 });
 f();
-print(shared); // Expect: 1
+print(shared);  // Expect: 1
 f();
-print(shared); // Expect: 11
+print(shared);  // Expect: 11

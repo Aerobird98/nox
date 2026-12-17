@@ -1,2 +1,2 @@
 import math;
-math.sqrt("x"); // Expect runtime error: Bad argument #1 to 'math.sqrt' (number expected, got string).
+math.sqrt("x");  // Expect runtime error: Bad argument #1 to 'math.sqrt' (number expected, got string).

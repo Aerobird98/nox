@@ -7,7 +7,7 @@ class Point {
 }
 
 var point = Point();
-print(#point, point.x, point.name, point.in); // Expect: 4 nil point true
+print(#point, point.x, point.name, point.in);  // Expect: 4 nil point true
 for name, value in point { print(name, value); }
 // Expect: x nil
 // Expect: y nil
@@ -16,13 +16,13 @@ for name, value in point { print(name, value); }
 
 // Assigning nil keeps the field.
 point.name = nil;
-print(#point, point.name, point); // Expect: 4 nil Point [x = nil, y = nil, name = nil, in = true]
+print(#point, point.name, point);  // Expect: 4 nil Point [x = nil, y = nil, name = nil, in = true]
 
 // Brackets read and assign fields too.
 point["x"] = 5;
 point.y = point["x"] * 2;
-print(point.x, point["y"]); // Expect: 5 10
+print(point.x, point["y"]);  // Expect: 5 10
 
 // A field can hold a function, and be called like one.
 point.name = fun(self) { return self.x; };
-print(point->name(), point.name(point)); // Expect: 5 5
+print(point->name(), point.name(point));  // Expect: 5 5

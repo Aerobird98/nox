@@ -29,5 +29,5 @@ var closure;
     }
   }
 
-  print(closure()); // Expect: a
+  print(closure());  // Expect: a
 }

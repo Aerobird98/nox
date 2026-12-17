@@ -4,13 +4,13 @@ class World {
   var grass = Terrain("grass");
   var hill = 1 + 1;
 
-  fun init(self) { }
+  fun init(self) {}
 }
 
 try {
   World();
 } else e {
-  print(e.kind); // Expect: name
-  print(e.line); // Expect: 4
-  print(#e.trace > 0); // Expect: true
+  print(e.kind);        // Expect: name
+  print(e.line);        // Expect: 4
+  print(#e.trace > 0);  // Expect: true
 }

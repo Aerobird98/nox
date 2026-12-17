@@ -1,1 +1,1 @@
-print("%("a":05)"); // Expect runtime error: Only a number can be padded with zeros (got a string).
+print("%("a":05)");  // Expect runtime error: Only a number can be padded with zeros (got a string).

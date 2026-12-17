@@ -4,4 +4,4 @@ for i < 1000 {
   try { error(i); } else e { count += 1; }
   i += 1;
 }
-print(count); // Expect: 1000
+print(count);  // Expect: 1000

@@ -1,1 +1,1 @@
-print(true ^ 1); // Expect runtime error: Operands must be numbers.
+print(true ^ 1);  // Expect runtime error: Operands must be numbers.

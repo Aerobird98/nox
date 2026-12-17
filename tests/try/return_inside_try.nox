@@ -5,11 +5,11 @@ fun f() {
     return "never";
   }
 }
-print(f()); // Expect: returned
+print(f());  // Expect: returned
 // The try block in f was left by the return: this error is uncaught here.
 try {
   error("outer");
 } else e {
-  print(e); // Expect: outer
+  print(e);  // Expect: outer
 }
-error("after"); // Expect runtime error: after.
+error("after");  // Expect runtime error: after.

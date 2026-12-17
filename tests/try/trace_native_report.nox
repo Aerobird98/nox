@@ -5,4 +5,4 @@ fun byName(a, b) {
   return a.name < b.name;
 }
 
-list.sort([1, 2], byName); // Expect runtime error: in 'list.sort'
+list.sort([1, 2], byName);  // Expect runtime error: in 'list.sort'

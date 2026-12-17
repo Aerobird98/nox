@@ -3,8 +3,8 @@
 var a = 1;
 {
   var a = 2;
-  print(a); // Expect: 2
+  print(a);  // Expect: 2
 }
 fun f() { var a = 3; return a; }
 a = a + f();
-print(a); // Expect: 4
+print(a);  // Expect: 4

@@ -6,12 +6,12 @@ fun add(
 ) {
   return a + b;
 }
-print(add(1, 2,)); // Expect: 3
+print(add(1, 2,));  // Expect: 3
 print(add(
   10,
   20,
-)); // Expect: 30
+));  // Expect: 30
 var items = [3, 1, 2];
-print(items->push(4,)->sort(nil,)); // Expect: [1, 2, 3, 4]
+print(items->push(4,)->sort(nil,));  // Expect: [1, 2, 3, 4]
 var f = fun(x,) { x };
-print(f(7,)); // Expect: 7
+print(f(7,));  // Expect: 7

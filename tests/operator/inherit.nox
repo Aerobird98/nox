@@ -10,9 +10,9 @@ class Loud is Square {
   fun +(self, other) { return "loud " .. Shape["+"](self, other); }
 }
 
-print(Square(2) + Square(3)); // Expect: 5
-print(Square(2) == Square(2), Square(2) != Shape()); // Expect: true true
-print(Loud(1) + Square(1), Square(1) + Loud(1)); // Expect: loud 2 2
+print(Square(2) + Square(3));                         // Expect: 5
+print(Square(2) == Square(2), Square(2) != Shape());  // Expect: true true
+print(Loud(1) + Square(1), Square(1) + Loud(1));      // Expect: loud 2 2
 
 // An operator is an ordinary function of the class under the sign's name.
-print(Shape["+"](Square(1), Square(1)), type(Shape["=="])); // Expect: 2 function
+print(Shape["+"](Square(1), Square(1)), type(Shape["=="]));  // Expect: 2 function

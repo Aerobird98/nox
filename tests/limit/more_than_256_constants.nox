@@ -999,4 +999,4 @@ sum = sum + 996;
 sum = sum + 997;
 sum = sum + 998;
 sum = sum + 999;
-print(sum); // Expect: 499500
+print(sum);  // Expect: 499500

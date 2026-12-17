@@ -27,6 +27,6 @@ for i < 4
   i = i + 1;
 }
 
-f1(); // Expect: 1
-f2(); // Expect: 2
-f3(); // Expect: 3
+f1();  // Expect: 1
+f2();  // Expect: 2
+f3();  // Expect: 3

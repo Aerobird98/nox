@@ -5,4 +5,4 @@ fun depth(n) {
   return 1 + depth(n - 1);
 }
 
-print(depth(10000)); // Expect: 10000
+print(depth(10000));  // Expect: 10000

@@ -21,4 +21,4 @@ for key, value in items {
   assert(value[0] == key);
   sum += value[0];
 }
-print(#items, sum); // Expect: 30000 749985000
+print(#items, sum);  // Expect: 30000 749985000

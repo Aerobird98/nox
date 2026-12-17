@@ -1,1 +1,1 @@
-import cycle_a; // Expect runtime error: Cyclic import of module 'cycle_a'.
+import cycle_a;  // Expect runtime error: Cyclic import of module 'cycle_a'.

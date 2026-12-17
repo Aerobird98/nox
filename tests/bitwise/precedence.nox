@@ -16,10 +16,10 @@ print(1 | 1 << 4);     // Expect: 17
 print(0xf0 & 1 << 4);  // Expect: 16
 
 // ~ is a unary operator like -.
-print(~1 + 1, -~1, ~-1);   // Expect: 4294967295 -4294967294 0
-print(2 ** 3 & 7, ~2 ** 2); // Expect: 0 4294967291
-print(#"abc" | 4);          // Expect: 7
+print(~1 + 1, -~1, ~-1);     // Expect: 4294967295 -4294967294 0
+print(2 ** 3 & 7, ~2 ** 2);  // Expect: 0 4294967291
+print(#"abc" | 4);           // Expect: 7
 
 // The logical operators are unchanged.
-print(true and 1 & 1, 1 && 2, nil || 3, false or 2 | 1); // Expect: 1 2 3 3
-print((1 | 2) .. "x"); // Expect: 3x
+print(true and 1 & 1, 1 && 2, nil || 3, false or 2 | 1);  // Expect: 1 2 3 3
+print((1 | 2) .. "x");                                    // Expect: 3x

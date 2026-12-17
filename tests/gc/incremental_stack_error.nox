@@ -40,5 +40,5 @@ fun dive(n) {
 
 gc.stop();
 var ballast = for i in range(200000) { [i] };  // Keeps the cycle going.
-print(dive(5000), #ballast); // Expect: 2501 200000
+print(dive(5000), #ballast);                   // Expect: 2501 200000
 gc.start();

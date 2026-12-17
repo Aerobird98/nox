@@ -6,5 +6,5 @@ fun total(items) {
   }
   return t;
 }
-print(total([1, 2, 3])); // Expect: 6
-print(total([1, nil])); // Expect: -1
+print(total([1, 2, 3]));  // Expect: 6
+print(total([1, nil]));   // Expect: -1

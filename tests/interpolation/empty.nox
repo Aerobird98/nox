@@ -1,1 +1,1 @@
-print("a %() b"); // Expect syntax error: Expect expression near ') b"'.
+print("a %() b");  // Expect syntax error: Expect expression near ') b"'.

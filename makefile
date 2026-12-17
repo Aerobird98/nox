@@ -145,6 +145,7 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit
 	@ python3 tools/test.py ./$(NM) examples
 	@ python3 tools/test_repl.py ./$(NM)
 	@ python3 tools/test_cli.py ./$(NM)
+	@ python3 tools/format.py --check ./$(NM)
 	@ python3 tools/test_lsp.py ./$(NM)
 	@ python3 tools/test_dap.py ./$(NM)
 	@ ./$(OBJDIR)/api_test

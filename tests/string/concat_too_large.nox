@@ -7,5 +7,5 @@ try {
   var t = s .. s;
   print(#t);
 } else e {
-  print(e); // Expect: Resulting string too large
+  print(e);  // Expect: Resulting string too large
 }

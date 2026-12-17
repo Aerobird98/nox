@@ -4,13 +4,13 @@ fun readsTheVeryLongGlobal() {
   return aVeryLongGlobalVariableNameThatIsNotInternedAnymore;
 }
 aVeryLongGlobalVariableNameThatIsNotInternedAnymore += 41;
-print(readsTheVeryLongGlobal()); // Expect: 42
+print(readsTheVeryLongGlobal());  // Expect: 42
 var record = [aVeryLongFieldNameThatIsNotInternedAnymoreEither = "field"];
-print(record.aVeryLongFieldNameThatIsNotInternedAnymoreEither); // Expect: field
-print(record["aVeryLongFieldNameThatIsNot" .. "InternedAnymoreEither"]); // Expect: field
+print(record.aVeryLongFieldNameThatIsNotInternedAnymoreEither);           // Expect: field
+print(record["aVeryLongFieldNameThatIsNot" .. "InternedAnymoreEither"]);  // Expect: field
 {
   var aVeryLongLocalVariableNameThatIsNotInternedAnymore = "local";
   var capture = fun() { return aVeryLongLocalVariableNameThatIsNotInternedAnymore; };
-  print(capture()); // Expect: local
+  print(capture());  // Expect: local
 }
-print(anotherVeryLongGlobalVariableNameThatWasNeverDefined); // Expect runtime error: Undefined variable 'anotherVeryLongGlobalVariableNameThatWasNeverDefined'.
+print(anotherVeryLongGlobalVariableNameThatWasNeverDefined);  // Expect runtime error: Undefined variable 'anotherVeryLongGlobalVariableNameThatWasNeverDefined'.

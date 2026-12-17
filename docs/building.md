@@ -137,6 +137,8 @@ It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a
 
 The line breaks stay as they were: it never joins or splits lines. It works on tokens, so it formats a script with a mistake the compiler would stop at too, and checks that the result has the same tokens as the source. It ends with 65 if a file cannot be read as tokens (an unterminated string). The language server formats the same way (Format Document in VS Code), and an application formats with `nox_format`.
 
+Every Nox script of this repository is written so, the tests, examples and benchmarks and the `nox` blocks of its documents: `python3 tools/format.py` formats them all, and `make test` fails, naming them, when one is not (`--check`). A test of a script that cannot be read as tokens is left as it is. `--root FOLDER` does the same for the scripts of another repository, as an application that embeds Nox does with its copy.
+
 ### Finding where the time goes
 
 `nox -p main.nox` runs the script as ever and, when it ends (with an error too), prints on standard error the functions and the lines that took the most time:

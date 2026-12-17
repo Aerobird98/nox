@@ -3,9 +3,9 @@ var i = 0;
 for i < 3 {
   i += 1;
 }
-print(i); // Expect: 3
+print(i);  // Expect: 3
 var go = true;
 for go {
   go = false;
 }
-print(go); // Expect: false
+print(go);  // Expect: false

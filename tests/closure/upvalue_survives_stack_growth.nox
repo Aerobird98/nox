@@ -17,4 +17,4 @@ fun outer() {
   return get();
 }
 
-print(outer()); // Expect: after
+print(outer());  // Expect: after

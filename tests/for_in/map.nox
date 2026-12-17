@@ -9,4 +9,4 @@ var sum = 0;
 for k, v in m {
   sum += v;
 }
-print(sum); // Expect: 6
+print(sum);  // Expect: 6

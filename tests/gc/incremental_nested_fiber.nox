@@ -28,6 +28,6 @@ var ballast = for i in range(50000) { [i] };  // Marked after the fiber.
 var outer = fiber(fun() { return dive(10000, 1) + dive(10000, 2); });
 outer();
 gc.collect();
-gc.step(100);  // Start a cycle: it stops with part of the stack marked.
-print(outer(), #ballast); // Expect: 100010000 50000
+gc.step(100);              // Start a cycle: it stops with part of the stack marked.
+print(outer(), #ballast);  // Expect: 100010000 50000
 gc.start();

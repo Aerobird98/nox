@@ -3,5 +3,5 @@ for i < 3 {
   print("body");
   i = i + 1;
 } else {
-  print("never looped"); // Expect: never looped
+  print("never looped");  // Expect: never looped
 }

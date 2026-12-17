@@ -1,2 +1,2 @@
 fun f() {}
-f(,); // Expect syntax error: Expect expression near ','.
+f(,);  // Expect syntax error: Expect expression near ','.

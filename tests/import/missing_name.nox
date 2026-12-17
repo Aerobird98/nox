@@ -1,1 +1,1 @@
-import; // Expect syntax error: Expect module name after 'import'.
+import;  // Expect syntax error: Expect module name after 'import'.

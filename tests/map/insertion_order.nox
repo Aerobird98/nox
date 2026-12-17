@@ -10,5 +10,5 @@ for i < 100 {
   if i % 2 == 0 { m[i] = nil; }
   i += 1;
 }
-print(#m); // Expect: 50
-print(m[7] .. " " .. m[1] .. " " .. m[99]); // Expect: 1 43 57
+print(#m);                                   // Expect: 50
+print(m[7] .. " " .. m[1] .. " " .. m[99]);  // Expect: 1 43 57

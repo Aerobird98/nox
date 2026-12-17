@@ -2,13 +2,13 @@
 
 A few functions are always there. Everything else lives in a built-in module, loaded like any other with `import`:
 
-```
+```nox
 import string;
 import list;
 
 var words = string.split("the quick brown fox", " ");
 list.sort(words);
-print(words->join(", "));          // brown, fox, quick, the
+print(words->join(", "));  // brown, fox, quick, the
 ```
 
 - [Base functions](#base-functions)
@@ -43,7 +43,7 @@ class Hero { var hp = 10; fun hit(self, n) { self.hp -= n; } }
 var world = [hero = Hero(), log = []];
 var before = clone(world);
 world.hero->hit(3);
-print(world.hero.hp, before.hero.hp); // 7 10
+print(world.hero.hp, before.hero.hp);  // 7 10
 ```
 
 Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again). What is held in two places is copied once and held in both, and a list that holds itself holds its copy. Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data. A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
@@ -153,8 +153,8 @@ Values as [JSON](https://www.json.org) text and back: for saved games, settings 
 import json;
 
 var save = [name = "Ada", level = 3, items = ["sword", "lamp"]];
-var text = json.encode(save); // {"name":"Ada","level":3,"items":["sword","lamp"]}
-print(json.decode(text).items[1]); // lamp
+var text = json.encode(save);       // {"name":"Ada","level":3,"items":["sword","lamp"]}
+print(json.decode(text).items[1]);  // lamp
 ```
 
 A map keeps the order of its keys both ways, and a number comes back as the number it was. An object of a class is written as its fields; what `decode` gives back for it is a plain map. Since storing `nil` in a map removes the key, a key that is `null` in the text is a key the map does not have.
@@ -177,7 +177,7 @@ class Hero { var hp = 10; var name; fun init(self, name) { self.name = name; } }
 var hero = Hero("Ada");
 var save = serial.encode([hero = hero, party = [hero]]);
 var back = serial.decode(save, [Hero = Hero]);
-print(back.hero.name, back.party[0] == back.hero); // Ada true
+print(back.hero.name, back.party[0] == back.hero);  // Ada true
 ```
 
 The text is JSON: `{"serial":1,"root":...,"nodes":[...]}`. Every list, map, object and userdata is a node in `nodes`, written once, and `[n]` stands for node `n` where it is held: `["list", item...]`, `["map", key, value...]`, `["object", "Hero", field, value...]` or `["userdata", "tag", data]`. Numbers, strings, booleans and `nil` are written as they are, `inf`, `-inf` and `nan` as `{"number":"inf"}` and so on, and a class as `{"class":"Hero"}`. An object keeps a field that is `nil`.

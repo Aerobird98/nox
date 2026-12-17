@@ -3,7 +3,7 @@ var f = fiber(fun() {
   var x = yield;
   print(x);
 });
-print(f()); // Expect: nil
-print(f()); // Expect: nil
-print(f("hi")); // Expect: hi
+print(f());      // Expect: nil
+print(f());      // Expect: nil
+print(f("hi"));  // Expect: hi
 // Expect: nil

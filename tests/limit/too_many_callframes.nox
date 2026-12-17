@@ -1,7 +1,7 @@
 {
   fun f()
   {
-    f(); // Expect runtime error: Too many nested calls.
+    f();  // Expect runtime error: Too many nested calls.
   }
 
   f();
