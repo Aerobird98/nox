@@ -38,6 +38,7 @@ typedef struct {
     double total;  // Seconds it was on the stack, counted at the samples.
     long calls;    // Calls of a function, runs of a line.
     unsigned seen; // The last sample that counted it: recursion counts once.
+    bool runs;     // A line the compiler marked as one that runs (coverage).
 } Site;
 
 struct sProfile {
@@ -209,7 +210,9 @@ bool nox_profile_start(NoxVM *vm) {
 }
 
 void noxProfileLine(VM *vm, const char *module, int line) {
-    siteOf(vm, vm->profile, module, NULL, line);
+    Profile *profile = vm->profile;
+    int site = siteOf(vm, profile, module, NULL, line);  // It may move the sites.
+    profile->sites[site].runs = true;
 }
 
 /* The report. */
@@ -284,7 +287,9 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
     int count = 0;
     for (int i = 0; i < profile->capacity; i++) {
         Site *site = &profile->sites[i];
-        if (site->module != NULL && site->function == NULL) {
+        // Not the lines time was only spent at (the top level's start, a
+        // return), unless they ran: a module compiled before the profile.
+        if (site->module != NULL && site->function == NULL && (site->runs || site->calls > 0)) {
             lines[count++] = site;
         }
     }

@@ -2054,10 +2054,14 @@ static void testProfile(void) {
     nox_set_hook(vm, NULL, 0);
     CHECK(hookCount == 0);
 
+    // Only lines that run count: not a comment the top level starts at.
     // A VM that ends while it profiles frees the profile (the sanitizers
     // tell if not).
     CHECK(nox_profile_start(vm));
-    CHECK(nox_eval(vm, "s", "var x = 1;") == NOX_OK);
+    CHECK(nox_eval(vm, "s", "// A note.\nvar x = 1;") == NOX_OK);
+    CHECK(nox_profile_coverage(vm, NULL, NULL));
+    lcov = nox_to_string(vm, -1, NULL);
+    CHECK(lcov != NULL && strcmp(lcov, "SF:s\nDA:2,1\nLH:1\nLF:1\nend_of_record\n") == 0);
     nox_free(vm);
 }
 
