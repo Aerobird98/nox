@@ -11,6 +11,7 @@
 #include "line.h"
 #include "lsp.h"
 #include "nox.h"
+#include "test.h"
 
 static char *readFile(const char *path) {
     char *source = tryReadFile(path);
@@ -22,7 +23,7 @@ static char *readFile(const char *path) {
 }
 
 // What is done with a script file: the options that take one.
-typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
@@ -30,7 +31,7 @@ static FileMode fileMode(const char *option) {
         const char *longName;
         FileMode mode;
     } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE},
-                   {"-f", "--format", FILE_FORMAT}};
+                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
@@ -808,6 +809,8 @@ static void printUsage(FILE *file, const char *program) {
             "                            lcov.info (also --coverage)\n"
             "  %s -f script...          format the scripts in place: indent, spaces\n"
             "                            and comments the one way (also --format)\n"
+            "  %s -t script...          run the tests of the scripts: each function\n"
+            "                            named test...; script:name runs one (also --test)\n"
             "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
@@ -822,7 +825,7 @@ static void printUsage(FILE *file, const char *program) {
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
             program, program, program, program, program, program, program, program, program, program, program, program,
-            program);
+            program, program);
 }
 
 int main(int argc, const char *argv[]) {
@@ -858,6 +861,9 @@ int main(int argc, const char *argv[]) {
             if (argc < 3) {
                 fprintf(stderr, "%s: %s needs the script.\n", argv[0], first);
                 return 64;  // EX_USAGE
+            }
+            if (mode == FILE_TEST) {
+                return runTests(argv + 2, argc - 2);  // A VM for each file.
             }
             script = argv[2];
             rest = 3;

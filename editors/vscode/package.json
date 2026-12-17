@@ -1,8 +1,8 @@
 {
   "name": "nox-language",
   "displayName": "Nox",
-  "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename and a debugger for the Nox scripting language",
-  "version": "0.7.0",
+  "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename, a debugger and a test runner for the Nox scripting language",
+  "version": "0.8.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -148,7 +148,8 @@
   "activationEvents": [
     "onLanguage:nox",
     "onDebugResolve:nox",
-    "onDebugDynamicConfigurations:nox"
+    "onDebugDynamicConfigurations:nox",
+    "workspaceContains:**/*_test.nox"
   ],
   "dependencies": {
     "vscode-languageclient": "^9.0.1"

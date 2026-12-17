@@ -168,6 +168,22 @@ Coverage, written to lcov.info:
 
 The file is the tracefile of LCOV, which coverage tools and editor extensions (Coverage Gutters for VS Code, say) read to mark the lines that never ran. A line that can run is a statement, the head of a function (it runs when the function is declared and at every call) or a loop that goes around. An application measures its own scripts with `nox_profile_coverage` while a profile runs, before `nox_profile_stop`.
 
+### Testing
+
+`nox -t` runs tests: functions whose name starts with `test`, declared at the top level of the scripts it is given (`*_test.nox` by custom, which the VS Code extension looks for). Each file runs first as a script in a VM of its own, then its tests are called one by one, in order, in that VM, so what the top level sets up is there for each. A test passes unless an error escapes it, from `assert` or anything else. A line tells how each went, and the error of a failure is written under it:
+
+```
+$ nox -t game_test.nox
+ok   game_test.nox:4 testHeal
+FAIL game_test.nox:3 testHurt
+    Error (assert): too much hp.
+    line 3 in 'hurt' of 'game_test'
+    line 9 in 'testHurt' of 'game_test'
+1 passed, 1 failed
+```
+
+The line of a failure is where in the file the error was raised (the innermost line of the trace in it). `nox -t game_test.nox:testHeal` runs one test; what the tests print comes between the lines. The command ends with 0 when every test passed, 65 for a syntax error and 70 when a test or a script failed.
+
 ### The debugger
 
 `nox -d main.nox` runs the script in the debugger. It stops at the first line, at the breakpoints set, where the script calls `debug.break()` and where an error that no `try` catches is raised (with every function and variable still there, before the error ends the script), says where, and takes commands after `(debug)`:
