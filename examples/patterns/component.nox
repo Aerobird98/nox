@@ -77,12 +77,12 @@ for frame in range(5) {
   player->update(world);
   double->update(world);
 }
-print(player.x, double.x);   // Expect: 4 4
+print(player.x, double.x);  // Expect: 4 4
 
 // The player walked into the wall at 6, which physics stopped.
 for frame in range(3) {
   world.screen = [=];
   player->update(world);
 }
-print(player.x);             // Expect: 5
-print(world.screen);         // Expect: [5 = "P"]
+print(player.x);      // Expect: 5
+print(world.screen);  // Expect: [5 = "P"]

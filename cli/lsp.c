@@ -1053,6 +1053,8 @@ static void initialize(Server *server, int params, int id) {
     nox_set_field(vm, -2, "renameProvider");
     nox_push_bool(vm, true);
     nox_set_field(vm, -2, "hoverProvider");
+    nox_push_bool(vm, true);
+    nox_set_field(vm, -2, "documentFormattingProvider");
     nox_new_map(vm);
     nox_new_list(vm);
     nox_push_string(vm, ".");
@@ -1423,6 +1425,37 @@ static void pushMarkdown(NoxVM *vm, const char *text) {
     setString(vm, "value", text);
 }
 
+// textDocument/formatting: the whole text, as nox_format writes it; no
+// change if it is that already or cannot be read as tokens.
+static void formatDocument(Server *server, int params, int id) {
+    NoxVM *vm = server->vm;
+    int document = documentOf(server, params);
+    nox_new_list(vm);
+    const char *text = document >= 0 ? server->documents[document].text : NULL;
+    if (text != NULL && nox_format(vm, text)) {
+        size_t length;
+        const char *formatted = nox_to_string(vm, -1, &length);
+        if (strlen(text) != length || memcmp(text, formatted, length) != 0) {
+            int line, character;
+            positionOf(&server->documents[document], (int)strlen(text), &line, &character);
+            nox_new_map(vm);
+            nox_new_map(vm);
+            pushPosition(vm, 0, 0);
+            nox_set_field(vm, -2, "start");
+            pushPosition(vm, line, character);
+            nox_set_field(vm, -2, "end");
+            nox_set_field(vm, -2, "range");
+            nox_push_value(vm, -2);
+            nox_set_field(vm, -2, "newText");
+            nox_append(vm, -3);
+        }
+        nox_pop(vm, 1);
+    } else if (text != NULL) {
+        nox_pop(vm, 1);  // The message: the findings tell what is wrong.
+    }
+    respond(server, id, 0, NULL);
+}
+
 // textDocument/hover: the declaration's line and the comment above it, or
 // what docs/stdlib.md says of a built-in.
 static void hover(Server *server, int params, int id) {
@@ -1679,6 +1712,7 @@ static const struct {
     {"textDocument/prepareRename", prepareRename},
     {"textDocument/rename", renameName},
     {"textDocument/hover", hover},
+    {"textDocument/formatting", formatDocument},
     {"textDocument/completion", completion},
     {"textDocument/signatureHelp", signatureHelp},
     {NULL, NULL},

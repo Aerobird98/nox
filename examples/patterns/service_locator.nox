@@ -43,19 +43,19 @@ def services = Locator();
 // Game code: it asks the locator every time and never keeps the service.
 fun openChest() { services->audio()->play("creak"); }
 
-openChest();                        // Nothing provided yet: silence, no error.
+openChest();  // Nothing provided yet: silence, no error.
 
 var speaker = SpeakerAudio();
 services->provide(speaker);
 openChest();
-print(speaker.playing);             // Expect: ["creak"]
+print(speaker.playing);  // Expect: ["creak"]
 
 var logged = LoggedAudio(speaker);
 services->provide(logged);
 openChest();
 services->audio()->stopAll();
-print(logged.log);                  // Expect: ["play creak", "stop all"]
-print(speaker.playing);             // Expect: []
+print(logged.log);       // Expect: ["play creak", "stop all"]
+print(speaker.playing);  // Expect: []
 
 services->provide(nil);
-print(services->audio() is SilentAudio);   // Expect: true
+print(services->audio() is SilentAudio);  // Expect: true

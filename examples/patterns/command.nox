@@ -74,21 +74,21 @@ var history = History();
 history->run(Move(knight, 2, 3));
 history->run(Move(knight, 5, 3));
 history->run(Rename(knight, "sir knight"));
-print(knight->where());   // Expect: sir knight at 5,3
+print(knight->where());  // Expect: sir knight at 5,3
 
 history->undo();
 history->undo();
-print(knight->where());   // Expect: knight at 2,3
+print(knight->where());  // Expect: knight at 2,3
 
 history->redo();
-print(knight->where());   // Expect: knight at 5,3
+print(knight->where());  // Expect: knight at 5,3
 
 // A new command forgets what was undone.
 history->run(Move(knight, 0, 0));
-print(history->redo());   // Expect: false
+print(history->redo());  // Expect: false
 
 for history->undo() {}
-print(knight->where());   // Expect: knight at 0,0
+print(knight->where());  // Expect: knight at 0,0
 
 // Input handling, the first use in the book: buttons are bound to
 // commands. Here nothing is undone, so a function is all a command is.
@@ -107,6 +107,6 @@ fun press(button, actor) {
 press("a", "knight");
 press("x", "knight");
 press("b", "archer");
-buttons.a = buttons.b;      // Rebinding a button is an assignment.
+buttons.a = buttons.b;  // Rebinding a button is an assignment.
 press("a", "knight");
-print(log);   // Expect: ["knight jumps", "archer fires", "knight fires"]
+print(log);  // Expect: ["knight jumps", "archer fires", "knight fires"]

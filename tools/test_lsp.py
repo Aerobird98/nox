@@ -202,6 +202,18 @@ def main():
            place(helpers_uri, 1, 8, 13))
     expect("a module of a library is no missing module", editor.diagnostics.get(uses_uri, []) == [])
 
+    # Formatting: one edit with the whole text, as nox_format writes it.
+    messy_uri = uri(os.path.join(folder, "messy.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": messy_uri, "languageId": "nox", "version": 1,
+                                                            "text": "fun f(x){\nreturn x+1;   // One more.\n}"}})
+    edits = result("textDocument/formatting", {"textDocument": {"uri": messy_uri}, "options": {}})
+    expect("formatting gives the whole text", edits == [{
+        "range": {"start": {"line": 0, "character": 0}, "end": {"line": 2, "character": 1}},
+        "newText": "fun f(x) {\n  return x + 1;  // One more.\n}\n"}])
+    editor.notify("textDocument/didChange", {"textDocument": {"uri": messy_uri, "version": 2}, "contentChanges": [
+        {"text": edits[0]["newText"] if edits else ""}]})
+    expect("formatted text needs no edit", result("textDocument/formatting", {"textDocument": {"uri": messy_uri}}) == [])
+
     answer = editor.request("textDocument/foldingRange", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)

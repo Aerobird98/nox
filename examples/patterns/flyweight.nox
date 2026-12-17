@@ -50,14 +50,14 @@ class World {
 }
 
 var world = World(8, 6);
-print(world->at(3, 2).name, world->at(3, 2).water);   // Expect: river true
+print(world->at(3, 2).name, world->at(3, 2).water);    // Expect: river true
 print(world->cost([[1, 1], [2, 1], [3, 1], [4, 1]]));  // Expect: 7
 
 // 48 tiles, three terrains: two tiles of grass are one and the same object.
-print(world->at(1, 1) == world->at(2, 2));             // Expect: true
-print(world->at(1, 1) == world->at(3, 0));             // Expect: false
+print(world->at(1, 1) == world->at(2, 2));  // Expect: true
+print(world->at(1, 1) == world->at(3, 0));  // Expect: false
 
 // Changing the shared part changes it everywhere, which is the point and
 // the thing to remember: mud after rain.
 world->at(1, 1).cost = 2;
-print(world->at(6, 3).cost);                           // Expect: 2
+print(world->at(6, 3).cost);  // Expect: 2

@@ -90,12 +90,12 @@ print(grid->fights());
 
 // Comparing every unit with every other one would take 9 * 8 / 2 = 36
 // checks. The grid needs only the pairs that share a neighbourhood.
-print(grid.checks);   // Expect: 12
+print(grid.checks);  // Expect: 12
 
 // The scout walks up to the first knot, into the next cell over. Fights
 // across the edge of a cell are found too.
 units[-1]->moveTo(11, 2);
 grid.checks = 0;
 var fights = grid->fights();
-print(#fights, "a2-scout" in fights, "a3-scout" in fights);   // Expect: 14 true true
-print(grid.checks);            // Expect: 16
+print(#fights, "a2-scout" in fights, "a3-scout" in fights);  // Expect: 14 true true
+print(grid.checks);                                          // Expect: 16

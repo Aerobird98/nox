@@ -8,7 +8,7 @@
 // numbers, and run on a stack.
 
 def ops = ["push", "get", "set", "add", "sub", "mul", "div", "say"];
-def code = [=];                                  // Name -> number.
+def code = [=];  // Name -> number.
 for i, name in ops { code[name] = i; }
 
 def stats = ["health", "gold", "speed"];
@@ -80,17 +80,17 @@ var machine = Machine();
 
 // Spikes take 7 health.
 machine->run(assemble("health get 7 sub health set"), hero);
-print(hero.health);    // Expect: 43
+print(hero.health);  // Expect: 43
 
 // A thief halves the gold and says how much is left.
 var thief = assemble("gold get 2 div gold set gold get say");
-print(thief);          // Expect: [0, 1, 1, 0, 2, 6, 0, 1, 2, 0, 1, 1, 7]
+print(thief);  // Expect: [0, 1, 1, 0, 2, 6, 0, 1, 2, 0, 1, 1, 7]
 machine->run(thief, hero);
-print(hero.gold, machine.said);   // Expect: 15 ["hero: 15"]
+print(hero.gold, machine.said);  // Expect: 15 ["hero: 15"]
 
 // Glue: speed becomes speed * health / 50, rounded down.
 machine->run(assemble("speed get health get mul 50 div speed set"), hero);
-print(hero.speed);     // Expect: 3
+print(hero.speed);  // Expect: 3
 
 // Bad programs are stopped by the machine, not by luck.
 try { machine->run(assemble("add"), hero); } else e { print(e); }

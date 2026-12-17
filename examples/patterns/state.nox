@@ -69,24 +69,24 @@ class Hero {
 }
 
 var hero = Hero();
-print(hero.pose);            // Expect: stand
+print(hero.pose);  // Expect: stand
 
 hero->handle("jump");
-hero->handle("jump");        // No double jump: Jumping ignores it.
-print(hero.pose);            // Expect: jump
+hero->handle("jump");  // No double jump: Jumping ignores it.
+print(hero.pose);      // Expect: jump
 hero->handle("down");
-print(hero.pose);            // Expect: dive
+print(hero.pose);  // Expect: dive
 hero->update();
-print(hero.pose);            // Expect: stand
+print(hero.pose);  // Expect: stand
 
 hero->handle("down");
 hero->update();
 hero->update();
 hero->update();
-print(hero.pose, hero.said); // Expect: duck ["charged!"]
+print(hero.pose, hero.said);  // Expect: duck ["charged!"]
 hero->handle("release");
 
 // Ducking again starts a new charge: the old state is gone with its count.
 hero->handle("down");
 hero->update();
-print(hero.said);            // Expect: ["charged!"]
+print(hero.said);  // Expect: ["charged!"]

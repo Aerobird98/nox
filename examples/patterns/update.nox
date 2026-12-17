@@ -60,5 +60,5 @@ for frame in range(6) {
   trail->push(guard.x);
 }
 // Expect: bomb explodes
-print(trail);            // Expect: [1, 2, 1, 0, 1, 2]
-print(world->count());   // Expect: 1
+print(trail);           // Expect: [1, 2, 1, 0, 1, 2]
+print(world->count());  // Expect: 1

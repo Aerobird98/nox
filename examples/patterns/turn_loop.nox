@@ -161,8 +161,8 @@ class Game {
 
       var action = actor->nextAction(self);
       if action == nil {
-        yield;       // The hero waits for an order; the player has control.
-        continue;    // Ask again: the same actor, the same turn.
+        yield;     // The hero waits for an order; the player has control.
+        continue;  // Ask again: the same actor, the same turn.
       }
 
       var result = action->perform(self, actor);
@@ -203,27 +203,27 @@ fun turn(action) {
   print(line);
 }
 
-game->process();   // Nothing happens until the hero has an order.
-print(game->picture(), #game.log);   // Expect: #h...+r.# 0
+game->process();                    // Nothing happens until the hero has an order.
+print(game->picture(), #game.log);  // Expect: #h...+r.# 0
 
 // Walking into the wall fails and takes no time: the rat does not move.
-turn(Walk(-1));   // Expect: #h...+r.# hero bumps into the wall
+turn(Walk(-1));  // Expect: #h...+r.# hero bumps into the wall
 
 // The hero is faster (6 against 4), so the rat gets two turns for every
 // three of the hero's. It can only scratch at the closed door.
-turn(Walk(1));    // Expect: #.h..+r.# rat scratches at the door
-turn(Walk(1));    // Expect: #..h.+r.# rat scratches at the door
-turn(Walk(1));    // Expect: #...h+r.#
+turn(Walk(1));  // Expect: #.h..+r.# rat scratches at the door
+turn(Walk(1));  // Expect: #..h.+r.# rat scratches at the door
+turn(Walk(1));  // Expect: #...h+r.#
 
 // Walking into the door opens it; the rat comes through.
-turn(Walk(1));    // Expect: #...hr..# hero opens the door
+turn(Walk(1));  // Expect: #...hr..# hero opens the door
 
 // Walking into the rat is an attack, for the rat as for the hero.
-turn(Walk(1));    // Expect: #...hr..# hero hits rat, rat hits hero
-turn(Walk(1));    // Expect: #...h'..# hero hits rat, rat dies
-print(hero.health);   // Expect: 9
+turn(Walk(1));       // Expect: #...hr..# hero hits rat, rat hits hero
+turn(Walk(1));       // Expect: #...h'..# hero hits rat, rat dies
+print(hero.health);  // Expect: 9
 
 // Walking nowhere is a rest.
-turn(Walk(0));    // Expect: #...h'..# hero rests
-turn(Walk(1));    // Expect: #....h..#
-print(hero.health, #game.actors);   // Expect: 10 1
+turn(Walk(0));                     // Expect: #...h'..# hero rests
+turn(Walk(1));                     // Expect: #....h..#
+print(hero.health, #game.actors);  // Expect: 10 1

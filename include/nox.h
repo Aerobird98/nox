@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  79
+#define NOX_VERSION_MINOR  80
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.79.0"
+#define NOX_VERSION_STRING "0.80.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -231,6 +231,16 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * in the VM, so a VM is best used for checking or for running, not both.
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
+
+/* Formats [source] the one way Nox code is written (nox fmt): two spaces
+ * of indent per bracket, one space or none between tokens by what they are,
+ * comments at the ends of neighbouring lines lined up, at most one empty
+ * line in a row. Line breaks stay where they were, and the tokens are
+ * checked to be the same as before. Pushes the result and returns true;
+ * pushes a message ("line N: ...") and returns false if the source cannot
+ * be read as tokens (an unterminated string, a stray character).
+ */
+bool nox_format(NoxVM *vm, const char *source);
 
 /* What a name of nox_check_names is. */
 typedef enum {

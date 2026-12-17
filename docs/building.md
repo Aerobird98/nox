@@ -126,6 +126,17 @@ line 7 in 'main': Unreachable code after 'return'.
 
 It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a build. An application with modules of its own (a game engine, say) checks with `nox_check` from C, after it has registered them.
 
+### Formatting
+
+`nox -f main.nox shapes.nox` writes the scripts the one way Nox code is written, in place; a file that is that way already is not touched. There are no settings:
+
+- Two spaces of indent per bracket a line is inside of, and one level more at most than the line that opened it. A statement that goes on over more lines gets two more levels on the lines after its first, so it stands apart from the block it may open.
+- One space or none between tokens by what they are: none after `(`, `[`, `.`, `->` and a prefix `-`, `!`, `#` or `~`, or before `)`, `]`, `,` and `;`, or between a name and the paren of its call or the bracket of its index; one around a binary operator and inside braces (`{ x }`). Around a `:` it stays as written.
+- Comments stay where they were. Those at the ends of lines that follow each other are lined up two spaces after the longest code, with a comment line that goes on with one.
+- At most one empty line in a row, none at the start or the end, and no space at the end of a line.
+
+The line breaks stay as they were: it never joins or splits lines. It works on tokens, so it formats a script with a mistake the compiler would stop at too, and checks that the result has the same tokens as the source. It ends with 65 if a file cannot be read as tokens (an unterminated string). The language server formats the same way (Format Document in VS Code), and an application formats with `nox_format`.
+
 ### Finding where the time goes
 
 `nox -p main.nox` runs the script as ever and, when it ends (with an error too), prints on standard error the functions and the lines that took the most time:

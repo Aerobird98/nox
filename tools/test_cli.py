@@ -5,6 +5,7 @@ script and the code it ends with.
 Usage: tools/test_cli.py path/to/nox
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,12 @@ def main():
     clean = os.path.join(folder, "clean.nox")
     with open(clean, "w", encoding="utf-8") as file:
         file.write('import math;\nprint(math.floor(2.5));\nreturn 9;\n')
+    messy = os.path.join(folder, "messy.nox")
+    with open(messy, "w", encoding="utf-8") as file:
+        file.write('fun f(x){\nreturn x+1;\n}\n\n\n')
+    broken = os.path.join(folder, "broken.nox")
+    with open(broken, "w", encoding="utf-8") as file:
+        file.write('print("unterminated);\n')
     dashed = os.path.join(folder, "-dash.nox")
     with open(dashed, "w", encoding="utf-8") as file:
         file.write('print("dashed");\n')
@@ -62,6 +69,9 @@ def main():
         ("coverage, long", ["--coverage", clean], 9, "2", "lcov.info"),
         ("debug stops at the first line", ["-d", clean], 70, None, "Interrupted"),
         ("debug, long", ["--debug", clean], 70, None, "Interrupted"),
+        ("format rewrites the files", ["-f", messy, clean], 0, "", ""),
+        ("format, long, stops at what it cannot read", ["--format", broken], 65, "", "broken.nox: line 2: Unterminated string."),
+        ("format without script", ["-f"], 64, "", "needs the script"),
         ("script named with a dash", ["--", dashed], 0, "dashed", ""),
         ("missing script", [os.path.join(folder, "none.nox")], 74, "", "Could not open"),
     ]
@@ -82,15 +92,35 @@ def main():
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
         if name.startswith("debug") and "> #0 top level of clean, line 1" not in run.stdout:
             problems.append("stdout %r lacks the stack" % run.stdout)
-        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout):
+        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout):
             problems.append("help does not mention --eval")
+        if name == "format rewrites the files":
+            formatted = open(messy, encoding="utf-8").read()
+            if formatted != "fun f(x) {\n  return x + 1;\n}\n":
+                problems.append("formatted %r" % formatted)
+            if open(clean, encoding="utf-8").read() != 'import math;\nprint(math.floor(2.5));\nreturn 9;\n':
+                problems.append("a formatted file was changed")
         if problems:
             failed += 1
             print("FAIL command: %s: %s" % (name, "; ".join(problems)))
 
+    # The examples are written the one way: formatting changes nothing.
+    examples = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "patterns")
+    copies = os.path.join(folder, "examples")
+    shutil.copytree(examples, copies)
+    names = sorted(name for name in os.listdir(copies) if name.endswith(".nox"))
+    subprocess.run([nox, "-f"] + [os.path.join(copies, name) for name in names], timeout=20)
+    for name in names:
+        if open(os.path.join(copies, name), encoding="utf-8").read() != open(os.path.join(examples, name), encoding="utf-8").read():
+            failed += 1
+            print("FAIL command: examples/patterns/%s is not formatted (nox -f)" % name)
+    shutil.rmtree(copies)
+
     os.remove(os.path.join(folder, "lcov.info"))
     os.remove(script)
     os.remove(dashed)
+    os.remove(messy)
+    os.remove(broken)
     os.remove(checked)
     os.remove(clean)
     os.rmdir(folder)

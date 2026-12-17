@@ -41,7 +41,7 @@ fun achievements(player) {
   stop = player.events->watch(fun(event, count) {
     if event == "fell" and count == 3 {
       print("Unlocked: Gravity Always Wins");
-      stop();   // Unlocked once, so stop listening.
+      stop();  // Unlocked once, so stop listening.
     }
   });
 }
@@ -53,8 +53,8 @@ var mute = player.events->watch(fun(event, count) { heard->push("%(event) %(coun
 
 player->fall();
 player->fall();
-player->fall();   // Expect: Unlocked: Gravity Always Wins
+player->fall();  // Expect: Unlocked: Gravity Always Wins
 mute();
 player->fall();
 player->fall();
-print(heard);     // Expect: ["fell 1", "fell 2", "fell 3"]
+print(heard);  // Expect: ["fell 1", "fell 2", "fell 3"]

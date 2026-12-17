@@ -2065,6 +2065,82 @@ static void testProfile(void) {
     nox_free(vm);
 }
 
+// Formats [source] and checks the result is [expected] and stays so.
+static void checkFormat(NoxVM *vm, const char *source, const char *expected) {
+    CHECK(nox_format(vm, source));
+    const char *result = nox_to_string(vm, -1, NULL);
+    CHECK(result != NULL && strcmp(result, expected) == 0);
+    if (result == NULL || strcmp(result, expected) != 0) {
+        fprintf(stderr, "formatted:\n%s\nexpected:\n%s\n", result != NULL ? result : "(null)", expected);
+    }
+    CHECK(nox_format(vm, expected));
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), expected) == 0);
+    nox_pop(vm, 2);
+}
+
+// The formatter writes code the one way, keeping its line breaks.
+static void testFormat(void) {
+    NoxVM *vm = newTestVM();
+    checkFormat(vm, "", "");
+    checkFormat(vm, "\n\n  var  a=1 ;\n\n\n\nprint( a+-1 ,#[a] ) ;\n\n",
+                "var a = 1;\n\nprint(a + -1, #[a]);\n");
+    // Blocks, brackets opened together, and a statement going on.
+    checkFormat(vm,
+                "fun f(x){\n"
+                "if x>0 and\n"
+                "x<9 {\n"
+                "return [x,\n"
+                "fun(y){ y*2 }(x)];\n"
+                "}\n"
+                "return f([[\n"
+                "1]]);\n"
+                "}\n",
+                "fun f(x) {\n"
+                "  if x > 0 and\n"
+                "      x < 9 {\n"
+                "    return [x,\n"
+                "      fun(y) { y * 2 }(x)];\n"
+                "  }\n"
+                "  return f([[\n"
+                "    1]]);\n"
+                "}\n");
+    // Maps, slices, methods, operators of classes, strings as they were.
+    checkFormat(vm,
+                "var m=[ = ];var n=[a=1,b=[1, 2][ : 1]];\n"
+                "class P is Q { fun +(self,o){ self } fun init(self){ self->go(1) . x; } }\n"
+                "print(\"%(1+2 : 5)  x \" .. -m.a);\n",
+                "var m = [=]; var n = [a = 1, b = [1, 2][ : 1]];\n"
+                "class P is Q { fun +(self, o) { self } fun init(self) { self->go(1).x; } }\n"
+                "print(\"%(1+2 : 5)  x \" .. -m.a);\n");
+    // Comments: on their lines, lined up at the ends of lines, in code.
+    checkFormat(vm,
+                "  // A note.\n"
+                "var a = 1; // One.\n"
+                "var bb = 2;    // Two,\n"
+                "               // and more.\n"
+                "\n"
+                "var c = /* see */ 3;   /* Three. */\n"
+                "{\n"
+                "// Inside.\n"
+                "}\n",
+                "// A note.\n"
+                "var a = 1;   // One.\n"
+                "var bb = 2;  // Two,\n"
+                "             // and more.\n"
+                "\n"
+                "var c = /* see */ 3; /* Three. */\n"
+                "{\n"
+                "  // Inside.\n"
+                "}\n");
+    // A source that is no tokens is not formatted.
+    CHECK(!nox_format(vm, "print(\"no end);"));
+    const char *message = nox_to_string(vm, -1, NULL);
+    CHECK(message != NULL && strstr(message, "Unterminated string.") != NULL);
+    nox_pop(vm, 1);
+    CHECK(nox_get_top(vm) == 0);
+    nox_free(vm);
+}
+
 static char said[256];
 
 static void sayElsewhere(NoxVM *vm, const char *text, void *data) {
@@ -2743,6 +2819,7 @@ int main(void) {
     testNativeYield();
     testHook();
     testProfile();
+    testFormat();
     testDebugger();
     testStringViews();
     testStringKeys();

@@ -72,8 +72,8 @@ var slam = Slam(world);
 slam->activate();
 leap->activate();
 slam->activate();
-print(world.log);                        // Expect: ["*thud*", "*whoosh*", "*boom*", "imp -5"]
-print(world.hero.x, world.hero.y);       // Expect: 3 0
+print(world.log);                   // Expect: ["*thud*", "*whoosh*", "*boom*", "imp -5"]
+print(world.hero.x, world.hero.y);  // Expect: 3 0
 
 // A power that forgot to fill in its one function says so.
 class Nothing is Power {}

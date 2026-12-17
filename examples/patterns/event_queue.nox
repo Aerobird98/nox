@@ -42,14 +42,14 @@ audio->play("hit", 3);
 audio->play("hit", 7);
 audio->play("hit", 5);
 audio->play("explosion", 8);
-print(audio->waiting());   // Expect: 2
+print(audio->waiting());  // Expect: 2
 audio->update();
-print(audio.played);       // Expect: ["hit@7", "explosion@8"]
+print(audio.played);  // Expect: ["hit@7", "explosion@8"]
 
 // Frame 2: the echo asked for during frame 1 is played now.
-print(audio->waiting());   // Expect: 1
+print(audio->waiting());  // Expect: 1
 audio->update();
-print(audio.played[-1]);   // Expect: echo@4
+print(audio.played[-1]);  // Expect: echo@4
 
 // A fiber makes a queue that the two sides share without either one
 // driving: the consumer asks for the next event and sleeps until there is one.
@@ -68,7 +68,7 @@ inbox->push("load");
 worker();
 // Expect: handling save
 // Expect: handling load
-worker();                  // Nothing to do: it goes back to sleep.
+worker();  // Nothing to do: it goes back to sleep.
 inbox->push("quit");
 worker();
-print(worker->done());     // Expect: true
+print(worker->done());  // Expect: true

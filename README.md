@@ -51,6 +51,7 @@ make            # builds ./nox and build/libnox.a
 ./nox -p script.nox         # runs it and tells where its time went (also --profile)
 ./nox -C script.nox         # runs it and writes which lines ran into lcov.info
 ./nox -d script.nox         # runs it in the debugger (also --debug)
+./nox -f a.nox b.nox        # formats the scripts in place (also --format)
 ./nox --lsp                 # the language server editors start (see editors/)
 ./nox --dap                 # the debugger editors start
 ./nox --version
