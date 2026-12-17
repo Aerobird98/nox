@@ -235,6 +235,32 @@ def main():
         {"text": edits[0]["newText"] if edits else ""}]})
     expect("formatted text needs no edit", result("textDocument/formatting", {"textDocument": {"uri": messy_uri}}) == [])
 
+    # Quick fixes: what is never used or never runs is faded and can go, a
+    # name nothing declares can be one in scope it is a typo of.
+    fixes_uri = uri(os.path.join(folder, "fixes.nox"))
+    fixes = "var count = 0;\nfun f(n) {\n  var spare = n + 1;\n  return n;\n  print(n);\n  count = n;\n}\nprint(f(1), cuont);\n"
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": fixes_uri, "languageId": "nox", "version": 1,
+                                                            "text": fixes}}, until=(fixes_uri,))
+    found = {d["message"]: d for d in editor.diagnostics.get(fixes_uri, [])}
+    unreachable = found.get("Unreachable code after 'return'.", {})
+    expect("unreachable code is marked whole", unreachable.get("range") == {
+        "start": {"line": 4, "character": 2}, "end": {"line": 5, "character": 12}})
+    expect("unused and unreachable are faded", unreachable.get("tags") == [1] and
+           found.get("'spare' is never used.", {}).get("tags") == [1])
+    actions = result("textDocument/codeAction", {"textDocument": {"uri": fixes_uri}, "range": {
+        "start": {"line": 0, "character": 0}, "end": {"line": 8, "character": 0}}, "context": {"diagnostics": []}}) or []
+    fixed = {a["title"]: a["edit"]["changes"][fixes_uri] for a in actions}
+
+    def edit(start, end, text):
+        return [{"range": {"start": {"line": start[0], "character": start[1]},
+                           "end": {"line": end[0], "character": end[1]}}, "newText": text}]
+    expect("unreachable code can go", fixed.get("Remove the unreachable code") == edit((3, 11), (5, 12), ""))
+    expect("an unused variable can go with its line", fixed.get("Remove 'spare'") == edit((2, 0), (3, 0), ""))
+    expect("an unused variable can be marked so", fixed.get("Rename 'spare' to '_spare'") == edit((2, 6), (2, 11), "_spare"))
+    expect("a typo gets the name it is near", fixed.get("Change to 'count'") == edit((7, 12), (7, 17), "count"))
+    expect("the nearest name is preferred", [a["title"] for a in actions if a.get("isPreferred")] == [
+        "Remove the unreachable code", "Remove 'spare'", "Change to 'count'"])
+
     answer = editor.request("textDocument/foldingRange", {})
     expect("an unknown request is refused", answer.get("error", {}).get("code") == -32601)
     answer = editor.request("shutdown", None)

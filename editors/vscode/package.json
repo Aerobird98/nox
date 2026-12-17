@@ -2,7 +2,7 @@
   "name": "nox-language",
   "displayName": "Nox",
   "description": "Highlighting, errors marked as you type, help on names, completion, go to definition, references, rename and a debugger for the Nox scripting language",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "nox",
   "license": "MIT",
   "icon": "icon.png",
@@ -112,6 +112,11 @@
                 "type": "boolean",
                 "description": "Stop at the first line.",
                 "default": false
+              },
+              "runtime": {
+                "type": "string",
+                "description": "The program that runs the script, when it is not the nox command: an application that embeds Nox and debugs with --dap, such as lucerna (the main.nox of a game is the program then).",
+                "default": ""
               }
             }
           }

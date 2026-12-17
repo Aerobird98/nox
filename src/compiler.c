@@ -2824,11 +2824,36 @@ static void exprStmt(Compiler *compiler, bool bodyStart) {
     emitDiscard(compiler);
 }
 
-static void block(Compiler *compiler) {
-    while (!check(compiler->parser, TOKEN_RIGHT_BRACE) && !check(compiler->parser, TOKEN_EOF)) {
+// The statements up to [end] (a right brace, or the end of the script).
+// For a check: what follows a statement that always leaves is never run,
+// and is told as one span from its first statement to its last, which an
+// editor can take away whole.
+static void statements(Compiler *compiler, TokenType end) {
+    Parser *parser = compiler->parser;
+    Token leaving = parser->current;  // The statement that left first; its type EOF: none.
+    Token unreachable = parser->current;
+    leaving.type = TOKEN_EOF;
+    while (!check(parser, end) && !check(parser, TOKEN_EOF)) {
+        Token first = parser->current;
         statement(compiler);
+        if (leaving.type == TOKEN_EOF && compiler->vm->check != NULL &&
+            (first.type == TOKEN_RETURN || first.type == TOKEN_BREAK || first.type == TOKEN_CONTINUE) &&
+            !check(parser, end) && !check(parser, TOKEN_EOF)) {
+            leaving = first;
+            unreachable = parser->current;
+        }
+    }
+    if (leaving.type != TOKEN_EOF && !parser->hadError) {
+        CheckPlace place = placeOf(parser, &unreachable);
+        CheckPlace last = placeOf(parser, &parser->previous);
+        if (place.offset >= 0 && last.offset >= place.offset) {
+            place.length = last.offset + last.length - place.offset;
+        }
+        noxCheckWarn(compiler->vm, place, "Unreachable code after '%.*s'.", leaving.length, leaving.chars);
     }
 }
+
+static void block(Compiler *compiler) { statements(compiler, TOKEN_RIGHT_BRACE); }
 
 static void blockStmt(Compiler *compiler) {
     openScope(compiler);
@@ -4147,18 +4172,10 @@ static void statementBody(Compiler *compiler);
 
 static void statement(Compiler *compiler) {
     Parser *parser = compiler->parser;
-    Token first = parser->current;
     if (enterNesting(parser, 1)) {
         statementBody(compiler);
     }
     leaveNesting(parser, 1);
-
-    // For a check: what follows a statement that always leaves is never run.
-    if (compiler->vm->check != NULL && !parser->hadError &&
-        (first.type == TOKEN_RETURN || first.type == TOKEN_BREAK || first.type == TOKEN_CONTINUE) &&
-        !check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
-        noxCheckWarn(compiler->vm, placeOf(parser, &parser->current), "Unreachable code after '%.*s'.", first.length, first.chars);
-    }
 }
 
 static void statementBody(Compiler *compiler) {
@@ -4257,9 +4274,8 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     }
 
     advance(vm->compiler->parser);
-    while (!match(vm->compiler->parser, TOKEN_EOF)) {
-        statement(vm->compiler);
-    }
+    statements(vm->compiler, TOKEN_EOF);
+    advance(vm->compiler->parser);  // The end: the closing return is on its line.
 
     ObjFunction *function = closeCompiler(vm->compiler);
 

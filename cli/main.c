@@ -841,7 +841,7 @@ int main(int argc, const char *argv[]) {
             return runLanguageServer();
         }
         if (strcmp(first, "--dap") == 0) {
-            return runDebugAdapter();
+            return runDebugAdapter(NULL);
         }
         if (strcmp(first, "-h") == 0 || strcmp(first, "--help") == 0) {
             printUsage(stdout, argv[0]);
