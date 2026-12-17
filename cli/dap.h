@@ -28,6 +28,13 @@ typedef struct DapRunner {
     // that what is typed in the editor's console runs while the script
     // runs, not only while it is stopped.
     bool console;
+    // Goes back a step of the program for the editor's Step Back (a game:
+    // to before the player's last action, played again from its start or a
+    // copy), called by runConsole between frames; the program calls
+    // debug.break() where it has arrived, and the debugger stops there,
+    // passing over its breakpoints on the way. False if it cannot go back
+    // (the script then runs on). NULL: no Step Back.
+    bool (*back)(void *data);
 } DapRunner;
 
 // Serves one editor's debugging session until it disconnects; gives the
@@ -43,6 +50,7 @@ int runDebugAdapter(const DapRunner *runner);
 // the VM's error callback. Serves the editor's other requests too; false
 // once the editor has disconnected, when the application should end (the
 // script may be idle between frames, where the debugger cannot stop it).
+// It also goes back a step when the editor asked to (DapRunner.back).
 // Does nothing outside a debugging session.
 bool runConsole(NoxVM *vm);
 
