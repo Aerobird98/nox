@@ -1,0 +1,9 @@
+// The values of the known map are held as they are, not copied: the
+// program's own static data stays the same table in the copy.
+var kinds = [rat = [hp = 3]];
+var world = [monster = [kind = kinds.rat, hp = 2], spare = kinds.rat];
+var copy = clone(world, kinds);
+print(copy.monster.kind == kinds.rat, copy.spare == kinds.rat);  // Expect: true true
+print(copy.monster == world.monster);                            // Expect: false
+print(clone(world).spare == kinds.rat);                          // Expect: false
+try { clone(world, 3); } else e { print(e.message); }            // Expect: Known values must be a map

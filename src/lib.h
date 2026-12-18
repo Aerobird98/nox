@@ -37,7 +37,7 @@ ObjMap *noxLibCheckMap(NoxVM *vm, int arg);
 bool noxLibCheckInteger(NoxVM *vm, int arg, int *result);
 bool noxLibOptInteger(NoxVM *vm, int arg, int fallback, int *result);
 
-// clone(value), a global (lib_clone.c).
+// clone(value, known), a global (lib_clone.c).
 int noxLibClone(NoxVM *vm, int argc);
 // json.encode and json.decode, which serial writes and reads with.
 int noxLibJsonEncode(NoxVM *vm, int argc);

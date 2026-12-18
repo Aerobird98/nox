@@ -2,19 +2,25 @@
    JSON loses kept: objects come back as objects of their classes, a list
    or map held in two places comes back held in both, and cycles are fine.
 
-     serial.encode(value, indent)  the value as text
-     serial.decode(text, classes)  the value again; [classes] maps the name
-                                   of each class the text holds to the class
+     serial.encode(value, known, indent)  the value as text
+     serial.decode(text, known)           the value again
+
+   [known] maps names to values the program has anyway (its tables of
+   static data, say): such a value is written as its name and read back as
+   itself, not as a copy. A class is written by its path ("module.Name",
+   or its name if a script declared it) and found again by it among the
+   classes the program declared, or by name in [known].
 
    The text is JSON: [serial = 1, root = value, nodes = [...]]. Every list,
    map, object and userdata is a node, written once; where it is held the
    text has [n], its place in [nodes]. Numbers, strings, booleans and nil
    are written as they are; `inf`, `-inf` and `nan` as [number = "inf"]
-   and the like; a class as [class = "Name"]. A node is one of
+   and the like; a class as [class = "module.Name"]; a known value as
+   [known = "name"]. A node is one of
 
      ["list", item...]
      ["map", key, value, key, value...]
-     ["object", "Class", key, value...]
+     ["object", "module.Class", key, value...]
      ["userdata", "tag", saved]
 
    A userdata is written as what its type's `save` field function gives for
@@ -81,10 +87,12 @@ static bool pushTagged(NoxVM *vm, const char *key, ObjString *text) {
 /* Encoding */
 
 // Above the arguments: [ids], each node's original to its number; [nodes],
-// the nodes so far; [work], the originals whose nodes are still empty.
-enum { SERIAL_IDS = 3,
-       SERIAL_NODES = 4,
-       SERIAL_WORK = 5 };
+// the nodes so far; [work], the originals whose nodes are still empty;
+// [names], each known value to its name.
+enum { SERIAL_IDS = 4,
+       SERIAL_NODES = 5,
+       SERIAL_WORK = 6,
+       SERIAL_NAMES = 7 };
 
 // Pushes what the text holds for [value]: itself, [n] for a node, or a
 // tagged map. False, with an error raised, for what cannot be written.
@@ -102,10 +110,14 @@ static bool pushEncoded(NoxVM *vm, Value value) {
         noxPush(vm, value);
         return true;
     }
+    Value name;
+    if (noxMapGet(AS_MAP(noxLibArgument(vm, SERIAL_NAMES)), value, &name)) {
+        return pushTagged(vm, "known", AS_STRING(name));
+    }
     if (IS_MAP(value)) {
         ObjMap *map = AS_MAP(value);
         if (map->kind == MAP_CLASS) {
-            return pushTagged(vm, "class", ((ObjClass *)map)->name);
+            return pushTagged(vm, "class", ((ObjClass *)map)->path);
         }
         if (map->kind == MAP_MODULE) {
             return serialError(vm, "Cannot write %s", "a module");
@@ -188,7 +200,7 @@ static bool encodeNode(NoxVM *vm, Value original, int id) {
         if (!serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(serialString(vm, object ? "object" : "map")))) {
             return false;
         }
-        if (object && !serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(((ObjClass *)map->parent)->name))) {
+        if (object && !serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(((ObjClass *)map->parent)->path))) {
             return false;
         }
         int position = 0;
@@ -206,13 +218,45 @@ static bool encodeNode(NoxVM *vm, Value original, int id) {
     return true;
 }
 
-// encode(value, indent) is the value as text; [indent] as in json.encode.
+// Pushes the map from each value in the known argument (a string key of
+// its) to its key: those the text holds by name.
+static bool pushNames(NoxVM *vm) {
+    nox_new_map(vm);
+    Value known = noxLibArgument(vm, 2);
+    if (IS_NIL(known)) {
+        return true;
+    }
+    if (!IS_MAP(known)) {
+        return serialError(vm, "%s must be a map", "Known values");
+    }
+    int position = 0;
+    Value key, value;
+    while (noxMapNext(AS_MAP(known), &position, &key, &value)) {
+        if (!IS_STRING(key)) {
+            return serialError(vm, "%s must be named by strings", "Known values");
+        }
+        ObjMap *names = AS_MAP(vm->stackTop[-1]);
+        if (IS_OBJ(value) && !IS_STRING(value)) {
+            if (names->entryCount == names->entryCapacity && !noxMapRoom(vm, names)) {
+                return nox_error_kind(vm, "memory", "Out of memory"), false;
+            }
+            noxMapSet(vm, names, value, key);
+        }
+    }
+    return true;
+}
+
+// encode(value, known, indent) is the value as text; [known] as above,
+// [indent] as in json.encode.
 static int serialEncode(NoxVM *vm, int argc) {
     (void)argc;
-    nox_set_top(vm, 2);
+    nox_set_top(vm, 3);
     nox_new_map(vm);   // SERIAL_IDS
     nox_new_list(vm);  // SERIAL_NODES
     nox_new_list(vm);  // SERIAL_WORK
+    if (!pushNames(vm)) {
+        return 0;
+    }  // SERIAL_NAMES
 
     if (!pushEncoded(vm, noxLibArgument(vm, 1))) {
         return 0;
@@ -236,7 +280,7 @@ static int serialEncode(NoxVM *vm, int argc) {
     nox_set_field(vm, -2, "nodes");
     nox_push_cfunction(vm, noxLibJsonEncode, "encode");
     nox_push_value(vm, -2);
-    nox_push_value(vm, 2);
+    nox_push_value(vm, 3);
     return nox_call(vm, 2) == NOX_OK;
 }
 
@@ -269,12 +313,20 @@ static ObjString *nodeString(ObjList *node, int index) {
     return AS_STRING(node->items.values[index]);
 }
 
-// The class named [name] in the classes argument.
+// The value the known argument names [name].
+static bool findKnown(NoxVM *vm, ObjString *name, Value *result) {
+    Value known = noxLibArgument(vm, 2);
+    return IS_MAP(known) && noxMapGet(AS_MAP(known), OBJ_VAL(name), result);
+}
+
+// The class at the path [name]: a class the known argument names so, or
+// else the last one declared there.
 static bool findClass(NoxVM *vm, ObjString *name, Value *result) {
-    Value classes = noxLibArgument(vm, 2);
-    if (!IS_MAP(classes) || !noxMapGet(AS_MAP(classes), OBJ_VAL(name), result) || !IS_MAP(*result) ||
-        AS_MAP(*result)->kind != MAP_CLASS) {
-        return serialError(vm, "No class '%s' given", noxCString(vm, name));
+    if (findKnown(vm, name, result) && IS_MAP(*result) && AS_MAP(*result)->kind == MAP_CLASS) {
+        return true;
+    }
+    if (!noxTableGet(&vm->classes, name, result)) {
+        return serialError(vm, "No class '%s' declared", noxCString(vm, name));
     }
     return true;
 }
@@ -296,6 +348,12 @@ static bool decodeValue(NoxVM *vm, Value value, Value *result) {
         ObjMap *map = AS_MAP(value);
         if (map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, "class")), &text) && IS_STRING(text)) {
             return findClass(vm, AS_STRING(text), result);
+        }
+        if (map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, "known")), &text) && IS_STRING(text)) {
+            if (!findKnown(vm, AS_STRING(text), result)) {
+                return serialError(vm, "No known value '%s' given", noxCString(vm, AS_STRING(text)));
+            }
+            return true;
         }
         if (map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, "number")), &text) && IS_STRING(text)) {
             ObjString *name = AS_STRING(text);
@@ -393,10 +451,13 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
     return true;
 }
 
-// decode(text, classes) is the value the text describes.
+// decode(text, known) is the value the text describes.
 static int serialDecode(NoxVM *vm, int argc) {
     (void)argc;
     nox_set_top(vm, 2);
+    if (!IS_NIL(noxLibArgument(vm, 2)) && !IS_MAP(noxLibArgument(vm, 2))) {
+        return serialError(vm, "%s must be a map", "Known values");
+    }
     nox_push_cfunction(vm, noxLibJsonDecode, "decode");
     nox_push_value(vm, 1);
     if (nox_call(vm, 1) != NOX_OK) {
@@ -444,7 +505,7 @@ static int serialDecode(NoxVM *vm, int argc) {
 }
 
 static const NoxFunction serialFunctions[] = {
-    {"encode", serialEncode, 1, 2},
+    {"encode", serialEncode, 1, 3},
     {"decode", serialDecode, 1, 2},
     {NULL, NULL, 0, 0},
 };

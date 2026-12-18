@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.100.0 (2026-12-18)
+
+- `serial` writes a class by its path, `module.Name` for a class a module declares (its name for a script's), and reads it back by that path among the classes the program declared: `serial.decode(text)` needs no list of classes, and classes of two modules may share a name. Text written before still reads, for a script's classes or with the classes given by name in `known`.
+- Known values: `serial.encode(value, known, indent)` writes each value of the map `known` it meets as its name (`{"known":"rat"}`) and `serial.decode(text, known)` gives back that very value; `clone(value, known)` holds them as they are instead of copying them. For a program's static data, which a saved or copied state should point at, not freeze. `indent` moved to `encode`'s third argument.
+
 ## 0.99.0 (2026-12-18)
 
 - Every module is closed, not only the built-in and registered ones: the map a module returns cannot be changed, and reading a name it does not give out is an error (`Module 'shapes' has no 'aera'`) instead of `nil`. The map functions that only read (`->keys()`, `->values()`) work on any module.

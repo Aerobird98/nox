@@ -101,6 +101,7 @@ typedef struct sObjFunction {
     int upvalueCount;
     int maxSlots;  // The most stack slots the function needs, including slot zero.
     bool topLevel; // The code of a script or module, not a function in it.
+    bool inModule; // Compiled as part of a module, not of a script.
 } ObjFunction;
 
 typedef struct sObjFiber ObjFiber;  // Defined in vm.h.
@@ -189,6 +190,9 @@ struct sObjMap {
 typedef struct sObjClass {
     ObjMap map;
     ObjString *name;
+    // Where a program finds it again (serial): "module.Name" for a class a
+    // module declares, the name for one of a script.
+    ObjString *path;
     ObjMap *fields;
     ValueArray initializers;  // Closures taking the new object.
     ObjClosure *init;         // Its own `init` or an inherited one, or NULL.

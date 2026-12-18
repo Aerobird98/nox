@@ -144,7 +144,7 @@ void nox_open_core(NoxVM *vm) {
     static const NoxFunction globals[] = {
         {"type", typeNative, 1, 1},     {"str", strNative, 1, 1},     {"num", numNative, 1, 1},
         {"assert", assertNative, 1, 2}, {"fiber", fiberNative, 1, 1},
-        {"clone", noxLibClone, 1, 1},
+        {"clone", noxLibClone, 1, 2},
         {NULL, NULL, 0, 0},
     };
     for (const NoxFunction *f = globals; f->name != NULL; f++) {

@@ -1,0 +1,3 @@
+// A module whose class shares its name with one of the script's.
+class Rat { var legs = 4; }
+return [Rat = Rat];

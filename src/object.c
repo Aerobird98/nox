@@ -763,6 +763,7 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     klass->map.kind = MAP_CLASS;
     klass->map.height = 1;
     klass->name = name;
+    klass->path = name;
     klass->fields = NULL;
     klass->init = NULL;
     noxInitValueArray(&klass->initializers);
@@ -825,6 +826,7 @@ ObjFunction *noxNewFunction(VM *vm, ObjString *identifier) {
     noxInitChunk(&function->chunk);
     function->arity = 0;
     function->topLevel = false;
+    function->inModule = false;
     function->upvalueCount = 0;
     function->maxSlots = 1;
 
