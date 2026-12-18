@@ -23,7 +23,7 @@ static char *readFile(const char *path) {
 }
 
 // What is done with a script file: the options that take one.
-typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST, FILE_REPORT } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
@@ -31,7 +31,7 @@ static FileMode fileMode(const char *option) {
         const char *longName;
         FileMode mode;
     } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE},
-                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}};
+                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}, {"-r", "--report", FILE_REPORT}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
@@ -64,11 +64,9 @@ static const char *coverageFile(NoxVM *vm, const char *module, void *data) {
     return programFile(module, main->name, main->path, main->file, sizeof(main->file)) ? main->file : NULL;
 }
 
-// Writes the string on top of the stack into [name] in the current
-// folder; false (and said) if it could not.
-static bool writeTop(NoxVM *vm, const char *name) {
-    size_t length;
-    const char *text = nox_to_string(vm, -1, &length);
+// Writes [text] into [name] in the current folder; false (and said) if it
+// could not.
+static bool writeText(const char *name, const char *text, size_t length) {
     FILE *file = fopen(name, "wb");
     bool written = file != NULL && fwrite(text, 1, length, file) == length;
     if (file != NULL) {
@@ -78,6 +76,13 @@ static bool writeTop(NoxVM *vm, const char *name) {
         fprintf(stderr, "Could not write %s.\n", name);
     }
     return written;
+}
+
+// Writes the string on top of the stack into [name], as writeText.
+static bool writeTop(NoxVM *vm, const char *name) {
+    size_t length;
+    const char *text = nox_to_string(vm, -1, &length);
+    return writeText(name, text, length);
 }
 
 // Writes the time of each line of the run into nox-profile.json, for an
@@ -161,6 +166,8 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
         } else if (mode == FILE_DEBUG) {
             NoxDebugIO io = {readDebugCommand, NULL, NULL, NULL};
             nox_debug_attach(vm, &io);
+        } else if (mode == FILE_REPORT) {
+            nox_set_report(vm, true);
         }
         code = runSource(vm, name, source);
         fflush(stdout);  // The script's output before what is said of it.
@@ -176,6 +183,11 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
                 fputc('\n', stderr);
                 fwrite(report, 1, length, stderr);
                 nox_pop(vm, 1);
+            }
+        } else if (mode == FILE_REPORT && nox_error_report(vm) != NULL) {
+            const char *report = nox_error_report(vm);
+            if (writeText("nox-report.json", report, strlen(report))) {
+                fprintf(stderr, "The error and the variables it saw are written to nox-report.json.\n");
             }
         }
     }
@@ -833,6 +845,9 @@ static void printUsage(FILE *file, const char *program) {
             "                            and comments the one way (also --format)\n"
             "  %s -t script...          run the tests of the scripts: each function\n"
             "                            named test...; script:name runs one (also --test)\n"
+            "  %s -r script [arguments] run a script and, if it fails, write the\n"
+            "                            error and the variables of each function\n"
+            "                            running into nox-report.json (also --report)\n"
             "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
@@ -847,7 +862,7 @@ static void printUsage(FILE *file, const char *program) {
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
             program, program, program, program, program, program, program, program, program, program, program, program,
-            program, program);
+            program, program, program);
 }
 
 int main(int argc, const char *argv[]) {

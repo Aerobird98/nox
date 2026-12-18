@@ -210,6 +210,8 @@ Lists are indexed from 0, negative indexes count from the end; maps take any key
 | `int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...)` | The same with a kind of the host's own. |
 | `int nox_raise(NoxVM *vm)` | Raises the value on top: an error value as it is, anything else as the `value` of a new error. |
 | `int nox_raise_kind(NoxVM *vm, const char *kind)` | The same with a kind. |
+| `void nox_set_report(NoxVM *vm, bool on)` | With it on, every error that no `try` catches is written down where it is raised, before the functions unwind: kind, message and the variables of each function running, as JSON (see `nox -r` in [building](building.md#what-a-failure-saw)). Off frees the last one. |
+| `const char *nox_error_report(NoxVM *vm)` | The report of the last such error, or `NULL`; valid until the next one. |
 
 ## Userdata
 

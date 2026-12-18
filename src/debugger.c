@@ -916,3 +916,128 @@ void nox_open_debug(NoxVM *vm) {
     nox_new_library(vm, "debug", debugFunctions);
     nox_register_module(vm, "debug");
 }
+
+/* Error reports (nox_set_report). */
+
+// A string that grows in raw memory.
+typedef struct {
+    char *text;
+    size_t length;
+    size_t capacity;
+} Report;
+
+static void add(VM *vm, Report *report, const char *text, size_t length) {
+    if (report->length + length + 1 > report->capacity) {
+        size_t capacity = report->capacity < 256 ? 256 : report->capacity;
+        while (report->length + length + 1 > capacity) {
+            capacity *= 2;
+        }
+        report->text = (char *)noxRawReallocate(vm, report->text, capacity);
+        report->capacity = capacity;
+    }
+    memcpy(report->text + report->length, text, length);
+    report->length += length;
+    report->text[report->length] = '\0';
+}
+
+static void addText(VM *vm, Report *report, const char *text) {
+    add(vm, report, text, strlen(text));
+}
+
+// [text] as a JSON string, cut to [most] bytes (0: whole) without
+// splitting a UTF-8 sequence.
+static void addQuoted(VM *vm, Report *report, const char *text, size_t length, size_t most) {
+    bool cut = most > 0 && length > most;
+    if (cut) {
+        length = most;
+        while (length > 0 && ((unsigned char)text[length] & 0xC0) == 0x80) {
+            length--;
+        }
+    }
+    add(vm, report, "\"", 1);
+    for (size_t i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)text[i];
+        char escaped[8];
+        if (c == '"' || c == '\\') {
+            escaped[0] = '\\';
+            escaped[1] = (char)c;
+            add(vm, report, escaped, 2);
+        } else if (c < 0x20) {
+            snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+            addText(vm, report, escaped);
+        } else {
+            add(vm, report, (const char *)&c, 1);
+        }
+    }
+    if (cut) {
+        addText(vm, report, "...");
+    }
+    add(vm, report, "\"", 1);
+}
+
+static void addField(VM *vm, Report *report, const char *name) {
+    if (nox_get_field(vm, -1, name) == NOX_TYPE_NIL) {
+        addText(vm, report, "null");
+        nox_pop(vm, 1);
+        return;
+    }
+    size_t length;
+    const char *text = nox_stringify(vm, -1, &length);
+    addQuoted(vm, report, text, length, 0);
+    nox_pop(vm, 2);
+}
+
+#define REPORT_VALUE_BYTES 200
+
+void noxWriteReport(VM *vm) {
+    Report report = {NULL, 0, 0};
+    addText(vm, &report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": ");
+    nox_get_error(vm);
+    addField(vm, &report, "kind");
+    addText(vm, &report, ", \"message\": ");
+    addField(vm, &report, "message");
+    nox_pop(vm, 1);
+    addText(vm, &report, ", \"frames\": [");
+    NoxFrame frame;
+    for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
+        char line[32];
+        addText(vm, &report, level > 0 ? ", {\"function\": " : "{\"function\": ");
+        addQuoted(vm, &report, frame.function, strlen(frame.function), 0);
+        addText(vm, &report, ", \"module\": ");
+        addQuoted(vm, &report, frame.module, strlen(frame.module), 0);
+        snprintf(line, sizeof(line), ", \"line\": %d, \"locals\": {", frame.line);
+        addText(vm, &report, line);
+        const char *name;
+        for (int index = 0; (name = nox_get_local(vm, level, index)) != NULL; index++) {
+            size_t length;
+            const char *value = nox_stringify(vm, -1, &length);
+            if (index > 0) {
+                addText(vm, &report, ", ");
+            }
+            addQuoted(vm, &report, name, strlen(name), 0);
+            addText(vm, &report, ": ");
+            addQuoted(vm, &report, value, length, REPORT_VALUE_BYTES);
+            nox_pop(vm, 2);
+        }
+        addText(vm, &report, "}}");
+    }
+    addText(vm, &report, "]}");
+    noxFreeReport(vm);
+    vm->report = report.text;
+}
+
+void noxFreeReport(VM *vm) {
+    noxRawReallocate(vm, vm->report, 0);
+    vm->report = NULL;
+}
+
+void nox_set_report(NoxVM *vm, bool on) {
+    vm->reporting = on;
+    if (!on) {
+        noxFreeReport(vm);
+    }
+}
+
+const char *nox_error_report(NoxVM *vm) {
+    return vm->report;
+}

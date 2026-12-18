@@ -96,6 +96,7 @@ The command has these options:
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see below). |
 | `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see below). Arguments after it go to `os.args`. |
 | `-C script`, `--coverage script` | Runs the script and writes which of its lines ran into `lcov.info` (see below). Arguments after it go to `os.args`. |
+| `-r script`, `--report script` | Runs the script and, if an error ends it, writes the error and the variables of every function running into `nox-report.json` (see below). Arguments after it go to `os.args`. |
 | `-d script`, `--debug script` | Runs the script in the debugger (see below). Arguments after it go to `os.args`. |
 | `--dap` | Debugs for an editor: the debug adapter protocol on standard input and output, which runs a script in the debugger with breakpoints, stepping and the variables shown (see [editor support](../editors/README.md#debugging)). |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it, colours names by what they are and shows parameter names (see [editor support](../editors/README.md#visual-studio-code)). |
@@ -170,6 +171,18 @@ Coverage, written to lcov.info:
 ```
 
 The file is the tracefile of LCOV, which coverage tools and editor extensions (Coverage Gutters for VS Code, say) read to mark the lines that never ran. A line that can run is a statement, the head of a function (it runs when the function is declared and at every call) or a loop that goes around. An application measures its own scripts with `nox_profile_coverage` while a profile runs, before `nox_profile_stop`.
+
+### What a failure saw
+
+`nox -r main.nox` runs the script as ever; if an error that no `try` catches ends it, it also writes the error into `nox-report.json` in the current folder, with the variables of each function that was running at that moment, as the debugger would have shown them:
+
+```json
+{"nox": "0.94.0", "kind": "type", "message": "Operands must be numbers (right operand is nil)",
+ "frames": [{"function": "heal", "module": "game", "line": 12, "locals": {"hero": "<Hero instance>", "amount": "nil"}},
+            {"function": "main", "module": "main", "line": 3, "locals": {}}]}
+```
+
+The innermost function comes first; a value is its string form, as `print` shows it, cut to 200 bytes. It is the report of a failure where no debugger was: an application turns it on with `nox_set_report` and keeps `nox_error_report` with what else it keeps of a crash, so the values are there when it is looked at later.
 
 ### Testing
 

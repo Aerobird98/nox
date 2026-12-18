@@ -2353,6 +2353,47 @@ static void testDebugger(void) {
     nox_free(vm);
 }
 
+// nox_set_report: an uncaught error is written down with the variables
+// of each function running; a caught one or a host stop is not.
+static void testErrorReport(void) {
+    NoxVM *vm = newTestVM();
+    CHECK(nox_error_report(vm) == NULL);
+    CHECK(nox_eval(vm, "r", "var x = 1 + nil;") == NOX_RUNTIME_ERROR);
+    CHECK(nox_error_report(vm) == NULL);  // Off by default.
+
+    nox_set_report(vm, true);
+    CHECK(nox_eval(vm, "r",
+                   "fun f(n, text) {\n"
+                   "  var list = [1, \"a\\\"b\\n\"];\n"
+                   "  return n + nil;\n"
+                   "}\n"
+                   "f(4, \"\u00e9\");") == NOX_RUNTIME_ERROR);
+    const char *report = nox_error_report(vm);
+    CHECK(report != NULL && strncmp(report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": \"type\", ", 30) == 0);
+    CHECK(report != NULL && strstr(report, "\"frames\": [{\"function\": \"f\", \"module\": \"r\", \"line\": 3, "
+                                           "\"locals\": {\"n\": \"4\", \"text\": \"\u00e9\", "
+                                           "\"list\": \"[1, \\\"a\\\\\\\"b\\\\n\\\"]\"}}, "
+                                           "{\"function\": \"r\", \"module\": \"r\", \"line\": 5, \"locals\": {}}]}") != NULL);
+
+    // Long values are cut, not inside a UTF-8 sequence.
+    CHECK(nox_eval(vm, "s", "fun f() {\n  var s = \"\";\n  for i in range(150) {\n    s = s .. \"\u00e9\";\n  }\n  return s + 1;\n}\nf();") ==
+          NOX_RUNTIME_ERROR);
+    report = nox_error_report(vm);
+    const char *value = report != NULL ? strstr(report, "\"s\": \"") : NULL;
+    CHECK(value != NULL && strncmp(value + 6 + 200, "...\"", 4) == 0);
+
+    // The last report stays through a caught error and a stopped script.
+    CHECK(nox_eval(vm, "c", "try { error(\"caught\"); } else { }") == NOX_OK);
+    nox_set_step_limit(vm, 1000);
+    CHECK(nox_eval(vm, "c", "for { }") == NOX_RUNTIME_ERROR);
+    nox_set_step_limit(vm, 0);
+    CHECK(nox_error_report(vm) == report);
+
+    nox_set_report(vm, false);
+    CHECK(nox_error_report(vm) == NULL);
+    nox_free(vm);
+}
+
 static void testHook(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2959,6 +3000,7 @@ int main(void) {
     testRanges();
     testFibers();
     testNativeYield();
+    testErrorReport();
     testHook();
     testProfile();
     testFormat();

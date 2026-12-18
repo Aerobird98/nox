@@ -205,12 +205,21 @@ static bool isCaught(VM *vm) {
 }
 
 static void runHook(VM *vm, int event);
+static void withWindow(VM *vm, void (*look)(VM *vm, void *data), void *data);
+static void writeReport(VM *vm, void *data) {
+    (void)data;
+    noxWriteReport(vm);
+}
 
 // Report an uncaught error through the error callback: the message, then
 // the stack trace of where it was raised. The hook hears of it first
 // (NOX_HOOK_ERROR), with the stack still as it was, and nox_get_error
 // gives it the error.
 static void reportError(VM *vm, ObjError *error) {
+    if (vm->reporting && !vm->uncatchable && vm->frameCount > 0) {
+        vm->lastError = OBJ_VAL(error);
+        withWindow(vm, writeReport, NULL);
+    }
     if ((vm->hookMask & NOX_HOOK_ERROR) && !vm->uncatchable && vm->frameCount > 0) {
         vm->lastError = OBJ_VAL(error);
         runHook(vm, NOX_HOOK_ERROR);
@@ -1494,6 +1503,8 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->outerHandlers = 0;
     vm->randomState = 0x9e3779b97f4a7c15ULL;
     vm->lastError = NIL_VAL;
+    vm->reporting = false;
+    vm->report = NULL;
     vm->uncatchable = false;
     vm->yieldPending = false;
     vm->yielding = false;
@@ -1552,6 +1563,7 @@ void noxFreeVM(VM *vm) {
     vm->gcStopped = true;
     noxFreeProfile(vm);
     noxFreeDebugger(vm);
+    noxFreeReport(vm);
 #ifdef NOX_GC_TRACE
     noxTraceReport(vm);
 #endif
@@ -2022,23 +2034,37 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
 
 // Reports [event] to the hook of nox_set_hook, with the line the innermost
 // function is at: its ip has just been noted.
+// Runs [look] on an empty stack window above everything the script has,
+// as a hook: it may look around with the API but runs no script.
+static void withWindow(VM *vm, void (*look)(VM *vm, void *data), void *data) {
+    int top = (int)(vm->stackTop - vm->stack);
+    int savedApiStart = vm->apiStart;
+    vm->apiStart = top;
+    vm->inHook = true;
+    look(vm, data);
+    vm->inHook = false;
+    vm->stackTop = vm->stack + top;
+    vm->apiStart = savedApiStart;
+}
+
+typedef struct {
+    int event;
+    int line;
+} HookCall;
+
+static void callHook(VM *vm, void *data) {
+    HookCall *call = data;
+    vm->hook(vm, call->event, call->line);
+}
+
 static void runHook(VM *vm, int event) {
     if (vm->inHook) {
         return;
     }
     CallFrame *frame = &vm->frames[vm->frameCount - 1];
     Chunk *chunk = &frame->closure->function->chunk;
-    int line = noxChunkLine(chunk, (int)(frame->ip - chunk->code.values) - 1);
-
-    // The hook gets an empty window above everything the script has.
-    int top = (int)(vm->stackTop - vm->stack);
-    int savedApiStart = vm->apiStart;
-    vm->apiStart = top;
-    vm->inHook = true;
-    vm->hook(vm, event, line);
-    vm->inHook = false;
-    vm->stackTop = vm->stack + top;
-    vm->apiStart = savedApiStart;
+    HookCall call = {event, noxChunkLine(chunk, (int)(frame->ip - chunk->code.values) - 1)};
+    withWindow(vm, callHook, &call);
 }
 
 static NoxResult runLoop(VM *vm, int baseFrame) {

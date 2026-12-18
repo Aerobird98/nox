@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  93
-#define NOX_VERSION_PATCH  3
-#define NOX_VERSION_STRING "0.93.3"
+#define NOX_VERSION_MINOR  94
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.94.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -359,6 +359,23 @@ NoxResult nox_call(NoxVM *vm, int argc);
  * here only, give NoxConfig.error a function that does nothing.
  */
 NoxType nox_get_error(NoxVM *vm);
+
+/*
+ * The report of an error: with nox_set_report on, every error that no try
+ * catches is written down where it is raised, before the functions unwind,
+ * as one line of JSON text:
+ *   {"nox": "0.94.0", "kind": KIND, "message": MESSAGE,
+ *    "frames": [{"function": F, "module": M, "line": L,
+ *                "locals": {NAME: VALUE, ...}}, ...]}
+ * the innermost function first, each local variable in scope at its line
+ * with its value in string form (cut to 200 bytes). nox_error_report gives
+ * the report of the last such error, or NULL when there was none since
+ * reporting was turned on; it stays valid until the next one. What a host
+ * keeps of a failure (a crash report, a proof) can hold it, so the values
+ * the variables had are there where no debugger was.
+ */
+void nox_set_report(NoxVM *vm, bool on);
+const char *nox_error_report(NoxVM *vm);
 
 /*
  * Keeping scripts in check. Each of these stops the running script with an

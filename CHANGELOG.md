@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.94.0 (2026-12-18)
+
+- Error reports: `nox_set_report` writes every error that no `try` catches down where it is raised, before the functions unwind, as one line of JSON with its kind, message and the variables of each function running; `nox_error_report` gives the last one. `nox -r script` (`--report`) runs a script and writes it into `nox-report.json` when an error ends it. An application keeps it with what else it keeps of a crash (Lucerna's proofs), so the values are there where no debugger was.
+
 ## 0.93.3 (2026-12-17)
 
 - Fix: `nox --dap` ran nothing when the editor finished its configuration (configurationDone) before it launched, which the protocol allows since the initialized event comes first; the script now runs at whichever of the two comes last.
