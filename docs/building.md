@@ -114,6 +114,7 @@ When the script ends, the command ends with a code other programs can read: the 
 ```
 line 9 in 'main': Module 'shapes' has no 'aera'.
 line 12 in 'main': Undefined variable 'scroe'.
+line 4 in 'main': Circle has no field or method 'radus'.
 line 2 in 'main': Cannot find module 'shape'.
 line 1 in 'b': Cyclic import of module 'a'.
 line 5 in 'shapes': 'spare' is never used.
@@ -122,6 +123,7 @@ line 7 in 'main': Unreachable code after 'return'.
 
 - A name read from a module that does not have it. For a module of the program, that is a key missing from the map it returns, when it returns one written out (`return [area = area, sides = 4];`) and nothing assigns the name to it; for a built-in module, a name it does not hold.
 - A global variable that nothing declares, the built-in names and the globals of the host aside.
+- `self.name` or `self->name()` in a method of a class (self being its first parameter) where neither the class nor what it inherits from declares `name`, when the check knows them all: what it inherits from is written as a class of the same script or as `module.Name`. A function inside the method, which reaches self from outside, is not looked at.
 - A module that cannot be found, and modules that import each other, at their top level, in a circle.
 - A local variable, function, class or import that nothing uses. A parameter, a loop variable and a name that starts with an underscore (`_unused`) are never reported. The top level of the main script is global, so its names are not either: another script may use them. An import there is, when no script of the program uses it.
 - Code after a `return`, `break` or `continue` in the same block.

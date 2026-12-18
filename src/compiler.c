@@ -33,6 +33,10 @@ typedef struct sParser {
 
     // How many class bodies enclose what is being compiled.
     int classDepth;
+    // For a check: the class whose body is being compiled, and the class
+    // the next function compiled is a method of (-1: none).
+    int checkClass;
+    int methodClass;
 
     // While a target of a multiple assignment is parsed, the token that
     // ends it: the parser sees the end of the source after it. A target
@@ -129,6 +133,9 @@ struct sCompiler {
     // Nothing of the body of the function has been compiled yet: an
     // expression that is the whole body is what the function returns.
     bool bodyStart;
+    // For a check: the class this function is a method of, or -1. Its
+    // first parameter is the object (self).
+    int classId;
 };
 
 typedef enum ePrecedence {
@@ -658,6 +665,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->isDefer = false;
     compiler->bodyStart = false;
     compiler->isInit = false;
+    compiler->classId = -1;
 
     // Link the compiler in first, so the GC can find the function as soon as
     // it exists, and keep the name alive while the function is allocated.
@@ -1136,6 +1144,21 @@ static void checkUse(Compiler *compiler, Token *name, int global, bool assigned)
     }
 }
 
+// For a check: `self.name` or `self->name(...)` in a method, where self is
+// its first parameter, names a field or a function its class should have.
+static void checkSelfUse(Compiler *compiler, int slot) {
+    Parser *parser = compiler->parser;
+    if (slot != 1 || compiler->classId < 0 || compiler->function->arity < 1 ||
+        (!check(parser, TOKEN_DOT) && !check(parser, TOKEN_ARROW))) {
+        return;
+    }
+    Lexer lexer = *parser->lexer;
+    Token field = noxLexToken(&lexer);
+    if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
+        noxCheckSelf(compiler->vm, compiler->classId, field.chars, field.length, placeOf(parser, &field));
+    }
+}
+
 static void variableLiteral(Compiler *compiler, bool canAssign) {
     uint8_t getOp, setOp;
     bool isGlobal = false;
@@ -1172,6 +1195,9 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
     if (compiler->vm->check != NULL) {
         checkUse(compiler, &name, isGlobal ? arg : -1,
                  canAssign && (isStoreTarget(compiler) || check(compiler->parser, TOKEN_EQUAL)));
+        if (getOp == OP_GET_LOCAL) {
+            checkSelfUse(compiler, arg);
+        }
     }
 
     int compoundOp;
@@ -3840,6 +3866,8 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
     functionCompiler.isInit = isInit;
+    functionCompiler.classId = compiler->parser->methodClass;  // Not that of a function inside it.
+    compiler->parser->methodClass = -1;
     int line = functionCompiler.parser->previous.line;
 
     openScope(&functionCompiler);
@@ -3967,6 +3995,9 @@ static void fieldDeclaration(Compiler *compiler) {
         }
         name = parser->previous;
         count++;
+        if (parser->checkClass >= 0) {
+            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length);
+        }
 
         if (count > 1 || !check(parser, TOKEN_EQUAL)) {
             emitOp(compiler, OP_NIL);
@@ -4016,6 +4047,30 @@ static bool isClassOperator(TokenType type) {
     }
 }
 
+// For a check: what the class [id] inherits from, when it is written as a
+// name (a class of the same script) or as module.Name, which the check can
+// find. Anything else it cannot, and the class is not checked.
+static void checkParent(Compiler *compiler, int id) {
+    Parser *parser = compiler->parser;
+    Token first = parser->current;
+    Lexer lexer = *parser->lexer;
+    Token next = noxLexToken(&lexer);
+    if (first.type != TOKEN_IDENTIFIER) {
+        noxCheckParent(compiler->vm, id, NOX_CHECK_UNKNOWN, NULL, 0);
+    } else if (next.type == TOKEN_LEFT_BRACE) {
+        noxCheckParent(compiler->vm, id, NOX_CHECK_SAME_SCRIPT, first.chars, first.length);
+    } else if (next.type == TOKEN_DOT) {
+        Token member = noxLexToken(&lexer);
+        Token after = noxLexToken(&lexer);
+        int global = localNamed(compiler, &first) == NULL ? globalSlot(compiler, &first) : -1;
+        int *import = importOf(compiler, &first, global);
+        bool known = import != NULL && *import >= 0 && member.type == TOKEN_IDENTIFIER && after.type == TOKEN_LEFT_BRACE;
+        noxCheckParent(compiler->vm, id, known ? *import : NOX_CHECK_UNKNOWN, member.chars, member.length);
+    } else {
+        noxCheckParent(compiler->vm, id, NOX_CHECK_UNKNOWN, NULL, 0);
+    }
+}
+
 static void classStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     consume(parser, TOKEN_IDENTIFIER, "Expect class name");
@@ -4026,10 +4081,15 @@ static void classStmt(Compiler *compiler) {
 
     emitOp(compiler, OP_CLASS);
     emitShort(compiler, nameConstant);
+    int savedClass = parser->checkClass;
+    parser->checkClass = compiler->vm->check != NULL ? noxCheckClass(compiler->vm, name.chars, name.length) : -1;
 
     // What it inherits from cannot name the class (it is not there yet:
     // the slot of a local class holds it while it is made)...
     if (match(parser, TOKEN_IS)) {
+        if (parser->checkClass >= 0) {
+            checkParent(compiler, parser->checkClass);
+        }
         parsePrecedence(compiler, PREC_CALL);
         emitOp(compiler, OP_INHERIT);
     }
@@ -4050,6 +4110,10 @@ static void classStmt(Compiler *compiler) {
             }
             Token function = parser->previous;
             bool isInit = function.length == 4 && memcmp(function.chars, "init", 4) == 0;
+            if (parser->checkClass >= 0) {
+                noxCheckClassMember(compiler->vm, parser->checkClass, function.chars, function.length);
+                parser->methodClass = parser->checkClass;
+            }
             int arity = functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);
 
             // An operator takes its operands and nothing else.
@@ -4074,6 +4138,7 @@ static void classStmt(Compiler *compiler) {
         }
     }
     parser->classDepth--;
+    parser->checkClass = savedClass;
     consume(parser, TOKEN_RIGHT_BRACE, "Unterminated class body");
 
     defineVariable(compiler, global);
@@ -4266,6 +4331,8 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.nesting = 0;
     parser.aborted = false;
     parser.classDepth = 0;
+    parser.checkClass = -1;
+    parser.methodClass = -1;
     parser.limit = NULL;
 
     Compiler compiler;

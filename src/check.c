@@ -58,6 +58,28 @@ typedef enum eNameKind {
     NAME_MODULE   // A module.
 } NameKind;
 
+// `self.name` in a method of a class.
+typedef struct sSelfUse {
+    Name name;
+    CheckPlace place;
+} SelfUse;
+
+// A class of the program, what it inherits from, what it has, and what
+// its methods ask of self.
+typedef struct sClassInfo {
+    int unit;
+    Name name;
+    bool inherits;
+    int parentUnit;  // A unit, NOX_CHECK_SAME_SCRIPT or NOX_CHECK_UNKNOWN.
+    Name parent;
+    Name *members;
+    int memberCount;
+    int memberCapacity;
+    SelfUse *uses;
+    int useCount;
+    int useCapacity;
+} ClassInfo;
+
 // A name for nox_check_names (the members of each unit are names too).
 typedef struct sNameUse {
     NameKind kind;
@@ -120,6 +142,10 @@ struct sCheck {
     Unit *units;
     int unitCount;
     int unitCapacity;
+
+    ClassInfo *classes;
+    int classCount;
+    int classCapacity;
 
     // Which module an import bound each global variable to, or -1.
     int *globalImports;
@@ -308,6 +334,129 @@ void noxCheckReturn(VM *vm, bool known) {
     unit->returns++;
 }
 
+/* Classes */
+
+int noxCheckClass(VM *vm, const char *name, int length) {
+    Check *check = vm->check;
+    if (check->classCount == check->classCapacity) {
+        int capacity = GROW_CAPACITY(check->classCapacity);
+        check->classes = GROW_ARRAY(vm, ClassInfo, check->classes, check->classCapacity, capacity);
+        check->classCapacity = capacity;
+    }
+    ClassInfo *info = &check->classes[check->classCount];
+    memset(info, 0, sizeof(ClassInfo));
+    info->unit = check->current;
+    info->name = copyName(vm, name, length);
+    return check->classCount++;
+}
+
+void noxCheckParent(VM *vm, int id, int unit, const char *name, int length) {
+    ClassInfo *info = &vm->check->classes[id];
+    info->inherits = true;
+    info->parentUnit = unit;
+    if (name != NULL) {
+        info->parent = copyName(vm, name, length);
+    }
+}
+
+void noxCheckClassMember(VM *vm, int id, const char *name, int length) {
+    ClassInfo *info = &vm->check->classes[id];
+    if (info->memberCount == info->memberCapacity) {
+        int capacity = GROW_CAPACITY(info->memberCapacity);
+        info->members = GROW_ARRAY(vm, Name, info->members, info->memberCapacity, capacity);
+        info->memberCapacity = capacity;
+    }
+    info->members[info->memberCount++] = copyName(vm, name, length);
+}
+
+void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place) {
+    ClassInfo *info = &vm->check->classes[id];
+    // An expression compiled twice (a target of an assignment to several)
+    // is told once.
+    if (info->useCount > 0 && info->uses[info->useCount - 1].place.offset == place.offset) {
+        return;
+    }
+    if (info->useCount == info->useCapacity) {
+        int capacity = GROW_CAPACITY(info->useCapacity);
+        info->uses = GROW_ARRAY(vm, SelfUse, info->uses, info->useCapacity, capacity);
+        info->useCapacity = capacity;
+    }
+    info->uses[info->useCount].name = copyName(vm, name, length);
+    info->uses[info->useCount].place = place;
+    info->useCount++;
+}
+
+// The class [name] of [unit], or -1 if there is none or more than one.
+static int findCheckedClass(Check *check, int unit, Name *name) {
+    int found = -1;
+    for (int i = 0; i < check->classCount; i++) {
+        if (check->classes[i].unit == unit && nameIs(&check->classes[i].name, name->chars, name->length)) {
+            if (found >= 0) {
+                return -1;
+            }
+            found = i;
+        }
+    }
+    return found;
+}
+
+// Whether the class [id] is known not to have [name]: neither it nor any
+// class it inherits from declares it, and the check knows them all.
+static bool classLacks(Check *check, int id, Name *name) {
+    for (int depth = 0; depth < 64; depth++) {
+        ClassInfo *info = &check->classes[id];
+        for (int i = 0; i < info->memberCount; i++) {
+            if (nameIs(&info->members[i], name->chars, name->length)) {
+                return false;
+            }
+        }
+        if (!info->inherits) {
+            return true;
+        }
+        int unit = info->parentUnit == NOX_CHECK_SAME_SCRIPT ? info->unit : info->parentUnit;
+        if (info->parentUnit == NOX_CHECK_UNKNOWN || check->units[unit].state != UNIT_COMPILED ||
+            (id = findCheckedClass(check, unit, &info->parent)) < 0) {
+            return false;  // A class the check does not know: it may have it.
+        }
+    }
+    return false;
+}
+
+static void reportClasses(VM *vm) {
+    Check *check = vm->check;
+    for (int i = 0; i < check->classCount; i++) {
+        ClassInfo *info = &check->classes[i];
+        if (check->units[info->unit].state != UNIT_COMPILED) {
+            continue;
+        }
+        for (int j = 0; j < info->useCount; j++) {
+            if (classLacks(check, i, &info->uses[j].name)) {
+                report(vm, info->unit, info->uses[j].place, "%s has no field or method '%s'.", info->name.chars,
+                       info->uses[j].name.chars);
+            }
+        }
+    }
+}
+
+static void freeClasses(VM *vm, Check *check) {
+    for (int i = 0; i < check->classCount; i++) {
+        ClassInfo *info = &check->classes[i];
+        freeName(vm, &info->name);
+        if (info->parent.chars != NULL) {
+            freeName(vm, &info->parent);
+        }
+        for (int j = 0; j < info->memberCount; j++) {
+            freeName(vm, &info->members[j]);
+        }
+        for (int j = 0; j < info->useCount; j++) {
+            freeName(vm, &info->uses[j].name);
+        }
+        FREE_ARRAY(vm, Name, info->members, info->memberCapacity);
+        FREE_ARRAY(vm, SelfUse, info->uses, info->useCapacity);
+    }
+    FREE_ARRAY(vm, ClassInfo, check->classes, check->classCapacity);
+}
+
 // Asks the host's loader for the source of a module, as an import does
 // (OP_IMPORT in vm.c), and leaves it on the stack. False, with nothing
 // pushed, if there is none.
@@ -479,6 +628,7 @@ static void reportProgram(VM *vm) {
         }
     }
 
+    reportClasses(vm);
     findCircles(vm, 0);
 }
 
@@ -498,6 +648,7 @@ static void freeCheck(VM *vm, Check *check) {
         FREE_ARRAY(vm, Import, unit->imports, unit->importCapacity);
     }
     FREE_ARRAY(vm, Unit, check->units, check->unitCapacity);
+    freeClasses(vm, check);
     FREE_ARRAY(vm, int, check->globalImports, check->globalImportCount);
     FREE_ARRAY(vm, NameUse, check->names, check->nameCapacity);
     FREE_ARRAY(vm, GlobalDeclaration, check->globalDeclarations, check->globalDeclarationCount);

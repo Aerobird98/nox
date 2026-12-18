@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.97.0 (2026-12-18)
+
+- `nox -c` (and the editor) reports `self.name` and `self->name()` in a method whose class has no such field or function, nor any class it inherits from, as running it would: `Circle has no field or method 'radus'`. It looks at what it can know: classes of the same script and those of `is module.Name`.
+
 ## 0.96.0 (2026-12-18)
 
 - A crash of `nox` (a segmentation fault, an abort: a bug in C) prints which lines of the scripts were running before it ends the program as the crash would have. `nox_where` gives that text to an application's own crash handler: it allocates nothing and uses no stdio. `debug.trace()` is made with it too. Every CI run keeps `nox` built with AddressSanitizer and UndefinedBehaviorSanitizer for Linux (artifact `nox-asan-ubsan-linux`), to run a crashing script with.
