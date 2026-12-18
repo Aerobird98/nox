@@ -1,0 +1,5 @@
+// A module is a map that cannot be changed: the map functions that only
+// read it work.
+import mathx;           // Expect: loading mathx
+print(#mathx->keys());  // Expect: 3
+mathx->clear();         // Expect runtime error: Bad argument #1 to 'map.clear' (a module cannot be changed).

@@ -2950,7 +2950,7 @@ static void checkReturn(Compiler *compiler) {
     Token token = compiler->parser->current;
     // A return inside a block is one of several ways the module may end.
     if (compiler->scopeDepth != 1 || token.type != TOKEN_LEFT_BRACKET) {
-        noxCheckReturn(vm, token.type == TOKEN_SEMICOLON && compiler->scopeDepth == 1);
+        noxCheckReturn(vm, token.type == TOKEN_SEMICOLON && compiler->scopeDepth == 1, placeOf(compiler->parser, &compiler->parser->previous));
         return;
     }
 
@@ -2994,7 +2994,7 @@ static void checkReturn(Compiler *compiler) {
 
     // Anything after the map makes the value something else: `[...].x`.
     known = known && token.type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_SEMICOLON;
-    noxCheckReturn(vm, known);
+    noxCheckReturn(vm, known, placeOf(compiler->parser, &compiler->parser->previous));
 }
 
 static void returnStmt(Compiler *compiler) {
@@ -3532,6 +3532,21 @@ static void defineVariable(Compiler *compiler, uint16_t global) {
 // Runs the module (found by the host's loader under its whole dotted name)
 // once and binds what it returned to a variable named after the last part
 // of the path, or after `as` if that is given. `as` is a word only here.
+// Makes the variable just declared as [name] (in the global [slot] at the
+// top level) one that cannot be assigned to.
+static void fixVariable(Compiler *compiler, uint16_t slot, Token *name) {
+    Parser *parser = compiler->parser;
+    VM *vm = compiler->vm;
+    if (compiler->scopeDepth > 0) {
+        compiler->locals[compiler->localCount - 1].isConstant = true;
+    } else if (!parser->panic) {
+        if (vm->globalAssigned.values[slot]) {
+            syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", name->length, name->chars);
+        }
+        vm->globalConstants.values[slot] = vm->compilations;
+    }
+}
+
 static void importStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     char path[NOX_MAX_MODULE_NAME + 1];
@@ -3566,7 +3581,19 @@ static void importStmt(Compiler *compiler) {
     }
 
     uint16_t module = makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, path, length)));
+    // Another script may import into the same global again.
+    if (compiler->scopeDepth == 0) {
+        uint16_t slot = globalSlot(compiler, &name);
+        VM *vm = compiler->vm;
+        if (vm->globalImported.values[slot] && vm->globalConstants.values[slot] != vm->compilations) {
+            vm->globalConstants.values[slot] = 0;
+        }
+    }
     uint16_t global = declareVariable(compiler, &name);
+    fixVariable(compiler, global, &name);  // The module, for as long as the name is there.
+    if (compiler->scopeDepth == 0) {
+        compiler->vm->globalImported.values[global] = 1;
+    }
     if (compiler->vm->check != NULL && !parser->hadError) {
         Token whole = first;
         whole.length = (int)(last.chars + last.length - first.chars);
@@ -3618,7 +3645,6 @@ static void assignedValues(Compiler *compiler, int count) {
 // which the compiler checks.
 static void declarationStmt(Compiler *compiler, bool isConstant) {
     Parser *parser = compiler->parser;
-    VM *vm = compiler->vm;
     Token names[MAX_TARGETS];
     uint16_t globals[MAX_TARGETS];
     int count = 0;
@@ -3633,14 +3659,8 @@ static void declarationStmt(Compiler *compiler, bool isConstant) {
         globals[count] = declareVariable(compiler, &names[count]);
         reportIfUnused(compiler);
 
-        if (isConstant && compiler->scopeDepth > 0) {
-            compiler->locals[compiler->localCount - 1].isConstant = true;
-        } else if (isConstant && !parser->panic) {
-            if (vm->globalAssigned.values[globals[count]]) {
-                syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", names[count].length,
-                            names[count].chars);
-            }
-            vm->globalConstants.values[globals[count]] = vm->compilations;
+        if (isConstant) {
+            fixVariable(compiler, globals[count], &names[count]);
         }
         count++;
     } while (match(parser, TOKEN_COMMA));

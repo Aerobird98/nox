@@ -1467,6 +1467,10 @@ static bool checkLoader(NoxVM *vm, const char *name) {
         nox_push_string(vm, "import a;\nreturn [a = a];\n");
         return true;
     }
+    if (strcmp(name, "loose") == 0) {
+        nox_push_string(vm, "var made = [a = 1];\nreturn made;\n");
+        return true;
+    }
     if (strcmp(name, "later") == 0) {
         // Imported inside a function: runs only when it is called, so no circle.
         nox_push_string(vm, "fun get() { import back; return back; }\nreturn [get = get];\n");
@@ -1596,15 +1600,23 @@ static void testCheck(void) {
     CHECK(!nox_has_error(vm));
     nox_free(vm);
 
-    // An import inside a function closes no circle; a name assigned to a
-    // module, or a module that is not a map written out, is not judged.
+    // An import inside a function closes no circle. A module is closed:
+    // no script gives it a field.
     vm = newCheckVM();
-    CHECK(nox_check(vm, "main",
-                    "import later;\n"
-                    "import shapes;\n"
-                    "shapes.extra = 1;\n"
-                    "print(later.get, shapes.extra);\n") ||
-          (printf("%s", errors), false));
+    CHECK(!nox_check(vm, "main",
+                     "import later;\n"
+                     "import shapes;\n"
+                     "shapes.extra = 1;\n"
+                     "print(later.get, shapes.extra);\n"));
+    CHECK(strstr(errors, "Cyclic") == NULL);
+    CHECK(strstr(errors, "[warning main:3] A module cannot be changed (shapes).") != NULL);
+    CHECK(strstr(errors, "[warning main:4] Module 'shapes' has no 'extra'.") != NULL);
+    nox_free(vm);
+
+    // A module gives out a map written out, so that its names are known.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main", "import loose;\nprint(loose.a);\n"));
+    CHECK(strstr(errors, "[warning loose:2] A module gives out what it has with one 'return [name = value, ...];' at its end.") != NULL);
     nox_free(vm);
 
     // The globals a host defines, and a script's own, are known.

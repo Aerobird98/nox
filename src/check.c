@@ -114,9 +114,11 @@ typedef struct sUnit {
     CheckPlace imported;  // Where it was first imported, and by which unit.
     int importer;
 
-    // The keys of the map it returns, if that is what it does.
+    // The keys of the map it returns, if that is what it does, and where
+    // a return made them unknown.
     bool exportsKnown;
     int returns;
+    CheckPlace unknownReturn;
     Export *exports;
     int exportCount;
     int exportCapacity;
@@ -331,8 +333,11 @@ void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place) {
     key->place = place;
 }
 
-void noxCheckReturn(VM *vm, bool known) {
+void noxCheckReturn(VM *vm, bool known, CheckPlace place) {
     Unit *unit = &vm->check->units[vm->check->current];
+    if (unit->exportsKnown || unit->returns == 0) {
+        unit->unknownReturn = place;
+    }
     unit->exportsKnown = known && unit->returns == 0;
     unit->returns++;
 }
@@ -616,17 +621,6 @@ static bool lacksField(VM *vm, int target, Member *member) {
         return false;
     }
 
-    // A script that gives the module's map a field makes it one.
-    for (int i = 0; i < check->unitCount; i++) {
-        Unit *other = &check->units[i];
-        for (int j = 0; j < other->memberCount; j++) {
-            Member *write = &other->members[j];
-            if (write->isWrite && write->unit == target && nameIs(&write->field, member->field.chars, member->field.length)) {
-                return false;
-            }
-        }
-    }
-
     return true;
 }
 
@@ -671,9 +665,16 @@ static void reportProgram(VM *vm) {
             continue;
         }
 
+        // What a module gives out is read by name: one map written out.
+        if (i > 0 && unit->state == UNIT_COMPILED && !unit->exportsKnown) {
+            report(vm, i, unit->unknownReturn, "A module gives out what it has with one 'return [name = value, ...];' at its end.");
+        }
+
         for (int j = 0; j < unit->memberCount; j++) {
             Member *member = &unit->members[j];
-            if (!member->isWrite && lacksField(vm, member->unit, member)) {
+            if (member->isWrite) {
+                report(vm, i, member->place, "A module cannot be changed (%s).", check->units[member->unit].name.chars);
+            } else if (lacksField(vm, member->unit, member)) {
                 report(vm, i, member->place, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
             }
         }

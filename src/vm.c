@@ -506,6 +506,7 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
     noxWriteValueArray(vm, &vm->globalNames, OBJ_VAL(name));
     noxWriteIntArray(vm, &vm->globalConstants, 0);
     noxWriteByteArray(vm, &vm->globalAssigned, 0);
+    noxWriteByteArray(vm, &vm->globalImported, 0);
     noxWriteIntArray(vm, &vm->globalDeclared, 0);
     noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
     noxPop(vm);
@@ -1534,6 +1535,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxInitValueArray(&vm->globalNames);
     noxInitIntArray(&vm->globalConstants);
     noxInitByteArray(&vm->globalAssigned);
+    noxInitByteArray(&vm->globalImported);
     noxInitIntArray(&vm->globalDeclared);
     vm->compilations = 0;
     noxInitStringSet(&vm->strings);
@@ -1582,6 +1584,7 @@ void noxFreeVM(VM *vm) {
     noxFreeValueArray(vm, &vm->globalNames);
     noxFreeIntArray(vm, &vm->globalConstants);
     noxFreeByteArray(vm, &vm->globalAssigned);
+    noxFreeByteArray(vm, &vm->globalImported);
     noxFreeIntArray(vm, &vm->globalDeclared);
     noxFreeStringSet(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
@@ -3216,7 +3219,9 @@ dispatch:
                     } else {
                         noxMapLookup(AS_MAP(receiver), name, &function);
                     }
-                    if (AS_MAP(receiver)->kind == MAP_PLAIN) {
+                    // A module is a map too, one that cannot be changed:
+                    // the map functions that would refuse.
+                    if (AS_MAP(receiver)->kind == MAP_PLAIN || AS_MAP(receiver)->kind == MAP_MODULE) {
                         methods = vm->typeMethods[METHODS_MAP];
                     }
                 } else if (IS_USERDATA(receiver)) {
@@ -3556,10 +3561,15 @@ dispatch:
                     vm->stackTop = frame->slots;
                     PUSH(result);
 
-                    // A module's top level finished: remember what it returned.
-                    // The result is on the stack while the table grows.
+                    // A module's top level finished: remember what it returned,
+                    // shared by every script that imports it, so closed as a
+                    // registered module is. The result is on the stack while
+                    // the table grows.
                     if (module != NULL) {
                         noxTableSet(vm, &vm->modules, module, result);
+                        if (IS_MAP(result) && AS_MAP(result)->kind == MAP_PLAIN && AS_MAP(result)->parent == NULL) {
+                            AS_MAP(result)->kind = MAP_MODULE;
+                        }
                     }
 
                     // One comparison for both: this run is over, or the frame

@@ -45,7 +45,7 @@ bool noxCheckIsModule(VM *vm);
 // noxCheckReturn ends the list: [known] if every key was told. A module
 // that returns in more than one place, or something else, is not known.
 void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place);
-void noxCheckReturn(VM *vm, bool known);
+void noxCheckReturn(VM *vm, bool known, CheckPlace place);
 
 // Classes: a class [name] is declared at [place] in the script being
 // compiled; gives the number the check knows it by. What it inherits from,
