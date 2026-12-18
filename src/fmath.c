@@ -51,24 +51,39 @@ static double withLowWord(double x, uint32_t low) {
     return fromBits((bitsOf(x) & 0xffffffff00000000u) | low);
 }
 
+// Powers of two, written in decimal: C++98 (which must compile this file
+// too) has no hexadecimal floating literals. Each is exact.
+#define TWO_1023 8.98846567431158e+307
+#define TWO_M969 2.004168360008973e-292
+#define TWO_24 16777216.0
+#define TWO_M24 5.960464477539063e-08
+#define TWO_M120 7.52316384526264e-37
+#define TWO_54 1.8014398509481984e+16
+
+// The quiet NaN that an invalid operation gives, the same on every system
+// (dividing zero by zero gives one of another sign on x86 than on ARM).
+static double notANumber(void) {
+    return fromBits(0x7ff8000000000000u);
+}
+
 // x * 2^n.
 static double scalbnOf(double x, int n) {
     double y = x;
     if (n > 1023) {
-        y *= 0x1p1023;
+        y *= TWO_1023;
         n -= 1023;
         if (n > 1023) {
-            y *= 0x1p1023;
+            y *= TWO_1023;
             n -= 1023;
             if (n > 1023) n = 1023;
         }
     } else if (n < -1022) {
         // The final n below -53 keeps the subnormal range from rounding
         // twice.
-        y *= 0x1p-1022 * 0x1p53;
+        y *= TWO_M969;
         n += 1022 - 53;
         if (n < -1022) {
-            y *= 0x1p-1022 * 0x1p53;
+            y *= TWO_M969;
             n += 1022 - 53;
             if (n < -1022) n = -1022;
         }
@@ -192,8 +207,8 @@ static int remPio2Large(const double *x, double *y, int e0, int nx) {
         int i = 0;
         z = q[jz];
         for (j = jz; j > 0; j--, i++) {
-            fw = (double)(int32_t)(0x1p-24 * z);
-            iq[i] = (int32_t)(z - 0x1p24 * fw);
+            fw = (double)(int32_t)(TWO_M24 * z);
+            iq[i] = (int32_t)(z - TWO_24 * fw);
             z = q[j - 1] + fw;
         }
 
@@ -268,9 +283,9 @@ static int remPio2Large(const double *x, double *y, int e0, int nx) {
         }
     } else {  // z in 24-bit pieces, if it must be.
         z = scalbnOf(z, -q0);
-        if (z >= 0x1p24) {
-            fw = (double)(int32_t)(0x1p-24 * z);
-            iq[jz] = (int32_t)(z - 0x1p24 * fw);
+        if (z >= TWO_24) {
+            fw = (double)(int32_t)(TWO_M24 * z);
+            iq[jz] = (int32_t)(z - TWO_24 * fw);
             jz += 1;
             q0 += 24;
             iq[jz] = (int32_t)fw;
@@ -283,7 +298,7 @@ static int remPio2Large(const double *x, double *y, int e0, int nx) {
     fw = scalbnOf(1.0, q0);
     for (int i = jz; i >= 0; i--) {
         q[i] = fw * (double)iq[i];
-        fw *= 0x1p-24;
+        fw *= TWO_M24;
     }
 
     // PIo2[0..jp] * q[jz..0].
@@ -371,7 +386,7 @@ static int remPio2(double x, double *y) {
     double tx[3];
     for (int i = 0; i < 2; i++) {
         tx[i] = (double)(int32_t)z;
-        z = (z - tx[i]) * 0x1p24;
+        z = (z - tx[i]) * TWO_24;
     }
     tx[2] = z;
     int count = 3;
@@ -452,8 +467,8 @@ double noxAsin(double x) {
     uint32_t hx = highWord(x);
     uint32_t ix = hx & 0x7fffffff;
     if (ix >= 0x3ff00000) {  // |x| >= 1, or NaN.
-        if (((ix - 0x3ff00000) | lowWord(x)) == 0) return x * PIO2_HI + 0x1p-120;
-        return 0.0 / (x - x);
+        if (((ix - 0x3ff00000) | lowWord(x)) == 0) return x * PIO2_HI + TWO_M120;
+        return notANumber();
     }
     if (ix < 0x3fe00000) {  // |x| < 0.5
         if (ix < 0x3e500000 && ix >= 0x00100000) return x;
@@ -477,11 +492,11 @@ double noxAcos(double x) {
     uint32_t hx = highWord(x);
     uint32_t ix = hx & 0x7fffffff;
     if (ix >= 0x3ff00000) {  // |x| >= 1, or NaN.
-        if (((ix - 0x3ff00000) | lowWord(x)) == 0) return hx >> 31 ? 2.0 * PIO2_HI + 0x1p-120 : 0.0;
-        return 0.0 / (x - x);
+        if (((ix - 0x3ff00000) | lowWord(x)) == 0) return hx >> 31 ? 2.0 * PIO2_HI + TWO_M120 : 0.0;
+        return notANumber();
     }
     if (ix < 0x3fe00000) {                                // |x| < 0.5
-        if (ix <= 0x3c600000) return PIO2_HI + 0x1p-120;  // |x| < 2^-57
+        if (ix <= 0x3c600000) return PIO2_HI + TWO_M120;  // |x| < 2^-57
         return PIO2_HI - (x - (PIO2_LO - x * arcRatio(x * x)));
     }
     if (hx >> 31) {  // x < -0.5
@@ -615,7 +630,7 @@ double noxExp(double x) {
     hx &= 0x7fffffff;
     if (hx >= 0x4086232b) {  // |x| >= 708.39..., or NaN.
         if (x != x) return x;
-        if (x > 709.782712893383973096) return x * 0x1p1023;  // Overflow.
+        if (x > 709.782712893383973096) return x * TWO_1023;  // Overflow.
         if (x < -745.13321910194110842) return 0.0;           // Underflow.
     }
     double hi, lo;
@@ -656,10 +671,10 @@ double noxLog(double x) {
     int k = 0;
     if (hx < 0x00100000 || (hx >> 31)) {
         if (ui << 1 == 0) return -1.0 / (x * x);  // log(+-0) = -infinity
-        if (hx >> 31) return (x - x) / 0.0;       // log(negative) = NaN
+        if (hx >> 31) return notANumber();  // log(negative) = NaN
         // A subnormal number, scaled up.
         k -= 54;
-        x *= 0x1p54;
+        x *= TWO_54;
         ui = bitsOf(x);
         hx = (uint32_t)(ui >> 32);
     } else if (hx >= 0x7ff00000) {
@@ -752,7 +767,7 @@ double noxPow(double x, double y) {
         if (hy < 0) z = 1.0 / z;
         if (hx < 0) {
             if (((ix - 0x3ff00000) | yisint) == 0) {
-                z = (z - z) / (z - z);  // (-1)^non-integer is NaN
+                z = notANumber();  // (-1)^non-integer is NaN
             } else if (yisint == 1) {
                 z = -z;
             }
@@ -762,14 +777,14 @@ double noxPow(double x, double y) {
 
     double s = 1.0;  // The sign of the result.
     if (hx < 0) {
-        if (yisint == 0) return (x - x) / (x - x);  // (x < 0)^non-integer is NaN
+        if (yisint == 0) return notANumber();  // (x < 0)^non-integer is NaN
         if (yisint == 1) s = -1.0;
     }
 
     if (iy > 0x41e00000) {  // |y| > 2^31
         if (iy > 0x43f00000) {  // |y| > 2^64: it must over- or underflow.
             if (ix <= 0x3fefffff) return hy < 0 ? HUGE_ * HUGE_ : TINY * TINY;
-            if (ix >= 0x3ff00000) return hy > 0 ? HUGE_ * HUGE_ : TINY * TINY;
+            return hy > 0 ? HUGE_ * HUGE_ : TINY * TINY;
         }
         if (ix < 0x3fefffff) return hy < 0 ? s * HUGE_ * HUGE_ : s * TINY * TINY;
         if (ix > 0x3ff00000) return hy > 0 ? s * HUGE_ * HUGE_ : s * TINY * TINY;
