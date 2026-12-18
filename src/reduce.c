@@ -53,7 +53,7 @@ static const char *reduceJoin(Reducer *reducer) {
             length += (size_t)(reducer->spans[i].end - reducer->spans[i].start);
         }
     }
-    if (length + 1 > reducer->textCapacity) {
+    if (reducer->text == NULL || length + 1 > reducer->textCapacity) {
         reducer->text = (char *)noxRawReallocate(reducer->vm, reducer->text, length + 1);
         reducer->textCapacity = length + 1;
     }

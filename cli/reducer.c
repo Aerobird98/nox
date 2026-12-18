@@ -2,7 +2,7 @@
  * error a run reports: a syntax error or the error that ended it, told
  * apart by its kind and message, not its line, which reducing moves. */
 
-#include "reduce.h"
+#include "reducer.h"
 
 #include <stdio.h>
 #include <stdlib.h>

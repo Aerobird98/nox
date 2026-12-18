@@ -17,7 +17,7 @@
 #include "dap.h"
 #include "host.h"
 #include "line.h"
-#include "reduce.h"
+#include "reducer.h"
 #include "lsp.h"
 #include "nox.h"
 #include "test.h"
