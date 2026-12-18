@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  99
+#define NOX_VERSION_MINOR  100
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.99.0"
+#define NOX_VERSION_STRING "0.100.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -376,7 +376,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.99.0", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.100.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line

@@ -143,6 +143,7 @@ struct NoxVM {
     int compilations;  // How many compilations have started.
     StringSet strings;
     Table modules;  // Imported modules: name -> the value the module returned.
+    Table classes;  // Each class by its path ("module.Name"): the last one declared.
 
     // Where `value->name(...)` finds `name` for a value that is not an
     // object: the registered modules called string, list, map and math

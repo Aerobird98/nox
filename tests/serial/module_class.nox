@@ -1,0 +1,11 @@
+// A class is written by its path, so a module's class and a script's of the
+// same name are told apart; the reader needs no list of classes.
+import serial;
+import zoo.animals;
+
+class Rat { var legs = 0; }
+var text = serial.encode([Rat(), animals.Rat()]);
+print(text);  // Expect: {"serial":1,"root":[0],"nodes":[["list",[1],[2]],["object","Rat","legs",0],["object","zoo.animals.Rat","legs",4]]}
+var back = serial.decode(text);
+print(back[0].legs, back[1].legs, type(back[1]));                 // Expect: 0 4 object
+print(serial.decode(serial.encode(animals.Rat)) == animals.Rat);  // Expect: true

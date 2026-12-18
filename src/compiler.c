@@ -676,6 +676,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->function->topLevel = compiler->enclosing == NULL;
     if (compiler->enclosing != NULL) {
         compiler->function->module = compiler->enclosing->function->module;
+        compiler->function->inModule = compiler->enclosing->function->inModule;
         noxBarrierObject(vm, compiler->function->module);
     }
 
@@ -4433,6 +4434,7 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));
+    compiler.function->inModule = isModule;
     emitHook(&compiler, NOX_HOOK_CALL, 1);
 
     if (isModule) {

@@ -736,6 +736,7 @@ static void blackenObject(VM *vm, Obj *object) {
             if (map->kind == MAP_CLASS) {
                 ObjClass *klass = (ObjClass *)map;
                 noxMarkObject(vm, (Obj *)klass->name);
+                noxMarkObject(vm, (Obj *)klass->path);
                 noxMarkObject(vm, (Obj *)klass->fields);
                 noxMarkObject(vm, (Obj *)klass->init);
                 for (int i = 0; i < klass->initializers.count; i++) {
@@ -910,6 +911,7 @@ static void markRoots(VM *vm, bool start) {
     markArray(vm, &vm->globalValues);
     markArray(vm, &vm->globalNames);
     markTable(vm, &vm->modules);
+    markTable(vm, &vm->classes);
     for (int i = 0; i < NOX_TYPE_METHODS; i++) {
         noxMarkObject(vm, (Obj *)vm->typeMethods[i]);
     }

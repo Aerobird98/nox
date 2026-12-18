@@ -764,6 +764,27 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
 // stack, has the wrong type: "<message> (local 'x' is nil)". [role] names
 // the operand when where it came from is not known: "<message> (left operand
 // is nil)", or with a NULL role "<message> (got nil)".
+// Pushes a new class [name] declared by the code of [function], and has the
+// VM find it by its path (serial): "module.Name" in a module, the name in a
+// script.
+static void declareClass(VM *vm, ObjString *name, ObjFunction *function) {
+    ObjClass *klass = noxNewClass(vm, name);
+    noxPush(vm, OBJ_VAL(klass));
+    if (function->inModule) {
+        ObjString *module = function->module;
+        int length = module->length + 1 + name->length;
+        char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
+        memcpy(chars, module->chars, (size_t)module->length);
+        chars[module->length] = '.';
+        memcpy(chars + module->length + 1, name->chars, (size_t)name->length);
+        chars[length] = '\0';
+        klass->path = noxTakeString(vm, chars, length);
+    }
+    noxBarrierObject(vm, klass->path);
+    noxBarrierObject(vm, klass);
+    noxTableSet(vm, &vm->classes, klass->path, OBJ_VAL(klass));
+}
+
 static void operandError(VM *vm, const char *message, Value value, int depth, const char *role) {
     char origin[160];
     if (describeOrigin(vm, value, depth, origin, sizeof(origin))) {
@@ -1540,6 +1561,7 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->compilations = 0;
     noxInitStringSet(&vm->strings);
     noxInitTable(&vm->modules);
+    noxInitTable(&vm->classes);
     for (int i = 0; i < NOX_TYPE_METHODS; i++) {
         vm->typeMethods[i] = NULL;
     }
@@ -1588,6 +1610,7 @@ void noxFreeVM(VM *vm) {
     noxFreeIntArray(vm, &vm->globalDeclared);
     noxFreeStringSet(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
+    noxFreeTable(vm, &vm->classes);
 
     Obj *objects = vm->objects;
     while (objects != NULL) {
@@ -3306,7 +3329,7 @@ dispatch:
             CASE(OP_CLASS) {
                 ObjString *name = READ_STRING();
                 SYNC_IP();
-                PUSH(OBJ_VAL(noxNewClass(vm, name)));
+                declareClass(vm, name, frame->closure->function);
                 DISPATCH();
             }
             CASE(OP_INHERIT) {

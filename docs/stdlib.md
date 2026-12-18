@@ -32,11 +32,11 @@ These names are constants: a script cannot assign to them or declare them again 
 | `num(string)` | The number a string spells, or `nil`. |
 | `assert(condition, message)` | Raises an error if the condition is false. |
 | `fiber(fn)` | Makes a fiber from a function. |
-| `clone(value)` | A deep copy: see [below](#clone). |
+| `clone(value, known)` | A deep copy, without the values of `known`: see [below](#clone). |
 
 ### clone
 
-`clone(value)` copies a whole state at once, for an undo step or a snapshot of a game:
+`clone(value, known)` copies a whole state at once, for an undo step or a snapshot of a game:
 
 ```nox
 class Hero { var hp = 10; fun hit(self, n) { self.hp -= n; } }
@@ -47,6 +47,8 @@ print(world.hero.hp, before.hero.hp);  // 7 10
 ```
 
 Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again). What is held in two places is copied once and held in both, and a list that holds itself holds its copy. Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data. A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
+
+The values of the map `known`, if given, are not copied: the copy holds them as they are. They are what the program has anyway, such as its tables of static data (the kinds of monster a monster points at), which a copy should share, not freeze; [serial](#serial) writes them by name.
 
 ## Modules
 
@@ -167,8 +169,8 @@ A whole state as text and back, with what JSON loses kept: objects come back as 
 
 | Function | What it does |
 | --- | --- |
-| `encode(value, indent)` | The value as text; `indent` as in `json.encode`. |
-| `decode(text, classes)` | The value again. `classes` maps the name of every class the text holds objects of to the class. |
+| `encode(value, known, indent)` | The value as text; `indent` as in `json.encode`. |
+| `decode(text, known)` | The value again. |
 
 ```nox
 import serial;
@@ -176,13 +178,17 @@ import serial;
 class Hero { var hp = 10; var name; fun init(self, name) { self.name = name; } }
 var hero = Hero("Ada");
 var save = serial.encode([hero = hero, party = [hero]]);
-var back = serial.decode(save, [Hero = Hero]);
+var back = serial.decode(save);
 print(back.hero.name, back.party[0] == back.hero);  // Ada true
 ```
 
 The text is JSON: `{"serial":1,"root":...,"nodes":[...]}`. Every list, map, object and userdata is a node in `nodes`, written once, and `[n]` stands for node `n` where it is held: `["list", item...]`, `["map", key, value...]`, `["object", "Hero", field, value...]` or `["userdata", "tag", data]`. Numbers, strings, booleans and `nil` are written as they are, `inf`, `-inf` and `nan` as `{"number":"inf"}` and so on, and a class as `{"class":"Hero"}`. An object keeps a field that is `nil`.
 
-A userdata is written as what the `save` function of its type gives, which has to be plain data, and read back by its `load` function (see [embedding](embedding.md)). Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`; writing one is an error of kind `"serial"`. So is reading text that is not what `encode` writes, or naming a class `classes` does not have: `No class 'Rat' given`.
+A class is written by its path: its name if the script declared it, `module.Name` if a module did (`{"class":"zoo.animals.Rat"}` for `class Rat` in the module `zoo.animals`), so classes of two modules may share a name. Reading finds it again among the classes the program has declared, the last one declared at that path.
+
+`known` maps names to values the program has anyway, such as its tables of static data. Wherever the state holds one of them, the text holds its name, `{"known":"rat"}`, and reading gives back that very value, not a copy: a saved monster still points at the table of its kind, which may have changed since. Strings in `known` are left out (a string is written as itself). A class `known` names is used before a declared one of that path.
+
+A userdata is written as what the `save` function of its type gives, which has to be plain data, and read back by its `load` function (see [embedding](embedding.md)). Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`; writing one is an error of kind `"serial"`. So is reading text that is not what `encode` writes, a class no code declared (`No class 'Rat' declared`), or a name `known` does not have (`No known value 'rat' given`).
 
 ### debug
 

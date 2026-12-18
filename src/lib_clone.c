@@ -1,5 +1,7 @@
-/* clone(value): a deep copy, for snapshots of a whole program state (a
-   saved game, an undo step).
+/* clone(value, known): a deep copy, for snapshots of a whole program state
+   (a saved game, an undo step). The values of the map [known], if given,
+   are not copied but held as they are: what the program has anyway, its
+   tables of static data, say (serial writes them by name).
 
    Lists, plain maps and objects are copied; an object stays an object of
    its class. What is shared stays shared and a cycle stays a cycle: every
@@ -16,11 +18,11 @@
 
 #include "lib.h"
 
-// The VM stack holds, above the argument: [seen], a map from each original
+// The VM stack holds, above the arguments: [seen], a map from each original
 // container to its copy, which also keeps the copies from the collector;
 // and [work], a list of the originals whose copies are still empty.
-enum { CLONE_SEEN = 2,
-       CLONE_WORK = 3 };
+enum { CLONE_SEEN = 3,
+       CLONE_WORK = 4 };
 
 static ObjMap *seenMap(NoxVM *vm) {
     return AS_MAP(noxLibArgument(vm, CLONE_SEEN));
@@ -158,10 +160,37 @@ static bool fill(NoxVM *vm, Value original) {
     return true;
 }
 
+// Has every value of the known argument stand for itself.
+static bool keepKnown(NoxVM *vm) {
+    Value known = noxLibArgument(vm, 2);
+    if (IS_NIL(known)) {
+        return true;
+    }
+    if (!IS_MAP(known)) {
+        return nox_error(vm, "Known values must be a map"), false;
+    }
+    int position = 0;
+    Value key, value;
+    while (noxMapNext(AS_MAP(known), &position, &key, &value)) {
+        ObjMap *seen = seenMap(vm);
+        if (IS_OBJ(value)) {
+            if (seen->entryCount == seen->entryCapacity && !noxMapRoom(vm, seen)) {
+                return nox_error_kind(vm, "memory", "Out of memory"), false;
+            }
+            noxMapSet(vm, seen, value, value);
+        }
+    }
+    return true;
+}
+
 int noxLibClone(NoxVM *vm, int argc) {
-    nox_set_top(vm, 1);
+    (void)argc;
+    nox_set_top(vm, 2);
     nox_new_map(vm);   // CLONE_SEEN
     nox_new_list(vm);  // CLONE_WORK
+    if (!keepKnown(vm)) {
+        return 0;
+    }
     Value result;
     if (!copyOf(vm, noxLibArgument(vm, 1), &result)) {
         return 0;
