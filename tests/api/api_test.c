@@ -1452,7 +1452,11 @@ static bool checkLoader(NoxVM *vm, const char *name) {
         nox_push_string(vm,
                         "import math;\n"
                         "fun area(w, h) { return w * h; }\n"
-                        "return [area = area, tau = math.pi * 2];\n");
+                        "class Shape {\n"
+                        "  var x;\n"
+                        "  fun move(self, dx) { self.x += dx; }\n"
+                        "}\n"
+                        "return [area = area, tau = math.pi * 2, Shape = Shape];\n");
         return true;
     }
     if (strcmp(name, "a") == 0) {
@@ -1536,6 +1540,32 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
     CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
+    nox_free(vm);
+
+    // `self.name` in a method: a field or function of the class or of a
+    // class it inherits from, where the check knows them all.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "import shapes;\n"                                                  // 1
+                     "class Circle is shapes.Shape {\n"                                  // 2
+                     "  var r;\n"                                                        // 3
+                     "  fun init(self, r) { self.r = r; self.x = 0; self.rr = r; }\n"   // 4
+                     "  fun area(self) { return self->size() * self->round(); }\n"      // 5
+                     "  fun size(self) { var f = fun() { return self.no; }; return f(); }\n"  // 6
+                     "  fun zero() { var v = Circle(0); return v.qq; }\n"               // 7
+                     "}\n"                                                               // 8
+                     "class Ring is Circle {\n"                                          // 9
+                     "  fun inner(self) { return self.r - self.x - self.gone; }\n"       // 10
+                     "}\n"                                                               // 11
+                     "class Free is ([Circle][0]) {\n"                                   // 12
+                     "  fun f(self) { return self.anything; }\n"                         // 13
+                     "}\n"                                                               // 14
+                     "print(Circle(1)->area(), Ring(1)->inner(), Free(1)->f(), Circle.zero());\n"));
+    CHECK(strstr(errors, "[warning main:4] Circle has no field or method 'rr'.") != NULL);
+    CHECK(strstr(errors, "[warning main:5] Circle has no field or method 'round'.") != NULL);
+    CHECK(strstr(errors, "[warning main:10] Ring has no field or method 'gone'.") != NULL);
+    CHECK(strstr(errors, "'x'") == NULL && strstr(errors, "'no'") == NULL && strstr(errors, "'qq'") == NULL);
+    CHECK(strstr(errors, "'anything'") == NULL && strstr(errors, "'size'") == NULL);
     nox_free(vm);
 
     // An import of the top level is unused only if no script uses it.
