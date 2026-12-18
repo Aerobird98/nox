@@ -2053,7 +2053,7 @@ typedef struct {
 } HookCall;
 
 static void callHook(VM *vm, void *data) {
-    HookCall *call = data;
+    HookCall *call = (HookCall *)data;
     vm->hook(vm, call->event, call->line);
 }
 

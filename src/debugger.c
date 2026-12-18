@@ -90,9 +90,9 @@ typedef struct {
     char *out;
     size_t size;
     size_t length;
-} Text;
+} CutText;
 
-static void put(Text *text, const char *chars) {
+static void cutPut(CutText *text, const char *chars) {
     for (; *chars != '\0' && text->length + 1 < text->size; chars++) {
         text->out[text->length++] = *chars;
     }
@@ -101,7 +101,7 @@ static void put(Text *text, const char *chars) {
     }
 }
 
-static void putNumber(Text *text, int number) {
+static void cutPutNumber(CutText *text, int number) {
     char digits[16];
     int count = 0;
     unsigned value = number < 0 ? 0u - (unsigned)number : (unsigned)number;
@@ -113,31 +113,31 @@ static void putNumber(Text *text, int number) {
         digits[sizeof(digits) - 2 - count++] = '-';
     }
     digits[sizeof(digits) - 1] = '\0';
-    put(text, digits + sizeof(digits) - 1 - count);
+    cutPut(text, digits + sizeof(digits) - 1 - count);
 }
 
 // A running function in a line of text: "top level of MODULE, line N" or
 // "FUNCTION (MODULE:START), line N".
-static void describeFrame(Text *text, const NoxFrame *frame) {
+static void describeFrame(CutText *text, const NoxFrame *frame) {
     if (frame->start == 0) {
-        put(text, "top level of ");
-        put(text, frame->module);
+        cutPut(text, "top level of ");
+        cutPut(text, frame->module);
     } else {
-        put(text, frame->function);
-        put(text, " (");
-        put(text, frame->module);
-        put(text, ":");
-        putNumber(text, frame->start);
-        put(text, ")");
+        cutPut(text, frame->function);
+        cutPut(text, " (");
+        cutPut(text, frame->module);
+        cutPut(text, ":");
+        cutPutNumber(text, frame->start);
+        cutPut(text, ")");
     }
-    put(text, ", line ");
-    putNumber(text, frame->line);
-    put(text, "\n");
+    cutPut(text, ", line ");
+    cutPutNumber(text, frame->line);
+    cutPut(text, "\n");
 }
 
 size_t nox_where(NoxVM *vm, char *out, size_t size) {
-    Text text = {out, size, 0};
-    put(&text, "");
+    CutText text = {out, size, 0};
+    cutPut(&text, "");
     NoxFrame frame;
     for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
         describeFrame(&text, &frame);
@@ -147,7 +147,7 @@ size_t nox_where(NoxVM *vm, char *out, size_t size) {
 
 static void sayFrame(NoxVM *vm, int level, const NoxFrame *frame) {
     char chars[256];
-    Text text = {chars, sizeof(chars), 0};
+    CutText text = {chars, sizeof(chars), 0};
     describeFrame(&text, frame);
     say(vm, "#%d %s", level, chars);
 }
@@ -757,7 +757,7 @@ static void stop(NoxVM *vm, Debugger *debugger, const char *why) {
         return;
     }
     char chars[256];
-    Text text = {chars, sizeof(chars), 0};
+    CutText text = {chars, sizeof(chars), 0};
     describeFrame(&text, &frame);
     say(vm, "%s %s", why, chars);
     debugger->level = 0;
@@ -968,9 +968,9 @@ typedef struct {
     char *text;
     size_t length;
     size_t capacity;
-} Report;
+} ErrorReport;
 
-static void add(VM *vm, Report *report, const char *text, size_t length) {
+static void reportAdd(VM *vm, ErrorReport *report, const char *text, size_t length) {
     if (report->length + length + 1 > report->capacity) {
         size_t capacity = report->capacity < 256 ? 256 : report->capacity;
         while (report->length + length + 1 > capacity) {
@@ -984,13 +984,13 @@ static void add(VM *vm, Report *report, const char *text, size_t length) {
     report->text[report->length] = '\0';
 }
 
-static void addText(VM *vm, Report *report, const char *text) {
-    add(vm, report, text, strlen(text));
+static void reportText(VM *vm, ErrorReport *report, const char *text) {
+    reportAdd(vm, report, text, strlen(text));
 }
 
 // [text] as a JSON string, cut to [most] bytes (0: whole) without
 // splitting a UTF-8 sequence.
-static void addQuoted(VM *vm, Report *report, const char *text, size_t length, size_t most) {
+static void reportQuoted(VM *vm, ErrorReport *report, const char *text, size_t length, size_t most) {
     bool cut = most > 0 && length > most;
     if (cut) {
         length = most;
@@ -998,74 +998,74 @@ static void addQuoted(VM *vm, Report *report, const char *text, size_t length, s
             length--;
         }
     }
-    add(vm, report, "\"", 1);
+    reportAdd(vm, report, "\"", 1);
     for (size_t i = 0; i < length; i++) {
         unsigned char c = (unsigned char)text[i];
         char escaped[8];
         if (c == '"' || c == '\\') {
             escaped[0] = '\\';
             escaped[1] = (char)c;
-            add(vm, report, escaped, 2);
+            reportAdd(vm, report, escaped, 2);
         } else if (c < 0x20) {
             snprintf(escaped, sizeof(escaped), "\\u%04x", c);
-            addText(vm, report, escaped);
+            reportText(vm, report, escaped);
         } else {
-            add(vm, report, (const char *)&c, 1);
+            reportAdd(vm, report, (const char *)&c, 1);
         }
     }
     if (cut) {
-        addText(vm, report, "...");
+        reportText(vm, report, "...");
     }
-    add(vm, report, "\"", 1);
+    reportAdd(vm, report, "\"", 1);
 }
 
-static void addField(VM *vm, Report *report, const char *name) {
+static void reportField(VM *vm, ErrorReport *report, const char *name) {
     if (nox_get_field(vm, -1, name) == NOX_TYPE_NIL) {
-        addText(vm, report, "null");
+        reportText(vm, report, "null");
         nox_pop(vm, 1);
         return;
     }
     size_t length;
     const char *text = nox_stringify(vm, -1, &length);
-    addQuoted(vm, report, text, length, 0);
+    reportQuoted(vm, report, text, length, 0);
     nox_pop(vm, 2);
 }
 
 #define REPORT_VALUE_BYTES 200
 
 void noxWriteReport(VM *vm) {
-    Report report = {NULL, 0, 0};
-    addText(vm, &report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": ");
+    ErrorReport report = {NULL, 0, 0};
+    reportText(vm, &report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": ");
     nox_get_error(vm);
-    addField(vm, &report, "kind");
-    addText(vm, &report, ", \"message\": ");
-    addField(vm, &report, "message");
+    reportField(vm, &report, "kind");
+    reportText(vm, &report, ", \"message\": ");
+    reportField(vm, &report, "message");
     nox_pop(vm, 1);
-    addText(vm, &report, ", \"frames\": [");
+    reportText(vm, &report, ", \"frames\": [");
     NoxFrame frame;
     for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
         char line[32];
-        addText(vm, &report, level > 0 ? ", {\"function\": " : "{\"function\": ");
-        addQuoted(vm, &report, frame.function, strlen(frame.function), 0);
-        addText(vm, &report, ", \"module\": ");
-        addQuoted(vm, &report, frame.module, strlen(frame.module), 0);
+        reportText(vm, &report, level > 0 ? ", {\"function\": " : "{\"function\": ");
+        reportQuoted(vm, &report, frame.function, strlen(frame.function), 0);
+        reportText(vm, &report, ", \"module\": ");
+        reportQuoted(vm, &report, frame.module, strlen(frame.module), 0);
         snprintf(line, sizeof(line), ", \"line\": %d, \"locals\": {", frame.line);
-        addText(vm, &report, line);
+        reportText(vm, &report, line);
         const char *name;
         for (int index = 0; (name = nox_get_local(vm, level, index)) != NULL; index++) {
             size_t length;
             const char *value = nox_stringify(vm, -1, &length);
             if (index > 0) {
-                addText(vm, &report, ", ");
+                reportText(vm, &report, ", ");
             }
-            addQuoted(vm, &report, name, strlen(name), 0);
-            addText(vm, &report, ": ");
-            addQuoted(vm, &report, value, length, REPORT_VALUE_BYTES);
+            reportQuoted(vm, &report, name, strlen(name), 0);
+            reportText(vm, &report, ": ");
+            reportQuoted(vm, &report, value, length, REPORT_VALUE_BYTES);
             nox_pop(vm, 2);
         }
-        addText(vm, &report, "}}");
+        reportText(vm, &report, "}}");
     }
-    addText(vm, &report, "]}");
+    reportText(vm, &report, "]}");
     noxFreeReport(vm);
     vm->report = report.text;
 }

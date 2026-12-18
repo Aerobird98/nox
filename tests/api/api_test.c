@@ -2392,16 +2392,16 @@ static void testErrorReport(void) {
                    "  var list = [1, \"a\\\"b\\n\"];\n"
                    "  return n + nil;\n"
                    "}\n"
-                   "f(4, \"\u00e9\");") == NOX_RUNTIME_ERROR);
+                   "f(4, \"\xc3\xa9\");") == NOX_RUNTIME_ERROR);
     const char *report = nox_error_report(vm);
     CHECK(report != NULL && strncmp(report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": \"type\", ", 30) == 0);
     CHECK(report != NULL && strstr(report, "\"frames\": [{\"function\": \"f\", \"module\": \"r\", \"line\": 3, "
-                                           "\"locals\": {\"n\": \"4\", \"text\": \"\u00e9\", "
+                                           "\"locals\": {\"n\": \"4\", \"text\": \"\xc3\xa9\", "
                                            "\"list\": \"[1, \\\"a\\\\\\\"b\\\\n\\\"]\"}}, "
                                            "{\"function\": \"r\", \"module\": \"r\", \"line\": 5, \"locals\": {}}]}") != NULL);
 
     // Long values are cut, not inside a UTF-8 sequence.
-    CHECK(nox_eval(vm, "s", "fun f() {\n  var s = \"\";\n  for i in range(150) {\n    s = s .. \"\u00e9\";\n  }\n  return s + 1;\n}\nf();") ==
+    CHECK(nox_eval(vm, "s", "fun f() {\n  var s = \"\";\n  for i in range(150) {\n    s = s .. \"\xc3\xa9\";\n  }\n  return s + 1;\n}\nf();") ==
           NOX_RUNTIME_ERROR);
     report = nox_error_report(vm);
     const char *value = report != NULL ? strstr(report, "\"s\": \"") : NULL;

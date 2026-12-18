@@ -195,7 +195,7 @@ heal (game:10), line 12
 top level of main, line 3
 ```
 
-That is where to start a bug report: with `nox -R` the script shrinks to what still crashes. An application does the same from its own crash handler with `nox_where`.
+That is where to start a bug report: with `nox -R` the script shrinks to what still crashes. An application does the same from its own crash handler with `nox_where`. To learn what went wrong in C, run the script with `nox` built with AddressSanitizer and UndefinedBehaviorSanitizer: `make sanitize` builds it (and tests it), and every run of the CI keeps one for Linux as the artifact `nox-asan-ubsan-linux`. It names where memory was misused and how, with the C stack.
 
 ### The smallest script that fails
 
