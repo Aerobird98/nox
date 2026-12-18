@@ -27,6 +27,18 @@
 #include <stdint.h>
 #include <string.h>
 
+// These functions give the same bits everywhere only if every multiply and
+// add rounds on its own: a compiler that fuses them (FMA, on by default in
+// GCC's C++ and GNU modes on such machines) changes the last bits. The file
+// says so itself, as an application may build it with its own flags.
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#elif defined(__GNUC__)
+#pragma GCC optimize("fp-contract=off")
+#elif defined(_MSC_VER)
+#pragma fp_contract(off)
+#endif
+
 // The bits of a double, and back.
 static uint64_t bitsOf(double x) {
     uint64_t bits;

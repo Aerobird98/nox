@@ -7,7 +7,7 @@ the version adds its line here.
 
 ## 0.101.0 (2026-12-18)
 
-- `**` and `math.exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos` and `atan` no longer call the C library, whose results differ between systems in the last bit: Nox has its own (`src/fmath.c`, after musl and fdlibm), so a program gives the same numbers on Linux, Windows, macOS and Android. The library and the `nox` program are built with `-ffp-contract=off`, so the compiler fuses no multiply and add. `sin`, `cos` and `atan` got a little faster, `exp` and `log` a little slower, and `**` costs about 30 ns instead of 12.
+- `**` and `math.exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos` and `atan` no longer call the C library, whose results differ between systems in the last bit: Nox has its own (`src/fmath.c`, after musl and fdlibm), so a program gives the same numbers on Linux, Windows, macOS and Android. `src/fmath.c` tells the compiler itself to fuse no multiply and add (which some processors offer), whatever flags an application builds it with. `sin`, `cos` and `atan` got a little faster, `exp` and `log` a little slower, and `**` costs about 30 ns instead of 12.
 
 ## 0.100.0 (2026-12-18)
 
