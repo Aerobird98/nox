@@ -1,7 +1,8 @@
 /* The functions of numbers whose results C's library leaves to each
-   system, worked out here the same on all (see fmath.h). Ported from
-   Rust's libm 0.2.11 (MIT), itself a port of musl (MIT), whose functions
-   come from FreeBSD's msun and Sun's fdlibm:
+   system, worked out here the same on all (see fmath.h). The
+   trigonometry is ported from Rust's libm 0.2.11 (MIT), itself a port of
+   musl (MIT), whose functions come from FreeBSD's msun and Sun's fdlibm;
+   e^x, log and x^y are musl's, from Arm's optimized routines (below):
 
    ====================================================
    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -55,10 +56,6 @@ static double fromBits(uint64_t bits) {
 static uint32_t highWord(double x) { return (uint32_t)(bitsOf(x) >> 32); }
 static uint32_t lowWord(double x) { return (uint32_t)bitsOf(x); }
 
-static double withHighWord(double x, uint32_t high) {
-    return fromBits((bitsOf(x) & 0xffffffffu) | ((uint64_t)high << 32));
-}
-
 static double withLowWord(double x, uint32_t low) {
     return fromBits((bitsOf(x) & 0xffffffff00000000u) | low);
 }
@@ -68,9 +65,11 @@ static double withLowWord(double x, uint32_t low) {
 #define TWO_1023 8.98846567431158e+307
 #define TWO_M969 2.004168360008973e-292
 #define TWO_24 16777216.0
+#define TWO_52 4503599627370496.0
+#define TWO_1009 5.486124068793689e+303
+#define TWO_M1022 2.2250738585072014e-308
 #define TWO_M24 5.960464477539063e-08
 #define TWO_M120 7.52316384526264e-37
-#define TWO_54 1.8014398509481984e+16
 
 // The quiet NaN that an invalid operation gives, the same on every system
 // (dividing zero by zero gives one of another sign on x86 than on ARM).
@@ -629,276 +628,483 @@ double noxAtan2(double y, double x) {
 }
 
 // ---------------------------------------------------------------------
-// e^x.
+// e^x, the natural logarithm and x^y: Arm's optimized routines (Copyright
+// (c) 2018, Arm Limited, MIT), as musl has them, in their form without
+// fused multiply-add. A table of 128 rows each: the logarithm and the
+// exponential of x^y serve log and e^x too.
+
+static const double LOG_LN2_HI = 0.6931471805598903, LOG_LN2_LO = 5.497923018708371e-14;
+static const double LOG_POLY[] = {-0.5, -0.6666666666666679, 0.5000000000000007, 0.7999999995323976, -0.6666666663487739, -1.142909628459501, 1.0000415263675542};
+static const struct { double invc, logc, logctail; } LOG_TABLE[] = {
+    {1.4140625, -0.3464667673462145, 5.929407345889625e-15},
+    {1.40625, -0.34092658697056777, -2.544157440035963e-14},
+    {1.3984375, -0.3353555419211034, -3.443525940775045e-14},
+    {1.390625, -0.3297532863724655, -2.500123826022799e-15},
+    {1.3828125, -0.32411946865420305, -8.929337133850617e-15},
+    {1.375, -0.31845373111855224, 1.7625431312172662e-14},
+    {1.3671875, -0.31275571000389846, 1.5688303180062087e-15},
+    {1.359375, -0.3070250352949415, 2.9655274673691784e-14},
+    {1.3515625, -0.3012613305781997, 3.7923164802093147e-14},
+    {1.34375, -0.2954642128938758, 3.993416384387844e-14},
+    {1.3359375, -0.28963329258306203, 1.9352855826489123e-14},
+    {1.3359375, -0.28963329258306203, 1.9352855826489123e-14},
+    {1.328125, -0.28376817313062475, -1.9852665484979036e-14},
+    {1.3203125, -0.27786845100342816, -2.814323765595281e-14},
+    {1.3125, -0.2719337154836694, 2.7643769993528702e-14},
+    {1.3046875, -0.2659635484970977, -4.025092402293806e-14},
+    {1.296875, -0.25995752443691345, -1.2621729398885316e-14},
+    {1.2890625, -0.25391520998095984, -3.600176732637335e-15},
+    {1.2890625, -0.25391520998095984, -3.600176732637335e-15},
+    {1.28125, -0.2478361639045943, 1.3029797173308663e-14},
+    {1.2734375, -0.2417199368871934, 4.8230289429940886e-14},
+    {1.265625, -0.23556607131274632, -2.0592242769647135e-14},
+    {1.2578125, -0.22937410106487732, 3.149265065191484e-14},
+    {1.25, -0.22314355131425145, 4.169796584527195e-14},
+    {1.25, -0.22314355131425145, 4.169796584527195e-14},
+    {1.2421875, -0.21687393830063684, 2.2477465222466186e-14},
+    {1.234375, -0.21056476910735, 3.6507188831790577e-16},
+    {1.2265625, -0.2042155414286526, -3.827767260205414e-14},
+    {1.2265625, -0.2042155414286526, -3.827767260205414e-14},
+    {1.21875, -0.19782574332987224, -4.7641388950792196e-14},
+    {1.2109375, -0.19139485299967873, 4.9278276214647115e-14},
+    {1.203125, -0.18492233849406148, 4.9485167661250996e-14},
+    {1.203125, -0.18492233849406148, 4.9485167661250996e-14},
+    {1.1953125, -0.1784076574728033, -1.5003333854266542e-14},
+    {1.1875, -0.17185025692663203, -2.7194441649495324e-14},
+    {1.1875, -0.17185025692663203, -2.7194441649495324e-14},
+    {1.1796875, -0.1652495728952772, -2.99659267292569e-14},
+    {1.171875, -0.15860503017665906, 2.0472357800461955e-14},
+    {1.171875, -0.15860503017665906, 2.0472357800461955e-14},
+    {1.1640625, -0.15191604202584585, 3.879296723063646e-15},
+    {1.15625, -0.1451820098444614, -3.6506824353335045e-14},
+    {1.1484375, -0.13840232285906495, -5.4183331379008994e-14},
+    {1.1484375, -0.13840232285906495, -5.4183331379008994e-14},
+    {1.140625, -0.131576357788731, 1.1729485484531301e-14},
+    {1.140625, -0.131576357788731, 1.1729485484531301e-14},
+    {1.1328125, -0.12470347850091912, -3.811763084710266e-14},
+    {1.125, -0.11778303565643, 4.654729747598445e-14},
+    {1.125, -0.11778303565643, 4.654729747598445e-14},
+    {1.1171875, -0.11081436634026431, -2.5799991283069902e-14},
+    {1.109375, -0.10379679368168127, 3.7700471749674615e-14},
+    {1.109375, -0.10379679368168127, 3.7700471749674615e-14},
+    {1.1015625, -0.09672962645856842, 1.7306161136093256e-14},
+    {1.1015625, -0.09672962645856842, 1.7306161136093256e-14},
+    {1.09375, -0.089612158689647, -4.012913552726574e-14},
+    {1.0859375, -0.08244366921110213, 2.7541708360737882e-14},
+    {1.0859375, -0.08244366921110213, 2.7541708360737882e-14},
+    {1.078125, -0.07522342123763792, 5.0396178134370583e-14},
+    {1.078125, -0.07522342123763792, 5.0396178134370583e-14},
+    {1.0703125, -0.06795066190852594, 1.8195060030168815e-14},
+    {1.0625, -0.06062462181648698, 5.213620639136504e-14},
+    {1.0625, -0.06062462181648698, 5.213620639136504e-14},
+    {1.0546875, -0.053244514518837605, 2.532168943117445e-14},
+    {1.0546875, -0.053244514518837605, 2.532168943117445e-14},
+    {1.046875, -0.045809536031242715, -5.148849572685811e-14},
+    {1.046875, -0.045809536031242715, -5.148849572685811e-14},
+    {1.0390625, -0.038318864302141264, 4.6652946995830086e-15},
+    {1.0390625, -0.038318864302141264, 4.6652946995830086e-15},
+    {1.03125, -0.03077165866670839, -4.529814257790929e-14},
+    {1.03125, -0.03077165866670839, -4.529814257790929e-14},
+    {1.0234375, -0.023167059281490765, -4.361324067851568e-14},
+    {1.015625, -0.015504186535963527, -1.7274567499706107e-15},
+    {1.015625, -0.015504186535963527, -1.7274567499706107e-15},
+    {1.0078125, -0.0077821404420319595, -2.298941004620351e-14},
+    {1.0078125, -0.0077821404420319595, -2.298941004620351e-14},
+    {1.0, 0.0, 0.0},
+    {1.0, 0.0, 0.0},
+    {0.9921875, 0.007843177461040796, -1.4902732911301337e-14},
+    {0.984375, 0.01574835696817445, -3.527980389655325e-14},
+    {0.9765625, 0.023716526617363343, -4.730054772033249e-14},
+    {0.96875, 0.03174869831457272, 7.580310369375161e-15},
+    {0.9609375, 0.039845908547249564, -4.9893776716773285e-14},
+    {0.953125, 0.048009219186383234, -2.262629393030674e-14},
+    {0.9453125, 0.056239718322899535, -2.345674491018699e-14},
+    {0.94140625, 0.06038051098892083, -1.3352588834854848e-14},
+    {0.93359375, 0.06871389254808946, -3.765296820388875e-14},
+    {0.92578125, 0.07711730334438016, 5.1128335719851986e-14},
+    {0.91796875, 0.08559193033545398, -5.046674438470119e-14},
+    {0.9140625, 0.08985632912185793, 3.1218748807418837e-15},
+    {0.90625, 0.09844007281321865, 3.3871241029241416e-14},
+    {0.8984375, 0.10709813555638448, -1.7376727386423858e-14},
+    {0.89453125, 0.11145544092528326, 3.957125899799804e-14},
+    {0.88671875, 0.12022742699821265, -5.2849453521890294e-14},
+    {0.8828125, 0.12464244520731427, -3.767012502308738e-14},
+    {0.875, 0.13353139262449076, 3.1859736349078334e-14},
+    {0.87109375, 0.13800567301939282, 5.0900642926060466e-14},
+    {0.86328125, 0.14701474296180095, 8.710783796122478e-15},
+    {0.859375, 0.15154989812720032, 6.157896229122976e-16},
+    {0.8515625, 0.16068238169043525, 3.821577743916796e-14},
+    {0.84765625, 0.16528009093906348, 3.9440046718453496e-14},
+    {0.83984375, 0.17453941635187675, 2.2924522154618074e-14},
+    {0.8359375, 0.17920142945774842, -3.742530094732263e-14},
+    {0.83203125, 0.18388527877016259, -2.5223102140407338e-14},
+    {0.82421875, 0.1933193110035063, -1.0320443688698849e-14},
+    {0.8203125, 0.19806991376208316, 1.0634128304268335e-14},
+    {0.8125, 0.20763936477828793, -4.3425422595242564e-14},
+    {0.80859375, 0.21245865121420593, -1.2527395755711364e-14},
+    {0.8046875, 0.21730127569003344, -5.204008743405884e-14},
+    {0.80078125, 0.22216746534115828, -3.979844515951702e-15},
+    {0.79296875, 0.2319714654378231, -4.7955860343296286e-14},
+    {0.7890625, 0.2369097470783572, 5.015686013791602e-16},
+    {0.78515625, 0.24187253642048745, -7.252318953240293e-16},
+    {0.78125, 0.2468600779315011, 2.4688324156011588e-14},
+    {0.7734375, 0.2569104137850218, 5.465121253624792e-15},
+    {0.76953125, 0.26197371574153294, 4.102651071698446e-14},
+    {0.765625, 0.2670627852490952, -4.996736502345936e-14},
+    {0.76171875, 0.27217788591576664, 4.903580708156347e-14},
+    {0.7578125, 0.27731928541618345, 5.089628039500759e-14},
+    {0.75390625, 0.28248725557466514, 1.1782016386565151e-14},
+    {0.74609375, 0.29290401643288533, 4.727452940514406e-14},
+    {0.7421875, 0.29815337231912054, -4.4204083338755686e-14},
+    {0.73828125, 0.3034304294199046, 1.548345993498083e-14},
+    {0.734375, 0.30873548164959175, 2.1522127491642888e-14},
+    {0.73046875, 0.3140688276249648, 1.1054030169005386e-14},
+    {0.7265625, 0.31943077076641657, -5.534326352070679e-14},
+    {0.72265625, 0.3248216194012912, -5.351646604259541e-14},
+    {0.71875, 0.33024168687052224, 5.4612144489920215e-14},
+    {0.71484375, 0.3356912916381134, 2.8136969901227338e-14},
+    {0.7109375, 0.3411707574027787, -1.156568624616423e-14},
+};
+static const double EXP_INV_LN2_N = 184.6649652337873, EXP_SHIFT = 6755399441055744.0, EXP_NEG_LN2_HI_N = -0.005415212348111709, EXP_NEG_LN2_LO_N = -1.2864023111638346e-14;
+static const double EXP_POLY[] = {0.49999999999996786, 0.16666666666665886, 0.0416666808410674, 0.008333335853059549};
+static const uint64_t EXP_TABLE[] = {
+    0x0000000000000000u, 0x3ff0000000000000u,
+    0x3c9b3b4f1a88bf6eu, 0x3feff63da9fb3335u,
+    0xbc7160139cd8dc5du, 0x3fefec9a3e778061u,
+    0xbc905e7a108766d1u, 0x3fefe315e86e7f85u,
+    0x3c8cd2523567f613u, 0x3fefd9b0d3158574u,
+    0xbc8bce8023f98efau, 0x3fefd06b29ddf6deu,
+    0x3c60f74e61e6c861u, 0x3fefc74518759bc8u,
+    0x3c90a3e45b33d399u, 0x3fefbe3ecac6f383u,
+    0x3c979aa65d837b6du, 0x3fefb5586cf9890fu,
+    0x3c8eb51a92fdeffcu, 0x3fefac922b7247f7u,
+    0x3c3ebe3d702f9cd1u, 0x3fefa3ec32d3d1a2u,
+    0xbc6a033489906e0bu, 0x3fef9b66affed31bu,
+    0xbc9556522a2fbd0eu, 0x3fef9301d0125b51u,
+    0xbc5080ef8c4eea55u, 0x3fef8abdc06c31ccu,
+    0xbc91c923b9d5f416u, 0x3fef829aaea92de0u,
+    0x3c80d3e3e95c55afu, 0x3fef7a98c8a58e51u,
+    0xbc801b15eaa59348u, 0x3fef72b83c7d517bu,
+    0xbc8f1ff055de323du, 0x3fef6af9388c8deau,
+    0x3c8b898c3f1353bfu, 0x3fef635beb6fcb75u,
+    0xbc96d99c7611eb26u, 0x3fef5be084045cd4u,
+    0x3c9aecf73e3a2f60u, 0x3fef54873168b9aau,
+    0xbc8fe782cb86389du, 0x3fef4d5022fcd91du,
+    0x3c8a6f4144a6c38du, 0x3fef463b88628cd6u,
+    0x3c807a05b0e4047du, 0x3fef3f49917ddc96u,
+    0x3c968efde3a8a894u, 0x3fef387a6e756238u,
+    0x3c875e18f274487du, 0x3fef31ce4fb2a63fu,
+    0x3c80472b981fe7f2u, 0x3fef2b4565e27cddu,
+    0xbc96b87b3f71085eu, 0x3fef24dfe1f56381u,
+    0x3c82f7e16d09ab31u, 0x3fef1e9df51fdee1u,
+    0xbc3d219b1a6fbffau, 0x3fef187fd0dad990u,
+    0x3c8b3782720c0ab4u, 0x3fef1285a6e4030bu,
+    0x3c6e149289cecb8fu, 0x3fef0cafa93e2f56u,
+    0x3c834d754db0abb6u, 0x3fef06fe0a31b715u,
+    0x3c864201e2ac744cu, 0x3fef0170fc4cd831u,
+    0x3c8fdd395dd3f84au, 0x3feefc08b26416ffu,
+    0xbc86a3803b8e5b04u, 0x3feef6c55f929ff1u,
+    0xbc924aedcc4b5068u, 0x3feef1a7373aa9cbu,
+    0xbc9907f81b512d8eu, 0x3feeecae6d05d866u,
+    0xbc71d1e83e9436d2u, 0x3feee7db34e59ff7u,
+    0xbc991919b3ce1b15u, 0x3feee32dc313a8e5u,
+    0x3c859f48a72a4c6du, 0x3feedea64c123422u,
+    0xbc9312607a28698au, 0x3feeda4504ac801cu,
+    0xbc58a78f4817895bu, 0x3feed60a21f72e2au,
+    0xbc7c2c9b67499a1bu, 0x3feed1f5d950a897u,
+    0x3c4363ed60c2ac11u, 0x3feece086061892du,
+    0x3c9666093b0664efu, 0x3feeca41ed1d0057u,
+    0x3c6ecce1daa10379u, 0x3feec6a2b5c13cd0u,
+    0x3c93ff8e3f0f1230u, 0x3feec32af0d7d3deu,
+    0x3c7690cebb7aafb0u, 0x3feebfdad5362a27u,
+    0x3c931dbdeb54e077u, 0x3feebcb299fddd0du,
+    0xbc8f94340071a38eu, 0x3feeb9b2769d2ca7u,
+    0xbc87deccdc93a349u, 0x3feeb6daa2cf6642u,
+    0xbc78dec6bd0f385fu, 0x3feeb42b569d4f82u,
+    0xbc861246ec7b5cf6u, 0x3feeb1a4ca5d920fu,
+    0x3c93350518fdd78eu, 0x3feeaf4736b527dau,
+    0x3c7b98b72f8a9b05u, 0x3feead12d497c7fdu,
+    0x3c9063e1e21c5409u, 0x3feeab07dd485429u,
+    0x3c34c7855019c6eau, 0x3feea9268a5946b7u,
+    0x3c9432e62b64c035u, 0x3feea76f15ad2148u,
+    0xbc8ce44a6199769fu, 0x3feea5e1b976dc09u,
+    0xbc8c33c53bef4da8u, 0x3feea47eb03a5585u,
+    0xbc845378892be9aeu, 0x3feea34634ccc320u,
+    0xbc93cedd78565858u, 0x3feea23882552225u,
+    0x3c5710aa807e1964u, 0x3feea155d44ca973u,
+    0xbc93b3efbf5e2228u, 0x3feea09e667f3bcdu,
+    0xbc6a12ad8734b982u, 0x3feea012750bdabfu,
+    0xbc6367efb86da9eeu, 0x3fee9fb23c651a2fu,
+    0xbc80dc3d54e08851u, 0x3fee9f7df9519484u,
+    0xbc781f647e5a3ecfu, 0x3fee9f75e8ec5f74u,
+    0xbc86ee4ac08b7db0u, 0x3fee9f9a48a58174u,
+    0xbc8619321e55e68au, 0x3fee9feb564267c9u,
+    0x3c909ccb5e09d4d3u, 0x3feea0694fde5d3fu,
+    0xbc7b32dcb94da51du, 0x3feea11473eb0187u,
+    0x3c94ecfd5467c06bu, 0x3feea1ed0130c132u,
+    0x3c65ebe1abd66c55u, 0x3feea2f336cf4e62u,
+    0xbc88a1c52fb3cf42u, 0x3feea427543e1a12u,
+    0xbc9369b6f13b3734u, 0x3feea589994cce13u,
+    0xbc805e843a19ff1eu, 0x3feea71a4623c7adu,
+    0xbc94d450d872576eu, 0x3feea8d99b4492edu,
+    0x3c90ad675b0e8a00u, 0x3feeaac7d98a6699u,
+    0x3c8db72fc1f0eab4u, 0x3feeace5422aa0dbu,
+    0xbc65b6609cc5e7ffu, 0x3feeaf3216b5448cu,
+    0x3c7bf68359f35f44u, 0x3feeb1ae99157736u,
+    0xbc93091fa71e3d83u, 0x3feeb45b0b91ffc6u,
+    0xbc5da9b88b6c1e29u, 0x3feeb737b0cdc5e5u,
+    0xbc6c23f97c90b959u, 0x3feeba44cbc8520fu,
+    0xbc92434322f4f9aau, 0x3feebd829fde4e50u,
+    0xbc85ca6cd7668e4bu, 0x3feec0f170ca07bau,
+    0x3c71affc2b91ce27u, 0x3feec49182a3f090u,
+    0x3c6dd235e10a73bbu, 0x3feec86319e32323u,
+    0xbc87c50422622263u, 0x3feecc667b5de565u,
+    0x3c8b1c86e3e231d5u, 0x3feed09bec4a2d33u,
+    0xbc91bbd1d3bcbb15u, 0x3feed503b23e255du,
+    0x3c90cc319cee31d2u, 0x3feed99e1330b358u,
+    0x3c8469846e735ab3u, 0x3feede6b5579fdbfu,
+    0xbc82dfcd978e9db4u, 0x3feee36bbfd3f37au,
+    0x3c8c1a7792cb3387u, 0x3feee89f995ad3adu,
+    0xbc907b8f4ad1d9fau, 0x3feeee07298db666u,
+    0xbc55c3d956dcaebau, 0x3feef3a2b84f15fbu,
+    0xbc90a40e3da6f640u, 0x3feef9728de5593au,
+    0xbc68d6f438ad9334u, 0x3feeff76f2fb5e47u,
+    0xbc91eee26b588a35u, 0x3fef05b030a1064au,
+    0x3c74ffd70a5fddcdu, 0x3fef0c1e904bc1d2u,
+    0xbc91bdfbfa9298acu, 0x3fef12c25bd71e09u,
+    0x3c736eae30af0cb3u, 0x3fef199bdd85529cu,
+    0x3c8ee3325c9ffd94u, 0x3fef20ab5fffd07au,
+    0x3c84e08fd10959acu, 0x3fef27f12e57d14bu,
+    0x3c63cdaf384e1a67u, 0x3fef2f6d9406e7b5u,
+    0x3c676b2c6c921968u, 0x3fef3720dcef9069u,
+    0xbc808a1883ccb5d2u, 0x3fef3f0b555dc3fau,
+    0xbc8fad5d3ffffa6fu, 0x3fef472d4a07897cu,
+    0xbc900dae3875a949u, 0x3fef4f87080d89f2u,
+    0x3c74a385a63d07a7u, 0x3fef5818dcfba487u,
+    0xbc82919e2040220fu, 0x3fef60e316c98398u,
+    0x3c8e5a50d5c192acu, 0x3fef69e603db3285u,
+    0x3c843a59ac016b4bu, 0x3fef7321f301b460u,
+    0xbc82d52107b43e1fu, 0x3fef7c97337b9b5fu,
+    0xbc892ab93b470dc9u, 0x3fef864614f5a129u,
+    0x3c74b604603a88d3u, 0x3fef902ee78b3ff6u,
+    0x3c83c5ec519d7271u, 0x3fef9a51fbc74c83u,
+    0xbc8ff7128fd391f0u, 0x3fefa4afa2a490dau,
+    0xbc8dae98e223747du, 0x3fefaf482d8e67f1u,
+    0x3c8ec3bc41aa2008u, 0x3fefba1bee615a27u,
+    0x3c842b94c3a9eb32u, 0x3fefc52b376bba97u,
+    0x3c8a64a931d185eeu, 0x3fefd0765b6e4540u,
+    0xbc8e37bae43be3edu, 0x3fefdbfdad9cbe14u,
+    0x3c77893b4d91cd9du, 0x3fefe7c1819e90d8u,
+    0x3c5305c14160cc89u, 0x3feff3c22b8f71f1u,
+};
+
+
+// The sign and exponent bits of x.
+static uint32_t top12(double x) {
+    return (uint32_t)(bitsOf(x) >> 52);
+}
+
+// The results too large or too small for a double, of the given sign.
+static double overflowOf(uint32_t negative) {
+    return fromBits(negative ? 0xfff0000000000000u : 0x7ff0000000000000u);
+}
+
+static double underflowOf(uint32_t negative) {
+    return fromBits(negative ? 0x8000000000000000u : 0);
+}
+
+// log(x) as its rounded result plus *tail, about 15 bits more. ix is the
+// bits of x, a subnormal x normalized with the sign bit for its exponent.
+static double logInline(uint64_t ix, double *tail) {
+    // x = 2^k z, z in [OFF, 2 OFF) split into 128 ranges around a c each:
+    // log(x) = k ln2 + log(c) + log1p(z/c - 1).
+    uint64_t tmp = ix - 0x3fe6955500000000u;
+    int i = (int)((tmp >> 45) % 128);
+    int k = (int)((int64_t)tmp >> 52);  // An arithmetic shift.
+    uint64_t iz = ix - (tmp & ((uint64_t)0xfff << 52));
+    double z = fromBits(iz), kd = (double)k;
+    double invc = LOG_TABLE[i].invc, logc = LOG_TABLE[i].logc, logctail = LOG_TABLE[i].logctail;
+
+    // z split so that rhi, rlo and rhi * rhi are exact and |rlo| <= |r|.
+    double zhi = fromBits((iz + ((uint64_t)1 << 31)) & ~(uint64_t)0xffffffffu);
+    double zlo = z - zhi;
+    double rhi = zhi * invc - 1.0;
+    double rlo = zlo * invc;
+    double r = rhi + rlo;
+
+    // k ln2 + log(c) + r.
+    double t1 = kd * LOG_LN2_HI + logc;
+    double t2 = t1 + r;
+    double lo1 = kd * LOG_LN2_LO + logctail;
+    double lo2 = t1 - t2 + r;
+
+    // + A[0] r^2, A[0] = -0.5.
+    double ar = LOG_POLY[0] * r;
+    double ar2 = r * ar;
+    double ar3 = r * ar2;
+    double arhi = LOG_POLY[0] * rhi;
+    double arhi2 = rhi * arhi;
+    double hi = t2 + arhi2;
+    double lo3 = rlo * (ar + arhi);
+    double lo4 = t2 - hi + arhi2;
+
+    // log1p(r) - r - A[0] r^2.
+    const double *a = LOG_POLY;
+    double p = ar3 * (a[1] + r * a[2] + ar2 * (a[3] + r * a[4] + ar2 * (a[5] + r * a[6])));
+    double lo = lo1 + lo2 + lo3 + lo4 + p;
+    double y = hi + lo;
+    *tail = hi - y + lo;
+    return y;
+}
+
+// scale (1 + tmp) for a result that may over- or underflow; sbits are the
+// bits of scale, its exponent maybe overflown into the sign bit, ki the k
+// of the reduction (positive: may overflow).
+static double expSpecial(double tmp, uint64_t sbits, uint64_t ki) {
+    if ((ki & 0x80000000u) == 0) {
+        // k > 0: the exponent of scale may have overflown by <= 460.
+        sbits -= (uint64_t)1009 << 52;
+        double scale = fromBits(sbits);
+        return TWO_1009 * (scale + scale * tmp);
+    }
+    // k < 0: care in the subnormal range.
+    sbits += (uint64_t)1022 << 52;
+    double scale = fromBits(sbits);  // Signed.
+    double y = scale + scale * tmp;
+    if (fabs(y) < 1.0) {
+        // Round y to its precision before scaling it into the subnormal
+        // range, so that it does not round twice.
+        double one = y < 0.0 ? -1.0 : 1.0;
+        double lo = scale - y + scale * tmp;
+        double hi = one + y;
+        lo = one - hi + y + lo;
+        y = (hi + lo) - one;
+        if (y == 0.0) y = fromBits(sbits & 0x8000000000000000u);  // The sign of 0.
+    }
+    return TWO_M1022 * y;
+}
+
+// sign e^(x + xtail), |xtail| < 2^-15 and |xtail| <= |x|; the sign is -1 if
+// negative is 1.
+static double expInline(double x, double xtail, uint32_t negative) {
+    uint32_t abstop = top12(x) & 0x7ff;
+    if (abstop - 0x3c9 >= 0x408 - 0x3c9) {  // |x| < 2^-54 or >= 512
+        if (abstop - 0x3c9 >= 0x80000000u) {  // Tiny: e^x = 1 + x.
+            double one = 1.0 + x;
+            return negative ? -one : one;
+        }
+        if (abstop >= 0x409) {  // |x| >= 1024 (infinity and NaN are not here)
+            return bitsOf(x) >> 63 ? underflowOf(negative) : overflowOf(negative);
+        }
+        abstop = 0;  // A large x, below.
+    }
+
+    // e^x = 2^(k/128) e^r, x = k ln2/128 + r, r in [-ln2/256, ln2/256].
+    double kd = EXP_INV_LN2_N * x + EXP_SHIFT;
+    uint64_t ki = bitsOf(kd);
+    kd -= EXP_SHIFT;
+    double r = x + kd * EXP_NEG_LN2_HI_N + kd * EXP_NEG_LN2_LO_N;
+    r += xtail;
+    // 2^(k/128) ~ scale (1 + tail).
+    uint64_t idx = 2 * (ki % 128);
+    uint64_t top = (ki + ((uint64_t)negative << 18)) << 45;
+    double tail = fromBits(EXP_TABLE[idx]);
+    uint64_t sbits = EXP_TABLE[idx + 1] + top;  // Scale while -1023*128 < k < 1024*128.
+    // e^x ~ scale + scale (tail + e^r - 1).
+    double r2 = r * r;
+    const double *c = EXP_POLY;
+    double tmp = tail + r + r2 * (c[0] + r * c[1]) + r2 * r2 * (c[2] + r * c[3]);
+    if (abstop == 0) return expSpecial(tmp, sbits, ki);
+    double scale = fromBits(sbits);
+    return scale + scale * tmp;
+}
 
 double noxExp(double x) {
-    static const double HALF[] = {0.5, -0.5};
-    static const double LN2HI = 6.93147180369123816490e-01, LN2LO = 1.90821492927058770002e-10,
-                        INVLN2 = 1.44269504088896338700e+00, P1 = 1.66666666666666019037e-01,
-                        P2 = -2.77777777770155933842e-03, P3 = 6.61375632143793436117e-05,
-                        P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08;
-    uint32_t hx = highWord(x);
-    int sign = (int)(hx >> 31);
-    hx &= 0x7fffffff;
-    if (hx >= 0x4086232b) {  // |x| >= 708.39..., or NaN.
-        if (x != x) return x;
-        if (x > 709.782712893383973096) return x * TWO_1023;  // Overflow.
-        if (x < -745.13321910194110842) return 0.0;           // Underflow.
+    if ((top12(x) & 0x7ff) == 0x7ff) {  // Infinity or NaN.
+        return bitsOf(x) == 0xfff0000000000000u ? 0.0 : x + x;
     }
-    double hi, lo;
-    int k;
-    if (hx > 0x3fd62e42) {      // |x| > 0.5 ln2
-        if (hx >= 0x3ff0a2b2) {  // |x| >= 1.5 ln2
-            k = (int)(INVLN2 * x + HALF[sign]);
-        } else {
-            k = 1 - sign - sign;
-        }
-        hi = x - k * LN2HI;  // Exact here.
-        lo = k * LN2LO;
-        x = hi - lo;
-    } else if (hx > 0x3e300000) {  // |x| > 2^-28
-        k = 0;
-        hi = x;
-        lo = 0.0;
-    } else {
-        return 1.0 + x;
-    }
-    double xx = x * x;
-    double c = x - xx * (P1 + xx * (P2 + xx * (P3 + xx * (P4 + xx * P5))));
-    double y = 1.0 + (x * c / (2.0 - c) - lo + hi);
-    return k == 0 ? y : scalbnOf(y, k);
+    return expInline(x, 0.0, 0);
 }
-
-// ---------------------------------------------------------------------
-// The natural logarithm.
 
 double noxLog(double x) {
-    static const double LN2_HI = 6.93147180369123816490e-01, LN2_LO = 1.90821492927058770002e-10,
-                        LG1 = 6.666666666666735130e-01, LG2 = 3.999999999940941908e-01,
-                        LG3 = 2.857142874366239149e-01, LG4 = 2.222219843214978396e-01,
-                        LG5 = 1.818357216161805012e-01, LG6 = 1.531383769920937332e-01,
-                        LG7 = 1.479819860511658591e-01;
-    uint64_t ui = bitsOf(x);
-    uint32_t hx = (uint32_t)(ui >> 32);
-    int k = 0;
-    if (hx < 0x00100000 || (hx >> 31)) {
-        if (ui << 1 == 0) return -1.0 / (x * x);  // log(+-0) = -infinity
-        if (hx >> 31) return notANumber();  // log(negative) = NaN
-        // A subnormal number, scaled up.
-        k -= 54;
-        x *= TWO_54;
-        ui = bitsOf(x);
-        hx = (uint32_t)(ui >> 32);
-    } else if (hx >= 0x7ff00000) {
-        return x;
-    } else if (hx == 0x3ff00000 && ui << 32 == 0) {
-        return 0.0;
+    uint64_t ix = bitsOf(x);
+    uint32_t top = top12(x);
+    if (top - 0x001 >= 0x7ff - 0x001) {  // Below 2^-1022, negative, infinity or NaN.
+        if (ix << 1 == 0) return overflowOf(1);  // log(+-0) = -infinity
+        if (ix == 0x7ff0000000000000u) return x;  // log(infinity)
+        if ((top & 0x800) || (top & 0x7ff) == 0x7ff) return notANumber();
+        // A subnormal number, normalized.
+        ix = bitsOf(x * TWO_52) - ((uint64_t)52 << 52);
     }
-    // x into [sqrt(2)/2, sqrt(2)].
-    hx += 0x3ff00000 - 0x3fe6a09e;
-    k += (int)(hx >> 20) - 0x3ff;
-    hx = (hx & 0x000fffff) + 0x3fe6a09e;
-    ui = ((uint64_t)hx << 32) | (ui & 0xffffffff);
-    x = fromBits(ui);
-    double f = x - 1.0;
-    double hfsq = 0.5 * f * f;
-    double s = f / (2.0 + f);
-    double z = s * s;
-    double w = z * z;
-    double t1 = w * (LG2 + w * (LG4 + w * LG6));
-    double t2 = z * (LG1 + w * (LG3 + w * (LG5 + w * LG7)));
-    double r = t2 + t1;
-    double dk = k;
-    return s * (hfsq + r) + dk * LN2_LO - hfsq + f + dk * LN2_HI;
+    double tail;
+    return logInline(ix, &tail);
 }
 
-// ---------------------------------------------------------------------
-// x^y.
+// 0 if the bits iy of a finite, non-zero y are no integer, 1 if an odd
+// one, 2 if an even one.
+static int integerKind(uint64_t iy) {
+    int e = (int)(iy >> 52 & 0x7ff);
+    if (e < 0x3ff) return 0;
+    if (e > 0x3ff + 52) return 2;
+    if (iy & (((uint64_t)1 << (0x3ff + 52 - e)) - 1)) return 0;
+    if (iy & ((uint64_t)1 << (0x3ff + 52 - e))) return 1;
+    return 2;
+}
+
+// Whether i are the bits of 0, infinity or NaN.
+static int zeroInfinityOrNan(uint64_t i) {
+    return 2 * i - 1 >= 2 * (uint64_t)0x7ff0000000000000u - 1;
+}
 
 double noxPow(double x, double y) {
-    static const double BP[] = {1.0, 1.5};
-    static const double DP_H[] = {0.0, 5.84962487220764160156e-01};
-    static const double DP_L[] = {0.0, 1.35003920212974897128e-08};
-    static const double TWO53 = 9007199254740992.0, HUGE_ = 1.0e300, TINY = 1.0e-300,
-                        L1 = 5.99999999999994648725e-01, L2 = 4.28571428578550184252e-01,
-                        L3 = 3.33333329818377432918e-01, L4 = 2.72728123808534006489e-01,
-                        L5 = 2.30660745775561754067e-01, L6 = 2.06975017800338417784e-01,
-                        P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03,
-                        P3 = 6.61375632143793436117e-05, P4 = -1.65339022054652515390e-06,
-                        P5 = 4.13813679705723846039e-08, LG2 = 6.93147180559945286227e-01,
-                        LG2_H = 6.93147182464599609375e-01, LG2_L = -1.90465429995776804525e-09,
-                        OVT = 8.0085662595372944372e-017, CP = 9.61796693925975554329e-01,
-                        CP_H = 9.61796700954437255859e-01, CP_L = -7.02846165095275826516e-09,
-                        IVLN2 = 1.44269504088896338700e+00, IVLN2_H = 1.44269502162933349609e+00,
-                        IVLN2_L = 1.92596299112661746887e-08;
-    int32_t hx = (int32_t)highWord(x);
-    uint32_t lx = lowWord(x);
-    int32_t hy = (int32_t)highWord(y);
-    uint32_t ly = lowWord(y);
-    int32_t ix = hx & 0x7fffffff;
-    int32_t iy = hy & 0x7fffffff;
-    double t1, t2;
-
-    if (((uint32_t)iy | ly) == 0) return 1.0;           // x^0 = 1, even for a NaN x.
-    if (hx == 0x3ff00000 && lx == 0) return 1.0;        // 1^y = 1, even for a NaN y.
-    if (ix > 0x7ff00000 || (ix == 0x7ff00000 && lx != 0) || iy > 0x7ff00000 || (iy == 0x7ff00000 && ly != 0)) {
-        return x + y;  // NaN
-    }
-
-    // For x < 0, whether y is an integer: 0 not, 1 odd, 2 even.
-    int yisint = 0;
-    if (hx < 0) {
-        if (iy >= 0x43400000) {
-            yisint = 2;
-        } else if (iy >= 0x3ff00000) {
-            int k = (iy >> 20) - 0x3ff;  // The exponent.
-            if (k > 20) {
-                uint32_t j = ly >> (52 - k);
-                if ((j << (52 - k)) == ly) yisint = 2 - (int)(j & 1);
-            } else if (ly == 0) {
-                uint32_t j = (uint32_t)iy >> (20 - k);
-                if ((j << (20 - k)) == (uint32_t)iy) yisint = 2 - (int)(j & 1);
+    uint32_t negative = 0;
+    uint64_t ix = bitsOf(x), iy = bitsOf(y);
+    uint32_t topx = top12(x), topy = top12(y);
+    if (topx - 0x001 >= 0x7ff - 0x001 || (topy & 0x7ff) - 0x3be >= 0x43e - 0x3be) {
+        // x < 2^-1022, negative, infinity or NaN; or |y| < 2^-65, >= 2^63
+        // or NaN (x^y is then 1, 0 or infinity).
+        if (zeroInfinityOrNan(iy)) {
+            if (2 * iy == 0) return 1.0;
+            if (ix == 0x3ff0000000000000u) return 1.0;
+            if (2 * ix > 2 * (uint64_t)0x7ff0000000000000u || 2 * iy > 2 * (uint64_t)0x7ff0000000000000u) return x + y;
+            if (2 * ix == 2 * (uint64_t)0x3ff0000000000000u) return 1.0;
+            if ((2 * ix < 2 * (uint64_t)0x3ff0000000000000u) == !(iy >> 63)) return 0.0;  // |x| < 1 and y = inf, or |x| > 1 and y = -inf
+            return y * y;
+        }
+        if (zeroInfinityOrNan(ix)) {
+            double x2 = x * x;
+            if (ix >> 63 && integerKind(iy) == 1) x2 = -x2;
+            return iy >> 63 ? 1 / x2 : x2;
+        }
+        // x and y are finite and not 0.
+        if (ix >> 63) {
+            int kind = integerKind(iy);
+            if (kind == 0) return notANumber();  // (x < 0)^non-integer
+            if (kind == 1) negative = 1;
+            ix &= 0x7fffffffffffffffu;
+            topx &= 0x7ff;
+        }
+        if ((topy & 0x7ff) - 0x3be >= 0x43e - 0x3be) {
+            if (ix == 0x3ff0000000000000u) return 1.0;
+            if ((topy & 0x7ff) < 0x3be) {  // |y| < 2^-65: x^y = 1 + y log(x).
+                return ix > 0x3ff0000000000000u ? 1.0 + y : 1.0 - y;
             }
+            return (ix > 0x3ff0000000000000u) == (topy < 0x800) ? overflowOf(0) : underflowOf(0);
+        }
+        if (topx == 0) {  // A subnormal x, normalized.
+            ix = bitsOf(x * TWO_52) & 0x7fffffffffffffffu;
+            ix -= (uint64_t)52 << 52;
         }
     }
 
-    if (ly == 0) {  // A special y.
-        if (iy == 0x7ff00000) {  // y is +-infinity.
-            if (((ix - 0x3ff00000) | (int32_t)lx) == 0) return 1.0;  // (-1)^+-infinity
-            if (ix >= 0x3ff00000) return hy >= 0 ? y : 0.0;        // (|x| > 1)^+-infinity
-            return hy >= 0 ? 0.0 : -y;                              // (|x| < 1)^+-infinity
-        }
-        if (iy == 0x3ff00000) return hy >= 0 ? x : 1.0 / x;  // y is +-1
-        if (hy == 0x40000000) return x * x;                  // y is 2
-        if (hy == 0x3fe00000 && hx >= 0) return sqrt(x);     // y is 0.5, x >= +0
-    }
-
-    double ax = fabs(x);
-    if (lx == 0 && (ix == 0x7ff00000 || ix == 0 || ix == 0x3ff00000)) {  // x is +-0, +-infinity, +-1
-        double z = ax;
-        if (hy < 0) z = 1.0 / z;
-        if (hx < 0) {
-            if (((ix - 0x3ff00000) | yisint) == 0) {
-                z = notANumber();  // (-1)^non-integer is NaN
-            } else if (yisint == 1) {
-                z = -z;
-            }
-        }
-        return z;
-    }
-
-    double s = 1.0;  // The sign of the result.
-    if (hx < 0) {
-        if (yisint == 0) return notANumber();  // (x < 0)^non-integer is NaN
-        if (yisint == 1) s = -1.0;
-    }
-
-    if (iy > 0x41e00000) {  // |y| > 2^31
-        if (iy > 0x43f00000) {  // |y| > 2^64: it must over- or underflow.
-            if (ix <= 0x3fefffff) return hy < 0 ? HUGE_ * HUGE_ : TINY * TINY;
-            return hy > 0 ? HUGE_ * HUGE_ : TINY * TINY;
-        }
-        if (ix < 0x3fefffff) return hy < 0 ? s * HUGE_ * HUGE_ : s * TINY * TINY;
-        if (ix > 0x3ff00000) return hy > 0 ? s * HUGE_ * HUGE_ : s * TINY * TINY;
-        // |1 - x| <= 2^-20: log(x) by x - x^2/2 + x^3/3 - x^4/4.
-        double t = ax - 1.0;
-        double w = (t * t) * (0.5 - t * (0.3333333333333333333333 - t * 0.25));
-        double u = IVLN2_H * t;
-        double v = t * IVLN2_L - w * IVLN2;
-        t1 = withLowWord(u + v, 0);
-        t2 = v - (t1 - u);
-    } else {
-        int n = 0;
-        if (ix < 0x00100000) {  // A subnormal x.
-            ax *= TWO53;
-            n -= 53;
-            ix = (int32_t)highWord(ax);
-        }
-        n += (ix >> 20) - 0x3ff;
-        int32_t j = ix & 0x000fffff;
-        int k;
-        ix = j | 0x3ff00000;  // Normalized.
-        if (j <= 0x3988E) {   // |x| < sqrt(3/2)
-            k = 0;
-        } else if (j < 0xBB67A) {  // |x| < sqrt(3)
-            k = 1;
-        } else {
-            k = 0;
-            n += 1;
-            ix -= 0x00100000;
-        }
-        ax = withHighWord(ax, (uint32_t)ix);
-
-        // ss = s_h + s_l = (x - 1) / (x + 1) or (x - 1.5) / (x + 1.5).
-        double u = ax - BP[k];
-        double v = 1.0 / (ax + BP[k]);
-        double ss = u * v;
-        double s_h = withLowWord(ss, 0);
-        double t_h = withHighWord(0.0, (((uint32_t)ix >> 1) | 0x20000000) + 0x00080000 + ((uint32_t)k << 18));
-        double t_l = ax - (t_h - BP[k]);
-        double s_l = v * ((u - s_h * t_h) - s_h * t_l);
-
-        // log(ax).
-        double s2 = ss * ss;
-        double r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
-        r += s_l * (s_h + ss);
-        s2 = s_h * s_h;
-        t_h = withLowWord(3.0 + s2 + r, 0);
-        t_l = r - ((t_h - 3.0) - s2);
-        u = s_h * t_h;  // u + v = ss (1 + ...)
-        v = s_l * t_h + t_l * ss;
-        double p_h = withLowWord(u + v, 0);  // 2/(3 log2) (ss + ...)
-        double p_l = v - (p_h - u);
-        double z_h = CP_H * p_h;
-        double z_l = CP_L * p_h + p_l * CP + DP_L[k];
-        // log2(ax) = (ss + ...) 2/(3 log2) = n + dp_h + z_h + z_l
-        double t = (double)n;
-        t1 = withLowWord(((z_h + z_l) + DP_H[k]) + t, 0);
-        t2 = z_l - (((t1 - t) - DP_H[k]) - z_h);
-    }
-
-    // (y1 + y2)(t1 + t2), y split into y1 + y2.
-    double y1 = withLowWord(y, 0);
-    double p_l = (y - y1) * t1 + y * t2;
-    double p_h = y1 * t1;
-    double z = p_l + p_h;
-    int32_t j = (int32_t)highWord(z);
-    int32_t i = (int32_t)lowWord(z);
-    if (j >= 0x40900000) {  // z >= 1024
-        if (((j - 0x40900000) | i) != 0) return s * HUGE_ * HUGE_;
-        if (p_l + OVT > z - p_h) return s * HUGE_ * HUGE_;
-    } else if ((j & 0x7fffffff) >= 0x4090cc00) {  // z <= -1075
-        if ((((uint32_t)j - 0xc090cc00u) | (uint32_t)i) != 0) return s * TINY * TINY;
-        if (p_l <= z - p_h) return s * TINY * TINY;
-    }
-
-    // 2^(p_h + p_l).
-    i = j & 0x7fffffff;
-    int k = (i >> 20) - 0x3ff;
-    int32_t n = 0;
-    if (i > 0x3fe00000) {  // |z| > 0.5: n = [z + 0.5]
-        n = j + (0x00100000 >> (k + 1));
-        k = ((n & 0x7fffffff) >> 20) - 0x3ff;  // The new k, for n.
-        double t = withHighWord(0.0, (uint32_t)n & ~(0x000fffffu >> k));
-        n = ((n & 0x000fffff) | 0x00100000) >> (20 - k);
-        if (j < 0) n = -n;
-        p_h -= t;
-    }
-    double t = withLowWord(p_l + p_h, 0);
-    double u = t * LG2_H;
-    double v = (p_l - (t - p_h)) * LG2 + t * LG2_L;
-    z = u + v;
-    double w = v - (z - u);
-    t = z * z;
-    t1 = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
-    double r = (z * t1) / (t1 - 2.0) - (w + z * w);
-    z = 1.0 - (r - z);
-    j = (int32_t)highWord(z);
-    j += (int32_t)((uint32_t)n << 20);
-    if ((j >> 20) <= 0) {
-        z = scalbnOf(z, n);  // A subnormal result.
-    } else {
-        z = withHighWord(z, (uint32_t)j);
-    }
-    return s * z;
+    double lo;
+    double hi = logInline(ix, &lo);
+    // y (hi + lo) as ehi + elo.
+    double yhi = fromBits(iy & ~(uint64_t)0x7ffffff);
+    double ylo = y - yhi;
+    double lhi = fromBits(bitsOf(hi) & ~(uint64_t)0x7ffffff);
+    double llo = hi - lhi + lo;
+    double ehi = yhi * lhi;
+    double elo = ylo * lhi + y * llo;  // |elo| < |ehi| 2^-25
+    return expInline(ehi, elo, negative);
 }

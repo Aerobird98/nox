@@ -2258,7 +2258,7 @@ static void testScripts(int count, char **paths) {
 // each over many arguments, the bits of the results folded into one
 // number that was worked out once (on Linux, x86-64) and must come out
 // the same wherever the tests run.
-#define FMATH_SUM 0x2403ca9530374325u
+#define FMATH_SUM 0x7d8b4f9ae92a2abfu
 
 static uint64_t fmathInput = 88172645463325252u;
 
