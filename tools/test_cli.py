@@ -74,6 +74,8 @@ def main():
         ("report runs the script", ["--report", clean], 9, "2", ""),
         ("report, short, writes the error down", ["-r", checked], 70, None, "written to nox-report.json"),
         ("report without script", ["-r"], 64, "", "needs the script"),
+        ("reduce writes the smallest failing script", ["-R", checked], 0, "", "written to"),
+        ("reduce, long, of a script that does not fail", ["--reduce", clean], 1, "", "does not fail"),
         ("debug stops at the first line", ["-d", clean], 70, None, "Interrupted"),
         ("debug, long", ["--debug", clean], 70, None, "Interrupted"),
         ("format rewrites the files", ["-f", messy, clean], 0, "", ""),
@@ -99,7 +101,7 @@ def main():
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
         if name.startswith("debug") and "> #0 top level of clean, line 1" not in run.stdout:
             problems.append("stdout %r lacks the stack" % run.stdout)
-        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout or "--report" not in run.stdout):
+        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout or "--report" not in run.stdout or "--reduce" not in run.stdout):
             problems.append("help does not mention --eval")
         if name == "profile runs the script":
             # The time of each line, for an editor: the file's lines that ran.
@@ -115,6 +117,12 @@ def main():
             if report["kind"] != "name" or report["frames"][0]["line"] != 3:
                 problems.append("nox-report.json is %r" % report)
             os.remove(reported)
+        if name.startswith("reduce writes"):
+            reduced = os.path.join(folder, "checked.reduced.nox")
+            text = open(reduced, encoding="utf-8").read()
+            if text != "nobody;\n":
+                problems.append("checked.reduced.nox is %r" % text)
+            os.remove(reduced)
         if name == "format rewrites the files":
             formatted = open(messy, encoding="utf-8").read()
             if formatted != "fun f(x) {\n  return x + 1;\n}\n":

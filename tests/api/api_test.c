@@ -2394,6 +2394,41 @@ static void testErrorReport(void) {
     nox_free(vm);
 }
 
+// A source fails, for testReduce, if it still has both "boom" and "!".
+static int reduceTries;
+static bool failsWithBoom(const char *source, void *data) {
+    (void)data;
+    reduceTries++;
+    return strstr(source, "boom") != NULL && strchr(source, '!') != NULL;
+}
+
+// nox_reduce takes out lines, then tokens, while the source still fails.
+static void testReduce(void) {
+    NoxVM *vm = newTestVM();
+    CHECK(!nox_reduce(vm, "var a = 1;\n", failsWithBoom, NULL));
+    CHECK(nox_get_top(vm) == 0);
+    CHECK(nox_reduce(vm,
+                     "var a = 1;\n"
+                     "fun f(x) {\n"
+                     "  return boom(x) + \"keep\";  // A comment.\n"
+                     "}\n"
+                     "var b = [1, 2, 3];\n"
+                     "print(\"!\" .. \"%(b)\");\n",
+                     failsWithBoom, NULL));
+    const char *reduced = nox_to_string(vm, -1, NULL);
+    CHECK(reduced != NULL && strcmp(reduced, " boom\"!\"\n") == 0);
+    nox_pop(vm, 1);
+
+    // A token that cannot be read (here an unterminated string) leaves
+    // the lines.
+    reduceTries = 0;
+    CHECK(nox_reduce(vm, "x\nboom \"!\nx\n", failsWithBoom, NULL));
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "boom \"!\n") == 0);
+    CHECK(reduceTries < 20);
+    nox_pop(vm, 1);
+    nox_free(vm);
+}
+
 static void testHook(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -3001,6 +3036,7 @@ int main(void) {
     testFibers();
     testNativeYield();
     testErrorReport();
+    testReduce();
     testHook();
     testProfile();
     testFormat();

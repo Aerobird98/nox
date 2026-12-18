@@ -97,6 +97,7 @@ The command has these options:
 | `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see below). Arguments after it go to `os.args`. |
 | `-C script`, `--coverage script` | Runs the script and writes which of its lines ran into `lcov.info` (see below). Arguments after it go to `os.args`. |
 | `-r script`, `--report script` | Runs the script and, if an error ends it, writes the error and the variables of every function running into `nox-report.json` (see below). Arguments after it go to `os.args`. |
+| `-R script`, `--reduce script` | If the script fails, writes the smallest script that fails the same way beside it, as `script.reduced.nox` (see below). Arguments after it go to `os.args`. |
 | `-d script`, `--debug script` | Runs the script in the debugger (see below). Arguments after it go to `os.args`. |
 | `--dap` | Debugs for an editor: the debug adapter protocol on standard input and output, which runs a script in the debugger with breakpoints, stepping and the variables shown (see [editor support](../editors/README.md#debugging)). |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it, colours names by what they are and shows parameter names (see [editor support](../editors/README.md#visual-studio-code)). |
@@ -183,6 +184,20 @@ The file is the tracefile of LCOV, which coverage tools and editor extensions (C
 ```
 
 The innermost function comes first; a value is its string form, as `print` shows it, cut to 200 bytes. It is the report of a failure where no debugger was: an application turns it on with `nox_set_report` and keeps `nox_error_report` with what else it keeps of a crash, so the values are there when it is looked at later.
+
+### The smallest script that fails
+
+`nox -R game.nox` runs the script, and if it fails, takes out of it whatever it can while it still fails with the same error (its kind and message; the line may move), and writes what is left beside it as `game.reduced.nox`, formatted:
+
+```
+$ nox -R game.nox
+Reducing game.nox, which ends with error (name): Undefined variable 'nobody'.
+127 tries: 8 of 1870 bytes left, written to game.reduced.nox.
+$ cat game.reduced.nox
+nobody;
+```
+
+It takes out lines first, then tokens, in ever smaller chunks, then a few tokens at every place and pairs of brackets around what they hold, and starts again until nothing more comes out. Each try runs in a VM of its own, with the modules the script imports and the arguments after it, printing nothing; a try that runs 20 million steps is stopped, so taking out a line that ended a loop costs a moment, not forever. What is left is a test to begin with: the bug, without the rest of the program. An application reduces its own scripts with `nox_reduce` and a test of its own.
 
 ### Testing
 

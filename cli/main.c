@@ -9,6 +9,7 @@
 #include "dap.h"
 #include "host.h"
 #include "line.h"
+#include "reduce.h"
 #include "lsp.h"
 #include "nox.h"
 #include "test.h"
@@ -23,7 +24,7 @@ static char *readFile(const char *path) {
 }
 
 // What is done with a script file: the options that take one.
-typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST, FILE_REPORT } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST, FILE_REPORT, FILE_REDUCE } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
@@ -31,7 +32,7 @@ static FileMode fileMode(const char *option) {
         const char *longName;
         FileMode mode;
     } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE},
-                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}, {"-r", "--report", FILE_REPORT}};
+                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}, {"-r", "--report", FILE_REPORT}, {"-R", "--reduce", FILE_REDUCE}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
@@ -848,6 +849,9 @@ static void printUsage(FILE *file, const char *program) {
             "  %s -r script [arguments] run a script and, if it fails, write the\n"
             "                            error and the variables of each function\n"
             "                            running into nox-report.json (also --report)\n"
+            "  %s -R script [arguments] if the script fails, write the smallest script\n"
+            "                            that fails the same way beside it, as\n"
+            "                            script.reduced.nox (also --reduce)\n"
             "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
@@ -862,7 +866,7 @@ static void printUsage(FILE *file, const char *program) {
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
             program, program, program, program, program, program, program, program, program, program, program, program,
-            program, program, program);
+            program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
@@ -901,6 +905,9 @@ int main(int argc, const char *argv[]) {
             }
             if (mode == FILE_TEST) {
                 return runTests(NULL, NULL, argv + 2, argc - 2);  // A VM for each file.
+            }
+            if (mode == FILE_REDUCE) {
+                return reduceFile(argv[2], argv + 3, argc - 3);  // A VM for each try.
             }
             script = argv[2];
             rest = 3;

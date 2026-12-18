@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  94
+#define NOX_VERSION_MINOR  95
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.94.0"
+#define NOX_VERSION_STRING "0.95.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -243,6 +243,18 @@ bool nox_check(NoxVM *vm, const char *name, const char *source);
  */
 bool nox_format(NoxVM *vm, const char *source);
 
+/*
+ * The smallest source that still fails as [source] does, for a bug report
+ * or a test: [fails] runs a source (in a VM of its own, usually) and says
+ * whether it fails the same way. Lines are taken out first, then tokens,
+ * in ever smaller chunks, while [fails] still says true (delta debugging).
+ * Pushes the result and returns true; returns false and pushes nothing if
+ * [source] itself does not fail. [fails] may be called thousands of times,
+ * so it should stop a script that runs away (nox_set_step_limit).
+ */
+typedef bool (*NoxReduceFn)(const char *source, void *data);
+bool nox_reduce(NoxVM *vm, const char *source, NoxReduceFn fails, void *data);
+
 /* What a declaration of nox_outline is. */
 typedef enum {
     NOX_SYMBOL_FUNCTION,  /* fun name() at the top level */
@@ -364,7 +376,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.94.0", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.95.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line
