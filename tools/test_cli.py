@@ -133,6 +133,18 @@ def main():
             failed += 1
             print("FAIL command: %s: %s" % (name, "; ".join(problems)))
 
+    # A crash (here a signal from outside) names the line of the script.
+    if os.name == "posix":
+        crashing = os.path.join(folder, "crashing.nox")
+        with open(crashing, "w", encoding="utf-8") as file:
+            file.write('import os;\nfun f() {\n  os.execute("kill -SEGV $PPID");\n}\nf();\n')
+        run = subprocess.run([nox, crashing], capture_output=True, text=True, timeout=20)
+        expected = "nox: crashed while running:\nf (crashing:3), line 3\ntop level of crashing, line 5\n"
+        if run.returncode != -11 or expected not in run.stderr:
+            failed += 1
+            print("FAIL command: a crash names the line: code %d, stderr %r" % (run.returncode, run.stderr))
+        os.remove(crashing)
+
     os.remove(os.path.join(folder, "lcov.info"))
     os.remove(os.path.join(folder, "nox-profile.json"))
     os.remove(script)

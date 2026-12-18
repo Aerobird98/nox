@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.96.0 (2026-12-18)
+
+- A crash of `nox` (a segmentation fault, an abort: a bug in C) prints which lines of the scripts were running before it ends the program as the crash would have. `nox_where` gives that text to an application's own crash handler: it allocates nothing and uses no stdio. `debug.trace()` is made with it too.
+
 ## 0.95.0 (2026-12-18)
 
 - `nox -R script` (`--reduce`) makes the smallest script that fails with the same error as the script, and writes it beside it as `script.reduced.nox`: lines, then tokens, in ever smaller chunks, then windows of a few tokens and pairs of brackets, each try in a VM of its own with a step limit. `nox_reduce` does it for an application, with a test of its own.

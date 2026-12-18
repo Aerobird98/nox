@@ -185,6 +185,18 @@ The file is the tracefile of LCOV, which coverage tools and editor extensions (C
 
 The innermost function comes first; a value is its string form, as `print` shows it, cut to 200 bytes. It is the report of a failure where no debugger was: an application turns it on with `nox_set_report` and keeps `nox_error_report` with what else it keeps of a crash, so the values are there when it is looked at later.
 
+### When it crashes
+
+A crash of the `nox` program itself (a bug in C, of Nox's or of a library: a segmentation fault, an abort) says first which lines of the scripts were running, then ends as the crash would have:
+
+```
+nox: crashed while running:
+heal (game:10), line 12
+top level of main, line 3
+```
+
+That is where to start a bug report: with `nox -R` the script shrinks to what still crashes. An application does the same from its own crash handler with `nox_where`.
+
 ### The smallest script that fails
 
 `nox -R game.nox` runs the script, and if it fails, takes out of it whatever it can while it still fails with the same error (its kind and message; the line may move), and writes what is left beside it as `game.reduced.nox`, formatted:

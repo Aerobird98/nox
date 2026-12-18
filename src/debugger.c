@@ -84,18 +84,72 @@ static int depthOf(NoxVM *vm) {
     return depth;
 }
 
-// A running function in a line of text, as snprintf writes it.
-static int describeFrame(char *out, size_t size, const NoxFrame *frame) {
-    if (frame->start == 0) {
-        return snprintf(out, size, "top level of %s, line %d\n", frame->module, frame->line);
+// Text into a buffer that cuts what does not fit, with no allocation and
+// no stdio, so that a crash handler can use it (nox_where).
+typedef struct {
+    char *out;
+    size_t size;
+    size_t length;
+} Text;
+
+static void put(Text *text, const char *chars) {
+    for (; *chars != '\0' && text->length + 1 < text->size; chars++) {
+        text->out[text->length++] = *chars;
     }
-    return snprintf(out, size, "%s (%s:%d), line %d\n", frame->function, frame->module, frame->start, frame->line);
+    if (text->size > 0) {
+        text->out[text->length] = '\0';
+    }
+}
+
+static void putNumber(Text *text, int number) {
+    char digits[16];
+    int count = 0;
+    unsigned value = number < 0 ? 0u - (unsigned)number : (unsigned)number;
+    do {
+        digits[sizeof(digits) - 2 - count++] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value > 0);
+    if (number < 0) {
+        digits[sizeof(digits) - 2 - count++] = '-';
+    }
+    digits[sizeof(digits) - 1] = '\0';
+    put(text, digits + sizeof(digits) - 1 - count);
+}
+
+// A running function in a line of text: "top level of MODULE, line N" or
+// "FUNCTION (MODULE:START), line N".
+static void describeFrame(Text *text, const NoxFrame *frame) {
+    if (frame->start == 0) {
+        put(text, "top level of ");
+        put(text, frame->module);
+    } else {
+        put(text, frame->function);
+        put(text, " (");
+        put(text, frame->module);
+        put(text, ":");
+        putNumber(text, frame->start);
+        put(text, ")");
+    }
+    put(text, ", line ");
+    putNumber(text, frame->line);
+    put(text, "\n");
+}
+
+size_t nox_where(NoxVM *vm, char *out, size_t size) {
+    Text text = {out, size, 0};
+    put(&text, "");
+    NoxFrame frame;
+    for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
+        describeFrame(&text, &frame);
+    }
+    return text.length;
 }
 
 static void sayFrame(NoxVM *vm, int level, const NoxFrame *frame) {
-    char text[256];
-    describeFrame(text, sizeof(text), frame);
-    say(vm, "#%d %s", level, text);
+    char chars[256];
+    Text text = {chars, sizeof(chars), 0};
+    describeFrame(&text, frame);
+    say(vm, "#%d %s", level, chars);
 }
 
 static void debugHook(NoxVM *vm, int event, int line);
@@ -702,9 +756,10 @@ static void stop(NoxVM *vm, Debugger *debugger, const char *why) {
     if (!nox_get_frame(vm, 0, &frame)) {
         return;
     }
-    char text[256];
-    describeFrame(text, sizeof(text), &frame);
-    say(vm, "%s %s", why, text);
+    char chars[256];
+    Text text = {chars, sizeof(chars), 0};
+    describeFrame(&text, &frame);
+    say(vm, "%s %s", why, chars);
     debugger->level = 0;
 
     char line[LINE_SIZE];
@@ -890,18 +945,7 @@ static int debugBreak(NoxVM *vm, int argc) {
 static int debugTrace(NoxVM *vm, int argc) {
     (void)argc;
     char text[4096];
-    size_t length = 0;
-    NoxFrame frame;
-    for (int level = 0; nox_get_frame(vm, level, &frame) && length < sizeof(text) - 1; level++) {
-        int written = describeFrame(text + length, sizeof(text) - length, &frame);
-        if (written < 0) {
-            break;
-        }
-        length += (size_t)written;
-    }
-    if (length >= sizeof(text)) {
-        length = sizeof(text) - 1;
-    }
+    size_t length = nox_where(vm, text, sizeof(text));
     nox_push_lstring(vm, text, length);
     return 1;
 }

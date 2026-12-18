@@ -6,6 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+    #include <io.h>
+    #define writeError(text, length) _write(2, text, (unsigned)(length))
+#else
+    #include <unistd.h>
+    #define writeError(text, length) write(2, text, length)
+#endif
+
 #include "dap.h"
 #include "host.h"
 #include "line.h"
@@ -47,6 +55,33 @@ static bool readDebugCommand(NoxVM *vm, char *line, size_t size, void *data) {
     fputs("(debug) ", stdout);
     fflush(stdout);
     return fgets(line, (int)size, stdin) != NULL;
+}
+
+// A crash of the program (in C: a bug of Nox's or of a library) says
+// which line of the scripts it came from before it ends the program as
+// the crash would have.
+static NoxVM *crashVM = NULL;
+
+static void onCrash(int signal_) {
+    static char where[4096];
+    static const char head[] = "nox: crashed while running:\n";
+    size_t length = nox_where(crashVM, where, sizeof(where));
+    (void)!writeError(head, sizeof(head) - 1);
+    (void)!writeError(where, length);
+    signal(signal_, SIG_DFL);
+    raise(signal_);
+}
+
+static void catchCrashes(NoxVM *vm) {
+    static const int signals[] = {SIGSEGV, SIGFPE, SIGILL, SIGABRT,
+#ifdef SIGBUS
+                                  SIGBUS
+#endif
+    };
+    crashVM = vm;
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+        signal(signals[i], onCrash);
+    }
 }
 
 // Runs the script in the file [path] (profiled or in the debugger), or only
@@ -941,6 +976,7 @@ int main(int argc, const char *argv[]) {
 
     openLibraries(vm);
     setArguments(vm, argc - rest, argv + rest);
+    catchCrashes(vm);
 
     int status = 0;
     if (interactive) {

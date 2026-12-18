@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  95
+#define NOX_VERSION_MINOR  96
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.95.0"
+#define NOX_VERSION_STRING "0.96.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -376,7 +376,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.95.0", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.96.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line
@@ -677,6 +677,16 @@ void nox_set_debug(NoxVM *vm, bool on);
 bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame);
 const char *nox_get_local(NoxVM *vm, int level, int index);
 bool nox_set_local(NoxVM *vm, int level, int index);
+
+/*
+ * Where the scripts are: the functions running, innermost first, a line
+ * each ("top level of main, line 3", "heal (game:10), line 12"), into
+ * [out], cut to fit and ended with a zero byte; returns its length. It
+ * allocates nothing and calls no stdio, so a host's crash handler (a
+ * signal handler) can tell which line of the scripts a crash in C came
+ * from. debug.trace() gives the same text.
+ */
+size_t nox_where(NoxVM *vm, char *out, size_t size);
 
 /* Profiling: where the time of a script goes.
  *

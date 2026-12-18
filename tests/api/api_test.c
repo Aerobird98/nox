@@ -2353,6 +2353,31 @@ static void testDebugger(void) {
     nox_free(vm);
 }
 
+// nox_where, as a crash handler calls it: from C, while a script runs.
+static char whereText[40];
+static size_t whereLength;
+static int whereNative(NoxVM *vm, int argc) {
+    (void)argc;
+    whereLength = nox_where(vm, whereText, sizeof(whereText));
+    return 0;
+}
+
+static void testWhere(void) {
+    NoxVM *vm = newTestVM();
+    char none[4] = "abc";
+    CHECK(nox_where(vm, none, sizeof(none)) == 0 && none[0] == '\0');
+    nox_register(vm, "where", whereNative);
+    CHECK(nox_eval(vm, "w", "fun f() {\n  where();\n}\nf();") == NOX_OK);
+    CHECK(strcmp(whereText, "f (w:2), line 2\ntop level of w, line 4\n") == 0);
+    CHECK(whereLength == strlen(whereText));
+
+    // Cut to fit, never past the buffer.
+    CHECK(nox_eval(vm, "w", "fun f() {\n  g();\n}\nfun g() {\n  where();\n}\nfor i in range(9) {\n  f();\n}") ==
+          NOX_OK);
+    CHECK(whereLength == sizeof(whereText) - 1 && strlen(whereText) == whereLength);
+    nox_free(vm);
+}
+
 // nox_set_report: an uncaught error is written down with the variables
 // of each function running; a caught one or a host stop is not.
 static void testErrorReport(void) {
@@ -3035,6 +3060,7 @@ int main(void) {
     testRanges();
     testFibers();
     testNativeYield();
+    testWhere();
     testErrorReport();
     testReduce();
     testHook();
