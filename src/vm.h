@@ -132,10 +132,12 @@ struct NoxVM {
     ValueArray globalValues;
     ValueArray globalNames;
     // What the compiler knows about each global: 0, or for a constant the
-    // number of the compilation that declared it with `def`; and whether any
-    // compiled code assigns to it.
+    // number of the compilation that declared it with `def` or `import`;
+    // whether any compiled code assigns to it; whether an import declared
+    // it (another script may import into it again).
     IntArray globalConstants;
     ByteArray globalAssigned;
+    ByteArray globalImported;
     IntArray globalDeclared;  // The compilation that last declared each global.
     char indexMessage[80];  // The last "index out of bounds" message.
     int compilations;  // How many compilations have started.

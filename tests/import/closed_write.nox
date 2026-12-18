@@ -1,0 +1,4 @@
+// What a module gives out is shared by every script that imports it, so
+// no script can change it.
+import mathx;      // Expect: loading mathx
+mathx.square = 1;  // Expect runtime error: A module cannot be changed (mathx).

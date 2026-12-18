@@ -1,0 +1,2 @@
+import mathx;
+mathx = nil;  // Expect syntax error: Cannot assign to constant 'mathx' near 'mathx'.

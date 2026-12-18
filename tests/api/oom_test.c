@@ -286,7 +286,7 @@ static Outcome runOnce(long at) {
     failAt = 0;
     size_t savedBudget = budget;
     budget = 0;
-    if (nox_eval(vm, "after", "var list = [1, 2, 3]; var text = \"a\" .. #list;") != NOX_OK) {
+    if (nox_eval(vm, "after", "var items = [1, 2, 3]; var text = \"a\" .. #items;") != NOX_OK) {
         fail("the VM is unusable after running out of memory", at);
     }
     budget = savedBudget;

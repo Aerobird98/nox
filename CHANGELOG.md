@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.99.0 (2026-12-18)
+
+- Every module is closed, not only the built-in and registered ones: the map a module returns cannot be changed, and reading a name it does not give out is an error (`Module 'shapes' has no 'aera'`) instead of `nil`. The map functions that only read (`->keys()`, `->values()`) work on any module.
+- The name an `import` binds is a constant, as if declared with `def`; another script may import into the same global again (an application running several scripts, a module loaded again after `nox_forget_module`).
+- `nox -c` reports an assignment to a module's name (`A module cannot be changed (shapes)`) and a module that does not give out what it has with one `return [name = value, ...];` at its end, so that the check knows the names of every module.
+- `nox -c` reports a call with another number of arguments than the function takes (`Expect 2 arguments to 'area' but got 3`): a function of the script declared with `fun` and never assigned to, one a module gives out by its name, a function of a class called through `self->`, and the built-in ones.
+
 ## 0.98.0 (2026-12-18)
 
 - What a class inherits from is named, `class Boss is Enemy` or `class Boss is enemies.Enemy`; any other expression after `is` (a call, an index, a map's field) is a syntax error. So the check knows the parent of every class: it reports one that names no class (`Boss inherits from 'Enmy', but the script declares no class of that name`), and checks `self.name` in every class.

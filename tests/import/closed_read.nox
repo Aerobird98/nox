@@ -1,0 +1,3 @@
+// A name the module does not give out is a mistake, not nil.
+import mathx;           // Expect: loading mathx
+print(mathx.sqare(2));  // Expect runtime error: Module 'mathx' has no 'sqare'.

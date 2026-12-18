@@ -1,0 +1,3 @@
+// The name an import binds is the module's for as long as it is there.
+import math;
+math = 1;  // Expect syntax error: Cannot assign to constant 'math' near 'math'.
