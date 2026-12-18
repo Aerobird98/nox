@@ -1158,7 +1158,9 @@ static void checkSelfUse(Compiler *compiler, int slot) {
     Token field = noxLexToken(&lexer);
     if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
         // self->name(arguments) passes self ahead of them.
-        int args = check(parser, TOKEN_ARROW) ? argumentsAhead(noxLexToken(&lexer), lexer) : -1;
+        // (The bracket is read before the lexer past it is handed on.)
+        Token open = noxLexToken(&lexer);
+        int args = check(parser, TOKEN_ARROW) ? argumentsAhead(open, lexer) : -1;
         noxCheckSelf(compiler->vm, compiler->classId, field.chars, field.length, placeOf(parser, &field), args < 0 ? -1 : args + 1);
     }
 }
