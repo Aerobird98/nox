@@ -120,7 +120,7 @@ defStmt        -> "def" names "=" values ";" ;
 names          -> IDENTIFIER ( "," IDENTIFIER )* ;
 values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" body ;
-classStmt      -> "class" IDENTIFIER ( "is" call )? "{" ( fieldDecl | methodDecl )* "}" ;
+classStmt      -> "class" IDENTIFIER ( "is" IDENTIFIER ( "." IDENTIFIER )? )? "{" ( fieldDecl | methodDecl )* "}" ;
 fieldDecl      -> "var" NAME ( "=" expression | ( "," NAME )* ) ";" ;
 methodDecl     -> "fun" ( NAME | OPERATOR ) "(" parameters? ")" body ;
 OPERATOR       -> "+" | "-" | "*" | "/" | "==" | "<" | "<=" ;

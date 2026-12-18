@@ -1543,7 +1543,7 @@ static void testCheck(void) {
     nox_free(vm);
 
     // `self.name` in a method: a field or function of the class or of a
-    // class it inherits from, where the check knows them all.
+    // class it inherits from; and what a class inherits from is a class.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main",
                      "import shapes;\n"                                                  // 1
@@ -1557,15 +1557,21 @@ static void testCheck(void) {
                      "class Ring is Circle {\n"                                          // 9
                      "  fun inner(self) { return self.r - self.x - self.gone; }\n"       // 10
                      "}\n"                                                               // 11
-                     "class Free is ([Circle][0]) {\n"                                   // 12
+                     "class Free is Nobody {\n"                                          // 12
                      "  fun f(self) { return self.anything; }\n"                         // 13
                      "}\n"                                                               // 14
+                     "class Odd is shapes.Nothing {}\n"                                  // 15
+                     "var zoo = [Base = Circle];\n"                                      // 16
+                     "class Wild is zoo.Base {}\n"                                       // 17
                      "print(Circle(1)->area(), Ring(1)->inner(), Free(1)->f(), Circle.zero());\n"));
     CHECK(strstr(errors, "[warning main:4] Circle has no field or method 'rr'.") != NULL);
     CHECK(strstr(errors, "[warning main:5] Circle has no field or method 'round'.") != NULL);
     CHECK(strstr(errors, "[warning main:10] Ring has no field or method 'gone'.") != NULL);
     CHECK(strstr(errors, "'x'") == NULL && strstr(errors, "'no'") == NULL && strstr(errors, "'qq'") == NULL);
     CHECK(strstr(errors, "'anything'") == NULL && strstr(errors, "'size'") == NULL);
+    CHECK(strstr(errors, "[warning main:12] Free inherits from 'Nobody', but the script declares no class of that name.") != NULL);
+    CHECK(strstr(errors, "[warning main:15] Odd inherits from 'Nothing', but module 'shapes' has no class of that name.") != NULL);
+    CHECK(strstr(errors, "[warning main:17] Wild inherits from a member of 'zoo', which is not a module.") != NULL);
     nox_free(vm);
 
     // An import of the top level is unused only if no script uses it.
