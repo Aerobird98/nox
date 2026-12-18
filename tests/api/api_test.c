@@ -1613,6 +1613,29 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:4] Module 'shapes' has no 'extra'.") != NULL);
     nox_free(vm);
 
+    // A call with another number of arguments than the function takes: of
+    // the script, of a module, of a class through self, built in.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "import shapes;\n"                                         // 1
+                     "fun two(a, b) { return a + b; }\n"                        // 2
+                     "fun later(a) { return a; }\n"                             // 3
+                     "class C {\n"                                              // 4
+                     "  fun m(self, x) { return self->m(x, 1); }\n"             // 5
+                     "}\n"                                                      // 6
+                     "fun f() { fun inner(x) { return x; } return inner(); }\n"  // 7
+                     "var moved = fun(a) { return a; };\n"                      // 8
+                     "fun changed(a) { return a; }\n"                           // 9
+                     "changed = moved;\n"                                       // 10
+                     "print(two(1), shapes.area(1, 2, 3), str(), changed(), moved(), two(1, 2), later(1));\n"));
+    CHECK(strstr(errors, "[warning main:5] Expect 2 arguments to 'm' but got 3.") != NULL);
+    CHECK(strstr(errors, "[warning main:7] Expect 1 argument to 'inner' but got 0.") != NULL);
+    CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'two' but got 1.") != NULL);
+    CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'area' but got 3.") != NULL);
+    CHECK(strstr(errors, "[warning main:11] Expect 1 argument to 'str' but got 0.") != NULL);
+    CHECK(strstr(errors, "'changed'") == NULL && strstr(errors, "'moved'") == NULL && strstr(errors, "'later'") == NULL);
+    nox_free(vm);
+
     // A module gives out a map written out, so that its names are known.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main", "import loose;\nprint(loose.a);\n"));
