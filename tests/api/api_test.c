@@ -2224,6 +2224,9 @@ static void testFormat(void) {
                 "}\n");
     // Windows line ends stay.
     checkFormat(vm, "var a=1;\r\n\r\n\r\nprint( a ); // A.\r\n", "var a = 1;\r\n\r\nprint(a);  // A.\r\n");
+    // The line ends are those between code, not those inside a comment
+    // (a blank first line goes, and the comment's own lines stay).
+    checkFormat(vm, "\r\n/*\n  a\n*/\r\nprint(1);\r\n", "/*\n  a\n*/\r\nprint(1);\r\n");
     // A source that is no tokens is not formatted.
     CHECK(!nox_format(vm, "print(\"no end);"));
     const char *message = nox_to_string(vm, -1, NULL);

@@ -8,6 +8,7 @@ the version adds its line here.
 ## 0.98.0 (2026-12-18)
 
 - What a class inherits from is named, `class Boss is Enemy` or `class Boss is enemies.Enemy`; any other expression after `is` (a call, an index, a map's field) is a syntax error. So the check knows the parent of every class: it reports one that names no class (`Boss inherits from 'Enmy', but the script declares no class of that name`), and checks `self.name` in every class.
+- `nox -f` keeps the line ends of the code between its comments: a file whose first line break was inside a block comment (or a blank first line in Windows style) was written in another style the second time.
 
 ## 0.97.0 (2026-12-18)
 

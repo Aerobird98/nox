@@ -65,7 +65,7 @@ typedef struct {
     bool lastUnary;  // Whether last is a prefix operator glued to what follows.
     bool lastGlued;  // Whether last was written right after the piece before it.
     int commentColumn;  // Where the comment at the end of the line before was in the source; -1: none.
-    const char *newline;  // How the source ends its lines: "\r\n" if its first line does (Windows), else "\n".
+    const char *newline;  // How the source ends its lines: "\r\n" if the first break between code does (Windows), else "\n"; NULL until one is seen.
 } Format;
 
 static void *formatGrow(Format *format, void *items, int *capacity, size_t size) {
@@ -321,6 +321,9 @@ static int formatGap(Format *format, const char *from, const char *to, bool *spa
     *spaced = false;
     for (const char *c = from; c < to;) {
         if (*c == '\n') {
+            if (format->newline == NULL) {
+                format->newline = c > format->source && c[-1] == '\r' ? "\r\n" : "\n";
+            }
             breaks++;
             *spaced = false;
             c++;
@@ -503,8 +506,6 @@ bool nox_format(NoxVM *vm, const char *source) {
     format.vm = vm;
     format.source = source;
     format.commentColumn = -1;
-    const char *firstEnd = strchr(source, '\n');
-    format.newline = firstEnd != NULL && firstEnd > source && firstEnd[-1] == '\r' ? "\r\n" : "\n";
     Lexer lexer;
     noxInitLexer(&lexer, source);
     const char *end = source;
@@ -525,6 +526,9 @@ bool nox_format(NoxVM *vm, const char *source) {
         end = piece.end;
     }
 
+    if (format.newline == NULL) {
+        format.newline = "\n";
+    }
     Format out;
     memset(&out, 0, sizeof(out));
     out.vm = vm;
