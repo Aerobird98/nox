@@ -1060,7 +1060,9 @@ double noxPow(double x, double y) {
     uint32_t negative = 0;
     uint64_t ix = bitsOf(x), iy = bitsOf(y);
     uint32_t topx = top12(x), topy = top12(y);
-    if (topx - 0x001 >= 0x7ff - 0x001 || (topy & 0x7ff) - 0x3be >= 0x43e - 0x3be) {
+    uint32_t ey = topy & 0x7ff;  // The exponent of y.
+    int extremeY = ey < 0x3be || ey >= 0x43e;
+    if (topx - 0x001 >= 0x7ff - 0x001 || extremeY) {
         // x < 2^-1022, negative, infinity or NaN; or |y| < 2^-65, >= 2^63
         // or NaN (x^y is then 1, 0 or infinity).
         if (zeroInfinityOrNan(iy)) {
@@ -1084,9 +1086,9 @@ double noxPow(double x, double y) {
             ix &= 0x7fffffffffffffffu;
             topx &= 0x7ff;
         }
-        if ((topy & 0x7ff) - 0x3be >= 0x43e - 0x3be) {
+        if (extremeY) {
             if (ix == 0x3ff0000000000000u) return 1.0;
-            if ((topy & 0x7ff) < 0x3be) {  // |y| < 2^-65: x^y = 1 + y log(x).
+            if (ey < 0x3be) {  // |y| < 2^-65: x^y = 1 + y log(x).
                 return ix > 0x3ff0000000000000u ? 1.0 + y : 1.0 - y;
             }
             return (ix > 0x3ff0000000000000u) == (topy < 0x800) ? overflowOf(0) : underflowOf(0);
