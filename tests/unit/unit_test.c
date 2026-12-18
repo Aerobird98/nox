@@ -14,12 +14,15 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "nox.h"
 
 #include "chunk.h"
 #include "debug.h"
+#include "fmath.h"
 #include "lexer.h"
 #include "map.h"
 #include "memory.h"
@@ -2251,6 +2254,64 @@ static void testScripts(int count, char **paths) {
 }
 
 // unit_test [script...]
+// The functions of src/fmath.c give the very same bits on every system:
+// each over many arguments, the bits of the results folded into one
+// number that was worked out once (on Linux, x86-64) and must come out
+// the same wherever the tests run.
+#define FMATH_SUM 0x2403ca9530374325u
+
+static uint64_t fmathInput = 88172645463325252u;
+
+static double fmathArgument(double scale) {
+    fmathInput ^= fmathInput << 13;
+    fmathInput ^= fmathInput >> 7;
+    fmathInput ^= fmathInput << 17;
+    return ((double)(fmathInput >> 11) / 9007199254740992.0 - 0.5) * scale;
+}
+
+static uint64_t fmathFold(uint64_t sum, double result) {
+    uint64_t bits;
+    memcpy(&bits, &result, sizeof bits);
+    for (int i = 0; i < 8; i++) {
+        sum ^= (bits >> (8 * i)) & 0xff;
+        sum *= 1099511628211u;  // FNV-1a
+    }
+    return sum;
+}
+
+static uint64_t fmathSum(void) {
+    uint64_t sum = 14695981039346656037u;
+    fmathInput = 88172645463325252u;
+    for (int i = 0; i < 20000; i++) {
+        double small = fmathArgument(20.0), large = fmathArgument(1e12), unit = fmathArgument(2.0);
+        sum = fmathFold(sum, noxSin(small));
+        sum = fmathFold(sum, noxCos(small));
+        sum = fmathFold(sum, noxTan(small));
+        sum = fmathFold(sum, noxSin(large));
+        sum = fmathFold(sum, noxCos(large * 1e290));
+        sum = fmathFold(sum, noxAsin(unit));
+        sum = fmathFold(sum, noxAcos(unit));
+        sum = fmathFold(sum, noxAtan(small * 10));
+        sum = fmathFold(sum, noxAtan2(small, unit));
+        sum = fmathFold(sum, noxExp(small * 70));
+        sum = fmathFold(sum, noxLog(fabs(large)));
+        sum = fmathFold(sum, noxPow(fabs(small), unit * 30));
+        sum = fmathFold(sum, noxPow(small, (double)(int)(small * 3)));
+    }
+    return sum;
+}
+
+static void testPortableMath(void) {
+    CHECK(noxPow(2, 10) == 1024);
+    CHECK(noxPow(10, -2) == 0.01);
+    CHECK(noxPow(-8, 1.0 / 3) != noxPow(-8, 1.0 / 3));  // NaN
+    CHECK(noxSin(0) == 0 && noxCos(0) == 1 && noxExp(0) == 1 && noxLog(1) == 0);
+    CHECK(noxAtan2(0, -1) == 3.1415926535897931);
+    uint64_t sum = fmathSum();
+    if (sum != FMATH_SUM) fprintf(stderr, "fmath: the results fold into 0x%016llx\n", (unsigned long long)sum);
+    CHECK(sum == FMATH_SUM);
+}
+
 int main(int argc, char **argv) {
     testValues();
     testStrings();
@@ -2262,6 +2323,7 @@ int main(int argc, char **argv) {
     testStackCheck();
     testLexer();
     testLines();
+    testPortableMath();
     // What the compiler emits is pinned down for the optimizing compiler.
     if (!NOX_NO_OPTIMIZE) {
         testBytecode();

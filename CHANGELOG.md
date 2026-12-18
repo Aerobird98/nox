@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.101.0 (2026-12-18)
+
+- `**` and `math.exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos` and `atan` no longer call the C library, whose results differ between systems in the last bit: Nox has its own (`src/fmath.c`, after musl and fdlibm), so a program gives the same numbers on Linux, Windows, macOS and Android. The library and the `nox` program are built with `-ffp-contract=off`, so the compiler fuses no multiply and add. `sin`, `cos` and `atan` got a little faster, `exp` and `log` a little slower, and `**` costs about 30 ns instead of 12.
+
 ## 0.100.0 (2026-12-18)
 
 - `serial` writes a class by its path, `module.Name` for a class a module declares (its name for a script's), and reads it back by that path among the classes the program declared: `serial.decode(text)` needs no list of classes, and classes of two modules may share a name. Text written before still reads, for a script's classes or with the classes given by name in `known`.

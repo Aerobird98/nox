@@ -4,6 +4,7 @@
 #include <math.h>
 
 #include "debugger.h"
+#include "fmath.h"
 #include "memory.h"
 #include "number.h"
 #include "profile.h"
@@ -2422,7 +2423,7 @@ dispatch:
                 }
                 Number b = AS_NUMBER(POP());
                 Number a = AS_NUMBER(POP());
-                PUSH(NUMBER_VAL(pow(a, b)));
+                PUSH(NUMBER_VAL(noxPow(a, b)));
                 DISPATCH();
             }
             CASE(OP_BIT_AND) {

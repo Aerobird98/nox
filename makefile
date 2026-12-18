@@ -24,11 +24,15 @@ DESTDIR ?= ~/../usr
 
 # Compiler flags.
 CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
+# No multiplication and addition fused into one rounding, which some
+# processors offer and others do not: a script's numbers come out the same
+# on every system (src/fmath.c).
+CFLAGS += -ffp-contract=off
 
 # Linker flags.
 LDFLAGS :=
 
-# Libraries to link against (the math library for `**` and `%`).
+# Libraries to link against (the math library for `%` and sqrt).
 LDLIBS := -lm
 
 # Append additional compiler flags based on DEBUG level.

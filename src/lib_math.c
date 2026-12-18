@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "fmath.h"
 #include "nox.h"
 #include "vm.h"
 
@@ -39,46 +40,46 @@ static int mathSqrt(NoxVM *vm, int argc) {
 }
 
 static int mathSin(NoxVM *vm, int argc) {
-    nox_push_number(vm, sin(nox_check_number(vm, 1)));
+    nox_push_number(vm, noxSin(nox_check_number(vm, 1)));
     return 1;
 }
 
 static int mathCos(NoxVM *vm, int argc) {
-    nox_push_number(vm, cos(nox_check_number(vm, 1)));
+    nox_push_number(vm, noxCos(nox_check_number(vm, 1)));
     return 1;
 }
 
 static int mathTan(NoxVM *vm, int argc) {
-    nox_push_number(vm, tan(nox_check_number(vm, 1)));
+    nox_push_number(vm, noxTan(nox_check_number(vm, 1)));
     return 1;
 }
 
 static int mathAsin(NoxVM *vm, int argc) {
-    nox_push_number(vm, asin(nox_check_number(vm, 1)));
+    nox_push_number(vm, noxAsin(nox_check_number(vm, 1)));
     return 1;
 }
 
 static int mathAcos(NoxVM *vm, int argc) {
-    nox_push_number(vm, acos(nox_check_number(vm, 1)));
+    nox_push_number(vm, noxAcos(nox_check_number(vm, 1)));
     return 1;
 }
 
 // atan(y) or atan(y, x).
 static int mathAtan(NoxVM *vm, int argc) {
     double y = nox_check_number(vm, 1);
-    nox_push_number(vm, argc >= 2 ? atan2(y, nox_check_number(vm, 2)) : atan(y));
+    nox_push_number(vm, argc >= 2 ? noxAtan2(y, nox_check_number(vm, 2)) : noxAtan(y));
     return 1;
 }
 
 static int mathExp(NoxVM *vm, int argc) {
-    nox_push_number(vm, exp(nox_check_number(vm, 1)));
+    nox_push_number(vm, noxExp(nox_check_number(vm, 1)));
     return 1;
 }
 
 // log(x) is the natural logarithm; log(x, base) any other.
 static int mathLog(NoxVM *vm, int argc) {
     double x = nox_check_number(vm, 1);
-    nox_push_number(vm, argc >= 2 ? log(x) / log(nox_check_number(vm, 2)) : log(x));
+    nox_push_number(vm, argc >= 2 ? noxLog(x) / noxLog(nox_check_number(vm, 2)) : noxLog(x));
     return 1;
 }
 

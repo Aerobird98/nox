@@ -148,7 +148,7 @@ whole \ division;
 power ** me;
 ```
 
-The modulo `%` operator is floored, so the result takes the sign of the divisor, as in Lua and Python: `-7 % 3` is `2`. The backslash `\` operator is **integer division**: it divides and rounds down to a whole number, so `7 \ 2` is `3`, `-7 \ 2` is `-4`, and `a` always equals `(a \ b) * b + a % b`. The power `**` operator is right-associative and binds tighter than a negation on its left, so `2 ** 3 ** 2` is `512` and `-2 ** 2` is `-4`.
+The modulo `%` operator is floored, so the result takes the sign of the divisor, as in Lua and Python: `-7 % 3` is `2`. The backslash `\` operator is **integer division**: it divides and rounds down to a whole number, so `7 \ 2` is `3`, `-7 \ 2` is `-4`, and `a` always equals `(a \ b) * b + a % b`. The power `**` operator is right-associative and binds tighter than a negation on its left, so `2 ** 3 ** 2` is `512` and `-2 ** 2` is `-4`. It gives the same bits on every system (see the [math module](stdlib.md#math)).
 
 The minus `-` operator can be used to negate a number as well:
 

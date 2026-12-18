@@ -46,6 +46,12 @@ file(GLOB NOX_SOURCES CONFIGURE_DEPENDS src/*.c)
 
 add_library(nox ${NOX_SOURCES})
 add_library(nox::nox ALIAS nox)
+# No multiplication and addition fused into one rounding, which some
+# processors offer and others do not: a script's numbers come out the same
+# on every system (src/fmath.c). MSVC fuses none unless asked.
+if(NOT MSVC)
+    target_compile_options(nox PRIVATE -ffp-contract=off)
+endif()
 target_include_directories(nox PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)

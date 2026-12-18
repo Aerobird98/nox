@@ -73,6 +73,8 @@ static const char *const stdlibDocument[] = {
     "| `seed(n)` | Seeds `random`. |\n",
     "| `pi`, `inf`, `nan` | Constants. |\n",
     "\n",
+    "`exp`, `log`, the trigonometry and the `**` operator are Nox's own (after musl and fdlibm, within one unit in the last place), not the C library's: they give the same bits on every system, so a program that draws on them plays out the same everywhere.\n",
+    "\n",
     "### string\n",
     "\n",
     "Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.\n",
