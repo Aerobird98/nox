@@ -28,7 +28,7 @@ CFLAGS := -std=c99 -Wpedantic -Werror -Wall -Wextra -Wno-unused-parameter
 # Linker flags.
 LDFLAGS :=
 
-# Libraries to link against (the math library for `**` and `%`).
+# Libraries to link against (the math library for `%` and sqrt).
 LDLIBS := -lm
 
 # Append additional compiler flags based on DEBUG level.

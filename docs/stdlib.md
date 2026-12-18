@@ -69,6 +69,8 @@ A built-in module cannot be changed, and asking it for a name it does not have i
 | `seed(n)` | Seeds `random`. |
 | `pi`, `inf`, `nan` | Constants. |
 
+`exp`, `log`, the trigonometry and the `**` operator are Nox's own (after musl and fdlibm, within one unit in the last place), not the C library's: they give the same bits on every system, so a program that draws on them plays out the same everywhere.
+
 ### string
 
 Positions start at `0`, negative ones count from the end, and ranges include their start but not their end.
