@@ -28,8 +28,3 @@ var puppy = Puppy("Bo");
 print(puppy is Puppy, puppy is Dog, puppy is Animal, dog is Puppy);  // Expect: true true true false
 print(1 is Animal, [=] is Animal, Dog is Animal, nil is Animal);     // Expect: false false false false
 print(not (dog is Puppy) and dog is Dog == true);                    // Expect: true
-
-// A class can come out of any expression that names one.
-var zoo = [base = Animal];
-class Bird is zoo.base { var legs2 = 2; }
-print(Bird("Tweety")->speak());  // Expect: Tweety makes a sound

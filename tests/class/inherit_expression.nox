@@ -1,0 +1,5 @@
+// Not a call or any other expression: what a class inherits from is known
+// before the program runs.
+class Animal {}
+fun pick() { return Animal; }
+class Bird is pick() {}  // Expect syntax error: Expect a class name or module.Name after 'is' near 'pick'.

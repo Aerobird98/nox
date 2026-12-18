@@ -4047,27 +4047,41 @@ static bool isClassOperator(TokenType type) {
     }
 }
 
-// For a check: what the class [id] inherits from, when it is written as a
-// name (a class of the same script) or as module.Name, which the check can
-// find. Anything else it cannot, and the class is not checked.
+// What a class inherits from is named: a class of the same script, or
+// module.Name, so that what it has can always be known before it runs.
+static bool namesParent(Parser *parser) {
+    if (parser->current.type != TOKEN_IDENTIFIER) {
+        return false;
+    }
+    Lexer lexer = *parser->lexer;
+    Token next = noxLexToken(&lexer);
+    if (next.type == TOKEN_DOT) {
+        if (noxLexToken(&lexer).type != TOKEN_IDENTIFIER) {
+            return false;
+        }
+        next = noxLexToken(&lexer);
+    }
+    return next.type == TOKEN_LEFT_BRACE;
+}
+
+// For a check: what the class [id] inherits from, a class of the same
+// script or module.Name (namesParent). A name before the dot that is not
+// a module is told as NOX_CHECK_UNKNOWN, with that name.
 static void checkParent(Compiler *compiler, int id) {
     Parser *parser = compiler->parser;
     Token first = parser->current;
     Lexer lexer = *parser->lexer;
-    Token next = noxLexToken(&lexer);
-    if (first.type != TOKEN_IDENTIFIER) {
-        noxCheckParent(compiler->vm, id, NOX_CHECK_UNKNOWN, NULL, 0);
-    } else if (next.type == TOKEN_LEFT_BRACE) {
-        noxCheckParent(compiler->vm, id, NOX_CHECK_SAME_SCRIPT, first.chars, first.length);
-    } else if (next.type == TOKEN_DOT) {
-        Token member = noxLexToken(&lexer);
-        Token after = noxLexToken(&lexer);
-        int global = localNamed(compiler, &first) == NULL ? globalSlot(compiler, &first) : -1;
-        int *import = importOf(compiler, &first, global);
-        bool known = import != NULL && *import >= 0 && member.type == TOKEN_IDENTIFIER && after.type == TOKEN_LEFT_BRACE;
-        noxCheckParent(compiler->vm, id, known ? *import : NOX_CHECK_UNKNOWN, member.chars, member.length);
+    if (noxLexToken(&lexer).type != TOKEN_DOT) {
+        noxCheckParent(compiler->vm, id, NOX_CHECK_SAME_SCRIPT, first.chars, first.length, placeOf(parser, &first));
+        return;
+    }
+    Token member = noxLexToken(&lexer);
+    int global = localNamed(compiler, &first) == NULL ? globalSlot(compiler, &first) : -1;
+    int *import = importOf(compiler, &first, global);
+    if (import != NULL && *import >= 0) {
+        noxCheckParent(compiler->vm, id, *import, member.chars, member.length, placeOf(parser, &member));
     } else {
-        noxCheckParent(compiler->vm, id, NOX_CHECK_UNKNOWN, NULL, 0);
+        noxCheckParent(compiler->vm, id, NOX_CHECK_UNKNOWN, first.chars, first.length, placeOf(parser, &first));
     }
 }
 
@@ -4082,12 +4096,14 @@ static void classStmt(Compiler *compiler) {
     emitOp(compiler, OP_CLASS);
     emitShort(compiler, nameConstant);
     int savedClass = parser->checkClass;
-    parser->checkClass = compiler->vm->check != NULL ? noxCheckClass(compiler->vm, name.chars, name.length) : -1;
+    parser->checkClass = compiler->vm->check != NULL ? noxCheckClass(compiler->vm, name.chars, name.length, placeOf(parser, &name)) : -1;
 
     // What it inherits from cannot name the class (it is not there yet:
     // the slot of a local class holds it while it is made)...
     if (match(parser, TOKEN_IS)) {
-        if (parser->checkClass >= 0) {
+        if (!namesParent(parser)) {
+            syntaxErrorAtCurrent(parser, "Expect a class name or module.Name after 'is'");
+        } else if (parser->checkClass >= 0) {
             checkParent(compiler, parser->checkClass);
         }
         parsePrecedence(compiler, PREC_CALL);

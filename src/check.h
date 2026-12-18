@@ -47,16 +47,17 @@ bool noxCheckIsModule(VM *vm);
 void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place);
 void noxCheckReturn(VM *vm, bool known);
 
-// Classes: a class [name] is declared in the script being compiled; gives
-// the number the check knows it by. What it inherits from: a class
-// [name] of the module [unit], of the same script (NOX_CHECK_SAME_SCRIPT),
-// or one the check cannot tell (NOX_CHECK_UNKNOWN). Its fields and
-// functions; and `self.name` in one of its methods. At the end a name that
-// neither the class nor what it inherits from has is reported.
+// Classes: a class [name] is declared at [place] in the script being
+// compiled; gives the number the check knows it by. What it inherits from,
+// named at [place]: the class [name] of the module [unit] or of the same
+// script (NOX_CHECK_SAME_SCRIPT), or NOX_CHECK_UNKNOWN when [name], before
+// the dot, is no module. Its fields and functions; and `self.name` in one
+// of its methods. At the end a parent that is no class is reported, and so
+// is a name that neither the class nor what it inherits from has.
 #define NOX_CHECK_SAME_SCRIPT (-1)
 #define NOX_CHECK_UNKNOWN (-2)
-int noxCheckClass(VM *vm, const char *name, int length);
-void noxCheckParent(VM *vm, int id, int unit, const char *name, int length);
+int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place);
+void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place);
 void noxCheckClassMember(VM *vm, int id, const char *name, int length);
 void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place);
 

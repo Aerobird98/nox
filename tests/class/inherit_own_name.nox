@@ -1,5 +1,5 @@
-// A local class is not there yet while what it inherits from is worked
-// out: naming it there is naming a variable in its own initializer.
+// What a class inherits from is named: a class, or module.Name, and no
+// other expression.
 {
-  class Own is (Own = 1) {}  // Expect syntax error: Cannot resolve variable near 'Own'.
+  class Own is (Own = 1) {}  // Expect syntax error: Expect a class name or module.Name after 'is' near '('.
 }

@@ -13,6 +13,7 @@
 
 #include "check.h"
 
+#include <limits.h>
 #include <stdarg.h>
 
 #include "compiler.h"
@@ -69,9 +70,11 @@ typedef struct sSelfUse {
 typedef struct sClassInfo {
     int unit;
     Name name;
+    CheckPlace declared;
     bool inherits;
     int parentUnit;  // A unit, NOX_CHECK_SAME_SCRIPT or NOX_CHECK_UNKNOWN.
     Name parent;
+    CheckPlace parentPlace;
     Name *members;
     int memberCount;
     int memberCapacity;
@@ -336,7 +339,7 @@ void noxCheckReturn(VM *vm, bool known) {
 
 /* Classes */
 
-int noxCheckClass(VM *vm, const char *name, int length) {
+int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place) {
     Check *check = vm->check;
     if (check->classCount == check->classCapacity) {
         int capacity = GROW_CAPACITY(check->classCapacity);
@@ -347,16 +350,16 @@ int noxCheckClass(VM *vm, const char *name, int length) {
     memset(info, 0, sizeof(ClassInfo));
     info->unit = check->current;
     info->name = copyName(vm, name, length);
+    info->declared = place;
     return check->classCount++;
 }
 
-void noxCheckParent(VM *vm, int id, int unit, const char *name, int length) {
+void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place) {
     ClassInfo *info = &vm->check->classes[id];
     info->inherits = true;
     info->parentUnit = unit;
-    if (name != NULL) {
-        info->parent = copyName(vm, name, length);
-    }
+    info->parent = copyName(vm, name, length);
+    info->parentPlace = place;
 }
 
 void noxCheckClassMember(VM *vm, int id, const char *name, int length) {
@@ -386,40 +389,93 @@ void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place
     info->useCount++;
 }
 
-// The class [name] of [unit], or -1 if there is none or more than one.
-static int findCheckedClass(Check *check, int unit, Name *name) {
+// The class [name] of [unit] declared last before byte [before], or if
+// none is, the first after it (a function can name a class declared
+// below it); -1 if there is none. What a module gives out is its last.
+static int findCheckedClass(Check *check, int unit, Name *name, int before) {
     int found = -1;
     for (int i = 0; i < check->classCount; i++) {
-        if (check->classes[i].unit == unit && nameIs(&check->classes[i].name, name->chars, name->length)) {
-            if (found >= 0) {
-                return -1;
-            }
+        ClassInfo *info = &check->classes[i];
+        if (info->unit == unit && nameIs(&info->name, name->chars, name->length) &&
+            (found < 0 || info->declared.offset < before)) {
             found = i;
         }
     }
     return found;
 }
 
-// Whether the class [id] is known not to have [name]: neither it nor any
-// class it inherits from declares it, and the check knows them all.
-static bool classLacks(Check *check, int id, Name *name) {
+// How the check finds what a class inherits from.
+typedef enum {
+    PARENT_NONE,      // It inherits from nothing.
+    PARENT_CHECKED,   // A class of a script the check compiled.
+    PARENT_BUILT_IN,  // A class of a module registered with the VM.
+    PARENT_MISSING,   // No class by that name: reported.
+    PARENT_UNSEEN     // Of a script that failed to compile: reported there.
+} ParentKind;
+
+static ParentKind parentOf(VM *vm, ClassInfo *info, int *checked, ObjClass **builtIn) {
+    Check *check = vm->check;
+    if (!info->inherits) {
+        return PARENT_NONE;
+    }
+    if (info->parentUnit == NOX_CHECK_UNKNOWN) {
+        return PARENT_MISSING;
+    }
+    bool same = info->parentUnit == NOX_CHECK_SAME_SCRIPT;
+    Unit *unit = &check->units[same ? info->unit : info->parentUnit];
+    if (unit->state == UNIT_COMPILED) {
+        *checked = findCheckedClass(check, same ? info->unit : info->parentUnit, &info->parent,
+                                    same ? info->declared.offset : INT_MAX);
+        return *checked >= 0 ? PARENT_CHECKED : PARENT_MISSING;
+    }
+    if (unit->state != UNIT_BUILT_IN) {
+        return PARENT_UNSEEN;
+    }
+    Value module;
+    Value value;
+    ObjString *field = noxCopyString(vm, info->parent.chars, info->parent.length);
+    noxPush(vm, OBJ_VAL(field));  // Making the name of the module may collect.
+    bool found = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module) &&
+                 IS_MAP(module) && noxMapLookup(AS_MAP(module), OBJ_VAL(field), &value) && IS_CLASS(value);
+    noxPop(vm);
+    if (!found) {
+        return PARENT_MISSING;
+    }
+    *builtIn = AS_CLASS(value);  // Kept by the module.
+    return PARENT_BUILT_IN;
+}
+
+// Whether a class made by the host has [name] as a field or a function.
+static bool builtInHas(VM *vm, ObjClass *klass, Name *name) {
+    Value value;
+    ObjString *key = noxCopyString(vm, name->chars, name->length);
+    return noxMapLookup(&klass->map, OBJ_VAL(key), &value) || noxMapLookup(klass->fields, OBJ_VAL(key), &value);
+}
+
+// Whether the class [id] does not have [name]: neither it nor any class
+// it inherits from declares it. (A parent that is no class is reported
+// on its own.)
+static bool classLacks(VM *vm, int id, Name *name) {
     for (int depth = 0; depth < 64; depth++) {
-        ClassInfo *info = &check->classes[id];
+        ClassInfo *info = &vm->check->classes[id];
         for (int i = 0; i < info->memberCount; i++) {
             if (nameIs(&info->members[i], name->chars, name->length)) {
                 return false;
             }
         }
-        if (!info->inherits) {
-            return true;
-        }
-        int unit = info->parentUnit == NOX_CHECK_SAME_SCRIPT ? info->unit : info->parentUnit;
-        if (info->parentUnit == NOX_CHECK_UNKNOWN || check->units[unit].state != UNIT_COMPILED ||
-            (id = findCheckedClass(check, unit, &info->parent)) < 0) {
-            return false;  // A class the check does not know: it may have it.
+        ObjClass *builtIn = NULL;
+        switch (parentOf(vm, info, &id, &builtIn)) {
+            case PARENT_NONE:
+                return true;
+            case PARENT_CHECKED:
+                continue;
+            case PARENT_BUILT_IN:
+                return !builtInHas(vm, builtIn, name);
+            default:
+                return false;
         }
     }
-    return false;
+    return false;  // A class that inherits from itself, by way of others.
 }
 
 static void reportClasses(VM *vm) {
@@ -429,8 +485,22 @@ static void reportClasses(VM *vm) {
         if (check->units[info->unit].state != UNIT_COMPILED) {
             continue;
         }
+        int parent;
+        ObjClass *builtIn;
+        if (parentOf(vm, info, &parent, &builtIn) == PARENT_MISSING) {
+            if (info->parentUnit == NOX_CHECK_UNKNOWN) {
+                report(vm, info->unit, info->parentPlace, "%s inherits from a member of '%s', which is not a module.",
+                       info->name.chars, info->parent.chars);
+            } else if (info->parentUnit == NOX_CHECK_SAME_SCRIPT) {
+                report(vm, info->unit, info->parentPlace, "%s inherits from '%s', but the script declares no class of that name.",
+                       info->name.chars, info->parent.chars);
+            } else {
+                report(vm, info->unit, info->parentPlace, "%s inherits from '%s', but module '%s' has no class of that name.",
+                       info->name.chars, info->parent.chars, check->units[info->parentUnit].name.chars);
+            }
+        }
         for (int j = 0; j < info->useCount; j++) {
-            if (classLacks(check, i, &info->uses[j].name)) {
+            if (classLacks(vm, i, &info->uses[j].name)) {
                 report(vm, info->unit, info->uses[j].place, "%s has no field or method '%s'.", info->name.chars,
                        info->uses[j].name.chars);
             }
@@ -442,7 +512,7 @@ static void freeClasses(VM *vm, Check *check) {
     for (int i = 0; i < check->classCount; i++) {
         ClassInfo *info = &check->classes[i];
         freeName(vm, &info->name);
-        if (info->parent.chars != NULL) {
+        if (info->inherits) {
             freeName(vm, &info->parent);
         }
         for (int j = 0; j < info->memberCount; j++) {

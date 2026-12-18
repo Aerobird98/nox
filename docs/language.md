@@ -832,7 +832,7 @@ boss->hit(10);
 print(boss.hp, boss.rage);  // 5 1
 ```
 
-A class inherits from one class, and it cannot declare a field its parent already has.
+A class inherits from one class, named by its name or, from another module, as `module.Name`: `class Boss is Enemy` or `class Boss is enemies.Enemy`, never a call or another expression, so that what a class has is known before the program runs. It cannot declare a field its parent already has.
 
 **is.** `value is Class` tells whether a value is an object of the class, or of a class that inherits from it:
 
