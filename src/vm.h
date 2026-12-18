@@ -254,6 +254,10 @@ struct NoxVM {
 
     // The error of the host's last failed call, for nox_get_error.
     Value lastError;
+    // nox_set_report: whether uncaught errors are written down, and the
+    // last one (raw memory, owned by the VM).
+    bool reporting;
+    char *report;
 
     // What the host asks of running scripts, looked at when [poll] counts
     // down to zero (see pollSignals in vm.c).

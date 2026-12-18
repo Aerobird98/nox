@@ -73,7 +73,7 @@ if(NOX_MATH_LIBRARY)
 endif()
 
 if(NOX_BUILD_CLI)
-    add_executable(nox_cli cli/main.c cli/line.c cli/host.c cli/lsp.c cli/protocol.c cli/dap.c cli/test.c)
+    add_executable(nox_cli cli/main.c cli/line.c cli/host.c cli/lsp.c cli/protocol.c cli/dap.c cli/test.c cli/reducer.c)
     target_link_libraries(nox_cli PRIVATE nox)
     set_target_properties(nox_cli PROPERTIES
         OUTPUT_NAME nox

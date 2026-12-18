@@ -2353,6 +2353,107 @@ static void testDebugger(void) {
     nox_free(vm);
 }
 
+// nox_where, as a crash handler calls it: from C, while a script runs.
+static char whereText[40];
+static size_t whereLength;
+static int whereNative(NoxVM *vm, int argc) {
+    (void)argc;
+    whereLength = nox_where(vm, whereText, sizeof(whereText));
+    return 0;
+}
+
+static void testWhere(void) {
+    NoxVM *vm = newTestVM();
+    char none[4] = "abc";
+    CHECK(nox_where(vm, none, sizeof(none)) == 0 && none[0] == '\0');
+    nox_register(vm, "where", whereNative);
+    CHECK(nox_eval(vm, "w", "fun f() {\n  where();\n}\nf();") == NOX_OK);
+    CHECK(strcmp(whereText, "f (w:2), line 2\ntop level of w, line 4\n") == 0);
+    CHECK(whereLength == strlen(whereText));
+
+    // Cut to fit, never past the buffer.
+    CHECK(nox_eval(vm, "w", "fun f() {\n  g();\n}\nfun g() {\n  where();\n}\nfor i in range(9) {\n  f();\n}") ==
+          NOX_OK);
+    CHECK(whereLength == sizeof(whereText) - 1 && strlen(whereText) == whereLength);
+    nox_free(vm);
+}
+
+// nox_set_report: an uncaught error is written down with the variables
+// of each function running; a caught one or a host stop is not.
+static void testErrorReport(void) {
+    NoxVM *vm = newTestVM();
+    CHECK(nox_error_report(vm) == NULL);
+    CHECK(nox_eval(vm, "r", "var x = 1 + nil;") == NOX_RUNTIME_ERROR);
+    CHECK(nox_error_report(vm) == NULL);  // Off by default.
+
+    nox_set_report(vm, true);
+    CHECK(nox_eval(vm, "r",
+                   "fun f(n, text) {\n"
+                   "  var list = [1, \"a\\\"b\\n\"];\n"
+                   "  return n + nil;\n"
+                   "}\n"
+                   "f(4, \"\xc3\xa9\");") == NOX_RUNTIME_ERROR);
+    const char *report = nox_error_report(vm);
+    CHECK(report != NULL && strncmp(report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": \"type\", ", 30) == 0);
+    CHECK(report != NULL && strstr(report, "\"frames\": [{\"function\": \"f\", \"module\": \"r\", \"line\": 3, "
+                                           "\"locals\": {\"n\": \"4\", \"text\": \"\xc3\xa9\", "
+                                           "\"list\": \"[1, \\\"a\\\\\\\"b\\\\n\\\"]\"}}, "
+                                           "{\"function\": \"r\", \"module\": \"r\", \"line\": 5, \"locals\": {}}]}") != NULL);
+
+    // Long values are cut, not inside a UTF-8 sequence.
+    CHECK(nox_eval(vm, "s", "fun f() {\n  var s = \"\";\n  for i in range(150) {\n    s = s .. \"\xc3\xa9\";\n  }\n  return s + 1;\n}\nf();") ==
+          NOX_RUNTIME_ERROR);
+    report = nox_error_report(vm);
+    const char *value = report != NULL ? strstr(report, "\"s\": \"") : NULL;
+    CHECK(value != NULL && strncmp(value + 6 + 200, "...\"", 4) == 0);
+
+    // The last report stays through a caught error and a stopped script.
+    CHECK(nox_eval(vm, "c", "try { error(\"caught\"); } else { }") == NOX_OK);
+    nox_set_step_limit(vm, 1000);
+    CHECK(nox_eval(vm, "c", "for { }") == NOX_RUNTIME_ERROR);
+    nox_set_step_limit(vm, 0);
+    CHECK(nox_error_report(vm) == report);
+
+    nox_set_report(vm, false);
+    CHECK(nox_error_report(vm) == NULL);
+    nox_free(vm);
+}
+
+// A source fails, for testReduce, if it still has both "boom" and "!".
+static int reduceTries;
+static bool failsWithBoom(const char *source, void *data) {
+    (void)data;
+    reduceTries++;
+    return strstr(source, "boom") != NULL && strchr(source, '!') != NULL;
+}
+
+// nox_reduce takes out lines, then tokens, while the source still fails.
+static void testReduce(void) {
+    NoxVM *vm = newTestVM();
+    CHECK(!nox_reduce(vm, "var a = 1;\n", failsWithBoom, NULL));
+    CHECK(nox_get_top(vm) == 0);
+    CHECK(nox_reduce(vm,
+                     "var a = 1;\n"
+                     "fun f(x) {\n"
+                     "  return boom(x) + \"keep\";  // A comment.\n"
+                     "}\n"
+                     "var b = [1, 2, 3];\n"
+                     "print(\"!\" .. \"%(b)\");\n",
+                     failsWithBoom, NULL));
+    const char *reduced = nox_to_string(vm, -1, NULL);
+    CHECK(reduced != NULL && strcmp(reduced, " boom\"!\"\n") == 0);
+    nox_pop(vm, 1);
+
+    // A token that cannot be read (here an unterminated string) leaves
+    // the lines.
+    reduceTries = 0;
+    CHECK(nox_reduce(vm, "x\nboom \"!\nx\n", failsWithBoom, NULL));
+    CHECK(strcmp(nox_to_string(vm, -1, NULL), "boom \"!\n") == 0);
+    CHECK(reduceTries < 20);
+    nox_pop(vm, 1);
+    nox_free(vm);
+}
+
 static void testHook(void) {
     NoxVM *vm = newTestVM();
     nox_open_libs(vm);
@@ -2959,6 +3060,9 @@ int main(void) {
     testRanges();
     testFibers();
     testNativeYield();
+    testWhere();
+    testErrorReport();
+    testReduce();
     testHook();
     testProfile();
     testFormat();

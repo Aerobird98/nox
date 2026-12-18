@@ -6,9 +6,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+    #include <io.h>
+    #define writeError(text, length) _write(2, text, (unsigned)(length))
+#else
+    #include <unistd.h>
+    #define writeError(text, length) write(2, text, length)
+#endif
+
 #include "dap.h"
 #include "host.h"
 #include "line.h"
+#include "reducer.h"
 #include "lsp.h"
 #include "nox.h"
 #include "test.h"
@@ -23,7 +32,7 @@ static char *readFile(const char *path) {
 }
 
 // What is done with a script file: the options that take one.
-typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST } FileMode;
+typedef enum { FILE_RUN, FILE_CHECK, FILE_PROFILE, FILE_COVERAGE, FILE_DEBUG, FILE_FORMAT, FILE_TEST, FILE_REPORT, FILE_REDUCE } FileMode;
 
 static FileMode fileMode(const char *option) {
     static const struct {
@@ -31,7 +40,7 @@ static FileMode fileMode(const char *option) {
         const char *longName;
         FileMode mode;
     } options[] = {{"-c", "--check", FILE_CHECK}, {"-p", "--profile", FILE_PROFILE}, {"-d", "--debug", FILE_DEBUG}, {"-C", "--coverage", FILE_COVERAGE},
-                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}};
+                   {"-f", "--format", FILE_FORMAT}, {"-t", "--test", FILE_TEST}, {"-r", "--report", FILE_REPORT}, {"-R", "--reduce", FILE_REDUCE}};
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
         if (strcmp(option, options[i].shortName) == 0 || strcmp(option, options[i].longName) == 0) {
             return options[i].mode;
@@ -46,6 +55,33 @@ static bool readDebugCommand(NoxVM *vm, char *line, size_t size, void *data) {
     fputs("(debug) ", stdout);
     fflush(stdout);
     return fgets(line, (int)size, stdin) != NULL;
+}
+
+// A crash of the program (in C: a bug of Nox's or of a library) says
+// which line of the scripts it came from before it ends the program as
+// the crash would have.
+static NoxVM *crashVM = NULL;
+
+static void onCrash(int signal_) {
+    static char where[4096];
+    static const char head[] = "nox: crashed while running:\n";
+    size_t length = nox_where(crashVM, where, sizeof(where));
+    (void)!writeError(head, sizeof(head) - 1);
+    (void)!writeError(where, length);
+    signal(signal_, SIG_DFL);
+    raise(signal_);
+}
+
+static void catchCrashes(NoxVM *vm) {
+    static const int signals[] = {SIGSEGV, SIGFPE, SIGILL, SIGABRT,
+#ifdef SIGBUS
+                                  SIGBUS
+#endif
+    };
+    crashVM = vm;
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+        signal(signals[i], onCrash);
+    }
 }
 
 // Runs the script in the file [path] (profiled or in the debugger), or only
@@ -64,11 +100,9 @@ static const char *coverageFile(NoxVM *vm, const char *module, void *data) {
     return programFile(module, main->name, main->path, main->file, sizeof(main->file)) ? main->file : NULL;
 }
 
-// Writes the string on top of the stack into [name] in the current
-// folder; false (and said) if it could not.
-static bool writeTop(NoxVM *vm, const char *name) {
-    size_t length;
-    const char *text = nox_to_string(vm, -1, &length);
+// Writes [text] into [name] in the current folder; false (and said) if it
+// could not.
+static bool writeText(const char *name, const char *text, size_t length) {
     FILE *file = fopen(name, "wb");
     bool written = file != NULL && fwrite(text, 1, length, file) == length;
     if (file != NULL) {
@@ -78,6 +112,13 @@ static bool writeTop(NoxVM *vm, const char *name) {
         fprintf(stderr, "Could not write %s.\n", name);
     }
     return written;
+}
+
+// Writes the string on top of the stack into [name], as writeText.
+static bool writeTop(NoxVM *vm, const char *name) {
+    size_t length;
+    const char *text = nox_to_string(vm, -1, &length);
+    return writeText(name, text, length);
 }
 
 // Writes the time of each line of the run into nox-profile.json, for an
@@ -161,6 +202,8 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
         } else if (mode == FILE_DEBUG) {
             NoxDebugIO io = {readDebugCommand, NULL, NULL, NULL};
             nox_debug_attach(vm, &io);
+        } else if (mode == FILE_REPORT) {
+            nox_set_report(vm, true);
         }
         code = runSource(vm, name, source);
         fflush(stdout);  // The script's output before what is said of it.
@@ -176,6 +219,11 @@ static int runFile(NoxVM *vm, const char *path, FileMode mode) {
                 fputc('\n', stderr);
                 fwrite(report, 1, length, stderr);
                 nox_pop(vm, 1);
+            }
+        } else if (mode == FILE_REPORT && nox_error_report(vm) != NULL) {
+            const char *report = nox_error_report(vm);
+            if (writeText("nox-report.json", report, strlen(report))) {
+                fprintf(stderr, "The error and the variables it saw are written to nox-report.json.\n");
             }
         }
     }
@@ -833,6 +881,12 @@ static void printUsage(FILE *file, const char *program) {
             "                            and comments the one way (also --format)\n"
             "  %s -t script...          run the tests of the scripts: each function\n"
             "                            named test...; script:name runs one (also --test)\n"
+            "  %s -r script [arguments] run a script and, if it fails, write the\n"
+            "                            error and the variables of each function\n"
+            "                            running into nox-report.json (also --report)\n"
+            "  %s -R script [arguments] if the script fails, write the smallest script\n"
+            "                            that fails the same way beside it, as\n"
+            "                            script.reduced.nox (also --reduce)\n"
             "  %s -d script [arguments] run a script in the debugger: it stops at the\n"
             "                            first line; help lists its commands (also --debug)\n"
             "  %s --lsp                 serve an editor: the language server protocol\n"
@@ -847,7 +901,7 @@ static void printUsage(FILE *file, const char *program) {
             "a syntax error or anything a check finds, and 70 for an error while\n"
             "running.\n",
             program, program, program, program, program, program, program, program, program, program, program, program,
-            program, program);
+            program, program, program, program);
 }
 
 int main(int argc, const char *argv[]) {
@@ -887,6 +941,9 @@ int main(int argc, const char *argv[]) {
             if (mode == FILE_TEST) {
                 return runTests(NULL, NULL, argv + 2, argc - 2);  // A VM for each file.
             }
+            if (mode == FILE_REDUCE) {
+                return reduceFile(argv[2], argv + 3, argc - 3);  // A VM for each try.
+            }
             script = argv[2];
             rest = 3;
         } else if (strcmp(first, "--") == 0 && argc > 2) {
@@ -919,6 +976,7 @@ int main(int argc, const char *argv[]) {
 
     openLibraries(vm);
     setArguments(vm, argc - rest, argv + rest);
+    catchCrashes(vm);
 
     int status = 0;
     if (interactive) {

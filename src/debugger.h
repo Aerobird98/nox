@@ -11,4 +11,10 @@ typedef struct sDebugger Debugger;
 // ends with it attached.
 void noxFreeDebugger(VM *vm);
 
+// Writes down the error being raised (vm->lastError) into vm->report, as
+// nox_set_report says; called where it is raised, before the functions
+// unwind, on a stack window of its own.
+void noxWriteReport(VM *vm);
+void noxFreeReport(VM *vm);
+
 #endif

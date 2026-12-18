@@ -63,6 +63,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `NoxNameFn` | `void f(NoxVM *vm, const NoxName *name, void *data)`: given each name by `nox_check_names`. |
 | `NoxSymbol` | What `nox_outline` tells of a declaration: its `kind` (`NoxSymbolKind`: `NOX_SYMBOL_FUNCTION`, `NOX_SYMBOL_CLASS`, `NOX_SYMBOL_METHOD`, `NOX_SYMBOL_FIELD`, `NOX_SYMBOL_VARIABLE`, `NOX_SYMBOL_CONSTANT`); `offset` and `length` (bytes) of its name; `start` and `end` (bytes) from its first word to its closing brace or semicolon; `parent`, the index of the class it is in, or -1. |
 | `NoxSymbolFn` | `void f(NoxVM *vm, const NoxSymbol *symbol, int index, void *data)`: given each declaration by `nox_outline`, with its index. |
+| `NoxReduceFn` | `bool f(const char *source, void *data)`: for `nox_reduce`, whether `source` fails as the one being reduced does. |
 | `NoxBracketFn` | `void f(NoxVM *vm, int open, int close, void *data)`: given each pair of brackets by `nox_brackets`, by the byte offsets of the two. |
 | `NoxFrame` | What `nox_get_frame` fills in: `function`, `module`, `line`, and `start`, the line the function starts on (0 for top-level code). |
 | `NoxConfig` | The settings of a new VM: `reallocate`, `write`, `error`, `userData`, `load`, `maxHeap`, `fatal`. |
@@ -114,6 +115,7 @@ What a change of each number means is in [CONTRIBUTING.md](../CONTRIBUTING.md#ve
 | `bool nox_error_span(NoxVM *vm, int *offset, int *length)` | Inside the error callback, for a `NOX_ERROR_SYNTAX` or `NOX_ERROR_WARNING`: the byte offset in the chunk's source of the text the error is about, and its length (0 at the end of the source). False, with -1 and 0, for an error without such a place and outside a callback. For editors, which mark the word. |
 | `bool nox_check(NoxVM *vm, const char *name, const char *source)` | Compiles a script and every module it imports, running none of them, and reports what looks like a mistake as `NOX_ERROR_WARNING`: a variable no one declares, a name a module does not have, a module that cannot be found, modules that import each other in a circle, a local variable, function or import nothing uses, code after a `return`, `break` or `continue`. Syntax errors are reported as usual. True if there was nothing to report. Open the libraries and register the modules first; the check declares the script's globals, so use a VM of its own for it. |
 | `bool nox_format(NoxVM *vm, const char *source)` | Formats source the one way Nox code is written, as `nox -f` does: two spaces of indent per bracket (a statement that goes on over more lines gets two more levels on the lines after its first), one space or none between tokens by what they are, comments at the ends of neighbouring lines lined up, at most one empty line in a row. Line breaks stay where they were, and the result is checked to have the same tokens as the source. Pushes the result and returns true; pushes a message (`line N: ...`) and returns false if the source cannot be read as tokens. |
+| `bool nox_reduce(NoxVM *vm, const char *source, NoxReduceFn fails, void *data)` | The smallest source that `fails` still says fails, as `nox -R` makes it for a bug report: lines are taken out, then tokens, in ever smaller chunks, then a few tokens at every place and pairs of brackets around what they hold, while `fails` says true (delta debugging). Pushes it and returns true; false, pushing nothing, if `source` itself does not fail. `fails` runs each try, thousands for a long script: in a VM of its own with a step limit, usually. |
 | `NoxResult nox_call(NoxVM *vm, int argc)` | Calls the function under the `argc` arguments on top; they are replaced by its one result. On an error they are removed and the error has been reported. |
 | `NoxType nox_get_error(NoxVM *vm)` | Pushes the error of the host's last failed `nox_call` or `nox_eval` (nil if there was none) and returns its type. Read `kind`, `message`, `value`, `line` and `trace` with `nox_get_field`. |
 
@@ -210,6 +212,8 @@ Lists are indexed from 0, negative indexes count from the end; maps take any key
 | `int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...)` | The same with a kind of the host's own. |
 | `int nox_raise(NoxVM *vm)` | Raises the value on top: an error value as it is, anything else as the `value` of a new error. |
 | `int nox_raise_kind(NoxVM *vm, const char *kind)` | The same with a kind. |
+| `void nox_set_report(NoxVM *vm, bool on)` | With it on, every error that no `try` catches is written down where it is raised, before the functions unwind: kind, message and the variables of each function running, as JSON (see `nox -r` in [building](building.md#what-a-failure-saw)). Off frees the last one. |
+| `const char *nox_error_report(NoxVM *vm)` | The report of the last such error, or `NULL`; valid until the next one. |
 
 ## Userdata
 
@@ -260,6 +264,7 @@ Only scripts compiled in debug mode report events; the others run exactly as the
 | `bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame)` | Describes a running function; level 0 is the innermost. |
 | `const char *nox_get_local(NoxVM *vm, int level, int index)` | Pushes a local variable of it and returns its name; `NULL` when there are no more. |
 | `bool nox_set_local(NoxVM *vm, int level, int index)` | Pops a value into a local variable. |
+| `size_t nox_where(NoxVM *vm, char *out, size_t size)` | The functions running, innermost first, a line each (`heal (game:10), line 12`), as `debug.trace()` gives them, into `out`, cut to fit; returns the length. It allocates nothing and uses no stdio, so a crash handler (a signal handler) can tell which line of the scripts a crash in C came from; `nox` prints it when it crashes. |
 | `bool nox_profile_start(NoxVM *vm)` | Turns debug mode on and measures where the time of the scripts loaded after it goes; it takes the place of any hook. False if it already runs. |
 | `bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io)` | Turns debug mode on and attaches the debugger: it stops at the first line, at breakpoints, at `debug.break()` and at errors no `try` catches, reads commands and says what it finds through `io`. `NULL` detaches it. False if one is attached or a profile runs. |
 | `bool nox_debug_watch(NoxVM *vm, int level, const char *expression)` | Pushes the value of a watch expression in function `level` (`hero.hp`, `items[1]`, `#items < 3`; nothing is called, so a hook may use it); false with the reason pushed when it cannot be worked out. |

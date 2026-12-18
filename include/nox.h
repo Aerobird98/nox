@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  93
-#define NOX_VERSION_PATCH  3
-#define NOX_VERSION_STRING "0.93.3"
+#define NOX_VERSION_MINOR  96
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.96.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -243,6 +243,18 @@ bool nox_check(NoxVM *vm, const char *name, const char *source);
  */
 bool nox_format(NoxVM *vm, const char *source);
 
+/*
+ * The smallest source that still fails as [source] does, for a bug report
+ * or a test: [fails] runs a source (in a VM of its own, usually) and says
+ * whether it fails the same way. Lines are taken out first, then tokens,
+ * in ever smaller chunks, while [fails] still says true (delta debugging).
+ * Pushes the result and returns true; returns false and pushes nothing if
+ * [source] itself does not fail. [fails] may be called thousands of times,
+ * so it should stop a script that runs away (nox_set_step_limit).
+ */
+typedef bool (*NoxReduceFn)(const char *source, void *data);
+bool nox_reduce(NoxVM *vm, const char *source, NoxReduceFn fails, void *data);
+
 /* What a declaration of nox_outline is. */
 typedef enum {
     NOX_SYMBOL_FUNCTION,  /* fun name() at the top level */
@@ -359,6 +371,23 @@ NoxResult nox_call(NoxVM *vm, int argc);
  * here only, give NoxConfig.error a function that does nothing.
  */
 NoxType nox_get_error(NoxVM *vm);
+
+/*
+ * The report of an error: with nox_set_report on, every error that no try
+ * catches is written down where it is raised, before the functions unwind,
+ * as one line of JSON text:
+ *   {"nox": "0.96.0", "kind": KIND, "message": MESSAGE,
+ *    "frames": [{"function": F, "module": M, "line": L,
+ *                "locals": {NAME: VALUE, ...}}, ...]}
+ * the innermost function first, each local variable in scope at its line
+ * with its value in string form (cut to 200 bytes). nox_error_report gives
+ * the report of the last such error, or NULL when there was none since
+ * reporting was turned on; it stays valid until the next one. What a host
+ * keeps of a failure (a crash report, a proof) can hold it, so the values
+ * the variables had are there where no debugger was.
+ */
+void nox_set_report(NoxVM *vm, bool on);
+const char *nox_error_report(NoxVM *vm);
 
 /*
  * Keeping scripts in check. Each of these stops the running script with an
@@ -648,6 +677,16 @@ void nox_set_debug(NoxVM *vm, bool on);
 bool nox_get_frame(NoxVM *vm, int level, NoxFrame *frame);
 const char *nox_get_local(NoxVM *vm, int level, int index);
 bool nox_set_local(NoxVM *vm, int level, int index);
+
+/*
+ * Where the scripts are: the functions running, innermost first, a line
+ * each ("top level of main, line 3", "heal (game:10), line 12"), into
+ * [out], cut to fit and ended with a zero byte; returns its length. It
+ * allocates nothing and calls no stdio, so a host's crash handler (a
+ * signal handler) can tell which line of the scripts a crash in C came
+ * from. debug.trace() gives the same text.
+ */
+size_t nox_where(NoxVM *vm, char *out, size_t size);
 
 /* Profiling: where the time of a script goes.
  *

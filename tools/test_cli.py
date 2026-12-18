@@ -71,6 +71,11 @@ def main():
         ("profile without script", ["--profile"], 64, "", "needs the script"),
         ("coverage runs the script", ["-C", clean], 9, "2", "of     3 lines  "),
         ("coverage, long", ["--coverage", clean], 9, "2", "lcov.info"),
+        ("report runs the script", ["--report", clean], 9, "2", ""),
+        ("report, short, writes the error down", ["-r", checked], 70, None, "written to nox-report.json"),
+        ("report without script", ["-r"], 64, "", "needs the script"),
+        ("reduce writes the smallest failing script", ["-R", checked], 0, "", "written to"),
+        ("reduce, long, of a script that does not fail", ["--reduce", clean], 1, "", "does not fail"),
         ("debug stops at the first line", ["-d", clean], 70, None, "Interrupted"),
         ("debug, long", ["--debug", clean], 70, None, "Interrupted"),
         ("format rewrites the files", ["-f", messy, clean], 0, "", ""),
@@ -84,7 +89,7 @@ def main():
     for name, arguments, code, stdout, stderr in cases:
         given = "w\nn\n\nq\n" if name.startswith("debug") else None
         run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", input=given, stdin=None if given else subprocess.DEVNULL, timeout=20,
-                             cwd=folder if name.startswith(("coverage", "profile")) else None)  # It writes lcov.info, nox-profile.json there.
+                             cwd=folder if name.startswith(("coverage", "profile", "report")) else None)  # It writes lcov.info, nox-profile.json, nox-report.json there.
         problems = []
         if run.returncode != code:
             problems.append("code %d, expected %d" % (run.returncode, code))
@@ -96,7 +101,7 @@ def main():
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
         if name.startswith("debug") and "> #0 top level of clean, line 1" not in run.stdout:
             problems.append("stdout %r lacks the stack" % run.stdout)
-        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout):
+        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout or "--report" not in run.stdout or "--reduce" not in run.stdout):
             problems.append("help does not mention --eval")
         if name == "profile runs the script":
             # The time of each line, for an editor: the file's lines that ran.
@@ -104,6 +109,20 @@ def main():
             lines = profile["files"].get(os.path.abspath(clean)) or next(iter(profile["files"].values()), [])
             if profile["seconds"] <= 0 or [line[:2] for line in lines] != [[1, 1], [2, 1], [3, 1]]:
                 problems.append("nox-profile.json is %r" % profile)
+        reported = os.path.join(folder, "nox-report.json")
+        if name == "report runs the script" and os.path.exists(reported):
+            problems.append("nox-report.json written without an error")
+        if name.startswith("report, short"):
+            report = json.load(open(reported, encoding="utf-8"))
+            if report["kind"] != "name" or report["frames"][0]["line"] != 3:
+                problems.append("nox-report.json is %r" % report)
+            os.remove(reported)
+        if name.startswith("reduce writes"):
+            reduced = os.path.join(folder, "checked.reduced.nox")
+            text = open(reduced, encoding="utf-8").read()
+            if text != "nobody;\n":
+                problems.append("checked.reduced.nox is %r" % text)
+            os.remove(reduced)
         if name == "format rewrites the files":
             formatted = open(messy, encoding="utf-8").read()
             if formatted != "fun f(x) {\n  return x + 1;\n}\n":
@@ -113,6 +132,18 @@ def main():
         if problems:
             failed += 1
             print("FAIL command: %s: %s" % (name, "; ".join(problems)))
+
+    # A crash (here a signal from outside) names the line of the script.
+    if os.name == "posix":
+        crashing = os.path.join(folder, "crashing.nox")
+        with open(crashing, "w", encoding="utf-8") as file:
+            file.write('import os;\nfun f() {\n  os.execute("kill -SEGV $PPID");\n}\nf();\n')
+        run = subprocess.run([nox, crashing], capture_output=True, text=True, timeout=20)
+        expected = "nox: crashed while running:\nf (crashing:3), line 3\ntop level of crashing, line 5\n"
+        if run.returncode != -11 or expected not in run.stderr:
+            failed += 1
+            print("FAIL command: a crash names the line: code %d, stderr %r" % (run.returncode, run.stderr))
+        os.remove(crashing)
 
     os.remove(os.path.join(folder, "lcov.info"))
     os.remove(os.path.join(folder, "nox-profile.json"))
