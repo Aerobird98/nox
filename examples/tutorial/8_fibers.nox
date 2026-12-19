@@ -1,0 +1,26 @@
+var countdown = fiber(fun() {
+  for n in range(3, 0, -1) { yield n; }
+});
+
+for n in countdown {
+  print(n);
+}
+
+fun drink(potion) {
+  if potion == nil { error("There is nothing to drink.", "empty"); }
+  return "You drink the %(potion).";
+}
+
+try {
+  print(drink("tea"));
+  print(drink(nil));
+} else e {
+  print(e.kind, e.message);
+}
+
+// What it prints:
+// Expect: 3
+// Expect: 2
+// Expect: 1
+// Expect: You drink the tea.
+// Expect: empty There is nothing to drink.

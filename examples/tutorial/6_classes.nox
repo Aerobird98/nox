@@ -1,0 +1,37 @@
+class Lamp {
+  var oil;
+  var lit = false;
+
+  fun init(self, oil) { self.oil = oil; }
+
+  fun light(self) {
+    self.lit = self.oil > 0;
+    return self;
+  }
+
+  fun burn(self) {
+    if self.lit { self.oil -= 1; }
+    if self.oil == 0 { self.lit = false; }
+  }
+}
+
+var lamp = Lamp(2)->light();
+print(lamp);
+lamp->burn();
+lamp->burn();
+print(lamp.oil, lamp.lit);
+
+class Lantern is Lamp {
+  fun burn(self) {
+    if self.lit and self.oil > 0 { self.oil -= 0.5; }
+  }
+}
+
+var lantern = Lantern(2)->light();
+lantern->burn();
+print(lantern.oil);
+
+// What it prints:
+// Expect: Lamp [oil = 2, lit = true]
+// Expect: 0 false
+// Expect: 1.5

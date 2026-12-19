@@ -1,0 +1,6 @@
+print("Hello, night.");
+print(1 + 2 * 3);
+
+// What it prints:
+// Expect: Hello, night.
+// Expect: 7

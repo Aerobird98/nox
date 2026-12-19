@@ -64,6 +64,10 @@ On Windows use `make.bat` with MinGW. The other targets and build options are in
 
 ## Documentation
 
+Start here:
+
+- [A first hour with Nox](docs/tutorial.md) – the language step by step, each step a script and what it prints.
+
 The language:
 
 - [The language](docs/language.md) – a tour of the syntax and semantics: values, expressions, statements, scope, fibers.

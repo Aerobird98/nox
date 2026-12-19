@@ -1,0 +1,13 @@
+var name = "Ada";
+var lamps = 3;
+def most = 5;
+
+print("%(name) carries %(lamps) lamps.");
+lamps += 1;
+print(lamps, lamps < most);
+print(type(name), type(lamps), type(nil));
+
+// What it prints:
+// Expect: Ada carries 3 lamps.
+// Expect: 4 true
+// Expect: string number nil

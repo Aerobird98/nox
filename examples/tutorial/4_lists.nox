@@ -1,0 +1,25 @@
+var pack = ["rope", "lamp", "bread"];
+pack->push("map");
+print(pack[0], pack[-1], #pack);
+
+var hero = [name = "Ada", hp = 10];
+hero.hp -= 3;
+print(hero.name, hero.hp);
+
+for key, value in hero {
+  print(key, "=", value);
+}
+
+var loud = for item in pack { item->upper() };
+print(loud);
+
+var short = for item in pack { if #item <= 4 { item } };
+print(short);
+
+// What it prints:
+// Expect: rope map 4
+// Expect: Ada 7
+// Expect: name = Ada
+// Expect: hp = 7
+// Expect: ["ROPE", "LAMP", "BREAD", "MAP"]
+// Expect: ["rope", "lamp", "map"]

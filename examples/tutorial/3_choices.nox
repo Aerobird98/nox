@@ -1,0 +1,28 @@
+var oil = 2;
+
+if oil > 0 {
+  print("The lamp burns.");
+} else {
+  print("It is dark.");
+}
+
+def light = if oil > 3 { "bright" } else { "dim" };
+print(light);
+
+for i in range(3) {
+  print("step", i);
+}
+
+for oil > 0 {
+  oil -= 1;
+  print("oil left:", oil);
+}
+
+// What it prints:
+// Expect: The lamp burns.
+// Expect: dim
+// Expect: step 0
+// Expect: step 1
+// Expect: step 2
+// Expect: oil left: 1
+// Expect: oil left: 0
