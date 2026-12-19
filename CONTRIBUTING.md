@@ -185,3 +185,16 @@ in the same pull request: `language.md` and `grammar.md` for syntax and
 semantics, `stdlib.md` for built-in functions and modules, `api.md` for every
 name of `include/nox.h` and `embedding.md` for how they are used
 together. `README.md` stays a short overview that links to them.
+A new option of the `nox` command goes into the table of `building.md`, and
+what it does into `tools.md`.
+
+Three rules keep the pages easy to read, also for those whose first
+language is not English:
+
+- One sentence says one thing. A sentence over about 25 words is split.
+- What the reader looks for comes first: "With `-p`, ..." rather than
+  "..., which `-p` does".
+- The common technical word wins over a turn of phrase.
+
+The tour in `language.md` and the grammar keep their own voice, after
+*Crafting Interpreters*.
