@@ -17,8 +17,8 @@ and it shows its value; type a statement, ending in `;`, and it runs:
 ```
 x> 1 + 2
 3
-x> print("Hello, night.");
-Hello, night.
+x> print("Hello, darkness.");
+Hello, darkness.
 ```
 
 Ctrl+D on an empty line leaves it. A script is the same code in a file.
@@ -26,14 +26,14 @@ Save this as `hello.nox` and run `nox hello.nox`:
 
 ```nox
 // examples/tutorial/1_hello.nox
-print("Hello, night.");
+print("Hello, darkness.");
 print(1 + 2 * 3);
 ```
 
 It prints:
 
 ```
-Hello, night.
+Hello, darkness.
 7
 ```
 
