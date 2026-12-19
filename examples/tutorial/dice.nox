@@ -1,0 +1,12 @@
+// Module for 7_modules.nox: dice that roll in a fixed order, so that
+// the tutorial prints the same every time.
+var rolls = [4, 1, 6];
+var at = 0;
+
+fun roll() {
+  def value = rolls[at % #rolls];
+  at += 1;
+  return value;
+}
+
+return [roll = roll];

@@ -188,6 +188,10 @@ together. `README.md` stays a short overview that links to them.
 A new option of the `nox` command goes into the table of `building.md`, and
 what it does into `tools.md`.
 
+`docs/tutorial.md` shows the scripts of `examples/tutorial` and what they
+print; `tools/tutorial.py` (in `make test`) fails when the two differ. A
+change that changes what a step prints updates both.
+
 Three rules keep the pages easy to read, also for those whose first
 language is not English:
 

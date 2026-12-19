@@ -1,0 +1,25 @@
+fun heal(hp, by) {
+  return hp + by;
+}
+print(heal(7, 3));
+
+var twice = fun(x) { x * 2 };
+print(twice(21));
+
+fun counter() {
+  var n = 0;
+  return fun() {
+    n += 1;
+    return n;
+  };
+}
+
+var next = counter();
+next();
+next();
+print(next());
+
+// What it prints:
+// Expect: 10
+// Expect: 42
+// Expect: 3

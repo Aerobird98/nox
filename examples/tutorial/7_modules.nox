@@ -1,0 +1,9 @@
+import dice;
+import string;
+
+print(dice.roll(), dice.roll(), dice.roll());
+print(string.split("a,b,c", ","));
+
+// What it prints:
+// Expect: 4 1 6
+// Expect: ["a", "b", "c"]
