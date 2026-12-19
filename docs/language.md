@@ -311,7 +311,7 @@ Any _value_ can have a width, but only a number can have decimals or zeros: on a
 A hashtag `#` operator is used to get the length of a string. The length of a string is its number of bytes which is the usual meaning of string length when each character is one byte:
 
 ```nox
-#MeasureMe
+#"night";  // 5
 ```
 
 ### Indexing

@@ -40,4 +40,6 @@ What Nox might still become, and what it decided not to. Ideas that were done ar
 
 ## PLANS WITH THE LANGUAGE — A COMFORTABLE DESIGN-ORIENTED 2D VIDEO-GAME ENGINE WITH THIS AS ITS SCRIPTING LANGUAGE
 
+This plan became [Lucerna](https://github.com/Aerobird98/lucerna), a roguelike engine on SDL3 with its games written in Nox. The first dream of it, as it was written down:
+
 “It has been built for performance through leveraging the vulkan API. It has been designed to provide simple APIs for making 2D games, so that you feel comfortable, whatever you’re making. It aims to rely on as few dependencies as possible, easy to build on most platforms and games made with it are easy to share. Much like dome for Wren with additional creativity-boosting restrictions borrowed from the likes of Pico-8, TIC-80 and others. A fictional console maybe? A small computing ecosystem like uxn? Develop real hardware for it like playdate?”

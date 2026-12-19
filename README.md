@@ -60,19 +60,29 @@ make test       # runs the test suite (needs Python 3)
 
 Or take it built: the [latest release](https://github.com/Aerobird98/nox/releases/tag/latest) has the interpreter, the library and its header for Windows, Linux, macOS and Termux, made from the newest `master`.
 
-On Windows use `make.bat` with MinGW. The other targets and build options are in [Building and running](docs/building.md). There is a `CMakeLists.txt` for applications built with CMake, `make amalgamation` gives the library as one `nox.c` to add to a project, and [editors/](editors/README.md) has syntax highlighting for Visual Studio Code, Vim and nano.
+On Windows use `make.bat` with MinGW. The other targets and build options are in [Building and running](docs/building.md). There is a `CMakeLists.txt` for applications built with CMake, `make amalgamation` gives the library as one `nox.c` to add to a project, and [editors/](editors/README.md) has support for Visual Studio Code (errors as you type, completion, the debugger, tests) and syntax files for Vim and nano.
 
 ## Documentation
 
+The language:
+
 - [The language](docs/language.md) – a tour of the syntax and semantics: values, expressions, statements, scope, fibers.
+- [Standard library](docs/stdlib.md) – the built-in functions and modules.
 - [Grammar](docs/grammar.md) – the complete formal grammar.
-- [Standard library](docs/stdlib.md) – the built-in functions and the `math`, `string`, `list`, `map`, `gc`, `time`, `utf8`, `io` and `os` modules.
+- [Examples](examples/patterns) – seventeen patterns from *Game Programming Patterns* and the turn-based game loop of Hauberk, written in Nox.
+
+Using it:
+
+- [Tools](docs/tools.md) – checking, formatting, profiling, coverage, tests and the debugger.
+- [Editors](editors/README.md) – Visual Studio Code, Vim and nano.
 - [Embedding](docs/embedding.md) – using Nox from C or C++ through `include/nox.h`.
 - [The C API](docs/api.md) – every function and type of `include/nox.h`, by subject.
-- [Building and running](docs/building.md) – make targets, build options, the source tree, the REPL.
+
+Working on it:
+
+- [Building and running](docs/building.md) – make targets, build options, testing Nox itself, the source tree, the REPL.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
 - [Changelog](CHANGELOG.md) – what changed in each version.
-- [Examples](examples/patterns) – seventeen patterns from *Game Programming Patterns* and the turn-based game loop of Hauberk, written in Nox.
 
 ## Embedding
 
@@ -111,7 +121,7 @@ More in [Embedding](docs/embedding.md).
 
 ## Performance
 
-The best of ten runs, in seconds, of the programs in `bench/` (Linux x86-64, GCC 13 at `-O3`; Nox 0.62.0, Lua 5.4.6, LuaJIT 2.1 with its JIT, Wren 0.4.0, Python 3.13; Wren was measured with Nox 0.58.5):
+The best of ten runs, in seconds, of the programs in `bench/`, measured with Nox 0.62.0 (Linux x86-64, GCC 13 at `-O3`; Lua 5.4.6, LuaJIT 2.1 with its JIT, Wren 0.4.0, Python 3.13; Wren was measured with Nox 0.58.5):
 
 | benchmark | Nox   | Lua   | LuaJIT | Wren  | Python |
 | --------- | ----- | ----- | ------ | ----- | ------ |
