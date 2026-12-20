@@ -50,9 +50,9 @@ var pack = [kinds.rat, kinds.rat, kinds.bat, math];
 var saved = serial.encode(pack, known);
 print(saved);  // Expect: {"serial":1,"root":[0],"nodes":[["list",{"known":"rat"},{"known":"rat"},[1],{"known":"math"}],["map","hp",2]]}
 var again = serial.decode(saved, known);
-print(again[0] == kinds.rat, again[2] == kinds.bat, again[3] == math);                                // Expect: true false true
-print(type(serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Beast\"]]}", known)));  // Expect: object
-print(serial.decode(serial.encode([1], nil, 1))[0]);                                                  // Expect: 1
+print(again[0] == kinds.rat, again[2] == kinds.bat, again[3] == math);                                         // Expect: true false true
+print(type(serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Beast\",\"hp\",3]]}", known)));  // Expect: object
+print(serial.decode(serial.encode([1], nil, 1))[0]);                                                           // Expect: 1
 
 // What is not serial text, a class not declared, a name not known.
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":{\"class\":\"Nope\"},\"nodes\":[]}"); });  // Expect: serial No class 'Nope' declared
@@ -66,4 +66,11 @@ attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"set\"]]}
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"map\",\"a\"]]}"); });    // Expect: serial Not serial text: a key without its value
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"map\",null,1]]}"); });   // Expect: serial Not serial text: a bad key
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":{\"x\":1},\"nodes\":[]}"); });             // Expect: serial Not serial text: a bad value
-attempt(fun() { serial.decode("{"); });                                                          // Expect: json Not JSON at byte 1: a key in quotes expected
+// An object in the text has the fields of its class, each in its place:
+// one more, one fewer or another order is no object of the class as it is.
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Rat\",\"hp\",3,\"tail\",1]]}"); });                         // Expect: serial An object of 'Rat' has other fields than its class has now
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Rat\"]]}"); });                                             // Expect: serial An object of 'Rat' has other fields than its class has now
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Hero\",\"name\",\"Ada\",\"hp\",10,\"spare\",null]]}"); });  // Expect: serial An object of 'Hero' has other fields than its class has now
+// (A field read by its place stays right for the objects made after.)
+print(Rat().hp, Hero("Bo")->hi());       // Expect: 3 I am Bo
+attempt(fun() { serial.decode("{"); });  // Expect: json Not JSON at byte 1: a key in quotes expected

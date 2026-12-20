@@ -294,6 +294,10 @@ static bool notSerial(NoxVM *vm, const char *what) {
     return serialError(vm, "Not serial text: %s", what);
 }
 
+static bool otherFields(NoxVM *vm, ObjClass *klass) {
+    return serialError(vm, "An object of '%s' has other fields than its class has now", klass->path->chars);
+}
+
 static ObjList *nodeList(NoxVM *vm) {
     Value nodes = NIL_VAL;
     noxMapGet(AS_MAP(noxLibArgument(vm, SERIAL_DATA)), OBJ_VAL(serialString(vm, "nodes")), &nodes);
@@ -430,10 +434,21 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
     if ((node->items.count - start) % 2 != 0) {
         return notSerial(vm, "a key without its value");
     }
+    // An object has the fields of its class, each in its place (the VM
+    // finds a field by its place: see OP_GET_FIELD). Text that says
+    // otherwise was written when the class was another, and is no object
+    // of this one.
+    ObjClass *klass = map->kind == MAP_OBJECT ? (ObjClass *)map->parent : NULL;
+    if (klass != NULL && (node->items.count - start) / 2 != klass->fields->entryCount) {
+        return otherFields(vm, klass);
+    }
     for (int i = start; i < node->items.count; i += 2) {
         Value key, value;
         if (!decodeValue(vm, node->items.values[i], &key) || !decodeValue(vm, node->items.values[i + 1], &value)) {
             return false;
+        }
+        if (klass != NULL && !noxValuesEqual(klass->fields->entries[(i - start) / 2].key, key)) {
+            return otherFields(vm, klass);
         }
         if (!noxIsValidMapKey(key)) {
             return notSerial(vm, "a bad key");
