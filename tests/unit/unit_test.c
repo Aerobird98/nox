@@ -27,6 +27,7 @@
 #include "map.h"
 #include "memory.h"
 #include "object.h"
+#include "profile.h"
 #include "table.h"
 #include "vm.h"
 
@@ -2227,6 +2228,37 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
 
 // Compile each script and check its functions. Scripts with a syntax error
 // in them (there are tests for those) compile to nothing and are skipped.
+// The profiler looks at the stack while its table of sites grows. A
+// script whose first line does not run (a comment) gives the table two
+// new sites when it starts, its top level and that line, the second as
+// the last thing before the look; with a look at every mark and scripts
+// of one, two and three lines in turn, the table is full at just that
+// moment a few times over. (A look kept the place of the old table across
+// the growth and wrote into freed memory: the sanitizers see that.)
+static void testProfileGrows(void) {
+    enum { SCRIPTS = 48 };
+    NoxVM *vm = openVM();
+    CHECK(nox_profile_start(vm));
+    noxProfileSampleEvery(vm, 0);
+    for (int i = 0; i < SCRIPTS; i++) {
+        char name[16];
+        char source[128] = "// A script.\n";
+        snprintf(name, sizeof(name), "grows%d", i);
+        for (int line = 0; line <= i % 3; line++) {
+            snprintf(source + strlen(source), sizeof(source) - strlen(source), "var a%d = 1;\n", line);
+        }
+        CHECK(nox_eval(vm, name, source) == NOX_OK);
+    }
+    // The coverage names every script, whatever the times were.
+    CHECK(nox_profile_coverage(vm, NULL, NULL));
+    const char *coverage = nox_to_string(vm, -1, NULL);
+    CHECK(coverage != NULL && strstr(coverage, "grows47") != NULL);
+    nox_pop(vm, 1);
+    CHECK(nox_profile_stop(vm, 0));
+    nox_pop(vm, 1);
+    nox_free(vm);
+}
+
 static void testScripts(int count, char **paths) {
     for (int i = 0; i < count; i++) {
         char *source = readFile(paths[i]);
@@ -2320,6 +2352,7 @@ int main(int argc, char **argv) {
     testMap();
     testCollector();
     testRuns();
+    testProfileGrows();
     testStackCheck();
     testLexer();
     testLines();

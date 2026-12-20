@@ -49,6 +49,7 @@ struct sProfile {
     bool debugWas; // Debug mode before the profiler turned it on.
     double last;   // When the hook last handed back to the script.
     double overhead; // What reading the clock and getting to the hook take.
+    double every;  // Seconds between two looks at the stack.
     double unsampled;
     double spent;  // All self time.
     int function;  // Where the script is now, as indexes into sites; -1
@@ -80,6 +81,8 @@ static void grow(VM *vm, Profile *profile) {
     Site *sites = (Site *)noxRawReallocate(vm, NULL, sizeof(Site) * (size_t)capacity);
     memset(sites, 0, sizeof(Site) * (size_t)capacity);
     // The indexes of where the script is now move with their sites.
+    int function = profile->function;
+    int line = profile->line;
     for (int i = 0; i < profile->capacity; i++) {
         Site *site = &profile->sites[i];
         if (site->module == NULL) {
@@ -90,10 +93,10 @@ static void grow(VM *vm, Profile *profile) {
             slot = (slot + 1) & (unsigned)(capacity - 1);
         }
         sites[slot] = *site;
-        if (profile->function == i) {
+        if (function == i) {
             profile->function = (int)slot;
         }
-        if (profile->line == i) {
+        if (line == i) {
             profile->line = (int)slot;
         }
     }
@@ -138,7 +141,9 @@ static void sample(VM *vm, Profile *profile) {
     unsigned seen = ++profile->samples;
     NoxFrame frame;
     for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
-        Site *site = &profile->sites[functionOf(vm, profile, &frame)];
+        // (The index first: a new site may move the sites.)
+        int index = functionOf(vm, profile, &frame);
+        Site *site = &profile->sites[index];
         if (site->seen != seen) {
             site->seen = seen;
             site->total += profile->unsampled;
@@ -176,7 +181,7 @@ static void profileHook(NoxVM *vm, int event, int line) {
         profile->function = -1;  // The script is done.
     }
 
-    if (profile->unsampled >= SAMPLE_SECONDS) {
+    if (profile->unsampled >= profile->every) {
         sample(vm, profile);
     }
     profile->last = noxSteadySeconds();
@@ -203,11 +208,18 @@ bool nox_profile_start(NoxVM *vm) {
     profile->function = -1;
     profile->line = -1;
     profile->overhead = clockCost();
+    profile->every = SAMPLE_SECONDS;
     vm->profile = profile;
     nox_set_debug(vm, true);
     nox_set_hook(vm, profileHook, NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE);
     profile->last = noxSteadySeconds();
     return true;
+}
+
+void noxProfileSampleEvery(VM *vm, double seconds) {
+    if (vm->profile != NULL) {
+        vm->profile->every = seconds;
+    }
 }
 
 void noxProfileLine(VM *vm, const char *module, int line) {

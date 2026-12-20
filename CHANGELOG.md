@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.101.2 (2026-12-20)
+
+- The profiler (and the coverage it gives) no longer writes into freed memory when its table of sites grows in the middle of a look at the stack. A look took the place of the table before it asked for a site, and asking may move the table; whether that went wrong was the compiler's choice, and when it did the program crashed now and then, or counted wrongly. Found in Lucerna, whose checks crashed with coverage on once a game's scripts changed a little. Where the script is now is also kept right when the table grows (an index moved to a slot could be taken for another and moved again). `tests/unit` fills the table at just that moment.
+
 ## 0.101.1 (2026-12-20)
 
 - `serial.decode` turns down an object whose fields are not those of its class, each in its place (`serial An object of 'Name' has other fields than its class has now`). It made such an object before, from text written when the class had a field more, a field fewer or another order, and that broke every object of the class: the VM reads a field by its place, which it remembers from the last object, so after one odd object a field read on the next gave the value of its neighbour. Found in Lucerna, where a game copied before a field was removed made a new game read `false` for a list.
