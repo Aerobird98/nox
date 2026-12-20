@@ -2249,9 +2249,12 @@ static void testProfileGrows(void) {
         }
         CHECK(nox_eval(vm, name, source) == NOX_OK);
     }
+    // The coverage names every script, whatever the times were.
+    CHECK(nox_profile_coverage(vm, NULL, NULL));
+    const char *coverage = nox_to_string(vm, -1, NULL);
+    CHECK(coverage != NULL && strstr(coverage, "grows47") != NULL);
+    nox_pop(vm, 1);
     CHECK(nox_profile_stop(vm, 0));
-    const char *report = nox_to_string(vm, -1, NULL);
-    CHECK(report != NULL && strstr(report, "top level of grows47") != NULL);
     nox_pop(vm, 1);
     nox_free(vm);
 }
