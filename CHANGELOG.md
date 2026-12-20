@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.101.1 (2026-12-20)
+
+- `serial.decode` turns down an object whose fields are not those of its class, each in its place (`serial An object of 'Name' has other fields than its class has now`). It made such an object before, from text written when the class had a field more, a field fewer or another order, and that broke every object of the class: the VM reads a field by its place, which it remembers from the last object, so after one odd object a field read on the next gave the value of its neighbour. Found in Lucerna, where a game copied before a field was removed made a new game read `false` for a list.
+
 ## 0.101.0 (2026-12-18)
 
 - `**` and `math.exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos` and `atan` no longer call the C library, whose results differ between systems in the last bit: Nox has its own (`src/fmath.c`, after musl and fdlibm), so a program gives the same numbers on Linux, Windows, macOS and Android. `src/fmath.c` tells the compiler itself to fuse no multiply and add (which some processors offer), whatever flags an application builds it with. `exp`, `log` and `**` are the table-driven ones of musl (from Arm's optimized routines), within 1 unit in the last place of glibc's; the trigonometry is fdlibm's. `sin`, `cos` and `atan` got a little faster, `**` and `log` slightly slower (13 ns instead of 11 for `**`).
