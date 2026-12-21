@@ -7,7 +7,8 @@ the version adds its line here.
 
 ## 0.101.3 (2026-12-21)
 
-- The line editor of the REPL (`cli/line.c`) says whether the input it gave last was abandoned with Ctrl+C (`lineAbandoned`), for a program that uses it and to which an empty line says something too. The REPL itself is as it was.
+- The line editor of the REPL (`cli/line.c`) says whether the input it gave last was abandoned with Ctrl+C (`lineAbandoned`), for a program that uses it and to which an empty line says something too. The REPL reads as it did.
+- The prompt of the REPL is `×> ` (it was `x> `).
 
 ## 0.101.2 (2026-12-20)
 

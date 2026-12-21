@@ -15,9 +15,9 @@ Start `nox` with no arguments and you are in the REPL. Type an expression
 and it shows its value; type a statement, ending in `;`, and it runs:
 
 ```
-x> 1 + 2
+×> 1 + 2
 3
-x> print("Hello, darkness.");
+×> print("Hello, darkness.");
 Hello, darkness.
 ```
 

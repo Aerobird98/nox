@@ -67,12 +67,12 @@ The source is split into a small library and a command line interpreter:
 Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately. An _expression_ typed without its semicolon is evaluated and its _value_ printed. Input that isn’t finished yet, like a function whose block is still open, continues on the next line; an empty line gives up on it:
 
 ```
-x> 1 + 2
+×> 1 + 2
 3
-x> fun double(n) {
+×> fun double(n) {
 ..   return n * 2;
 .. }
-x> double(21)
+×> double(21)
 42
 ```
 
