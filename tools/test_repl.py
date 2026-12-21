@@ -239,6 +239,44 @@ def run_session(nox, pieces, home, colors):
     return terminal.finish()
 
 
+# What the editor writes for a key on a row in one colour: only what the key
+# changes, because a screen reader speaks whatever is written. Each is a key
+# and the bytes that answer it, in one session.
+WRITTEN = [
+    ("a typed letter", "v", b"v"),
+    ("the next letter", "a", b"a"),
+    ("a letter of two bytes", "\u00e9", "\u00e9".encode()),
+    ("a letter taken back", BACKSPACE, b"\x1b[1D\x1b[K"),
+    ("a step left", LEFT, b"\x1b[1D"),
+    ("a letter put in before the end", "x", b"\x1b[Kxa\x1b[1D"),
+    ("the way to the end", CTRL_E, b"\x1b[1C"),
+    ("a word taken back", CTRL_W, b"\x1b[3D\x1b[K"),
+]
+
+
+def run_written_cases(nox):
+    """What is written for each key of WRITTEN; returns how many are wrong.
+    Only where the terminal passes on the program's own bytes."""
+    env = dict(os.environ, TERM="xterm", NO_COLOR="1", HOME=tempfile.mkdtemp())
+    terminal = Terminal(nox, env)
+    terminal.settle(0.3, first=True)
+    failed = 0
+    for name, key, expected in WRITTEN:
+        before = len(terminal.impl.output)
+        terminal.write(key)
+        terminal.settle(0.15)
+        written = bytes(terminal.impl.output[before:])
+        if written != expected:
+            failed += 1
+            print("FAIL repl on a terminal: %s writes %r, not %r" % (name, written, expected))
+    terminal.write(CTRL_C)
+    terminal.settle(0.15)
+    terminal.write(CTRL_D)
+    terminal.finish()
+    shutil.rmtree(env["HOME"], ignore_errors=True)
+    return failed
+
+
 def check_screen(screen, expected, unexpected):
     """Returns what is wrong with the screen, or None."""
     rows = screen.rows()
@@ -322,6 +360,9 @@ def main():
     if terminal_available():
         failed += run_terminal_cases(os.path.abspath(sys.argv[1]))
         count += len(TERMINAL_CASES)
+        if os.name != "nt":
+            failed += run_written_cases(os.path.abspath(sys.argv[1]))
+            count += len(WRITTEN)
 
     if failed:
         print("REPL tests: %d of %d failed" % (failed, count))

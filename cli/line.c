@@ -666,6 +666,8 @@ typedef struct {
     int cursorRow;     // Screen rows from the top of the drawing to the cursor.
     int historyIndex;  // history.count while the input is not from there.
     char *draft;       // What was typed before going back in the history.
+    char *drawn;       // The text of the drawing, NULL when there is none to go by.
+    size_t drawnPosition;
 } Editor;
 
 static bool isContinuation(char c) {
@@ -795,6 +797,88 @@ static void outputPrompt(Output *output, const Editor *editor, const char *promp
     }
 }
 
+static void forgetDrawing(Editor *editor) {
+    free(editor->drawn);
+    editor->drawn = NULL;
+}
+
+static void rememberDrawing(Editor *editor) {
+    forgetDrawing(editor);
+    editor->drawn = (char *)grow(NULL, editor->length + 1);
+    memcpy(editor->drawn, editor->text, editor->length + 1);
+    editor->drawnPosition = editor->position;
+}
+
+// The columns [length] bytes of [text] take.
+static int columnsOf(const char *text, size_t length) {
+    int columns = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (!isContinuation(text[i])) {
+            columns++;
+        }
+    }
+    return columns;
+}
+
+// Whether [text] is drawn in one colour on the prompt's row, with room left.
+static bool isOneRow(const Editor *editor, const char *text, int width) {
+    const LineConfig *config = editor->config;
+    if (config->colors && config->highlight != NULL) {
+        return false;
+    }
+    size_t length = strlen(text);
+    for (size_t i = 0; i < length; i++) {
+        if ((unsigned char)text[i] < 32 || text[i] == 127) {
+            return false;
+        }
+    }
+    return (int)promptWidth(config->prompt) + columnsOf(text, length) < width;
+}
+
+static void outputMove(Output *output, int from, int to) {
+    if (to < from) {
+        outputFormat(output, "\x1b[%dD", from - to);
+    } else if (to > from) {
+        outputFormat(output, "\x1b[%dC", to - from);
+    }
+}
+
+// Changes a drawing of one row into the input by writing only what differs:
+// a typed character alone, say. A screen reader speaks what is written, so
+// the whole row again at every key would be the whole row read again. False
+// when the drawing or the input is not that plain.
+static bool refreshRow(Editor *editor, int width) {
+    if (editor->drawn == NULL || editor->cursorRow != 0 || !isOneRow(editor, editor->drawn, width) ||
+        !isOneRow(editor, editor->text, width)) {
+        return false;
+    }
+
+    size_t same = 0;
+    while (editor->drawn[same] != '\0' && editor->drawn[same] == editor->text[same]) {
+        same++;
+    }
+    while (same > 0 && isContinuation(editor->text[same])) {
+        same--;
+    }
+
+    Output output = {NULL, 0, 0};
+    int column = columnsOf(editor->drawn, editor->drawnPosition);
+    if (editor->drawn[same] != '\0' || editor->text[same] != '\0') {
+        int from = columnsOf(editor->text, same);
+        outputMove(&output, column, from);
+        if (editor->drawn[same] != '\0') {
+            outputText(&output, "\x1b[K");
+        }
+        outputBytes(&output, editor->text + same, editor->length - same);
+        column = columnsOf(editor->text, editor->length);
+    }
+    outputMove(&output, column, columnsOf(editor->text, editor->position));
+
+    rememberDrawing(editor);
+    outputFlush(&output);
+    return true;
+}
+
 // Draws the input over its previous drawing and puts the terminal's cursor
 // where the editor's is. Lines that do not fit the window are broken by the
 // editor itself, so that it always knows which row the cursor is on.
@@ -805,6 +889,9 @@ static void refresh(Editor *editor) {
     int width = terminalWidth();
     if (width < 20) {
         width = 20;
+    }
+    if (refreshRow(editor, width)) {
+        return;
     }
 
     // Back to the top of the previous drawing, which is wiped.
@@ -886,6 +973,7 @@ static void refresh(Editor *editor) {
     }
 
     editor->cursorRow = cursorRow;
+    rememberDrawing(editor);
     outputFlush(&output);
 }
 
@@ -898,6 +986,7 @@ static void leaveDrawing(Editor *editor, const char *last) {
     outputText(&output, "\r\n");
     outputFlush(&output);
     editor->cursorRow = 0;
+    forgetDrawing(editor);
 }
 
 static bool isBlankRange(const Editor *editor, size_t start, size_t end) {
@@ -1089,6 +1178,8 @@ char *lineRead(const LineConfig *config) {
     editor.cursorRow = 0;
     editor.historyIndex = history.count;
     editor.draft = NULL;
+    editor.drawn = NULL;
+    editor.drawnPosition = 0;
 
     bool done = false;
     bool ended = false;
@@ -1218,6 +1309,7 @@ char *lineRead(const LineConfig *config) {
                 outputText(&output, "\x1b[H\x1b[2J");
                 outputFlush(&output);
                 editor.cursorRow = 0;
+                forgetDrawing(&editor);
                 break;
             }
 
