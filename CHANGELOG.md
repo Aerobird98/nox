@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.101.4 (2026-12-21)
+
+- The line editor writes only what a key changes when the input is one row in one colour: a typed letter alone, not the row again. A screen reader speaks what is written, so it read the whole row at every key. Input in several rows or with highlighted colours is drawn anew as before. `tools/test_repl.py` checks the bytes written for each key.
+
 ## 0.101.3 (2026-12-21)
 
 - The line editor of the REPL (`cli/line.c`) says whether the input it gave last was abandoned with Ctrl+C (`lineAbandoned`), for a program that uses it and to which an empty line says something too. The REPL reads as it did.
