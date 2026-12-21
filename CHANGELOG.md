@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.101.3 (2026-12-21)
+
+- The line editor of the REPL (`cli/line.c`) says whether the input it gave last was abandoned with Ctrl+C (`lineAbandoned`), for a program that uses it and to which an empty line says something too. The REPL reads as it did.
+- The prompt of the REPL is `×> ` (it was `x> `).
+
 ## 0.101.2 (2026-12-20)
 
 - The profiler (and the coverage it gives) no longer writes into freed memory when its table of sites grows in the middle of a look at the stack. A look took the place of the table before it asked for a site, and asking may move the table; whether that went wrong was the compiler's choice, and when it did the program crashed now and then, or counted wrongly. Found in Lucerna, whose checks crashed with coverage on once a game's scripts changed a little. Where the script is now is also kept right when the table grows (an index moved to a slot could be taken for another and moved again). `tests/unit` fills the table at just that moment.

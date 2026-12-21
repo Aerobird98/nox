@@ -1067,7 +1067,14 @@ static void insertCharacter(Editor *editor, int key) {
     insertBytes(editor, bytes, length);
 }
 
+static bool abandoned = false;
+
+bool lineAbandoned(void) {
+    return abandoned;
+}
+
 char *lineRead(const LineConfig *config) {
+    abandoned = false;
     if (!lineInteractive() || !enterRawMode()) {
         return NULL;
     }
@@ -1121,6 +1128,7 @@ char *lineRead(const LineConfig *config) {
 
             case KEY_CTRL_C:
                 // Abandons the input.
+                abandoned = true;
                 leaveDrawing(&editor, "^C");
                 editor.length = 0;
                 editor.text[0] = '\0';

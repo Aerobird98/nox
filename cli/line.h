@@ -51,6 +51,10 @@ bool lineInteractive(void);
 // with Ctrl+C), or NULL at the end of the input.
 char *lineRead(const LineConfig *config);
 
+// Whether the input lineRead gave last was abandoned with Ctrl+C, for a
+// program to which an empty line says something too.
+bool lineAbandoned(void);
+
 // The escape sequence that switches output to [style], for a program that
 // colors what it prints itself.
 const char *lineStyleCode(LineStyle style);

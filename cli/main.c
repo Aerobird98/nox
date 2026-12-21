@@ -769,7 +769,7 @@ static void interactiveRepl(NoxVM *vm) {
     replColors = NOX_REPL_COLORS && (noColor == NULL || noColor[0] == '\0');
 
     LineConfig config;
-    config.prompt = "x> ";
+    config.prompt = "×> ";
     config.continuation = ".. ";
     config.colors = replColors;
     config.isComplete = replIsComplete;
@@ -834,7 +834,7 @@ static void repl(NoxVM *vm) {
     size_t capacity = 0;
 
     for (;;) {
-        printf(length == 0 ? "x> " : ".. ");
+        printf(length == 0 ? "×> " : ".. ");
         fflush(stdout);
 
         size_t lineStart = length;
