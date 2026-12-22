@@ -91,8 +91,10 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `rep(s, n)` | `s` repeated `n` times. |
 | `starts(s, prefix)`, `ends(s, suffix)` | Whether `s` starts or ends with it. |
 | `replace(s, old, new)` | Every `old` replaced by `new`. |
-| `pad(s, width, fill)` | `s` made at least `width` bytes long with copies of `fill` (a space unless given) in front, or after it when the width is negative, as in `"%(x:5)"`: `"7"->pad(3, "0")` is `"007"`. |
+| `pad(s, width, fill)` | `s` padded to at least `width` bytes with `fill` (a space unless given): in front, or after it for a negative width. `"7"->pad(3, "0")` is `"007"`. |
 | `byte(s, position)`, `char(byte, ...)` | A byte of a string, and a string from bytes. |
+
+`pad` does what a width does in an interpolation, as in `"%(x:5)"`.
 
 ### list
 
@@ -101,7 +103,7 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `push(list, value, ...)`, `pop(list)` | Add to and take from the end; `pop` on an empty list is an error, as `nil` could be an item. |
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
 | `reverse(list)` | Reverses it. |
-| `find(list, value, start)` | The position of the first item at or after `start` (0 if left out) that `value` is `==` to, or `nil`: what `string.find` is for a string. |
+| `find(list, value, start)` | The position of the first item at or after `start` (0 if left out) that `value` is `==` to, or `nil`. |
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
 | `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |
@@ -137,9 +139,11 @@ There is no `sleep`: waiting belongs to the application, which knows what else h
 | --- | --- |
 | `now()` | Seconds since the start of 1970 (UTC), with a fraction. |
 | `clock()` | Seconds on a clock that only goes forward, for measuring: `var start = time.clock(); ...; print(time.clock() - start);` |
-| `date(t)`, `utc(t)` | A map with `year`, `month` (1 to 12), `day`, `hour`, `minute`, `second`, `weekday` (1, Monday, to 7) and `yearday` (from 1), in local time or in UTC. |
+| `date(t)`, `utc(t)` | A map of the time, local or UTC: `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday` and `yearday`. |
 | `at(year, month, day, hour, minute, second)` | From a local date to a time; the time of day is optional. |
 | `format(pattern, t)` | A time in the notation of C’s `strftime`: `time.format("%Y-%m-%d %H:%M:%S")`. It knows the letters every system has: `a A b B c d H I j m M p S U w W x X y Y Z` and `%%`. |
+
+In the map of `date` and `utc`, `month` is 1 to 12, `weekday` is 1 (Monday) to 7 and `yearday` counts from 1.
 
 ### utf8
 
@@ -162,7 +166,7 @@ A list is an array, a map an object, `nil` is `null`.
 
 | Function | What it does |
 | --- | --- |
-| `encode(value, indent)` | The value as JSON text. On one line, or with every item on a line of its own behind `indent` spaces a level when that is given. |
+| `encode(value, indent)` | The value as JSON text: on one line, or with `indent` given, every item on its own line behind that many spaces a level. |
 | `decode(text)` | The value the text describes. |
 
 ```nox
@@ -238,7 +242,7 @@ For finding out what a script does while it runs.
 
 | Function | What it does |
 | --- | --- |
-| `break()` | Stops the script here when it runs in a debugger (`nox -d`, or an application's `nox_debug_attach`), which then shows where it is and its variables; does nothing otherwise. |
+| `break()` | Stops the script here when it runs in a debugger, which then shows where it is and its variables; does nothing otherwise. |
 | `trace()` | The functions running, innermost first, a line each: `area (shapes:2), line 4`. |
 
 ### io
