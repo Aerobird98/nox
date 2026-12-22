@@ -1,12 +1,24 @@
 # The C API
 
-Every function, type and constant of `include/nox.h`, by subject. The header's own comments are the last word on each; [embedding.md](embedding.md) explains how the pieces are used together.
+Every function, type and constant of `include/nox.h`, by subject.
+The header's own comments are the last word on each; [embedding.md](embedding.md) explains how the pieces are used together.
 
 Three rules hold everywhere:
 
-- **The stack.** Values are passed on a stack. Each native function and each host call sees its own window of it: positive indices count from the bottom (in a native function, 1 is the first argument), negative ones from the top (-1 is the value pushed last). Twenty pushes are always safe; ask `nox_check_stack` for more.
-- **Errors never `longjmp`.** A native function reports an error with `nox_error` or a failed `nox_check_*` and returns; the error is raised then. Functions of the API that can fail say so with their result.
-- **Nothing is global.** All state is in the `NoxVM`; several can live in one process, each used by one thread at a time, and different VMs may run in different threads at once. Only `nox_interrupt` may be called from another thread. The C locale the host sets (`setlocale`) does not change how scripts read and write numbers: always with a `.`.
+- **The stack.**
+  Values are passed on a stack.
+  Each native function and each host call sees its own window of it.
+  Positive indices count from the bottom (in a native function, 1 is the first argument).
+  Negative ones count from the top (-1 is the value pushed last).
+  Twenty pushes are always safe; ask `nox_check_stack` for more.
+- **Errors never `longjmp`.**
+  A native function reports an error with `nox_error` or a failed `nox_check_*` and returns; the error is raised then.
+  Functions of the API that can fail say so with their result.
+- **Nothing is global.**
+  All state is in the `NoxVM`.
+  Several can live in one process, each used by one thread at a time, and different VMs may run in different threads at once.
+  Only `nox_interrupt` may be called from another thread.
+  The C locale the host sets (`setlocale`) does not change how scripts read and write numbers: always with a `.`.
 
 ## Contents
 
@@ -173,7 +185,8 @@ Each of these ends the running script with an error no `try` catches; the VM sta
 
 ## Lists, maps and ranges
 
-Lists are indexed from 0, negative indexes count from the end; maps take any key but nil and NaN, and storing nil removes a key. None of these raise errors: they return false, pushing nil where they would push.
+Lists are indexed from 0, negative indexes count from the end; maps take any key but nil and NaN, and storing nil removes a key.
+None of these raise errors: they return false, pushing nil where they would push.
 
 | Function | What it does |
 | --- | --- |
