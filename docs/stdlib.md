@@ -1,6 +1,7 @@
 # Standard library
 
-A few functions are always there. Everything else lives in a built-in module, loaded like any other with `import`:
+A few functions are always there.
+Everything else lives in a built-in module, loaded like any other with `import`:
 
 ```nox
 import string;
@@ -46,9 +47,14 @@ world.hero->hit(3);
 print(world.hero.hp, before.hero.hp);  // 7 10
 ```
 
-Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again). What is held in two places is copied once and held in both, and a list that holds itself holds its copy. Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data. A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
+Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again).
+What is held in two places is copied once and held in both, and a list that holds itself holds its copy.
+Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data.
+A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
 
-The values of the map `known`, if given, are not copied: the copy holds them as they are. They are what the program has anyway, such as its tables of static data (the kinds of monster a monster points at), which a copy should share, not freeze; [serial](#serial) writes them by name.
+The values of the map `known`, if given, are not copied: the copy holds them as they are.
+They are what the program has anyway, such as its tables of static data: the kinds of monster a monster points at.
+A copy should share those, not freeze them; [serial](#serial) writes them by name.
 
 ## Modules
 
@@ -69,7 +75,9 @@ A built-in module cannot be changed, and asking it for a name it does not have i
 | `seed(n)` | Seeds `random`. |
 | `pi`, `inf`, `nan` | Constants. |
 
-`exp`, `log`, the trigonometry and the `**` operator are Nox's own (after musl and fdlibm, within one unit in the last place), not the C library's: they give the same bits on every system, so a program that draws on them plays out the same everywhere.
+`exp`, `log`, the trigonometry and the `**` operator are Nox's own, not the C library's.
+They follow musl and fdlibm, within one unit in the last place.
+They give the same bits on every system, so a program that draws on them plays out the same everywhere.
 
 ### string
 
@@ -122,7 +130,8 @@ The garbage collector needs no attention unless the script wants a say in when i
 
 ### time
 
-Wherever `t` is left out, it is now. There is no `sleep`: waiting belongs to the application, which knows what else has to go on meanwhile.
+Wherever `t` is left out, it is now.
+There is no `sleep`: waiting belongs to the application, which knows what else has to go on meanwhile.
 
 | Function | What it does |
 | --- | --- |
@@ -134,7 +143,9 @@ Wherever `t` is left out, it is now. There is no `sleep`: waiting belongs to the
 
 ### utf8
 
-A string is bytes, and `#s`, `s[i]` and slices count bytes. In a string that holds UTF-8, these count characters. All but `valid` raise an error of kind `"value"` on a string that is not UTF-8: `Not UTF-8 at byte 3`.
+A string is bytes, and `#s`, `s[i]` and slices count bytes.
+In a string that holds UTF-8, these count characters.
+All but `valid` raise an error of kind `"value"` on a string that is not UTF-8: `Not UTF-8 at byte 3`.
 
 | Function | What it does |
 | --- | --- |
@@ -146,7 +157,8 @@ A string is bytes, and `#s`, `s[i]` and slices count bytes. In a string that hol
 
 ### json
 
-Values as [JSON](https://www.json.org) text and back: for saved games, settings and data other programs read. A list is an array, a map an object, `nil` is `null`.
+Values as [JSON](https://www.json.org) text and back: for saved games, settings and data other programs read.
+A list is an array, a map an object, `nil` is `null`.
 
 | Function | What it does |
 | --- | --- |
@@ -161,13 +173,23 @@ var text = json.encode(save);       // {"name":"Ada","level":3,"items":["sword",
 print(json.decode(text).items[1]);  // lamp
 ```
 
-A map keeps the order of its keys both ways, and a number comes back as the number it was. An object of a class is written as its fields; what `decode` gives back for it is a plain map. Since storing `nil` in a map removes the key, a key that is `null` in the text is a key the map does not have.
+A map keeps the order of its keys both ways, and a number comes back as the number it was.
+An object of a class is written as its fields; what `decode` gives back for it is a plain map.
+Since storing `nil` in a map removes the key, a key that is `null` in the text is a key the map does not have.
 
-Errors are of kind `"json"`. `encode` raises one for what JSON cannot say: a function, a fiber, a range or a userdata, a map key that is not a string, `nan` and `inf`, and anything nested deeper than 128 levels, which a list that holds itself is. `decode` raises one for text that is not JSON and says where: `Not JSON at byte 5: ',' or ']' expected`. It takes JSON as it is defined, so no comments, no trailing commas and no single quotes.
+Errors are of kind `"json"`.
+`encode` raises one for what JSON cannot say.
+That is a function, a fiber, a range or a userdata, a map key that is not a string, `nan` and `inf`.
+It also raises one for anything nested deeper than 128 levels, which a list that holds itself is.
+
+`decode` raises one for text that is not JSON and says where: `Not JSON at byte 5: ',' or ']' expected`.
+It takes JSON as it is defined, so no comments, no trailing commas and no single quotes.
 
 ### serial
 
-A whole state as text and back, with what JSON loses kept: objects come back as objects of their classes, what was held in two places is held in both again, and cycles are fine. For saved games.
+A whole state as text and back, with what JSON loses kept.
+Objects come back as objects of their classes, what was held in two places is held in both again, and cycles are fine.
+For saved games.
 
 | Function | What it does |
 | --- | --- |
@@ -184,13 +206,31 @@ var back = serial.decode(save);
 print(back.hero.name, back.party[0] == back.hero);  // Ada true
 ```
 
-The text is JSON: `{"serial":1,"root":...,"nodes":[...]}`. Every list, map, object and userdata is a node in `nodes`, written once, and `[n]` stands for node `n` where it is held: `["list", item...]`, `["map", key, value...]`, `["object", "Hero", field, value...]` or `["userdata", "tag", data]`. Numbers, strings, booleans and `nil` are written as they are, `inf`, `-inf` and `nan` as `{"number":"inf"}` and so on, and a class as `{"class":"Hero"}`. An object keeps a field that is `nil`.
+The text is JSON: `{"serial":1,"root":...,"nodes":[...]}`.
+Every list, map, object and userdata is a node in `nodes`, written once, and `[n]` stands for node `n` where it is held.
+A node is `["list", item...]`, `["map", key, value...]`, `["object", "Hero", field, value...]` or `["userdata", "tag", data]`.
+Numbers, strings, booleans and `nil` are written as they are, `inf`, `-inf` and `nan` as `{"number":"inf"}` and so on, and a class as `{"class":"Hero"}`.
+An object keeps a field that is `nil`.
 
-A class is written by its path: its name if the script declared it, `module.Name` if a module did (`{"class":"zoo.animals.Rat"}` for `class Rat` in the module `zoo.animals`), so classes of two modules may share a name. Reading finds it again among the classes the program has declared, the last one declared at that path. An object in the text must have the fields its class has now, each in its place: text written when the class had other fields is turned down (`An object of 'Hero' has other fields than its class has now`), so a program that keeps such text says which version of itself wrote it and reads only its own.
+A class is written by its path: its name if the script declared it, `module.Name` if a module did.
+`class Rat` in the module `zoo.animals` is `{"class":"zoo.animals.Rat"}`, so classes of two modules may share a name.
+Reading finds it again among the classes the program has declared, the last one declared at that path.
 
-`known` maps names to values the program has anyway, such as its tables of static data. Wherever the state holds one of them, the text holds its name, `{"known":"rat"}`, and reading gives back that very value, not a copy: a saved monster still points at the table of its kind, which may have changed since. Strings in `known` are left out (a string is written as itself). A class `known` names is used before a declared one of that path.
+An object in the text must have the fields its class has now, each in its place.
+Text written when the class had other fields is turned down (`An object of 'Hero' has other fields than its class has now`).
+So a program that keeps such text says which version of itself wrote it and reads only its own.
 
-A userdata is written as what the `save` function of its type gives, which has to be plain data, and read back by its `load` function (see [embedding](embedding.md)). Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`; writing one is an error of kind `"serial"`. So is reading text that is not what `encode` writes, a class no code declared (`No class 'Rat' declared`), or a name `known` does not have (`No known value 'rat' given`).
+`known` maps names to values the program has anyway, such as its tables of static data.
+Wherever the state holds one of them, the text holds its name, `{"known":"rat"}`, and reading gives back that very value, not a copy.
+A saved monster still points at the table of its kind, which may have changed since.
+Strings in `known` are left out (a string is written as itself).
+A class `known` names is used before a declared one of that path.
+
+A userdata is written as what the `save` function of its type gives, which has to be plain data.
+It is read back by its `load` function (see [embedding](embedding.md#snapshots)).
+Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`.
+Writing one is an error of kind `"serial"`.
+So is reading text that is not what `encode` writes, a class no code declared (`No class 'Rat' declared`), or a name `known` does not have (`No known value 'rat' given`).
 
 ### debug
 
@@ -203,7 +243,8 @@ For finding out what a script does while it runs.
 
 ### io
 
-Whole files by name. What goes wrong (no such file, no permission) is an error of kind `"io"` with the system’s reason in its message.
+Whole files by name.
+What goes wrong (no such file, no permission) is an error of kind `"io"` with the system’s reason in its message.
 
 | Function | What it does |
 | --- | --- |
@@ -225,16 +266,24 @@ Whole files by name. What goes wrong (no such file, no permission) is an error o
 
 ## Methods on values
 
-The functions of `string`, `list`, `map` and `math` can also be called on a value with an arrow, which passes the value as the first argument and needs no `import`: `"nox"->upper()`, `list->push(4)`, `map->keys()`, `3.7->floor()`. A plain map looks among its own keys first. A fiber has one: `f->done()`.
+The functions of `string`, `list`, `map` and `math` can also be called on a value with an arrow.
+The arrow passes the value as the first argument and needs no `import`: `"nox"->upper()`, `list->push(4)`, `map->keys()`, `3.7->floor()`.
+A plain map looks among its own keys first.
+A fiber has one: `f->done()`.
 
 Whether a container has something is asked with the `in` operator: `2 in list`, `"key" in map`, `"piece" in string`.
 
 ## Errors
 
-These functions count their arguments like the ones written in Nox do: a call with too few or too many is an error of kind `arity`, such as `Expect 2 arguments to 'split' but got 1`, raised before the function runs. A value of the wrong type is an error of kind `argument` that names the function and the position.
+These functions count their arguments like the ones written in Nox do.
+A call with too few or too many is an error of kind `arity`, raised before the function runs: `Expect 2 arguments to 'split' but got 1`.
+A value of the wrong type is an error of kind `argument` that names the function and the position.
 
 ## For embedders
 
-An application gets all of this with `nox_open_libs`, only the base functions with `nox_open_base`, or the modules it picks with `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8`, `nox_open_json`, `nox_open_serial` and `nox_open_debug`. It adds modules of its own, written in C, with `nox_register_module`.
+An application gets all of this with `nox_open_libs`, or only the base functions with `nox_open_base`.
+It can also pick modules: `nox_open_core` followed by `nox_open_math`, `nox_open_string`, `nox_open_list`, `nox_open_map`, `nox_open_gc`, `nox_open_time`, `nox_open_utf8`, `nox_open_json`, `nox_open_serial` and `nox_open_debug`.
+It adds modules of its own, written in C, with `nox_register_module`.
 
-The `nox` command also opens `io` and `os`. `nox_open_libs` does not, since they reach outside the VM: an application whose scripts should have them opens them with `nox_open_io` and `nox_open_os`.
+The `nox` command also opens `io` and `os`.
+`nox_open_libs` does not, since they reach outside the VM: an application whose scripts should have them opens them with `nox_open_io` and `nox_open_os`.

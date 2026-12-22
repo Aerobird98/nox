@@ -1,6 +1,9 @@
 # Performance
 
-Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin. The best of ten runs of the whole process, in seconds, measured in December 2026 on Linux x86-64 with GCC 13 at `-O3`. LuaJIT runs the Lua programs unchanged, once with its JIT compiler and once as a plain interpreter (`-joff`); the Wren column was measured with Nox 0.58.5 on a similar machine:
+Each program in `bench/` exercises one part of the interpreter and has an idiomatic Lua, Wren and Python twin.
+The best of ten runs of the whole process, in seconds, measured in December 2026 on Linux x86-64 with GCC 13 at `-O3`.
+LuaJIT runs the Lua programs unchanged, once with its JIT compiler and once as a plain interpreter (`-joff`).
+The Wren column was measured with Nox 0.58.5 on a similar machine.
 
 | benchmark | what it stresses                       | Nox 0.62.0 | Lua 5.4.6 | LuaJIT 2.1 | LuaJIT 2.1 -joff | Wren 0.4.0 | Python 3.13 |
 | --------- | -------------------------------------- | ---------- | --------- | ---------- | ---------------- | ---------- | ----------- |
@@ -17,11 +20,21 @@ Each program in `bench/` exercises one part of the interpreter and has an idioma
 
 Wren has no string number: joining a hundred thousand strings takes Wren 0.4.0 close to a minute, which measures its `join` and not the interpreter.
 
-With its JIT compiler LuaJIT is in another league: most of its times are a few milliseconds, about one of which is starting the process, so these programs are too short to say by how much. Its interpreter is the fairer match for the Nox virtual machine. LuaJIT loses list and string even with the JIT on, because `table.sort` and appending to a string with `s = s .. "x"` are slow there, while Nox appends in place.
+With its JIT compiler LuaJIT is in another league.
+Most of its times are a few milliseconds, about one of which is starting the process.
+So these programs are too short to say by how much.
+Its interpreter is the fairer match for the Nox virtual machine.
 
-Classes are where Wren is hardest to match. Its fields are numbered slots and its methods are found by a number the compiler worked out, while a Nox object is a map whose parent is its class. Nox makes up for it by having each `object->name(...)` and `object.name` remember the class it saw last and what it found there.
+LuaJIT loses list and string even with the JIT on.
+`table.sort` and appending to a string with `s = s .. "x"` are slow there, while Nox appends in place.
 
-These are small programs, and the numbers move with the machine and the compiler: read them as an order of magnitude. To measure on your own machine:
+Classes are where Wren is hardest to match.
+Its fields are numbered slots, and its methods are found by a number the compiler worked out.
+A Nox object is a map whose parent is its class.
+Nox makes up for it by having each `object->name(...)` and `object.name` remember the class it saw last and what it found there.
+
+These are small programs, and the numbers move with the machine and the compiler: read them as an order of magnitude.
+To measure on your own machine:
 
 ```
 make bench                                    # Nox alone
@@ -34,7 +47,10 @@ python3 tools/bench.py --count --save before.json  # instructions (callgrind), t
 
 ## Garbage collection pauses
 
-The collector is incremental: a cycle is split into steps that run as the script allocates. What matters for a game or anything interactive is the longest single step, since that is how long the script is held up. The programs in `bench/gc/` measure it (`make NOX_FLAGS=-DNOX_GC_TRACE`, then run them); here against the stop-the-world collector Nox had up to 0.28, on Linux x86-64 with GCC 13 at `-O3`:
+The collector is incremental: a cycle is split into steps that run as the script allocates.
+What matters for a game or anything interactive is the longest single step, since that is how long the script is held up.
+The programs in `bench/gc/` measure it: `make NOX_FLAGS=-DNOX_GC_TRACE`, then run them.
+Here they are set against the stop-the-world collector Nox had up to 0.28, on Linux x86-64 with GCC 13 at `-O3`.
 
 | program | what it does                                    | longest pause before | longest pause now | peak heap before | peak heap now |
 | ------- | ----------------------------------------------- | -------------------- | ----------------- | ---------------- | ------------- |
@@ -45,8 +61,22 @@ The collector is incremental: a cycle is split into steps that run as the script
 | copies  | a 1,000,000-item list copied again and again    | –                    | 0.8 ms            | –                | 57 MB         |
 | deep    | 50,000 nested calls, garbage made at the bottom | –                    | 0.4 ms            | –                | 34 MB         |
 
-The total time spent collecting and the running time of the programs stayed the same or went down. The heap peaks a little higher because the script keeps allocating while a cycle is under way. No object is marked in one piece: a long list, a large map and the stack of a parked fiber all go a thousand or two entries at a time, and one large allocation does not buy one long step, so `heap` and `table`, each with 300,000 records in a single object, are held up no longer than the others. In `copies` most of the longest step is the system allocator freeing an 8 MB block.
+The total time spent collecting and the running time of the programs stayed the same or went down.
+The heap peaks a little higher because the script keeps allocating while a cycle is under way.
 
-The running stack is not gone through in one go either. Frames that wait on a call cannot change, so they are marked a piece at a time, once per cycle, and only what has run since is looked at again; `deep` used to be held up for one to three milliseconds by its 250,000 stack slots. Noticing that a waiting frame runs again costs nothing on a return: it rides on the comparison the interpreter makes there anyway. What is still marked in one go at the start and the end of a cycle is small: the frame that is running, the global variables and the values the host holds on to.
+No object is marked in one piece.
+A long list, a large map and the stack of a parked fiber all go a thousand or two entries at a time.
+One large allocation does not buy one long step either.
+So `heap` and `table`, each with 300,000 records in a single object, are held up no longer than the others.
+In `copies` most of the longest step is the system allocator freeing an 8 MB block.
+
+The running stack is not gone through in one go either.
+Frames that wait on a call cannot change.
+So they are marked a piece at a time, once per cycle, and only what has run since is looked at again.
+`deep` used to be held up for one to three milliseconds by its 250,000 stack slots.
+
+Noticing that a waiting frame runs again costs nothing on a return: it rides on the comparison the interpreter makes there anyway.
+What is still marked in one go at the start and the end of a cycle is small.
+It is the frame that is running, the global variables and the values the host holds on to.
 
 [wren]: https://wren.io

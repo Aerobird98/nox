@@ -20,7 +20,8 @@ For each page (a tracked .md file) it counts:
 tools/docs.txt holds what each page is allowed. A page may only get better:
 the check fails when a count is over its allowance, and also when it is
 under, until --write lowers the allowance. A page that is not listed must
-have no finding and no more than 1500 words (README.md: 800). A page listed
+have no finding and no more than 1500 words (the README.md of the
+repository: 800). A page listed
 as `free` keeps its own voice and is checked for its links alone. A page
 listed as `log VERSION` is a changelog: every entry of a version newer
 than VERSION is one sentence of at most 30 words.
@@ -159,8 +160,10 @@ def findings(lines):
             whole = sentences(" ".join(content))
             for sentence in whole:
                 if words(sentence) > SENTENCE_WORDS:
-                    found.append(("sentences", number, "a sentence of %d words: %s..." %
-                                  (words(sentence), " ".join(sentence.split()[:6]))))
+                    # The line it starts on, where the lines can tell.
+                    starts = [at for at, line in enumerate(content) if plain(line).strip().startswith(sentence[:20])]
+                    found.append(("sentences", number + (starts[0] if starts else 0), "a sentence of %d words" %
+                                  words(sentence)))
             if len(whole) > PARAGRAPH_SENTENCES:
                 found.append(("paragraphs", number, "a paragraph of %d sentences" % len(whole)))
             for at, line in enumerate(content):
@@ -344,7 +347,7 @@ def allowances(root):
 def norm(page):
     """The counts a page is to come to."""
     counts = dict.fromkeys(COUNTS, 0)
-    counts["words"] = README_WORDS if os.path.basename(page) == "README.md" else PAGE_WORDS
+    counts["words"] = README_WORDS if page == "README.md" else PAGE_WORDS
     return counts
 
 

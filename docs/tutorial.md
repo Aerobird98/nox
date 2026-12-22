@@ -1,18 +1,15 @@
 # A first hour with Nox
 
-This page walks you through Nox one small step at a time. Each step is a
-short script; under it is exactly what it prints. Every script is in
-[examples/tutorial](../examples/tutorial), and `make test` runs them, so
-what you read here is what Nox does.
+This page walks you through Nox one small step at a time.
+Each step is a short script; under it is exactly what it prints.
+Every script is in [examples/tutorial](../examples/tutorial), and `make test` runs them, so what you read here is what Nox does.
 
-You need the `nox` command: build it with `make` (see
-[Building](building.md)), or take it from the
-[latest release](https://github.com/Aerobird98/nox/releases/tag/latest).
+You need the `nox` command: build it with `make` (see [Building](building.md)), or take it from the [latest release](https://github.com/Aerobird98/nox/releases/tag/latest).
 
 ## 1. Hello
 
-Start `nox` with no arguments and you are in the REPL. Type an expression
-and it shows its value; type a statement, ending in `;`, and it runs:
+Start `nox` with no arguments and you are in the REPL.
+Type an expression and it shows its value; type a statement, ending in `;`, and it runs:
 
 ```
 ×> 1 + 2
@@ -21,7 +18,8 @@ and it shows its value; type a statement, ending in `;`, and it runs:
 Hello, darkness.
 ```
 
-Ctrl+D on an empty line leaves it. A script is the same code in a file.
+Ctrl+D on an empty line leaves it.
+A script is the same code in a file.
 Save this as `hello.nox` and run `nox hello.nox`:
 
 ```nox
@@ -41,8 +39,9 @@ Hello, darkness.
 
 ## 2. Values and variables
 
-`var` makes a variable. `def` makes a constant: it can never be assigned
-again. Inside a string, `%( )` puts in the value of an expression.
+`var` makes a variable.
+`def` makes a constant: it can never be assigned again.
+Inside a string, `%( )` puts in the value of an expression.
 
 ```nox
 // examples/tutorial/2_values.nox
@@ -64,16 +63,17 @@ Ada carries 3 lamps.
 string number nil
 ```
 
-A value is one of a few kinds: `nil` (nothing), a boolean, a number, a
-string, a list, a map, a range, a function, a class or one of its
-objects, or a fiber. `type` tells which.
+A value is one of a few kinds: `nil` (nothing), a boolean, a number, a string, a list, a map or a range.
+It can also be a function, a class or one of its objects, or a fiber.
+`type` tells which.
 
 ## 3. Choices and loops
 
-`if` needs no parentheses, but always braces. It is also an expression:
-the value of the branch it takes. `for` is the only loop. With `in` it
-walks over a list, a map, a string or a `range`; with a condition it
-loops while the condition holds. That is the `while` of other languages.
+`if` needs no parentheses, but always braces.
+It is also an expression: the value of the branch it takes.
+`for` is the only loop.
+With `in` it walks over a list, a map, a string or a `range`; with a condition it loops while the condition holds.
+That is the `while` of other languages.
 
 ```nox
 // examples/tutorial/3_choices.nox
@@ -112,9 +112,10 @@ oil left: 0
 
 ## 4. Lists and maps
 
-A list is `[a, b, c]`, counted from 0; a negative index counts from the
-end. A map is `[key = value]`. `#` is the length of either. Functions of
-a value are called with an arrow: `pack->push("map")`.
+A list is `[a, b, c]`, counted from 0; a negative index counts from the end.
+A map is `[key = value]`.
+`#` is the length of either.
+Functions of a value are called with an arrow: `pack->push("map")`.
 
 ```nox
 // examples/tutorial/4_lists.nox
@@ -148,14 +149,13 @@ hp = 7
 ["rope", "lamp", "map"]
 ```
 
-A `for` that stands where a value is expected builds a new list from its
-body. When the body is an `if` without an `else`, it also filters.
+A `for` that stands where a value is expected builds a new list from its body.
+When the body is an `if` without an `else`, it also filters.
 
 ## 5. Functions
 
-`fun` declares a function, and `fun(...) { ... }` without a name is a
-function as a value. When its body is a single expression, that
-expression is what it returns.
+`fun` declares a function, and `fun(...) { ... }` without a name is a function as a value.
+When its body is a single expression, that expression is what it returns.
 
 ```nox
 // examples/tutorial/5_functions.nox
@@ -194,9 +194,9 @@ Each call of `counter` makes a new `n`.
 
 ## 6. Classes
 
-A class says which fields its objects have and which functions work on
-them. Calling the class makes an object and calls its `init`. A function
-of the class takes the object as `self` and is called with an arrow.
+A class says which fields its objects have and which functions work on them.
+Calling the class makes an object and calls its `init`.
+A function of the class takes the object as `self` and is called with an arrow.
 
 ```nox
 // examples/tutorial/6_classes.nox
@@ -242,15 +242,13 @@ Lamp [oil = 2, lit = true]
 1.5
 ```
 
-Reading or writing a field the class does not declare is an error. `is`
-makes a class that starts with everything another one has, and may
-replace some of it.
+Reading or writing a field the class does not declare is an error.
+`is` makes a class that starts with everything another one has, and may replace some of it.
 
 ## 7. Modules
 
-`import name;` runs `name.nox`, found beside the script, and binds what
-it returns. A module ends by returning a map of what it shares;
-everything else stays its own.
+`import name;` runs `name.nox`, found beside the script, and binds what it returns.
+A module ends by returning a map of what it shares; everything else stays its own.
 
 ```nox
 // examples/tutorial/dice.nox
@@ -284,17 +282,14 @@ It prints:
 ["a", "b", "c"]
 ```
 
-The standard library is imported the same way: `string`, `list`, `map`,
-`math`, `json` and the rest are in the [standard library](stdlib.md).
+The standard library is imported the same way: `string`, `list`, `map`, `math`, `json` and the rest are in the [standard library](stdlib.md).
 
 ## 8. Fibers and errors
 
-A fiber is a function that can stop in the middle with `yield` and go on
-later from there. `for ... in` runs a fiber until it ends, one `yield` at
-a time.
+A fiber is a function that can stop in the middle with `yield` and go on later from there.
+`for ... in` runs a fiber until it ends, one `yield` at a time.
 
-`error` raises an error, and `try { } else e { }` catches it: when
-anything in the `try` block fails, the `else` block runs with the error.
+`error` raises an error, and `try { } else e { }` catches it: when anything in the `try` block fails, the `else` block runs with the error.
 Its `kind` says what sort of error it is, its `message` what went wrong.
 
 ```nox
@@ -332,13 +327,8 @@ empty There is nothing to drink.
 
 ## Where to go next
 
-- [The language](language.md) is the whole tour: everything shown here,
-  and `match`, `defer`, operators on objects, scope and the details.
-- [The standard library](stdlib.md) lists every built-in function and
-  module.
-- [Tools](tools.md) checks a program before it runs, formats it, and
-  debugs it.
-- [examples/patterns](../examples/patterns) shows larger programs: the
-  patterns of *Game Programming Patterns*, written in Nox.
-- [Lucerna](https://github.com/Aerobird98/lucerna) is a roguelike engine
-  whose games are written in Nox, with a tutorial of its own.
+- [The language](language.md) is the whole tour: everything shown here, and `match`, `defer`, operators on objects, scope and the details.
+- [The standard library](stdlib.md) lists every built-in function and module.
+- [Tools](tools.md) checks a program before it runs, formats it, and debugs it.
+- [examples/patterns](../examples/patterns) shows larger programs: the patterns of *Game Programming Patterns*, written in Nox.
+- [Lucerna](https://github.com/Aerobird98/lucerna) is a roguelike engine whose games are written in Nox, with a tutorial of its own.
