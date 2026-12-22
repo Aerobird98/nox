@@ -108,7 +108,7 @@ typedef void (*NoxErrorFn)(NoxVM *vm, NoxErrorType type, const char *chunk, int 
 typedef bool (*NoxLoadFn)(NoxVM *vm, const char *name);
 
 /* Called when the VM cannot go on: the allocator has no memory left and the
-   VM's own reserve is used up too (see docs/embedding.md). It must not
+   VM's own reserve is used up too (see docs/embedding-runtime.md). It must not
    return; the VM and everything in it must not be touched again. */
 typedef void (*NoxFatalFn)(NoxVM *vm, const char *message);
 

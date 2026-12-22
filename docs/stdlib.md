@@ -50,7 +50,7 @@ print(world.hero.hp, before.hero.hp);  // 7 10
 Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again).
 What is held in two places is copied once and held in both, and a list that holds itself holds its copy.
 Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data.
-A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
+A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding-types.md#snapshots)); otherwise the copy holds the same userdata.
 
 The values of the map `known`, if given, are not copied: the copy holds them as they are.
 They are what the program has anyway, such as its tables of static data: the kinds of monster a monster points at.
@@ -128,7 +128,7 @@ The garbage collector needs no attention unless the script wants a say in when i
 | `bytes()` | How much memory the script’s values use. |
 | `stop()`, `start()` | Turn the automatic steps off and back on. |
 | `step(kilobytes)` | A slice of collection sized like that much allocation; `true` when a cycle has finished. |
-| `tune(pause, stepMultiplier)` | Changes the two settings described under [embedding](embedding.md); `nil` leaves one as it is. |
+| `tune(pause, stepMultiplier)` | Changes the two settings described under [embedding](embedding-runtime.md#garbage-collector); `nil` leaves one as it is. |
 
 ### time
 
@@ -231,7 +231,7 @@ Strings in `known` are left out (a string is written as itself).
 A class `known` names is used before a declared one of that path.
 
 A userdata is written as what the `save` function of its type gives, which has to be plain data.
-It is read back by its `load` function (see [embedding](embedding.md#snapshots)).
+It is read back by its `load` function (see [embedding](embedding-types.md#snapshots)).
 Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`.
 Writing one is an error of kind `"serial"`.
 So is reading text that is not what `encode` writes, a class no code declared (`No class 'Rat' declared`), or a name `known` does not have (`No known value 'rat' given`).

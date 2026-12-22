@@ -107,46 +107,11 @@ Example:
 - Tests can also expect failures with `// Expect runtime error: ...` and `// Expect syntax error: ...`.
 - Nox code is written the one way `nox -f` writes it, in scripts and in the `nox` blocks of documents.
   `python3 tools/format.py` does it, and `make test` checks it.
-- `make test` must pass.
-  `make sanitize`, `make msan` and `make stress` must pass for changes to the VM, the compiler or the garbage collector.
-  [Inside Nox](docs/internals.md#the-checks) says what each check is.
-- Separate VMs share nothing, so `src/` has no mutable global or static data.
-  It calls no C function that keeps its result in a buffer of its own (`localtime`, `gmtime`, `strerror`, `strtok`).
-  It calls none that reads numbers by the locale (`strtod`, `atof`, `printf` of a double: use `src/number.h`).
-  `make tsan` must pass.
-- A change to the C API keeps `make api-fuzz` passing, and a new function of the API is taught to `fuzz/api.c`.
-  A new built-in function with a law to keep (an inverse, an order) gets a property in `fuzz/properties.nox`.
-- `make analyze` (Clang's static analyzer and cppcheck) must pass.
-  A finding that is wrong is silenced where it is, with a comment that says why, not for the whole project.
-- A survivor of the weekly mutation run (`make mutation`) in code you touch is worth a test, unless the change it makes does not matter.
-- A condition that holds whatever a script or a host does is written down as `NOX_ASSERT(condition)` (`src/common.h`).
-  It is checked in the test builds and costs nothing in a release build.
-  A new instruction with an unusual effect on the stack is taught to `noxVerifyStack` in `src/debug.c` as well.
-- `make fuzz` must pass for changes to the lexer, the compiler or the VM.
-  A script it finds goes into `tests/fuzz/`, cut down to what matters, in the commit that fixes it.
-  New syntax or a new built-in name goes into `fuzz/nox.dict` too, so that the fuzzers try it.
-- `docs/grammar.md` is the grammar the fuzzers make scripts from: a change to the syntax changes it in the same commit, and `make grammar` must pass.
-- An optimization of the compiler is left out when `NOX_NO_OPTIMIZE` is 1 (`src/common.h`), and `make differential` must pass.
-  The builds with and without it, NaN boxing or a tagged union, and 64 or 32 bits must print the same.
-  `make metamorphic` checks that what must not change a script's output (a collection, a block) does not.
-- The files of `src/` are also compiled as one (`make single`), so a `static` name or a macro of one file must not clash with another's.
 - A new keyword, built-in function or module is added to the three grammars in `editors/` as well.
 - The sources are C99 that is also valid C++98: `make cxx` must pass.
   No designated initializers, no compound literals, and every `void *` conversion is written out.
-- The collector is incremental.
-  So code that stores a reference into an object that already exists calls `noxBarrier` or `noxBarrierObject` from `src/memory.h` for the value it stores.
-  An object it has just allocated needs none.
-  `noxWriteValueArray` and `noxMapSet` do it themselves.
-  `make stress` finds a store that forgot, provided a test in `tests/gc` exercises it.
-- Lists, maps and parked fibers are marked a piece at a time.
-  Code may move references toward the front inside one: removing from a list, reversing it, closing the gaps of a map.
-  Or it may swap them wholesale, as a fiber that has run does.
-  Such code sets the `scanned` field back to 0, which `noxListReordered` does for a list.
-- An allocation cannot fail where it is made (see "Running out of memory" in `src/memory.c`).
-  So code that may need a lot of memory at once asks first, at a point where it can still raise an error.
-  It calls `noxCanAllocate` before building a string, `noxValueArrayRoom` before `noxWriteValueArray` on a list, and `noxMapRoom` before `noxMapSet`.
-  On false it raises an error of kind `memory`.
-  Add what the new code does to the script in `tests/api/oom_test.c`.
+- `make test` must pass.
+  [The checks](docs/checks.md) says what each check is and which change it must pass for.
 
 ## Documentation
 
@@ -190,10 +155,11 @@ The rules above do not count them.
 | What the language does | `docs/language.md`, `docs/grammar.md` | A link. |
 | A built-in function or module | `docs/stdlib.md` | The editor reads it from there. |
 | A name of the C API | Its comment in `include/nox.h` | One row in `docs/api.md`. |
-| How the API is used together | `docs/embedding.md` | A link. |
-| An option of the `nox` command | The table of `docs/cli.md`, which `make test` holds to `nox --help` | What it does is in `docs/tools.md`. |
+| How the API is used together | `docs/embedding.md`, `docs/embedding-types.md`, `docs/embedding-runtime.md` | A link. |
+| An option of the `nox` command | The table of `docs/cli.md`, which `make test` holds to `nox --help` | What it does is in `docs/tools.md` or `docs/debugging.md`. |
 | A make target or build option | `docs/building.md` | A link. |
-| A test or check of Nox itself | `docs/internals.md` | Which must pass for which change is on this page. |
+| A test or check of Nox itself, and which change it must pass for | `docs/checks.md` | A link. |
+| A rule for code inside the VM | `docs/internals.md` | A link. |
 | How to work on Nox itself | This page | A link. |
 | What changed in a version | `CHANGELOG.md` | Nowhere. |
 | Why it was written so | The commit message | Nowhere. |

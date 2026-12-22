@@ -78,15 +78,17 @@ The language:
 Using it:
 
 - [The nox command](docs/cli.md) – the REPL, running a script, every option and exit code.
-- [Tools](docs/tools.md) – checking, formatting, profiling, coverage, tests and the debugger.
+- [Checking, formatting and testing](docs/tools.md) – what to run while writing a program.
+- [Profiling and debugging](docs/debugging.md) – the profile, coverage, error reports and the debugger.
 - [Editors](editors/README.md) – Visual Studio Code, Vim and nano.
-- [Embedding](docs/embedding.md) – using Nox from C or C++ through `include/nox.h`.
+- [Embedding](docs/embedding.md) – using Nox from C or C++ through `include/nox.h`; then [types](docs/embedding-types.md) and [memory, limits and debugging](docs/embedding-runtime.md).
 - [The C API](docs/api.md) – every function and type of `include/nox.h`, by subject.
 
 Working on it:
 
 - [Building](docs/building.md) – make targets, build options, the one-file library, CMake and the releases.
-- [Inside Nox](docs/internals.md) – the source tree, and every test and check of the implementation.
+- [Inside Nox](docs/internals.md) – the source tree, and the rules for code inside the VM.
+- [The checks](docs/checks.md) – every test and check of the implementation, and which change each must pass for.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
 - [Changelog](CHANGELOG.md) – what changed in each version.
 
