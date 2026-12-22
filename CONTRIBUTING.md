@@ -82,6 +82,7 @@ Example:
 - A comment describes the code as it is, never what it was.
 - The comment at the top of a file is at most 8 lines.
   Its first sentence says what the file is.
+  `python3 tools/docs.py` counts the lines, and `tools/docs.txt` lists the files still over (`head LINES`).
 - A data format is described once, where the data is declared.
 
 ## Tests

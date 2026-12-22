@@ -27,6 +27,10 @@ listed as `log VERSION` is a changelog: every entry of a version newer
 than VERSION is one sentence of at most 30 words.
 
 A piece of code in backquotes counts as one word, and so does a link.
+
+It also counts the first comment of every source file (C, C++, Nox,
+Python, shell, CMake): the lines of comment the file begins with, which
+are 8 at the most. A file listed as `head LINES` is allowed that many.
 """
 import os
 import re
@@ -43,6 +47,9 @@ CELL_WORDS = 25
 ENTRY_WORDS = 30
 PAGE_WORDS = 1500
 README_WORDS = 800
+HEAD_LINES = 8
+SOURCES = {"*.c": "//", "*.h": "//", "*.cpp": "//", "*.hpp": "//", "*.nox": "//", "*.py": "#", "*.sh": "#",
+           "*.cmake": "#"}
 
 CODE = re.compile(r"`[^`]*`")
 LINK = re.compile(r"!?\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
@@ -325,6 +332,37 @@ def broken(root, page, lines, read):
     return found
 
 
+def sources(root):
+    """The source files of the repository at [root]: path -> the mark its
+    comments begin with."""
+    found = {}
+    for pattern, mark in SOURCES.items():
+        for path in files(root, pattern):
+            found[os.path.relpath(path, root).replace(os.sep, "/")] = mark
+    return found
+
+
+def head(lines, mark):
+    """How many lines of comment a file begins with: its first comment, a
+    `#!` line aside. A comment between `/*` and `*/` counts too, but for
+    a last line that only closes it."""
+    at = 1 if lines and lines[0].startswith("#!") else 0
+    if mark == "//" and at < len(lines) and lines[at].startswith("/*"):
+        count = 0
+        for line in lines[at:]:
+            if line.strip() != "*/":
+                count += 1
+            if "*/" in line:
+                break
+        return count
+    count = 0
+    while at + count < len(lines) and lines[at + count].startswith(mark):
+        if mark == "#" and re.match(r"#\s*(pragma|include|if|define|undef)", lines[at + count]):
+            break
+        count += 1
+    return count
+
+
 def allowances(root):
     """What tools/docs.txt allows each page: `free`, ("log", version), or
     its counts by their names."""
@@ -339,6 +377,8 @@ def allowances(root):
                 continue
             if parts[1] == "free":
                 allowed[parts[0]] = "free"
+            elif parts[1] == "head":
+                allowed[parts[0]] = ("head", int(parts[2]))
             elif parts[1] == "log":
                 allowed[parts[0]] = ("log", parts[2])
             else:
@@ -353,13 +393,15 @@ def norm(page):
     return counts
 
 
-def write(root, allowed, measured):
+def write(root, allowed, measured, heads):
     """Writes tools/docs.txt from the counts measured, keeping the pages
-    that are free and the changelogs as they are listed."""
-    width = max(len(page) for page in measured) + 2
+    that are free and the changelogs as they are listed. [heads] are the
+    first comments that are too long: path -> lines."""
+    width = max(len(page) for page in list(measured) + list(heads)) + 2
     with open(os.path.join(root, ALLOWED), "w", encoding="utf-8", newline="\n") as file:
-        file.write("# What tools/docs.py allows each page that is not yet as CONTRIBUTING.md\n")
-        file.write("# asks. Written by `python3 tools/docs.py --write`; a count only goes down.\n")
+        file.write("# What tools/docs.py allows each page, and each first comment of a source\n")
+        file.write("# file (`head`), that is not yet as CONTRIBUTING.md asks. Written by\n")
+        file.write("# `python3 tools/docs.py --write`; a count only goes down.\n")
         file.write("# %s%s\n" % ("page".ljust(width - 2), "".join(name.rjust(11) for name in COUNTS)))
         for page in sorted(measured):
             kept = allowed.get(page)
@@ -372,6 +414,8 @@ def write(root, allowed, measured):
                 counts["words"] = max(counts["words"], norm(page)["words"])
                 if counts != norm(page):
                     file.write("%s%s\n" % (page.ljust(width), "".join(str(counts[name]).rjust(11) for name in COUNTS)))
+        for path in sorted(heads):
+            file.write("%shead %d\n" % (path.ljust(width), heads[path]))
 
 
 def main():
@@ -429,8 +473,21 @@ def main():
                 failed.append("%s: %d %s, better than the %d allowed: run python3 tools/docs.py --write" %
                               (page, counts[name], name, limits[name]))
 
+    heads = {}
+    for path, mark in sorted(sources(root).items()):
+        count = head(read(path), mark)
+        kept = allowed.get(path)
+        limit = kept[1] if isinstance(kept, tuple) and kept[0] == "head" else HEAD_LINES
+        if count > HEAD_LINES:
+            heads[path] = count
+        if count > limit:
+            failed.append("%s: a first comment of %d lines, %d allowed" % (path, count, limit))
+        elif limit > HEAD_LINES and count < limit and "--write" not in arguments:
+            failed.append("%s: a first comment of %d lines, better than the %d allowed: run python3 tools/docs.py --write" %
+                          (path, count, limit))
+
     if "--write" in arguments:
-        write(root, allowed, measured)
+        write(root, allowed, measured, heads)
         failed = [line for line in failed if "no such" in line or "one sentence of" in line]
     for line in failed:
         print(line)
