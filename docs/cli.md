@@ -1,7 +1,7 @@
 # The nox command
 
 For whoever runs Nox scripts: the REPL, running a script, and every option of the command.
-What the tools behind the options do is in [Tools](tools.md).
+What the tools behind the options do is in [Checking, formatting and testing](tools.md) and [Profiling and debugging](debugging.md).
 
 ## The REPL
 
@@ -67,12 +67,12 @@ The options that run a script pass the arguments after it on to `os.args`.
 | `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. | |
 | `-c script`, `--check script` | Looks for mistakes in the script and every module it imports, running none of them. | [Checking](tools.md#checking-a-program-without-running-it) |
 | `-f script...`, `--format script...` | Writes the scripts the one way Nox code is written, in place. | [Formatting](tools.md#formatting) |
-| `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went. | [Profiling](tools.md#finding-where-the-time-goes) |
-| `-C script`, `--coverage script` | Runs the script and writes which of its lines ran into `lcov.info`. | [Coverage](tools.md#which-lines-ran) |
-| `-r script`, `--report script` | Runs the script and, if an error ends it, writes the error and the variables of each running function into `nox-report.json`. | [Reports](tools.md#what-a-failure-saw) |
-| `-R script`, `--reduce script` | If the script fails, writes the smallest script that fails the same way as `script.reduced.nox`. | [Reducing](tools.md#the-smallest-script-that-fails) |
+| `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went. | [Profiling](debugging.md#finding-where-the-time-goes) |
+| `-C script`, `--coverage script` | Runs the script and writes which of its lines ran into `lcov.info`. | [Coverage](debugging.md#which-lines-ran) |
+| `-r script`, `--report script` | Runs the script and, if an error ends it, writes the error and the variables of each running function into `nox-report.json`. | [Reports](debugging.md#what-a-failure-saw) |
+| `-R script`, `--reduce script` | If the script fails, writes the smallest script that fails the same way as `script.reduced.nox`. | [Reducing](debugging.md#the-smallest-script-that-fails) |
 | `-t script...`, `--test script...` | Runs the tests of the scripts: each function named `test...`. | [Testing](tools.md#testing) |
-| `-d script`, `--debug script` | Runs the script in the debugger. | [The debugger](tools.md#the-debugger) |
+| `-d script`, `--debug script` | Runs the script in the debugger. | [The debugger](debugging.md#the-debugger) |
 | `--dap` | Debugs for an editor: the debug adapter protocol on standard input and output. | [Editors](../editors/README.md#debugging) |
 | `--lsp` | Serves an editor: the language server protocol on standard input and output. | [Editors](../editors/README.md#visual-studio-code) |
 | `-v`, `--version` | Prints the version, as `nox 0.58.0`. | |

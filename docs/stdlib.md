@@ -50,7 +50,7 @@ print(world.hero.hp, before.hero.hp);  // 7 10
 Lists, maps and objects are copied all the way down, and an object stays an object of its class (its `init` does not run again).
 What is held in two places is copied once and held in both, and a list that holds itself holds its copy.
 Strings, numbers and other values are themselves; so are functions, fibers, classes and modules, which are code, not data.
-A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding.md)); otherwise the copy holds the same userdata.
+A userdata is copied by the `clone` function of its type, if the host gave one (see [embedding](embedding-types.md#snapshots)); otherwise the copy holds the same userdata.
 
 The values of the map `known`, if given, are not copied: the copy holds them as they are.
 They are what the program has anyway, such as its tables of static data: the kinds of monster a monster points at.
@@ -91,8 +91,10 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `rep(s, n)` | `s` repeated `n` times. |
 | `starts(s, prefix)`, `ends(s, suffix)` | Whether `s` starts or ends with it. |
 | `replace(s, old, new)` | Every `old` replaced by `new`. |
-| `pad(s, width, fill)` | `s` made at least `width` bytes long with copies of `fill` (a space unless given) in front, or after it when the width is negative, as in `"%(x:5)"`: `"7"->pad(3, "0")` is `"007"`. |
+| `pad(s, width, fill)` | `s` padded to at least `width` bytes with `fill` (a space unless given): in front, or after it for a negative width. `"7"->pad(3, "0")` is `"007"`. |
 | `byte(s, position)`, `char(byte, ...)` | A byte of a string, and a string from bytes. |
+
+`pad` does what a width does in an interpolation, as in `"%(x:5)"`.
 
 ### list
 
@@ -101,7 +103,7 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `push(list, value, ...)`, `pop(list)` | Add to and take from the end; `pop` on an empty list is an error, as `nil` could be an item. |
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
 | `reverse(list)` | Reverses it. |
-| `find(list, value, start)` | The position of the first item at or after `start` (0 if left out) that `value` is `==` to, or `nil`: what `string.find` is for a string. |
+| `find(list, value, start)` | The position of the first item at or after `start` (0 if left out) that `value` is `==` to, or `nil`. |
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
 | `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |
@@ -126,7 +128,7 @@ The garbage collector needs no attention unless the script wants a say in when i
 | `bytes()` | How much memory the script’s values use. |
 | `stop()`, `start()` | Turn the automatic steps off and back on. |
 | `step(kilobytes)` | A slice of collection sized like that much allocation; `true` when a cycle has finished. |
-| `tune(pause, stepMultiplier)` | Changes the two settings described under [embedding](embedding.md); `nil` leaves one as it is. |
+| `tune(pause, stepMultiplier)` | Changes the two settings described under [embedding](embedding-runtime.md#garbage-collector); `nil` leaves one as it is. |
 
 ### time
 
@@ -137,9 +139,11 @@ There is no `sleep`: waiting belongs to the application, which knows what else h
 | --- | --- |
 | `now()` | Seconds since the start of 1970 (UTC), with a fraction. |
 | `clock()` | Seconds on a clock that only goes forward, for measuring: `var start = time.clock(); ...; print(time.clock() - start);` |
-| `date(t)`, `utc(t)` | A map with `year`, `month` (1 to 12), `day`, `hour`, `minute`, `second`, `weekday` (1, Monday, to 7) and `yearday` (from 1), in local time or in UTC. |
+| `date(t)`, `utc(t)` | A map of the time, local or UTC: `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday` and `yearday`. |
 | `at(year, month, day, hour, minute, second)` | From a local date to a time; the time of day is optional. |
 | `format(pattern, t)` | A time in the notation of C’s `strftime`: `time.format("%Y-%m-%d %H:%M:%S")`. It knows the letters every system has: `a A b B c d H I j m M p S U w W x X y Y Z` and `%%`. |
+
+In the map of `date` and `utc`, `month` is 1 to 12, `weekday` is 1 (Monday) to 7 and `yearday` counts from 1.
 
 ### utf8
 
@@ -162,7 +166,7 @@ A list is an array, a map an object, `nil` is `null`.
 
 | Function | What it does |
 | --- | --- |
-| `encode(value, indent)` | The value as JSON text. On one line, or with every item on a line of its own behind `indent` spaces a level when that is given. |
+| `encode(value, indent)` | The value as JSON text: on one line, or with `indent` given, every item on its own line behind that many spaces a level. |
 | `decode(text)` | The value the text describes. |
 
 ```nox
@@ -227,7 +231,7 @@ Strings in `known` are left out (a string is written as itself).
 A class `known` names is used before a declared one of that path.
 
 A userdata is written as what the `save` function of its type gives, which has to be plain data.
-It is read back by its `load` function (see [embedding](embedding.md#snapshots)).
+It is read back by its `load` function (see [embedding](embedding-types.md#snapshots)).
 Functions, fibers, modules and ranges are not data, and neither is a userdata whose type has no `save`.
 Writing one is an error of kind `"serial"`.
 So is reading text that is not what `encode` writes, a class no code declared (`No class 'Rat' declared`), or a name `known` does not have (`No known value 'rat' given`).
@@ -238,7 +242,7 @@ For finding out what a script does while it runs.
 
 | Function | What it does |
 | --- | --- |
-| `break()` | Stops the script here when it runs in a debugger (`nox -d`, or an application's `nox_debug_attach`), which then shows where it is and its variables; does nothing otherwise. |
+| `break()` | Stops the script here when it runs in a debugger, which then shows where it is and its variables; does nothing otherwise. |
 | `trace()` | The functions running, innermost first, a line each: `area (shapes:2), line 4`. |
 
 ### io

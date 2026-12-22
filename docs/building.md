@@ -1,7 +1,7 @@
 # Building
 
 For whoever builds Nox from its source: the make targets, the build options, the one-file library, CMake and the releases.
-Running what is built is in [The nox command](cli.md), and the checks of Nox itself are in [Inside Nox](internals.md).
+Running what is built is in [The nox command](cli.md), and the checks of Nox itself are in [The checks](checks.md).
 
 Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3.
 On Windows `make.bat` drives the same makefile with MinGW, with or without a Unix shell on the `PATH`.

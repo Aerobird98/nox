@@ -90,8 +90,8 @@ def sentences(text):
 def blocks(lines):
     """Cuts a page into what the rules count: ("prose", line, lines) for a
     paragraph or one item of a list, ("row", line, cells) for a row of a
-    table, ("heading", line, text). Code blocks, comments and the targets
-    of reference links are left out."""
+    table, ("heading", line, text). Code blocks, quotations, comments and
+    the targets of reference links are left out."""
     found = []
     fence = None
     comment = False
@@ -122,7 +122,9 @@ def blocks(lines):
             comment = "-->" not in bare
             continue
         if bare.startswith(">"):
-            bare = bare.lstrip("> ").strip()
+            # A quotation is someone else's words: it stays as it is.
+            close()
+            continue
         if not bare or REFERENCE.match(bare) or re.match(r"^</?\w+[^>]*>$", bare):
             close()
             continue
@@ -254,7 +256,7 @@ def reflow(lines):
             out.append(line)
             fence = opened.group(1) if opened else None
             comment = not opened and "-->" not in bare
-        elif (not quoted or REFERENCE.match(bare) or re.match(r"^</?\w+[^>]*>$", bare) or HEADING.match(quoted)
+        elif (bare.startswith(">") or not quoted or REFERENCE.match(bare) or re.match(r"^</?\w+[^>]*>$", bare) or HEADING.match(quoted)
               or quoted.startswith("|")):
             close()
             out.append(line)

@@ -73,7 +73,7 @@ What is never used or never runs is shown faded, and the light bulb (Ctrl+.) fix
 
 ### Profile
 
-After a run with [`nox -p`](../docs/tools.md#finding-where-the-time-goes) or `lucerna --profile`, the editor reads the `nox-profile.json` the run wrote.
+After a run with [`nox -p`](../docs/debugging.md#finding-where-the-time-goes) or `lucerna --profile`, the editor reads the `nox-profile.json` the run wrote.
 Each line that took 0.1% of the run or more shows at its end how much of the time it took.
 It also shows the time and how often the line ran.
 The setting `nox.showProfile` turns that off.
@@ -165,7 +165,7 @@ While it is stopped, Set Value gives a variable, a list item or a map key a new 
 
 The script's output and its errors show in the Debug Console.
 A line typed there while it is stopped is an expression whose value is shown (`total`, `hero.hp`, written as a watch is).
-Otherwise it is a command of [the debugger](../docs/tools.md#the-debugger) (`where`, `locals`, `break 12`), answered there.
+Otherwise it is a command of [the debugger](../docs/debugging.md#the-debugger) (`where`, `locals`, `break 12`), answered there.
 
 A `launch.json` names the script and what it is given:
 

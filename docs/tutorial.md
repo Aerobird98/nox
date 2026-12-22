@@ -329,6 +329,7 @@ empty There is nothing to drink.
 
 - [The language](language.md) is the whole tour: everything shown here, and `match`, `defer`, operators on objects, scope and the details.
 - [The standard library](stdlib.md) lists every built-in function and module.
-- [Tools](tools.md) checks a program before it runs, formats it, and debugs it.
+- [Checking, formatting and testing](tools.md) checks a program before it runs and formats it.
+- [Profiling and debugging](debugging.md) tells where the time goes and debugs.
 - [examples/patterns](../examples/patterns) shows larger programs: the patterns of *Game Programming Patterns*, written in Nox.
 - [Lucerna](https://github.com/Aerobird98/lucerna) is a roguelike engine whose games are written in Nox, with a tutorial of its own.

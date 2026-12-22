@@ -108,7 +108,7 @@ typedef void (*NoxErrorFn)(NoxVM *vm, NoxErrorType type, const char *chunk, int 
 typedef bool (*NoxLoadFn)(NoxVM *vm, const char *name);
 
 /* Called when the VM cannot go on: the allocator has no memory left and the
-   VM's own reserve is used up too (see docs/embedding.md). It must not
+   VM's own reserve is used up too (see docs/embedding-runtime.md). It must not
    return; the VM and everything in it must not be touched again. */
 typedef void (*NoxFatalFn)(NoxVM *vm, const char *message);
 
@@ -225,15 +225,16 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * when it ran: a variable no one declares, a name a module does not have,
  * a module that cannot be found, modules that import each other in a
  * circle, a local variable, function or import nothing uses, code after a
- * return. Returns true if there was nothing to report. Open the libraries
+ * return, break or continue. Returns true if there was nothing to report. Open the libraries
  * and register the modules the program runs with first: they are what a
  * script is checked against. The check declares the script's global names
  * in the VM, so a VM is best used for checking or for running, not both.
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
 
-/* Formats [source] the one way Nox code is written (nox fmt): two spaces
- * of indent per bracket, one space or none between tokens by what they are,
+/* Formats [source] the one way Nox code is written (nox -f): two spaces
+ * of indent per bracket (a statement that goes on over more lines gets two
+ * more levels on the lines after its first), one space or none between tokens by what they are,
  * comments at the ends of neighbouring lines lined up, at most one empty
  * line in a row. Line breaks stay where they were, and the tokens are
  * checked to be the same as before. Lines end as the source's first line
@@ -247,7 +248,9 @@ bool nox_format(NoxVM *vm, const char *source);
  * The smallest source that still fails as [source] does, for a bug report
  * or a test: [fails] runs a source (in a VM of its own, usually) and says
  * whether it fails the same way. Lines are taken out first, then tokens,
- * in ever smaller chunks, while [fails] still says true (delta debugging).
+ * in ever smaller chunks, then a few tokens at every place and pairs of
+ * brackets around what they hold, while [fails] still says true (delta
+ * debugging). `nox -R` makes it.
  * Pushes the result and returns true; returns false and pushes nothing if
  * [source] itself does not fail. [fails] may be called thousands of times,
  * so it should stop a script that runs away (nox_set_step_limit).
@@ -351,7 +354,7 @@ bool nox_check_names(NoxVM *vm, const char *name, const char *source, NoxNameFn 
  * where in the source of the chunk the error is, as the byte offset of
  * the text it is about and its length in bytes (0 at the end of the
  * source). False, and both -1 and 0, for an error that has no such place,
- * and for every other kind of error. For editors, which mark the word.
+ * for every other kind of error, and outside the callback. For editors, which mark the word.
  */
 bool nox_error_span(NoxVM *vm, int *offset, int *length);
 
@@ -483,7 +486,9 @@ NoxType nox_get_parent(NoxVM *vm, int index);
    class: "+", "-", "*", "/", "<" and "<=" are called with both operands
    when the left one is such a userdata (`a > b` asks `b < a`), "unary -"
    with the one, and "==" with two different userdata of this tag, which
-   are not equal without it. [tag] must outlive the VM. False if the value
+   are not equal without it. Functions named clone, save and load let the
+   base function clone and the serial module copy and write a userdata
+   (docs/stdlib.md). [tag] must outlive the VM. False if the value
    is not a map. */
 bool nox_set_userdata_fields(NoxVM *vm, const char *tag);
 /* What each userdata tagged [tag] holds by itself, like the x of a sprite.
@@ -684,7 +689,8 @@ bool nox_set_local(NoxVM *vm, int level, int index);
  * [out], cut to fit and ended with a zero byte; returns its length. It
  * allocates nothing and calls no stdio, so a host's crash handler (a
  * signal handler) can tell which line of the scripts a crash in C came
- * from. debug.trace() gives the same text.
+ * from. debug.trace() gives the same text, and the `nox` program prints
+ * it when it crashes.
  */
 size_t nox_where(NoxVM *vm, char *out, size_t size);
 
