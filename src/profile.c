@@ -4,12 +4,7 @@
    one, in its line and its function (self time). Every millisecond it also
    looks down the stack and counts the time for every function there (total
    time, sampled). It reads the clock last thing before handing back to the
-   script, so its own time is left out.
-
-   Written on the public API but for two things: its state hangs on the VM,
-   since the hook is called at every statement and gets nothing but the VM,
-   and it allocates through the VM's allocator without counting toward the
-   collector, since it may run in the middle of a collection. */
+   script, so its own time is left out. */
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -57,6 +52,10 @@ struct sProfile {
     unsigned samples;
 };
 
+// Written on the public API but for two things: its state hangs on the VM,
+// since the hook is called at every statement and gets nothing but the VM,
+// and it allocates through the VM's allocator without counting toward the
+// collector, since it may run in the middle of a collection.
 static char *copyText(VM *vm, const char *text) {
     size_t length = strlen(text) + 1;
     char *copy = (char *)noxRawReallocate(vm, NULL, length);

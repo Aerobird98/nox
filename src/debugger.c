@@ -5,11 +5,7 @@
    where an error that no try catches is raised,
    and lets them look at the stack and the variables and walk on a line or
    a function at a time. What it says goes to the host's write function,
-   or through nox_print.
-
-   Written on the public API, the hook of nox_set_hook above all, but for
-   its state, which hangs on the VM like the profiler's: the hook is called
-   at every statement and gets nothing but the VM. */
+   or through nox_print. */
 
 #include <math.h>
 #include <stdarg.h>
@@ -59,6 +55,9 @@ struct sDebugger {
     int lines;      // Lines run since io.poll was last asked.
 };
 
+// Written on the public API, the hook of nox_set_hook above all, but for
+// its state, which hangs on the VM like the profiler's: the hook is called
+// at every statement and gets nothing but the VM.
 static void say(NoxVM *vm, const char *format, ...) {
     char text[512];
     va_list args;

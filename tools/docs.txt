@@ -1,26 +1,9 @@
 # What tools/docs.py allows each page, and each first comment of a source
 # file (`head`), that is not yet as CONTRIBUTING.md asks. Written by
 # `python3 tools/docs.py --write`; a count only goes down.
-# page                             sentences paragraphs      cells      lines      words
-CHANGELOG.md                     log 0.101.4
-docs/design.md                             3          0          0          0       1500
-docs/grammar.md                  free
-docs/language.md                 free
-art/icon.py                      head 14
-examples/patterns/game_loop.nox  head 10
-examples/patterns/turn_loop.nox  head 18
-fuzz/api.c                       head 22
-fuzz/fuzz.c                      head 15
-fuzz/grammar.c                   head 28
-fuzz/run.c                       head 11
-include/nox.h                    head 16
-src/debugger.c                   head 12
-src/fmath.c                      head 23
-src/format.c                     head 20
-src/lib_clone.c                  head 17
-src/lib_serial.c                 head 34
-src/number.c                     head 14
-src/profile.c                    head 12
-src/reduce.c                     head 11
-tests/api/oom_test.c             head 10
-tests/unit/unit_test.c           head 12
+# page                       sentences paragraphs      cells      lines      words
+CHANGELOG.md               log 0.101.4
+docs/design.md                       3          0          0          0       1500
+docs/grammar.md            free
+docs/language.md           free
+include/nox.h              head 16

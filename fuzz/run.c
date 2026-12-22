@@ -5,10 +5,6 @@
 // compiler's optimizations) must write the same for every script.
 //
 //     run-nox FILE...
-//
-// For each file: a line "=== FILE", what the script printed, a line for
-// each error ("!syntax LINE: ...", "!error ...", "!trace ...") and
-// "!end ok", "!end syntax" or "!end runtime".
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +48,9 @@ static char *readFile(const char *path) {
     return text;
 }
 
+// For each file: a line "=== FILE", what the script printed, a line for
+// each error ("!syntax LINE: ...", "!error ...", "!trace ...") and
+// "!end ok", "!end syntax" or "!end runtime".
 int main(int argc, char **argv) {
     // read() must not wait for a keyboard.
     if (freopen("/dev/null", "r", stdin) == NULL) fclose(stdin);

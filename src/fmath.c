@@ -2,9 +2,9 @@
    system, worked out here the same on all (see fmath.h). The
    trigonometry is ported from Rust's libm 0.2.11 (MIT), itself a port of
    musl (MIT), whose functions come from FreeBSD's msun and Sun's fdlibm;
-   e^x, log and x^y are musl's, from Arm's optimized routines (below):
+   e^x, log and x^y are musl's, from Arm's optimized routines (below): */
 
-   ====================================================
+/* ====================================================
    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 
    Developed at SunPro, a Sun Microsystems, Inc. business.
@@ -17,9 +17,9 @@
    (c) 2005-2020 Rich Felker et al. (musl). Permission is hereby granted,
    free of charge, to any person obtaining a copy of this software and
    associated documentation files, to deal in the Software without
-   restriction (the MIT License).
+   restriction (the MIT License). */
 
-   The floating-point status flags (inexact, underflow) are not raised on
+/* The floating-point status flags (inexact, underflow) are not raised on
    purpose: no script can see them. */
 
 #include "fmath.h"

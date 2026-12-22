@@ -1,31 +1,7 @@
 // Programs made from the grammar: reads the rules of docs/grammar.md and
 // derives random scripts from them, so that every construct the grammar
 // allows gets compiled and run, in every combination, with the sanitizers
-// watching. It checks two things:
-//
-// - The grammar and the compiler agree. A script made from the grammar
-//   may still be refused for what the grammar does not say (a name
-//   declared twice, `break` outside a loop, too many of something), and
-//   those errors are expected; any other syntax error means that
-//   docs/grammar.md allows what the compiler does not, and the script and
-//   the error are printed.
-// - Nothing a valid script does breaks Nox: it runs under the same limits
-//   as the fuzz target (fuzz/fuzz.c).
-//
-//     grammar-nox [-n COUNT] [-s SEED] [-d DEPTH] [-m] [-p] [-o FOLDER] [-v] GRAMMAR
-//
-// -n how many scripts (default 1000), -s which ones, -d how deep the
-// derivations go before they take the shortest way out (default 12), -p
-// prints the scripts instead of running them and -o writes them to files
-// in FOLDER (for the differential tests), -v names each expected
-// error. -m runs each script twice, plain and with changes that must not
-// change what it does (metamorphic testing), and compares what they write. A script that breaks Nox is left in grammar-last.nox, the first
-// one the compiler refuses against the grammar in grammar-fail.nox.
-//
-// IDENTIFIER, STRING and EOF are made here, not from their rules:
-// identifiers come from a few names (some of which a prelude defines, so
-// that scripts get further than their first variable), and strings hold a
-// few words and interpolations.
+// watching.
 
 #include <stdint.h>
 #include <stdio.h>
@@ -856,6 +832,31 @@ static void makeScript(uint64_t state, Node *script, bool changed) {
     transforming = false;
 }
 
+// It checks two things:
+//
+// - The grammar and the compiler agree. A script made from the grammar
+//   may still be refused for what the grammar does not say (a name
+//   declared twice, `break` outside a loop, too many of something), and
+//   those errors are expected; any other syntax error means that
+//   docs/grammar.md allows what the compiler does not, and the script and
+//   the error are printed.
+// - Nothing a valid script does breaks Nox: it runs under the same limits
+//   as the fuzz target (fuzz/fuzz.c).
+//
+//     grammar-nox [-n COUNT] [-s SEED] [-d DEPTH] [-m] [-p] [-o FOLDER] [-v] GRAMMAR
+//
+// -n how many scripts (default 1000), -s which ones, -d how deep the
+// derivations go before they take the shortest way out (default 12), -p
+// prints the scripts instead of running them and -o writes them to files
+// in FOLDER (for the differential tests), -v names each expected
+// error. -m runs each script twice, plain and with changes that must not
+// change what it does (metamorphic testing), and compares what they write. A script that breaks Nox is left in grammar-last.nox, the first
+// one the compiler refuses against the grammar in grammar-fail.nox.
+//
+// IDENTIFIER, STRING and EOF are made here, not from their rules:
+// identifiers come from a few names (some of which a prelude defines, so
+// that scripts get further than their first variable), and strings hold a
+// few words and interpolations.
 int main(int argc, char **argv) {
     long count = 1000;
     bool print = false;

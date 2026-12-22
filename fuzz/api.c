@@ -1,25 +1,6 @@
 // A fuzz target for the C API: the input is read as a sequence of API calls
 // (push this, append that, collect now, call a script, run a C function that
-// makes calls of its own in its window...) on one VM. Next to the VM the
-// target keeps a model of the stack window: how many values it holds, the
-// type of each, and the value of each nil, boolean, number and string. After
-// every call the two must agree, and a few calls have laws of their own:
-// appending makes a list one longer, a map gives back what was stored under a
-// key, iterating with nox_next visits as many entries as nox_len counts, and
-// every userdata is finalized by the time the VM is freed. Any disagreement
-// aborts, as does anything the sanitizers report.
-//
-// The calls keep to the API's rules: no more pushes than nox_check_stack made
-// room for, and no pops of values that are not there. Indices are anything,
-// in the window or out of it, which the API must take.
-//
-// With libFuzzer:
-//     clang -fsanitize=fuzzer,address,undefined ... fuzz/api.c libnox.a
-// Without it, define NOX_FUZZ_STANDALONE for a main() that runs random
-// sequences:
-//     api-nox [-n COUNT] [-s SEED]
-// The standalone program writes each input to api-last.bin before running
-// it, so the one that failed is there afterwards; api-nox FILE runs a file.
+// makes calls of its own in its window...) on one VM.
 
 #include <math.h>
 #include <stdint.h>
@@ -54,6 +35,18 @@ static int nextByte(void) {
 static int nextBelow(int n) {
     return n <= 0 ? 0 : nextByte() % n;
 }
+
+// Next to the VM the target keeps a model of the stack window: how many values
+// it holds, the type of each, and the value of each nil, boolean, number and
+// string. After every call the two must agree, and a few calls have laws of
+// their own: appending makes a list one longer, a map gives back what was
+// stored under a key, iterating with nox_next visits as many entries as
+// nox_len counts, and every userdata is finalized by the time the VM is freed.
+// Any disagreement aborts, as does anything the sanitizers report.
+//
+// The calls keep to the API's rules: no more pushes than nox_check_stack made
+// room for, and no pops of values that are not there. Indices are anything,
+// in the window or out of it, which the API must take.
 
 /* The model of the window */
 
@@ -786,6 +779,13 @@ static uint32_t randomNext(void) {
     return (uint32_t)(randomState >> 16);
 }
 
+// With libFuzzer:
+//     clang -fsanitize=fuzzer,address,undefined ... fuzz/api.c libnox.a
+// Without it, define NOX_FUZZ_STANDALONE for a main() that runs random
+// sequences:
+//     api-nox [-n COUNT] [-s SEED]
+// The standalone program writes each input to api-last.bin before running
+// it, so the one that failed is there afterwards; api-nox FILE runs a file.
 int main(int argc, char **argv) {
     long count = 10000;
     int first = 1;

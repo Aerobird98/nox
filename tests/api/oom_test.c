@@ -2,12 +2,6 @@
  * Runs a script again and again while the allocator fails at every point in
  * turn, and checks that the VM never crashes, never leaks and stays usable.
  * Built and run by `make test`.
- *
- * Two kinds of failure: an allocator that starts returning NULL at some
- * allocation and goes on until a large block is given back to it, which is
- * what the VM's reserve is for (every allocation of the run is tried as the
- * start), and an allocator with a fixed amount of memory to give (every
- * amount up to what the script needs is tried, in steps).
  */
 
 #include <setjmp.h>
@@ -108,6 +102,12 @@ static const char *script =
     "print(helper.twice(total), #joined, #map.keys(table), squares[-1], str(items[0:3]));\n";
 
 static const char *helper = "fun twice(x) { return x * 2; } return [twice = twice];";
+
+// Two kinds of failure: an allocator that starts returning NULL at some
+// allocation and goes on until a large block is given back to it, which is
+// what the VM's reserve is for (every allocation of the run is tried as the
+// start), and an allocator with a fixed amount of memory to give (every
+// amount up to what the script needs is tried, in steps).
 
 /* An allocator that tracks every block and fails on demand. */
 

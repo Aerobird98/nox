@@ -2,17 +2,6 @@
 // script in a fresh VM, with the limits an application would set for code it
 // does not trust. Nothing a script contains may crash the host, leak, or run
 // forever, so any sanitizer report or timeout here is a bug in Nox.
-//
-// With libFuzzer (see `make fuzz`):
-//     clang -fsanitize=fuzzer,address,undefined ... fuzz/fuzz.c libnox.a
-// Without it, define NOX_FUZZ_STANDALONE for a main() that runs the files it
-// is given, or mutates them on its own:
-//     fuzz-nox FILE...                  run each file once
-//     fuzz-nox -n COUNT [-s SEED] [-d DICT] FILE...
-//                                       run COUNT mutations of the files,
-//                                       with the pieces of the dictionary
-// The standalone program writes each input to fuzz-last.nox before running
-// it, so the one that crashed is there afterwards.
 
 #include <stdint.h>
 #include <stdio.h>
@@ -291,6 +280,16 @@ static void run(const Input *input) {
     LLVMFuzzerTestOneInput((const uint8_t *)input->data, input->size);
 }
 
+// With libFuzzer (see `make fuzz`):
+//     clang -fsanitize=fuzzer,address,undefined ... fuzz/fuzz.c libnox.a
+// Without it, define NOX_FUZZ_STANDALONE for a main() that runs the files it
+// is given, or mutates them on its own:
+//     fuzz-nox FILE...                  run each file once
+//     fuzz-nox -n COUNT [-s SEED] [-d DICT] FILE...
+//                                       run COUNT mutations of the files,
+//                                       with the pieces of the dictionary
+// The standalone program writes each input to fuzz-last.nox before running
+// it, so the one that crashed is there afterwards.
 int main(int argc, char **argv) {
     long count = 0;
     int first = 1;
