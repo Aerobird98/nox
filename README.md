@@ -2,15 +2,19 @@
 
 Nox is a small, fast scripting language made to live inside other programs.
 
-- **It’s simple but not simplistic.** – A clean, familiar syntax with closures, classes, fibers and lots of finely tuned details. The semantics are consistent and hold no surprises.
+- **It’s simple but not simplistic.** – A clean, familiar syntax with closures, classes, fibers and lots of finely tuned details.
+  The semantics are consistent and hold no surprises.
 
-- **It’s small, but not dense.** – The VM is compact, readable and logical. You can skim the whole thing with ease.
+- **It’s small, but not dense.** – The VM is compact, readable and logical.
+  You can skim the whole thing with ease.
 
-- **It’s fast and efficient.** – A single-pass compiler to tight bytecode and NaN-boxed values put it ahead of Lua 5.4 and Wren 0.4.0 on its own benchmarks. Memory use is strictly contained: the core has no static data and does not leak.
+- **It’s fast and efficient.** – A single-pass compiler to tight bytecode and NaN-boxed values put it ahead of Lua 5.4 and Wren 0.4.0 on its own benchmarks.
+  Memory use is strictly contained: the core has no static data and does not leak.
 
 - **It’s built around fibers.** – Lightweight coroutines are core to the execution model and let you organize your scripts into a flock of cooperating tasks.
 
-- **It’s made to be embedded.** – One header, no dependencies beyond the C standard library, and a C API where errors never `longjmp` through your code. It compiles cleanly as C99, C++98 or anything later.
+- **It’s made to be embedded.** – One header, no dependencies beyond the C standard library, and a C API where errors never `longjmp` through your code.
+  It compiles cleanly as C99, C++98 or anything later.
 
 ## A taste
 
@@ -40,27 +44,23 @@ for n in countdown { print(n); }
 
 ## Getting started
 
-Nox lives on [GitHub][]. It needs nothing but a C99 compiler and `make`:
+Nox lives on [GitHub][].
+It needs nothing but a C99 compiler and `make`:
 
 ```
-make            # builds ./nox and build/libnox.a
-./nox           # starts the interactive REPL (editing, history, completion)
+make                        # builds ./nox and build/libnox.a
+./nox                       # starts the interactive REPL
 ./nox script.nox one two    # runs a script; it finds ["one", "two"] in os.args
-./nox -e "print(1 + 2);"    # runs the code given (also --eval)
-./nox -c script.nox         # looks for mistakes without running it (also --check)
-./nox -p script.nox         # runs it and tells where its time went (also --profile)
-./nox -C script.nox         # runs it and writes which lines ran into lcov.info
-./nox -d script.nox         # runs it in the debugger (also --debug)
-./nox -f a.nox b.nox        # formats the scripts in place (also --format)
-./nox --lsp                 # the language server editors start (see editors/)
-./nox --dap                 # the debugger editors start
-./nox --version
-make test       # runs the test suite (needs Python 3)
+make test                   # runs the test suite (needs Python 3)
 ```
 
 Or take it built: the [latest release](https://github.com/Aerobird98/nox/releases/tag/latest) has the interpreter, the library and its header for Windows, Linux, macOS and Termux, made from the newest `master`.
 
-On Windows use `make.bat` with MinGW. The other targets and build options are in [Building and running](docs/building.md). There is a `CMakeLists.txt` for applications built with CMake, `make amalgamation` gives the library as one `nox.c` to add to a project, and [editors/](editors/README.md) has support for Visual Studio Code (errors as you type, completion, the debugger, tests) and syntax files for Vim and nano.
+On Windows use `make.bat` with MinGW.
+The other targets and build options are in [Building](docs/building.md), and the options of the command in [The nox command](docs/cli.md).
+There is a `CMakeLists.txt` for applications built with CMake.
+`make amalgamation` gives the library as one `nox.c` to add to a project.
+[editors/](editors/README.md) has support for Visual Studio Code (errors as you type, completion, the debugger, tests) and syntax files for Vim and nano.
 
 ## Documentation
 
@@ -77,6 +77,7 @@ The language:
 
 Using it:
 
+- [The nox command](docs/cli.md) – the REPL, running a script, every option and exit code.
 - [Tools](docs/tools.md) – checking, formatting, profiling, coverage, tests and the debugger.
 - [Editors](editors/README.md) – Visual Studio Code, Vim and nano.
 - [Embedding](docs/embedding.md) – using Nox from C or C++ through `include/nox.h`.
@@ -84,13 +85,15 @@ Using it:
 
 Working on it:
 
-- [Building and running](docs/building.md) – make targets, build options, testing Nox itself, the source tree, the REPL.
+- [Building](docs/building.md) – make targets, build options, the one-file library, CMake and the releases.
+- [Inside Nox](docs/internals.md) – the source tree, and every test and check of the implementation.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
 - [Changelog](CHANGELOG.md) – what changed in each version.
 
 ## Embedding
 
-Nox is made to live inside another program. The whole API is one header, each VM is independent, and errors never `longjmp` through your code:
+Nox is made to live inside another program.
+The whole API is one header, each VM is independent, and errors never `longjmp` through your code:
 
 ```c
 #include "nox.h"
@@ -125,7 +128,10 @@ More in [Embedding](docs/embedding.md).
 
 ## Performance
 
-The best of ten runs, in seconds, of the programs in `bench/`, measured with Nox 0.62.0 (Linux x86-64, GCC 13 at `-O3`; Lua 5.4.6, LuaJIT 2.1 with its JIT, Wren 0.4.0, Python 3.13; Wren was measured with Nox 0.58.5):
+The best of ten runs, in seconds, of the programs in `bench/`, measured with Nox 0.62.0.
+The machine was Linux x86-64 with GCC 13 at `-O3`; the others were Lua 5.4.6, LuaJIT 2.1 with its JIT, Wren 0.4.0 and Python 3.13.
+Wren was measured with Nox 0.58.5.
+
 
 | benchmark | Nox   | Lua   | LuaJIT | Wren  | Python |
 | --------- | ----- | ----- | ------ | ----- | ------ |
@@ -144,13 +150,16 @@ What each one measures, and how to run them yourself, is in [Performance](docs/p
 
 ## Origin
 
-Nox started in 2020 as a weekend fork of [Lox][] from [Crafting Interpreters][]. It grew slowly for a few years, then suddenly got serious: today it is a small, embeddable language that beats Lua 5.4 and even Wren 0.4.0 on its own benchmarks.
+Nox started in 2020 as a weekend fork of [Lox][] from [Crafting Interpreters][].
+It grew slowly for a few years, then suddenly got serious: today it is a small, embeddable language that beats Lua 5.4 and even Wren 0.4.0 on its own benchmarks.
 
-It owes the most to [Bob Nystrom][]: Lox gave it its bones and [Wren][] its fibers and much of its spirit. Its C API and its collector follow [Lua][]’s lead.
+It owes the most to [Bob Nystrom][]: Lox gave it its bones and [Wren][] its fibers and much of its spirit.
+Its C API and its collector follow [Lua][]’s lead.
 
 ## Contributing
 
-Issues and pull requests are welcome, and so are ideas about the language. How commits, code and tests are written is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome, and so are ideas about the language.
+How commits, code and tests are written is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

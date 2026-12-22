@@ -1,6 +1,6 @@
 # Tools
 
-What the `nox` command does besides running a script: it checks a program without running it, formats it, tells where its time went and which lines ran, keeps what a failure saw, cuts a failing script down, runs tests, and debugs. The options themselves are listed in [Building and running](building.md#running-scripts-and-the-repl).
+What the `nox` command does besides running a script: it checks a program without running it, formats it, tells where its time went and which lines ran, keeps what a failure saw, cuts a failing script down, runs tests, and debugs. The options themselves are listed in [The nox command](cli.md#options).
 
 ## Checking a program without running it
 

@@ -6,7 +6,7 @@ short script; under it is exactly what it prints. Every script is in
 what you read here is what Nox does.
 
 You need the `nox` command: build it with `make` (see
-[Building and running](building.md)), or take it from the
+[Building](building.md)), or take it from the
 [latest release](https://github.com/Aerobird98/nox/releases/tag/latest).
 
 ## 1. Hello
