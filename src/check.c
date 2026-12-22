@@ -1,15 +1,10 @@
 // nox_check: what can be told about a program without running it.
 //
-// The compiler already knows nearly all of it as it goes: which variable
-// a name is, where a scope ends, what follows a `return`. A check has it
-// compile the script and then every module the script imports, one after
-// the other, and collects what the compiler tells it (check.h). What needs
-// the whole program is reported at the end: a name of a module that the
-// module does not have, a global variable nothing declares, modules that
-// import each other in a circle.
-//
-// Everything here is plain C data, not objects of the VM, so nothing of it
-// has to be kept from the collector.
+// The compiler already knows nearly all of it as it goes. A check has it
+// compile the script and then every module the script imports, and
+// collects what the compiler tells it (check.h). What needs the whole
+// program is reported at the end. Everything here is plain C data, not
+// objects of the VM, so nothing of it has to be kept from the collector.
 
 #include "check.h"
 

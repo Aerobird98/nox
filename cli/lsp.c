@@ -1,35 +1,11 @@
 /* nox --lsp: a language server (the Language Server Protocol) for editors.
  *
- * The editor sends the text of the files it has open, as the user types;
- * the server checks the program they belong to with nox_check and sends
+ * The editor sends the text of the files it has open, as the user types.
+ * The server checks the program they belong to with nox_check and sends
  * back where its syntax errors and findings are, so the editor can mark
  * them. Messages are JSON, each after a Content-Length header, on standard
  * input and output; the json module of a VM of the server's own reads and
  * writes them.
- *
- * The same check tells every name it compiled and where what it stands
- * for is declared (nox_check_names, an Observer), which is what going to
- * a declaration, finding the uses of a name, renaming it, the help on it
- * and completion answer from. What a name of a module that is no file
- * does is read from documents (readHelp): docs/stdlib.md, which
- * stdlib_docs.h holds, and those the application gives of its own.
- *
- * Two patterns of Game Programming Patterns hold it together:
- *
- * - Command: each method of the protocol is a row of `commands`, a name
- *   and the function that handles it, so the loop that reads messages
- *   knows none of them.
- * - Event Queue: a handler that changes a file does not check the program
- *   itself; it posts a check to `events`, which the loop works off once
- *   the message is handled. Posting what is already waiting does nothing,
- *   so a burst of changes is checked once (the book's "aggregating").
- *
- * A file is checked as part of its program: the main.nox of its folder,
- * when there is one, else itself. What is found in any module of it is
- * shown in that module's file too, open or not. A module the application
- * provides (a game engine's screen, say) is named to the server by the
- * editor (initializationOptions.modules) and taken as there, with names
- * unknown.
  */
 
 #include "lsp.h"
@@ -133,7 +109,9 @@ typedef struct {
     Unit units[MAX_UNITS];
     int unitCount;
 
-    // The modules the application provides, from the editor.
+    // The modules the application provides (a game engine's screen, say),
+    // from the editor (initializationOptions.modules): taken as there,
+    // with names unknown.
     char **modules;
     int moduleCount;
     // Folders the application finds modules written in Nox in, after the
@@ -483,7 +461,10 @@ static char *callOf(const char *text, int offset, int length) {
     return call;
 }
 
-// The observer of nox_check_names: each name, kept with its place.
+// The observer of nox_check_names: each name, kept with its place. The
+// check tells every name it compiled and where what it stands for is
+// declared. Going to a declaration, finding the uses of a name, renaming
+// it, the help on it and completion all answer from that.
 static void onName(NoxVM *vm, const NoxName *found, void *data) {
     (void)vm;
     Server *server = (Server *)data;
@@ -684,7 +665,10 @@ static void checkAll(Server *server) {
     }
     server->nameCount = 0;
 
-    // Which files were checked, as part of some program.
+    // Which files were checked, as part of some program. The program of a
+    // file is the main.nox of its folder, when there is one, else itself.
+    // What is found in any module of it is shown in that module's file
+    // too, open or not.
     int count = server->documentCount;
     bool *checked = (bool *)calloc((size_t)count + 1, sizeof(bool));
     int *roots = (int *)calloc((size_t)count + 1, sizeof(int));
@@ -867,7 +851,11 @@ static void publish(Server *server, int document) {
 
 /* Events */
 
-// Posts an event for after the message (see the top of the file).
+// Posts an event for after the message (the Event Queue pattern). A
+// handler that changes a file does not check the program itself: it posts
+// a check to `events`, which the loop works off once the message is
+// handled. Posting what is already waiting does nothing, so a burst of
+// changes is checked once (the book's "aggregating").
 static void post(Server *server, EventType type) {
     for (int i = 0; i < server->eventCount; i++) {
         if (server->events[i] == type) {
@@ -969,6 +957,8 @@ static bool titleIs(const char *title, int length, const char *text) {
 // second says what they are. Without `module.` the name is of the module
 // the heading above says: `# The screen module`, `### math`, and
 // `## Base functions` for those of no module.
+// The documents are docs/stdlib.md, which stdlib_docs.h holds, and those
+// the application gives of its own.
 static void readHelp(Server *server, const char *document) {
     char module[64] = "";
     bool inModule = false;
@@ -2520,6 +2510,9 @@ static void ignore(Server *server, int params, int id) {
     (void)id;
 }
 
+// The Command pattern: each method of the protocol is a row, a name and
+// the function that handles it, so the loop that reads messages knows
+// none of them.
 static const struct {
     const char *method;
     Handler handle;
