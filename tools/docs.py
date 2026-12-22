@@ -29,8 +29,9 @@ A piece of code in backquotes counts as one word, and so does a link.
 """
 import os
 import re
-import subprocess
 import sys
+
+from format import files
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOWED = os.path.join("tools", "docs.txt")
@@ -52,10 +53,8 @@ VERSION = re.compile(r"^##\s+(\d+(?:\.\d+)*)")
 
 
 def pages(root):
-    """The tracked .md files of the repository at [root], as its paths."""
-    listed = subprocess.run(["git", "ls-files", "-z", "*.md"], cwd=root, capture_output=True, text=True,
-                            check=True).stdout
-    return sorted(name for name in listed.split("\0") if name)
+    """The .md files of the repository at [root], as its paths."""
+    return sorted(os.path.relpath(path, root).replace(os.sep, "/") for path in files(root, "*.md"))
 
 
 def plain(text):
