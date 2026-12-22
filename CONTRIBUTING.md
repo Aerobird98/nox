@@ -18,7 +18,7 @@ Unrelated changes go in separate commits.
 - Code in the subject is written as it appears in the source: `#`, `..`, `OP_LENGTH`, `nox_call`.
 
 The usual first words are `Add`, `Fix`, `Remove`, `Rename`, `Move`, `Update`, `Use`, `Speed up` and `Bump`.
-Documentation-only commits name the file: `Update README`, `Update IDEAS`.
+Documentation-only commits name the file: `Update README`, `Update CHANGELOG`.
 
 ### Version numbers
 
@@ -145,7 +145,7 @@ Nine rules keep the pages short and in order.
    One thing has one name on every page.
    A heading holds the word a reader would search for.
 
-`docs/language.md`, `docs/grammar.md` and `IDEAS.md` keep their own voice, after *Crafting Interpreters*.
+`docs/language.md` and `docs/grammar.md` keep their own voice, after *Crafting Interpreters*.
 The rules above do not count them.
 
 ### Where a fact lives
