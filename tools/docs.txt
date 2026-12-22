@@ -2,6 +2,5 @@
 # asks. Written by `python3 tools/docs.py --write`; a count only goes down.
 # page                       sentences paragraphs      cells      lines      words
 CHANGELOG.md               log 0.101.4
-IDEAS.md                   free
 docs/grammar.md            free
 docs/language.md           free

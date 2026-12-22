@@ -88,6 +88,7 @@ Using it:
 Working on it:
 
 - [Building](docs/building.md) – make targets, build options, the one-file library, CMake and the releases.
+- [Why Nox is the way it is](docs/design.md) – what Nox decided not to be, and why.
 - [Inside Nox](docs/internals.md) – the source tree, and the rules for code inside the VM.
 - [The checks](docs/checks.md) – every test and check of the implementation, and which change each must pass for.
 - [Performance](docs/performance.md) – benchmarks against Lua, Python and Wren.
@@ -155,6 +156,7 @@ What each one measures, and how to run them yourself, is in [Performance](docs/p
 
 Nox started in 2020 as a weekend fork of [Lox][] from [Crafting Interpreters][].
 It grew slowly for a few years, then suddenly got serious.
+The plan to build a game engine around it became [Lucerna](https://github.com/Aerobird98/lucerna), a roguelike engine on SDL3 with its games written in Nox.
 
 It owes the most to [Bob Nystrom][]: Lox gave it its bones and [Wren][] its fibers and much of its spirit.
 Its C API and its collector follow [Lua][]’s lead.
