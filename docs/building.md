@@ -1,130 +1,102 @@
-# Building and running
+# Building
 
-Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3. On Windows `make.bat` drives the same makefile with MinGW, with or without a Unix shell on the `PATH`.
+For whoever builds Nox from its source: the make targets, the build options, the one-file library, CMake and the releases.
+Running what is built is in [The nox command](cli.md), and the checks of Nox itself are in [Inside Nox](internals.md).
 
-- Run `make` to build with optimizations.
-- Run `make GG=1` for a debug build: no optimizations, debug symbols, and `DEBUG` defined, which prints the bytecode of every function, the stack and each instruction as it runs, and every allocation. It also turns on the internal checks (`NOX_ASSERTS`, see [Testing Nox itself](#testing-nox-itself)).
-- Run `make clean` to clean built files.
-- Run `make test` to build and run the test suite (needs Python 3).
-- Run `make cxx` to build everything as C++98 (`CXX=clang++` picks the compiler) and run the tests. CI does this with both `g++` and `clang++`, and builds with Visual C++ as well. It also builds for Android with the NDK and runs the tests in Termux.
-- `make NOX_FLAGS=-DNOX_GC_TRACE` builds a `nox` that reports on exit how the collector did: the number of cycles and steps, the longest step (the longest the script was held up), the total time and the peak heap. The programs in `bench/gc/` are made for it.
-- The limits and starting sizes of the VM are build options too, for a host with little memory or one that wants more room: `make NOX_FLAGS="-DNOX_STACK_MAX=4096 -DNOX_FRAMES_MAX=256"`. A value the VM cannot work with is refused when compiling. The test suite expects the defaults.
+Nox needs a C99 compiler and `make`; the tests and benchmarks also need Python 3.
+On Windows `make.bat` drives the same makefile with MinGW, with or without a Unix shell on the `PATH`.
 
-  | Option | Default | What it is |
-  | --- | --- | --- |
-  | `NOX_STACK_INITIAL` | 256 | Values the stack starts with (at least 64). |
-  | `NOX_STACK_MAX` | 1 << 20 | Values the stack may grow to; past it is a "Stack overflow". |
-  | `NOX_FRAMES_INITIAL` | 16 | Nested calls there is room for at first (a power of two). |
-  | `NOX_FRAMES_MAX` | 1 << 16 | Nested calls allowed (a power of two); past it is "Too many nested calls". |
-  | `NOX_MAX_NATIVE_DEPTH` | 200 | How deeply C functions and scripts may call each other. |
-  | `NOX_MAX_TRY` | 65536 | `try` blocks and `defer`s open at once. |
-  | `NOX_MAX_STRING` | 1 << 30 | Bytes in a string (no more than the default). |
-  | `NOX_MAX_PRINT_DEPTH` | 64 | Nested collections printed before `[...]`. |
-  | `NOX_MEMORY_RESERVE` | 64 KB | The block kept back for running out of memory (at least 16 KB). |
-  | `NOX_GC_MIN_HEAP` | 1 MB | The heap size under which the collector does not start. |
-  | `NOX_GC_PAUSE` | 200 | Where `nox_gc_tune`'s pause starts, in percent. |
-  | `NOX_GC_STEP_MULTIPLIER` | 400 | Where `nox_gc_tune`'s step multiplier starts, in percent. |
+## Make targets
 
-- The REPL has three build options of its own: `-DNOX_REPL_COLORS=0` builds it without colors, `-DNOX_REPL_HISTORY=N` sets how many inputs its history keeps (1000) and `-DNOX_REPL_INDENT=N` how many spaces it indents by (4).
-- Values are NaN-boxed (8 bytes) and the interpreter dispatches with computed gotos on GCC and Clang. `make NOX_FLAGS="-DNOX_NAN_BOXING=0 -DNOX_COMPUTED_GOTO=0"` builds the portable configuration (a tagged union and a plain `switch`), for platforms where pointers don't fit in 48 bits. On 64-bit Android, whose C library tags the top byte of heap pointers, `nox_new` turns those tags off for the process (`mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE)`); an embedder that wants to keep them builds with `NOX_NAN_BOXING=0`.
-- Small allocations (up to 256 bytes) come from pools the VM cuts out of 16 KB blocks of the host's allocator; a block goes back to it when nothing in it is used. `make NOX_FLAGS="-DNOX_POOL=0"` sends every allocation to the host's allocator instead, which is what a memory checker such as Valgrind needs to see each of them; builds with the address sanitizer do this by themselves.
-
-## Testing Nox itself
-
-What the tests and checks of the implementation are, for a change to Nox itself. [CONTRIBUTING.md](../CONTRIBUTING.md) says which must pass for which change.
-
-- Run `make sanitize` to build with AddressSanitizer and UndefinedBehaviorSanitizer and run the tests.
-- Run `make stress` to run the tests with the sanitizers and the garbage collector at its most disruptive: first a full collection on every allocation, then a sliver of an incremental cycle on every allocation with the collector’s invariant checked at the end of every cycle. At the end of a cycle it also checks the whole heap: every reference held by an object, a root or the set of interned strings must be to an object that is still there (a big heap is checked every few cycles). Changes to the VM, the compiler or the collector must pass it.
-- Run `make threads` to run eight VMs at once, each in a thread of its own (POSIX threads, `tests/threads/`), with scripts that use dates, number text, JSON and the collector: each must print what the same script prints alone. `make tsan` runs it under ThreadSanitizer, which reports any memory two threads touch without an order between them; `tests/threads/tsan.supp` lists what is the C library's own business. CI runs both, and the API tests run scripts under a locale with a decimal comma, which must not change how numbers are read and written.
-- `-DNOX_ASSERTS` turns on the internal checks, which `make sanitize`, `make stress`, `make msan`, the fuzzers and `make GG=1` all use: every function the compiler makes is followed path by path to check that each instruction finds its values on the stack and that the stack stays within the room the VM makes for the function; every push, pop and peek of the VM stays within the stack and the running frame; every cast of a value checks its type; and a few more invariants of `NOX_ASSERT` in `src/`. A failed check prints where it was and aborts.
-- Run `make fuzz` to run 100,000 scripts made by damaging the ones in `tests/`, `examples/` and `fuzz/corpus/` at random, with the sanitizers on: whatever a script contains, Nox must not crash, read memory it should not, or hang. The damage includes pieces of the language from `fuzz/nox.dict`. `FUZZ_COUNT` and `FUZZ_SEED` change how many and which; a script that breaks something is left in `fuzz-last.nox`. `make libfuzzer` does the same with Clang's libFuzzer for `FUZZ_TIME` seconds, with the same dictionary, and keeps the scripts that reached new code in `build/corpus` (`FUZZ_DIR`); `make fuzz-merge` shrinks that folder to the fewest scripts that reach as much. CI runs both and keeps the folder in its cache between runs, and a daily job (`.github/workflows/fuzz.yml`) fuzzes for 50 minutes to grow it. A script found this way goes into `tests/fuzz/` with the fix.
-- Run `make grammar` to make 3,000 scripts (`GRAMMAR_COUNT`) from the rules of [grammar.md](grammar.md) and compile and run each with the sanitizers on. A script may still be refused for what the grammar does not say (a name declared twice, `break` outside a loop, too many of something); any other syntax error means that the grammar allows what the compiler does not, and the script is left in `grammar-fail.nox`. A script that breaks Nox is left in `grammar-last.nox`. CI runs it with a different `FUZZ_SEED` every time.
-- Run `make api-fuzz` to drive the C API with 3,000 random sequences of calls (`API_FUZZ_COUNT`, `fuzz/api.c`): pushes, pops, lists and maps, handles, scripts that call back into C functions that make calls of their own, collections at any moment. A model of the stack window is checked after every call: how many values it holds, their types and the value of each nil, boolean, number and string, and a few laws (appending makes a list one longer, a map gives back what was stored, `nox_next` visits as many entries as `nox_len` counts, every userdata is finalized). A tenth as many sequences run again with a slice of collection at every allocation. The failing sequence is left in `api-last.bin`; `NOX_API_TRACE=1 build/api-fuzz api-last.bin` lists its calls.
-- Run `make property` to check laws of the built-in functions on random values (`fuzz/properties.nox`): a sort orders and keeps its items and is stable, `join` undoes `split`, `json.decode` undoes `json.encode`, `utf8` puts back what it takes apart, list and map operations agree with a model, and `\` and `%` agree. A failure names the property, the seed and the values.
-- Run `make metamorphic` to make 2,000 scripts (`METAMORPHIC_COUNT`) the same way and run each twice: plain, and with changes that must not change what it does (`gc.collect();` before every statement, a block around every expression or assignment statement, both on the same line, so that every error keeps its line). What the two write, their errors and what they leave in the names of the prelude must be the same, up to where a limit (steps, memory, nesting) stopped one of them. A pair that differs is left in `grammar-fail.nox`.
-- Run `make differential` to build Nox four ways and compare what each prints for the test scripts, the fuzz seeds and 2,000 scripts made from the grammar (`DIFF_COUNT`): the default build, the portable one (`NOX_NAN_BOXING=0`, `NOX_COMPUTED_GOTO=0`), one without the compiler's optimizations (`NOX_NO_OPTIMIZE=1`: no constant folding and no fused instructions) and, with `DIFF_M32=1`, a 32-bit one (`-m32`, which needs `gcc-multilib`). `tools/differential.py` compares them with the first build and prints the first lines that differ. A run that a limit stopped is compared up to the limit, and where an error says what a value was read from, only its type is compared, since the optimizations change what the VM can tell. CI runs it with the 32-bit build.
-- Run `make analyze` to have Clang's static analyzer and cppcheck look at every file of `src/` and `cli/` without running it. Any finding fails, in CI too; a wrong one is silenced where it is (`// cppcheck-suppress id`) with a comment that says why. It needs cppcheck.
-- Run `make valgrind` to run the tests under Valgrind's memcheck, on a build that sends every allocation to the host's allocator (`NOX_POOL=0`): a read of memory that was never written or was freed, and a leak, fail. It takes several minutes, so CI runs it weekly (`.github/workflows/weekly.yml`), together with `make big-endian`, which runs the tests on IBM Z (s390x) under QEMU (it needs `gcc-s390x-linux-gnu` and `qemu-user`). Nox is tested on 32-bit systems (`make differential DIFF_M32=1`) but makes no promise about big-endian ones; the weekly run says whether they work.
-- Run `make mutation` to see what the tests would miss: `tools/mutate.py` makes 200 mutants of `src/*.c` (`MUTATION_COUNT`, picked by `FUZZ_SEED`), each one small change such as `<` to `<=`, `+` to `-` or `true` to `false`, builds each in a copy under `build/mutation/` and runs the tests. A mutant that no test notices survives; `build/mutation/report.md` lists the survivors with their place and change. A survivor needs a test, or is a change that does not matter (an equivalent mutant). The tool only reports and never fails on the score. CI runs 300 mutants weekly and shows the report in the run's summary. `python3 tools/mutate.py src/table.c` mutates only the files given.
-- Run `make msan` to build with MemorySanitizer (Clang only), which reports a read of memory that was never written, and run the tests.
-- Run `make coverage` to see which lines of `src/` the tests reach (Clang's source-based coverage): `build/coverage/summary.txt` has a line per file, `build/coverage/html/index.html` shows each line. CI keeps the report as an artifact of each run.
-- Run `make bench` to time the benchmarks in `bench/`. `python3 tools/bench.py --save before.json` and later `--compare before.json` show the speedup of a change, and `--lua` / `--wren` / `--python` time idiomatic versions of the same programs in Lua, Wren and Python as reference points (`--lua-bin` and `--wren-bin` name the interpreters; Wren's is `wren_cli`). `--count` counts the instructions each runs under valgrind's callgrind instead, which tells a change of 1% apart; with `--compare`, `--fail 3` fails when one runs more than 3% more (CI checks every pull request against its base so).
-
-## The source tree
-
-The source is split into a small library and a command line interpreter:
-
-- `include/nox.h` – the public C API, the only header an embedding application needs.
-- `src/` – the library (`build/libnox.a`): lexer, compiler, VM, objects, tables, memory and the base library (`lib_base.c`: `print`, `read`, `error`, `range`), the functions every script has (`lib_std.c`, with `clone` in `lib_clone.c`) and one file per built-in module (`lib_math.c`, with its functions in `fmath.c`, `lib_string.c`, `lib_list.c`, `lib_map.c`, `lib_gc.c`, `lib_time.c`, `lib_utf8.c`, `lib_json.c`, `lib_serial.c`, `lib_io.c`, `lib_os.c`; modules use the public header wherever that costs no speed, see CONTRIBUTING.md). Internal names are prefixed with `nox`, public ones with `nox_`.
-- `cli/` – the `nox` executable, built only on top of `nox.h`: `main.c` runs scripts and the REPL, `line.c` is the REPL's line editor.
-- `examples/embed.c` – an embedding example (`make example`).
-- `examples/tutorial/` – the scripts of [the tutorial](tutorial.md); `tools/tutorial.py` checks that the page shows them as they are.
-- `examples/patterns/` – programs written in Nox after the patterns of Robert Nystrom's *Game Programming Patterns*: Command (with undo and redo), Flyweight, Observer, Prototype, State, Double Buffer, Game Loop, Update Method, Bytecode, Subclass Sandbox, Type Object, Component, Event Queue, Service Locator, Dirty Flag, Object Pool and Spatial Partition; and `turn_loop.nox`, the energy-based turn loop of Bob Nystrom's roguelike Hauberk. Each prints what its comments expect and `make test` runs them all.
-- `tests/api/api_test.c` – tests for the C API, run by `make test`.
-- `tests/unit/unit_test.c` – tests of the inside of the library (the tokens of the lexer, the bytecode the compiler emits, values, strings, the string table, maps, the collector and the state a run leaves the VM in), built against the headers of `src/` and run by `make test`.
-## Running scripts and the REPL
-
-Once you’ve got it built and running without *argument*s, it drops you into a **REPL** — an interactive session. You can type in chunks of code and it will evaluate them immediately. An _expression_ typed without its semicolon is evaluated and its _value_ printed. Input that isn’t finished yet, like a function whose block is still open, continues on the next line; an empty line gives up on it:
-
-```
-×> 1 + 2
-3
-×> fun double(n) {
-..   return n * 2;
-.. }
-×> double(21)
-42
-```
-
-On a terminal the REPL has a line editor of its own (no library is needed for it, and it works in the Windows console from Windows 10 on):
-
-- **Editing** – the arrow keys, `Home` and `End`, `Ctrl`+arrows to move by words, `Backspace` and `Delete`, and the usual shortcuts: `Ctrl+A` and `Ctrl+E` (start and end of the line), `Ctrl+U` and `Ctrl+K` (delete to the start and to the end of the line), `Ctrl+W` (delete the word before the cursor), `Ctrl+L` (clear the screen).
-- **Several lines** – input that isn’t finished continues on a new, indented line, and all of its lines stay editable: the up and down arrows move between them. Pasted text keeps its line breaks.
-- **History** – the up and down arrows on the first and last line bring back earlier inputs, each as a whole however many lines it has. The history is kept in `.nox_history` in your home directory.
-- **Completion** – `Tab` completes keywords, the names of globals, the modules after `import`, and after a `.` or `->` the members of the value in front: `math.fl` becomes `math.floor`. When several names fit, it completes as far as they agree and then lists them.
-- **Colors** – the input is colored as you type, values and errors as they are printed. Setting the `NO_COLOR` environment variable turns the colors off.
-- **Ctrl+C** abandons the input, or stops the script that is running and returns to the prompt. **Ctrl+D** on an empty prompt leaves the REPL.
-
-When its input or output is not a terminal (a pipe, a file), the REPL reads plain lines and uses no colors.
-
-Given the path of a script, it runs the script. Scripts are usually stored in plain text files with a `.nox` file extension, though any file that holds valid source code will do. Whatever follows the script on the command line is for the script, which finds it as a list of strings in `os.args`:
-
-```
-nox greet.nox Ada "Grace Hopper"     # os.args is ["Ada", "Grace Hopper"]
-```
-
-The command has these options:
-
-| Option | Does |
+| Command | Does |
 | --- | --- |
-| `-e code`, `--eval code` | Runs the code given instead of a file: `nox -e "print(1 + 2);"`. Arguments after it go to `os.args` too. |
-| `-c script`, `--check script` | Looks for mistakes in the script and every module it imports without running any of them (see [tools](tools.md)). |
-| `-p script`, `--profile script` | Runs the script, and when it ends tells where its time went (see [tools](tools.md)). Arguments after it go to `os.args`. |
-| `-C script`, `--coverage script` | Runs the script and writes which of its lines ran into `lcov.info` (see [tools](tools.md)). Arguments after it go to `os.args`. |
-| `-r script`, `--report script` | Runs the script and, if an error ends it, writes the error and the variables of every function running into `nox-report.json` (see [tools](tools.md)). Arguments after it go to `os.args`. |
-| `-R script`, `--reduce script` | If the script fails, writes the smallest script that fails the same way beside it, as `script.reduced.nox` (see [tools](tools.md)). Arguments after it go to `os.args`. |
-| `-d script`, `--debug script` | Runs the script in the debugger (see [tools](tools.md)). Arguments after it go to `os.args`. |
-| `--dap` | Debugs for an editor: the debug adapter protocol on standard input and output, which runs a script in the debugger with breakpoints, stepping and the variables shown (see [editor support](../editors/README.md#debugging)). |
-| `--lsp` | Serves an editor: the language server protocol on standard input and output, which marks errors as you type, helps with names and completion, goes to where a name is declared, finds its uses and renames it, colours names by what they are and shows parameter names (see [editor support](../editors/README.md#visual-studio-code)). |
-| `-v`, `--version` | Prints the version, as `nox 0.58.0`. |
-| `-h`, `--help` | Prints a summary of all this. |
-| `--` | Says that the next argument is the script, even if its name starts with a dash. |
+| `make` | Builds `./nox` and `build/libnox.a` with optimizations. |
+| `make GG=1` | Makes a debug build: no optimizations, debug symbols, `DEBUG` defined and the internal checks on. |
+| `make test` | Builds and runs the test suite (needs Python 3). |
+| `make cxx` | Builds everything as C++98 and runs the tests; `CXX=clang++` picks the compiler. |
+| `make example` | Builds the embedding example, `examples/embed.c`. |
+| `make amalgamation` | Joins the library into one C file (see [One file](#one-file)). |
+| `make DIST=name dist` | Gathers the files of a release into `build/dist/name`. |
+| `make clean` | Removes the built files. |
 
-When the script ends, the command ends with a code other programs can read: the number the script returned from its top level (`return 3;`, from 0 to 255; a number outside of that is 1), or 0 if it returned none. A syntax error ends it with 65, an error while running with 70, a file that cannot be read with 74 and a wrong option with 64.
+A `DEBUG` build prints the bytecode of every function, the stack and each instruction as it runs, and every allocation.
+CI runs `make cxx` with both `g++` and `clang++`, and builds with Visual C++ as well.
+It also builds for Android with the NDK and runs the tests in Termux.
+
+## Build options
+
+A build option is a `-D` flag given in `NOX_FLAGS`:
+
+```sh
+make NOX_FLAGS="-DNOX_STACK_MAX=4096 -DNOX_FRAMES_MAX=256"
+```
+
+### Limits and starting sizes
+
+These are for a host with little memory, or one that wants more room.
+A value the VM cannot work with is refused when compiling.
+The test suite expects the defaults.
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `NOX_STACK_INITIAL` | 256 | Values the stack starts with (at least 64). |
+| `NOX_STACK_MAX` | 1 << 20 | Values the stack may grow to; past it is a "Stack overflow". |
+| `NOX_FRAMES_INITIAL` | 16 | Nested calls there is room for at first (a power of two). |
+| `NOX_FRAMES_MAX` | 1 << 16 | Nested calls allowed (a power of two); past it is "Too many nested calls". |
+| `NOX_MAX_NATIVE_DEPTH` | 200 | How deeply C functions and scripts may call each other. |
+| `NOX_MAX_TRY` | 65536 | `try` blocks and `defer`s open at once. |
+| `NOX_MAX_STRING` | 1 << 30 | Bytes in a string (no more than the default). |
+| `NOX_MAX_PRINT_DEPTH` | 64 | Nested collections printed before `[...]`. |
+| `NOX_MEMORY_RESERVE` | 64 KB | The block kept back for running out of memory (at least 16 KB). |
+| `NOX_GC_MIN_HEAP` | 1 MB | The heap size under which the collector does not start. |
+| `NOX_GC_PAUSE` | 200 | Where `nox_gc_tune`'s pause starts, in percent. |
+| `NOX_GC_STEP_MULTIPLIER` | 400 | Where `nox_gc_tune`'s step multiplier starts, in percent. |
+
+### Other options
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `NOX_NAN_BOXING` | 1 | Values are NaN-boxed (8 bytes); 0 builds a tagged union instead. |
+| `NOX_COMPUTED_GOTO` | 1 on GCC and Clang | The interpreter dispatches with computed gotos; 0 builds a plain `switch`. |
+| `NOX_POOL` | 1 | Small allocations come from pools; 0 sends every allocation to the host's allocator. |
+| `NOX_GC_TRACE` | off | `nox` reports on exit how the collector did. |
+| `NOX_REPL_COLORS` | 1 | 0 builds the REPL without colors. |
+| `NOX_REPL_HISTORY` | 1000 | How many inputs the history of the REPL keeps. |
+| `NOX_REPL_INDENT` | 4 | How many spaces the REPL indents by. |
+
+`NOX_NAN_BOXING=0` with `NOX_COMPUTED_GOTO=0` is the portable configuration, for platforms where pointers don't fit in 48 bits.
+On 64-bit Android the C library tags the top byte of heap pointers.
+There `nox_new` turns those tags off for the process (`mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE)`).
+An embedder that wants to keep them builds with `NOX_NAN_BOXING=0`.
+
+The pools serve allocations of up to 256 bytes, cut out of 16 KB blocks of the host's allocator.
+A block goes back to it when nothing in it is used.
+A memory checker such as Valgrind needs `NOX_POOL=0` to see each allocation.
+Builds with the address sanitizer do this by themselves.
+
+With `NOX_GC_TRACE` the report has the number of cycles and steps, the longest step, the total time and the peak heap.
+The longest step is the longest the script was held up.
+The programs in `bench/gc/` are made for it.
 
 ## One file
 
-`make amalgamation` joins the library into one C file, `build/single/nox.c`, and puts a copy of `nox.h` beside it. An application that would rather not link against a library adds the two to its own sources, whatever it is built with:
+`make amalgamation` joins the library into one C file, `build/single/nox.c`, and puts a copy of `nox.h` beside it.
+An application that would rather not link against a library adds the two to its own sources, whatever it is built with:
 
 ```sh
 cc -O2 game.c nox.c -lm -o game
 ```
 
-The build options above work on it the same way (`-DNOX_STACK_MAX=4096`), and it compiles as C99 or as C++98. It is the same code in another shape, not a faster one: against the library the benchmarks move a few percent in both directions, as the compiler arranges one big file differently. `tools/amalgamate.py` makes it and takes the directory to write to as its argument; the file is not kept in the repository. `make single` builds the interpreter and the API tests from it and runs the whole test suite, and CI does so on every change.
+The build options above work on it the same way (`-DNOX_STACK_MAX=4096`), and it compiles as C99 or as C++98.
+It is the same code in another shape, not a faster one.
+Against the library the benchmarks move a few percent in both directions, as the compiler arranges one big file differently.
+`tools/amalgamate.py` makes it and takes the directory to write to as its argument; the file is not kept in the repository.
+`make single` builds the interpreter and the API tests from it and runs the whole test suite, and CI does so on every change.
 
 ## CMake
 
-The makefile is what Nox is developed with. For an application built with CMake there is a `CMakeLists.txt` that gives the same library:
+The makefile is what Nox is developed with.
+For an application built with CMake there is a `CMakeLists.txt` that gives the same library:
 
 ```cmake
 add_subdirectory(nox)
@@ -152,7 +124,10 @@ An installed Nox is found with `find_package(nox)`, which gives the same `nox::n
 
 ## Releases
 
-The [releases](https://github.com/Aerobird98/nox/releases) are built by `.github/workflows/release.yml`. Every push to `master` replaces the files of the `latest` prerelease, and a tag `vX.Y.Z`, which must be the version of `include/nox.h`, makes a release of its own with that version's part of the changelog, which is kept.
+The [releases](https://github.com/Aerobird98/nox/releases) are built by `.github/workflows/release.yml`.
+Every push to `master` replaces the files of the `latest` prerelease.
+A tag `vX.Y.Z`, which must be the version of `include/nox.h`, makes a release of its own, which is kept.
+It carries that version's part of the changelog.
 
 | File | What it holds |
 |---|---|
@@ -162,8 +137,10 @@ The [releases](https://github.com/Aerobird98/nox/releases) are built by `.github
 | `nox-android-arm64.tar.gz` | `nox` for Termux on a phone, built with the Android NDK. |
 | `nox-single.zip` | The library as one file, `nox.c`, and `nox.h` (see [One file](#one-file)). |
 
-Each of the first four kinds also has the library `libnox.a`, its header `nox.h`, the licence and these documents: `cc game.c libnox.a -lm` links a program against it. `make DIST=name dist` gathers the same files into `build/dist/name`.
+Each of the first four kinds also has the library `libnox.a`, its header `nox.h`, the licence and these documents: `cc game.c libnox.a -lm` links a program against it.
+`make DIST=name dist` gathers the same files into `build/dist/name`.
 
 ## Editors
 
-`editors/` has syntax highlighting for Visual Studio Code (a TextMate grammar, which Sublime Text and others read too), Vim and Neovim, and nano. [editors/README.md](../editors/README.md) says how to install each.
+`editors/` has syntax highlighting for Visual Studio Code, Vim and Neovim, and nano.
+[editors/README.md](../editors/README.md) says how to install each.

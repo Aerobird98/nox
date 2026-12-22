@@ -4,9 +4,8 @@
 CHANGELOG.md         log 0.101.4
 CONTRIBUTING.md               15          0          0          0       1894
 IDEAS.md             free
-README.md                      4          0          0         10        800
+README.md                      2          0          0          0        800
 docs/api.md                    2          0         24          5       1500
-docs/building.md              38          2          3         38       2701
 docs/embedding.md             36          3          0         25       2216
 docs/grammar.md      free
 docs/language.md     free

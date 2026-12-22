@@ -170,7 +170,9 @@ The rules above do not count them.
 | A built-in function or module | `docs/stdlib.md` | The editor reads it from there. |
 | A name of the C API | Its comment in `include/nox.h` | One row in `docs/api.md`. |
 | How the API is used together | `docs/embedding.md` | A link. |
-| An option of the `nox` command | The table of `docs/building.md` | What it does is in `docs/tools.md`. |
+| An option of the `nox` command | The table of `docs/cli.md`, which `make test` holds to `nox --help` | What it does is in `docs/tools.md`. |
+| A make target or build option | `docs/building.md` | A link. |
+| A test or check of Nox itself | `docs/internals.md` | Which must pass for which change is on this page. |
 | How to work on Nox itself | This page | A link. |
 | What changed in a version | `CHANGELOG.md` | Nowhere. |
 | Why it was written so | The commit message | Nowhere. |

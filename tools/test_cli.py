@@ -6,6 +6,7 @@ Usage: tools/test_cli.py path/to/nox
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -101,8 +102,16 @@ def main():
             problems.append("stdout %r does not start with 'nox '" % run.stdout)
         if name.startswith("debug") and "> #0 top level of clean, line 1" not in run.stdout:
             problems.append("stdout %r lacks the stack" % run.stdout)
-        if name.startswith("help") and ("--eval" not in run.stdout or "--check" not in run.stdout or "--profile" not in run.stdout or "--format" not in run.stdout or "--test" not in run.stdout or "--report" not in run.stdout or "--reduce" not in run.stdout):
-            problems.append("help does not mention --eval")
+        if name.startswith("help"):
+            # docs/cli.md is the home of the options: its table and the help
+            # name the same ones.
+            page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "cli.md"),
+                        encoding="utf-8").read()
+            rows = " ".join(line.split("|")[1] for line in page.split("\n") if line.startswith("| `-"))
+            option = r"(?<![\w-])--?[A-Za-z]+\b"
+            told, listed = set(re.findall(option, run.stdout)), set(re.findall(option, rows))
+            if not told or told != listed:
+                problems.append("help and docs/cli.md differ on %s" % ", ".join(sorted(told ^ listed)))
         if name == "profile runs the script":
             # The time of each line, for an editor: the file's lines that ran.
             profile = json.load(open(os.path.join(folder, "nox-profile.json"), encoding="utf-8"))
