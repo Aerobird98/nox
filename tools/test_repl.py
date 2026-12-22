@@ -224,6 +224,7 @@ def run_session(nox, pieces, home, colors):
     terminal = Terminal(nox, env)
     terminal.settle(0.3 * slow, first=True)
     for piece in pieces + [CTRL_D]:
+        before = len(terminal.impl.output) if os.name != "nt" else 0
         terminal.write(piece)
         # Longer after the keys that run something: what comes next must
         # not arrive before the editor is back, or it would count as pasted.
@@ -231,9 +232,13 @@ def run_session(nox, pieces, home, colors):
         if piece == ENTER and os.name != "nt":
             # A busy machine may stay quiet that long while the line still
             # runs, and the terminal would echo the next key itself. The
-            # editor is back once the last thing drawn is its cursor.
+            # editor is back once the last thing drawn is its cursor. That
+            # has to be drawn after the key: the cursor of the line just
+            # typed looks the same.
             waited = 0
-            while waited < 5 and not PROMPT_DRAWN.search(terminal.impl.output[-16:]):
+            while waited < 5 and not (
+                len(terminal.impl.output) > before and PROMPT_DRAWN.search(terminal.impl.output[-16:])
+            ):
                 terminal.settle(0.05)
                 waited += 0.05
     return terminal.finish()
