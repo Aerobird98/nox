@@ -1,0 +1,17 @@
+# What tools/docs.py allows each page that is not yet as CONTRIBUTING.md
+# asks. Written by `python3 tools/docs.py --write`; a count only goes down.
+# page                 sentences paragraphs      cells      lines      words
+CHANGELOG.md         log 0.101.4
+CONTRIBUTING.md               15          0          0          0       1894
+IDEAS.md             free
+README.md                      4          0          0         10        800
+docs/api.md                    2          0         24          5       1500
+docs/building.md              38          2          3         38       2701
+docs/embedding.md             36          3          0         25       2216
+docs/grammar.md      free
+docs/language.md     free
+docs/performance.md            8          0          0          7       1500
+docs/stdlib.md                13          0          5         18       1500
+docs/tools.md                 28          1          2         20       1706
+docs/tutorial.md               1          0          0         53       1500
+editors/README.md             22          1          0         18       1539
