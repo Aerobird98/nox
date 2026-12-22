@@ -3,6 +3,5 @@
 # page                       sentences paragraphs      cells      lines      words
 CHANGELOG.md               log 0.101.4
 IDEAS.md                   free
-README.md                            2          0          0          0        800
 docs/grammar.md            free
 docs/language.md           free
