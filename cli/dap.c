@@ -2,26 +2,10 @@
  *
  * The editor launches a script through it, sets breakpoints in its files
  * and steps through it. The adapter runs the script in a VM of its own
- * under the library's debugger (nox_debug_attach) and drives the debugger
- * with the same commands a person types after `nox -d`: what the editor
- * asks to do becomes a line of commands, and what it asks to see (the
- * stack, the variables) is read with the debugging API while the script is
- * stopped. Messages are those of the language server (protocol.c).
- *
- * Two patterns of Game Programming Patterns hold it together:
- *
- * - Command: each request of the protocol is a row of `requests`, a name
- *   and the function that handles it.
- * - Event Queue: the debugger asks for its next command (readCommand);
- *   the requests that move the script, and the breakpoints the editor
- *   sends, post command lines to `queue`, which it is handed one at a
- *   time. While the queue is empty and the script is stopped, the adapter
- *   reads the editor's messages.
- *
- * Only one thread reads. While the script runs, the debugger asks every
- * thousand lines or so whether to pause (pollEditor): the messages that
- * have come are read then, and a pause, new breakpoints or the end stop
- * the script there.
+ * under the library's debugger (nox_debug_attach) and drives it with the
+ * commands a person types after `nox -d`. What the editor asks to see is
+ * read with the debugging API while the script is stopped. Messages are
+ * those of the language server (protocol.c).
  */
 
 #include "dap.h"
@@ -148,7 +132,14 @@ static void sendOutput(Adapter *adapter, const char *category, const char *text)
     sendEvent(adapter, "output");
 }
 
-/* The queue of the debugger's commands */
+/* The queue of the debugger's commands
+ *
+ * The Event Queue pattern: the debugger asks for its next command
+ * (readCommand). The requests that move the script, and the breakpoints
+ * the editor sends, post command lines to `queue`, which the debugger is
+ * handed one at a time. While the queue is empty and the script is
+ * stopped, the adapter reads the editor's messages.
+ */
 
 static void post(Adapter *adapter, const char *command) {
     if (adapter->count == QUEUE_SIZE) {
@@ -331,8 +322,8 @@ static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
     return true;
 }
 
-// The debugger asks it while the script runs on: the messages that have
-// come are read, and the script stops for a pause (it waits then), for new
+// The debugger asks it every thousand lines or so while the script runs
+// on. Only one thread reads, so the messages that have come are read here, and the script stops for a pause (it waits then), for new
 // breakpoints (it goes on with them) and for the end of the session.
 static bool pollEditor(NoxVM *vm, void *data) {
     (void)vm;
@@ -1035,6 +1026,8 @@ static void disconnect(Adapter *adapter, int request, int arguments) {
     respond(adapter, request, NULL);
 }
 
+// The Command pattern: each request of the protocol is a row, a name and
+// the function that handles it.
 static const struct {
     const char *command;
     Handler handle;
