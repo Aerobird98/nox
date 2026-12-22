@@ -167,7 +167,7 @@ Fixed:
 
 Formatting:
 
-- `nox -f a.nox b.nox` (`--format`) writes scripts the one way, in place: two spaces of indent per bracket, one space or none between tokens by what they are, comments at the ends of neighbouring lines lined up; line breaks stay, and there are no settings (see [building](docs/building.md#formatting))
+- `nox -f a.nox b.nox` (`--format`) writes scripts the one way, in place: two spaces of indent per bracket, one space or none between tokens by what they are, comments at the ends of neighbouring lines lined up; line breaks stay, and there are no settings (see [building](docs/tools.md#formatting))
 - The language server formats a document the same way (Format Document), and `nox_format` gives an application the same
 - The examples are formatted with it
 
@@ -180,7 +180,7 @@ In the editor:
 
 Coverage:
 
-- `nox -C script.nox` (`--coverage`) runs the script and writes which of its lines ran, and how often, into `lcov.info`, the format coverage tools and editors read, and says how much of each file ran (see [building](docs/building.md#which-lines-ran))
+- `nox -C script.nox` (`--coverage`) runs the script and writes which of its lines ran, and how often, into `lcov.info`, the format coverage tools and editors read, and says how much of each file ran (see [building](docs/tools.md#which-lines-ran))
 - `nox_profile_coverage` gives an application the same of a profile that runs
 
 ## 0.78.0 (2026-12-17)
@@ -195,7 +195,7 @@ The debugger in the editor:
 
 A debugger:
 
-- `nox -d script.nox` (`--debug`) runs the script in the debugger: it stops at the first line, at breakpoints and where the script calls `debug.break()`, and its commands step a line or a function at a time and show the stack and the variables (see [building](docs/building.md#the-debugger))
+- `nox -d script.nox` (`--debug`) runs the script in the debugger: it stops at the first line, at breakpoints and where the script calls `debug.break()`, and its commands step a line or a function at a time and show the stack and the variables (see [building](docs/tools.md#the-debugger))
 - The `debug` module: `break()`, which does nothing without a debugger, and `trace()`, the functions running as a string
 - `nox_debug_attach` gives the debugger to applications, with a function of theirs that reads the commands
 - `nox_interrupt` called from a hook, or by a C function a script in debug mode calls, stops the script at once instead of some steps later
@@ -204,7 +204,7 @@ A debugger:
 
 A profiler:
 
-- `nox -p script.nox` (`--profile`) runs the script and then tells where its time went: the functions with their own and their total time and how often they were called, and the lines with their time and how often they ran (see [building](docs/building.md#finding-where-the-time-goes))
+- `nox -p script.nox` (`--profile`) runs the script and then tells where its time went: the functions with their own and their total time and how often they were called, and the lines with their time and how often they ran (see [building](docs/tools.md#finding-where-the-time-goes))
 - `nox_profile_start` and `nox_profile_stop` do the same for an application's scripts; the report is a string
 - `NoxFrame` has `start`, the line a function starts on (0 for top-level code), which tells functions of one name apart
 
