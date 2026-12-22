@@ -1,14 +1,13 @@
 // Game Loop: the game moves on at its own pace, whatever the speed of the
 // machine and however long a frame takes to draw. After "Game Programming
 // Patterns" by Robert Nystrom.
-//
+
 // The version the book settles on: the simulation always advances in
 // steps of the same length, as many as the real time that passed calls
 // for, and drawing happens once per frame with what is left over.
 //
 // A real loop asks a clock how much time went by. To print the same thing
 // every run, this one is handed the length of each frame instead.
-
 def step = 20;       // Milliseconds of game time one update stands for.
 def maxUpdates = 5;  // A frame never catches up more than this.
 

@@ -1,20 +1,7 @@
 /* clone(value, known): a deep copy, for snapshots of a whole program state
    (a saved game, an undo step). The values of the map [known], if given,
    are not copied but held as they are: what the program has anyway, its
-   tables of static data, say (serial writes them by name).
-
-   Lists, plain maps and objects are copied; an object stays an object of
-   its class. What is shared stays shared and a cycle stays a cycle: every
-   container is copied once and then stands for itself wherever the
-   original was. Strings, numbers and the like are values already; classes,
-   modules, functions and fibers are shared, as they are not data. A
-   userdata is copied by the `clone` function its type's fields give
-   (nox_set_userdata_fields), and shared if there is none.
-
-   Uses the inside of the VM (lib.h): the public API has no way to make an
-   object of a class without running its `init`, and the copy walks its
-   containers in a loop rather than by recursion, so that a long chain of
-   them cannot overflow the C stack. */
+   tables of static data, say (serial writes them by name). */
 
 #include "lib.h"
 
@@ -48,6 +35,14 @@ static bool remember(NoxVM *vm, Value original, Value copy) {
     return true;
 }
 
+// Lists, plain maps and objects are copied; an object stays an object of
+// its class. What is shared stays shared and a cycle stays a cycle: every
+// container is copied once and then stands for itself wherever the
+// original was. Strings, numbers and the like are values already; classes,
+// modules, functions and fibers are shared, as they are not data. A
+// userdata is copied by the `clone` function its type's fields give
+// (nox_set_userdata_fields), and shared if there is none.
+//
 // The copy that stands for [value]: made now, empty, the first time.
 // False, with an error raised, when that fails.
 static bool copyOf(NoxVM *vm, Value value, Value *result) {
@@ -183,6 +178,10 @@ static bool keepKnown(NoxVM *vm) {
     return true;
 }
 
+// Uses the inside of the VM (lib.h): the public API has no way to make an
+// object of a class without running its `init`, and the copy walks its
+// containers in a loop rather than by recursion, so that a long chain of
+// them cannot overflow the C stack.
 int noxLibClone(NoxVM *vm, int argc) {
     (void)argc;
     nox_set_top(vm, 2);

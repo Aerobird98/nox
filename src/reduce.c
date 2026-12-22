@@ -1,15 +1,4 @@
-/* nox_reduce: the smallest source that still fails the same way.
-
-   Delta debugging in the spirit of ddmin, on two kinds of piece in turn:
-   whole lines first, then the lexer's tokens (a string with its
-   interpolations is one). For each kind, chunks of half the pieces, then a
-   quarter, and so on down to one piece at a time are taken out, and a
-   chunk stays out when the host's test says the source without it still
-   fails as before; then windows of a few pieces at every piece, and pairs
-   of brackets around what they hold. The two kinds take turns until
-   neither takes anything more out. A token goes with the space and comments before it, so what is
-   left keeps the source's own spacing.
-*/
+/* nox_reduce: the smallest source that still fails the same way. */
 
 #include <string.h>
 
@@ -201,6 +190,15 @@ static bool reducePass(Reducer *reducer, const char *source, bool tokens) {
     return took;
 }
 
+// Delta debugging in the spirit of ddmin, on two kinds of piece in turn:
+// whole lines first, then the lexer's tokens (a string with its
+// interpolations is one). For each kind, chunks of half the pieces, then a
+// quarter, and so on down to one piece at a time are taken out, and a
+// chunk stays out when the host's test says the source without it still
+// fails as before; then windows of a few pieces at every piece, and pairs
+// of brackets around what they hold. The two kinds take turns until
+// neither takes anything more out. A token goes with the space and comments before it, so what is
+// left keeps the source's own spacing.
 bool nox_reduce(NoxVM *vm, const char *source, NoxReduceFn fails, void *data) {
     if (!fails(source, data)) {
         return false;

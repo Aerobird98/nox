@@ -1,17 +1,4 @@
-/* Reading and writing numbers independently of the C locale.
-
-   Reading switches the calling thread to a "C" locale object around
-   strtod() (POSIX uselocale, which only that thread sees) where the C
-   library's strtod() follows the locale (glibc, Apple, the BSDs), and
-   uses _strtod_l() on Windows. The others (musl, Android's bionic,
-   OpenBSD) have no locale with another decimal point, so their strtod()
-   is already right. Not strtod_l() on glibc: it wants _GNU_SOURCE, which
-   newer glibc headers answer with C11 _Generic macros.
-
-   Writing has no portable snprintf_l() (glibc lacks one), so it formats
-   with snprintf() and puts a '.' in place of whatever decimal point the
-   locale wrote: a finite number formatted with %g or %f holds nothing but
-   digits, a sign, an exponent and that one separator. */
+/* Reading and writing numbers independently of the C locale. */
 
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
     #define _POSIX_C_SOURCE 200809L  // For newlocale and uselocale, under -std=c99.
@@ -96,6 +83,13 @@ static NumberLocale getCLocale(void) {
 }
 #endif
 
+// Reading switches the calling thread to a "C" locale object around
+// strtod() (POSIX uselocale, which only that thread sees) where the C
+// library's strtod() follows the locale (glibc, Apple, the BSDs), and
+// uses _strtod_l() on Windows. The others (musl, Android's bionic,
+// OpenBSD) have no locale with another decimal point, so their strtod()
+// is already right. Not strtod_l() on glibc: it wants _GNU_SOURCE, which
+// newer glibc headers answer with C11 _Generic macros.
 double noxStringToNumber(const char *chars, char **end) {
 #if NUMBER_LOCALE
     NumberLocale locale = getCLocale();
@@ -119,6 +113,10 @@ static bool isNumberChar(char c) {
     return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == 'e' || c == 'E';
 }
 
+// Writing has no portable snprintf_l() (glibc lacks one), so it formats
+// with snprintf() and puts a '.' in place of whatever decimal point the
+// locale wrote: a finite number formatted with %g or %f holds nothing but
+// digits, a sign, an exponent and that one separator.
 int noxFormatDouble(char *out, size_t size, char conversion, int precision, double number) {
     int length = conversion == 'f' ? snprintf(out, size, "%.*f", precision, number)
                                    : snprintf(out, size, "%.*g", precision, number);

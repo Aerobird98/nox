@@ -1,24 +1,4 @@
-/* nox fmt: Nox source written the one way.
-
-   The formatter works on the lexer's tokens, not on a syntax tree, so it
-   formats any source the lexer reads, even one with a mistake the
-   compiler would stop at. It keeps the lines as they were broken and
-   changes only the space around the tokens:
-
-   - every line is indented two spaces per bracket it is inside of, and at
-     most one more than the line that opened it; a statement that goes on
-     over more lines gets one more on the lines after the first;
-   - between two tokens on a line there is one space or none, by what they
-     are (none after "(", "[" and "." or before ")", "]", "," and ";", one
-     around a binary operator, ...);
-   - comments stay where they were; comments at the end of lines that
-     follow each other are lined up two spaces after the longest code;
-   - at most one empty line in a row, none at the start or the end, and no
-     space at the end of a line.
-
-   The tokens of the result are compared with those of the source before
-   it is given back, so formatting cannot change what a script means.
-*/
+/* nox fmt: Nox source written the one way. */
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -500,6 +480,24 @@ static void formatFail(NoxVM *vm, int line, const char *format, ...) {
     nox_push_string(vm, message);
 }
 
+// The formatter works on the lexer's tokens, not on a syntax tree, so it
+// formats any source the lexer reads, even one with a mistake the
+// compiler would stop at. It keeps the lines as they were broken and
+// changes only the space around the tokens:
+//
+// - every line is indented two spaces per bracket it is inside of, and at
+//   most one more than the line that opened it; a statement that goes on
+//   over more lines gets one more on the lines after the first;
+// - between two tokens on a line there is one space or none, by what they
+//   are (none after "(", "[" and "." or before ")", "]", "," and ";", one
+//   around a binary operator, ...);
+// - comments stay where they were; comments at the end of lines that
+//   follow each other are lined up two spaces after the longest code;
+// - at most one empty line in a row, none at the start or the end, and no
+//   space at the end of a line.
+//
+// The tokens of the result are compared with those of the source before
+// it is given back, so formatting cannot change what a script means.
 bool nox_format(NoxVM *vm, const char *source) {
     Format format;
     memset(&format, 0, sizeof(format));

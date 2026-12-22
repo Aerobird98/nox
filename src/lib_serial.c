@@ -3,35 +3,7 @@
    or map held in two places comes back held in both, and cycles are fine.
 
      serial.encode(value, known, indent)  the value as text
-     serial.decode(text, known)           the value again
-
-   [known] maps names to values the program has anyway (its tables of
-   static data, say): such a value is written as its name and read back as
-   itself, not as a copy. A class is written by its path ("module.Name",
-   or its name if a script declared it) and found again by it among the
-   classes the program declared, or by name in [known].
-
-   The text is JSON: [serial = 1, root = value, nodes = [...]]. Every list,
-   map, object and userdata is a node, written once; where it is held the
-   text has [n], its place in [nodes]. Numbers, strings, booleans and nil
-   are written as they are; `inf`, `-inf` and `nan` as [number = "inf"]
-   and the like; a class as [class = "module.Name"]; a known value as
-   [known = "name"]. A node is one of
-
-     ["list", item...]
-     ["map", key, value, key, value...]
-     ["object", "module.Class", key, value...]
-     ["userdata", "tag", saved]
-
-   A userdata is written as what its type's `save` field function gives for
-   it, which has to be plain data (no node of its own), and read back by its
-   `load` field function. Functions, fibers, modules and ranges are not
-   data; a map with a parent cannot be written either.
-
-   Uses the inside of the VM (lib.h), as clone does: the public API cannot
-   make an object without running its `init`, and the walk goes in a loop,
-   not by recursion, so a long chain cannot overflow the C stack. The JSON
-   is written and read by the json module's own functions. */
+     serial.decode(text, known)           the value again */
 
 #include <math.h>
 #include <string.h>
@@ -83,6 +55,34 @@ static bool pushTagged(NoxVM *vm, const char *key, ObjString *text) {
     vm->stackTop -= 2;
     return true;
 }
+
+// [known] maps names to values the program has anyway (its tables of
+// static data, say): such a value is written as its name and read back as
+// itself, not as a copy. A class is written by its path ("module.Name",
+// or its name if a script declared it) and found again by it among the
+// classes the program declared, or by name in [known].
+//
+// The text is JSON: [serial = 1, root = value, nodes = [...]]. Every list,
+// map, object and userdata is a node, written once; where it is held the
+// text has [n], its place in [nodes]. Numbers, strings, booleans and nil
+// are written as they are; `inf`, `-inf` and `nan` as [number = "inf"]
+// and the like; a class as [class = "module.Name"]; a known value as
+// [known = "name"]. A node is one of
+//
+//   ["list", item...]
+//   ["map", key, value, key, value...]
+//   ["object", "module.Class", key, value...]
+//   ["userdata", "tag", saved]
+//
+// A userdata is written as what its type's `save` field function gives for
+// it, which has to be plain data (no node of its own), and read back by its
+// `load` field function. Functions, fibers, modules and ranges are not
+// data; a map with a parent cannot be written either.
+//
+// Uses the inside of the VM (lib.h), as clone does: the public API cannot
+// make an object without running its `init`, and the walk goes in a loop,
+// not by recursion, so a long chain cannot overflow the C stack. The JSON
+// is written and read by the json module's own functions.
 
 /* Encoding */
 

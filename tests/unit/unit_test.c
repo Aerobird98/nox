@@ -5,11 +5,6 @@
  *
  * The rest uses values, strings, tables, maps and the collector directly,
  * and checks what the VM looks like after a run.
- *
- * The lexer and bytecode tests pin down the tokens a piece of source is cut
- * into and what the compiler emits for it. They are meant to break when
- * that changes: look at the new listing, and if it is what was intended,
- * update the test.
  */
 
 #include <stdio.h>
@@ -89,6 +84,11 @@ static ObjFunction *findFunction(ObjFunction *function, const char *name) {
     return NULL;
 }
 
+// The lexer and bytecode tests pin down the tokens a piece of source is cut
+// into and what the compiler emits for it. They are meant to break when
+// that changes: look at the new listing, and if it is what was intended,
+// update the test.
+//
 // The disassembler's listing made easy to write down in a test: the line
 // number column and the "OP_" prefix dropped, runs of spaces made one, and
 // instructions separated by "; " instead of new lines. With [operands]
