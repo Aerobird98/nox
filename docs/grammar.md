@@ -9,8 +9,8 @@ In order to keep the rules a little cleaner, some of the grammar is split out in
 An _argument_ is a _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function:
 
 ```
-parameters     -> parameter ( "," parameter )* ","? ;
-parameter      -> IDENTIFIER ( "=" Logical_or )? ;
+parameters     -> ( IDENTIFIER ( "," IDENTIFIER )* ( "," default )* | default ( "," default )* ) ","? ;
+default        -> IDENTIFIER "=" Logical_or ;
 arguments      -> expression ( "," expression )* ","? ;
 ```
 
