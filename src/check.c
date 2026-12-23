@@ -265,11 +265,7 @@ void noxCheckWarn(VM *vm, CheckPlace place, const char *format, ...) {
 
 static int addUnit(VM *vm, const char *name, int length, UnitState state) {
     Check *check = vm->check;
-    if (check->unitCount == check->unitCapacity) {
-        int capacity = GROW_CAPACITY(check->unitCapacity);
-        check->units = GROW_ARRAY(vm, Unit, check->units, check->unitCapacity, capacity);
-        check->unitCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, Unit, check->units, check->unitCount, check->unitCapacity);
 
     Unit *unit = &check->units[check->unitCount];
     memset(unit, 0, sizeof(Unit));
@@ -300,11 +296,7 @@ int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool 
 
     if (topLevel) {
         Unit *unit = &check->units[check->current];
-        if (unit->importCount == unit->importCapacity) {
-            int capacity = GROW_CAPACITY(unit->importCapacity);
-            unit->imports = GROW_ARRAY(vm, Import, unit->imports, unit->importCapacity, capacity);
-            unit->importCapacity = capacity;
-        }
+        ROOM_FOR_ONE(vm, Import, unit->imports, unit->importCount, unit->importCapacity);
         unit->imports[unit->importCount].unit = found;
         unit->imports[unit->importCount].place = place;
         unit->imports[unit->importCount].global = global;
@@ -339,11 +331,7 @@ void noxCheckMember(VM *vm, int target, const char *field, int length, CheckPlac
         }
     }
 
-    if (unit->memberCount == unit->memberCapacity) {
-        int capacity = GROW_CAPACITY(unit->memberCapacity);
-        unit->members = GROW_ARRAY(vm, Member, unit->members, unit->memberCapacity, capacity);
-        unit->memberCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, Member, unit->members, unit->memberCount, unit->memberCapacity);
     Member *member = &unit->members[unit->memberCount++];
     member->unit = target;
     member->field = copyName(vm, field, length);
@@ -362,11 +350,7 @@ void noxCheckGlobalUse(VM *vm, int slot, CheckPlace place) {
         }
     }
 
-    if (unit->globalCount == unit->globalCapacity) {
-        int capacity = GROW_CAPACITY(unit->globalCapacity);
-        unit->globals = GROW_ARRAY(vm, GlobalUse, unit->globals, unit->globalCapacity, capacity);
-        unit->globalCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, GlobalUse, unit->globals, unit->globalCount, unit->globalCapacity);
     unit->globals[unit->globalCount].slot = slot;
     unit->globals[unit->globalCount].place = place;
     unit->globalCount++;
@@ -378,11 +362,7 @@ bool noxCheckIsModule(VM *vm) {
 
 void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength) {
     Unit *unit = &vm->check->units[vm->check->current];
-    if (unit->exportCount == unit->exportCapacity) {
-        int capacity = GROW_CAPACITY(unit->exportCapacity);
-        unit->exports = GROW_ARRAY(vm, Export, unit->exports, unit->exportCapacity, capacity);
-        unit->exportCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, Export, unit->exports, unit->exportCount, unit->exportCapacity);
     Export *key = &unit->exports[unit->exportCount++];
     key->name = copyName(vm, name, length);
     key->place = place;
@@ -405,11 +385,7 @@ void noxCheckReturn(VM *vm, bool known, CheckPlace place) {
 
 int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place) {
     Check *check = vm->check;
-    if (check->classCount == check->classCapacity) {
-        int capacity = GROW_CAPACITY(check->classCapacity);
-        check->classes = GROW_ARRAY(vm, ClassInfo, check->classes, check->classCapacity, capacity);
-        check->classCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, ClassInfo, check->classes, check->classCount, check->classCapacity);
     ClassInfo *info = &check->classes[check->classCount];
     memset(info, 0, sizeof(ClassInfo));
     info->unit = check->current;
@@ -428,11 +404,7 @@ void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, Chec
 
 void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity, int defaults) {
     ClassInfo *info = &vm->check->classes[id];
-    if (info->memberCount == info->memberCapacity) {
-        int capacity = GROW_CAPACITY(info->memberCapacity);
-        info->members = GROW_ARRAY(vm, ClassMember, info->members, info->memberCapacity, capacity);
-        info->memberCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, ClassMember, info->members, info->memberCount, info->memberCapacity);
     info->members[info->memberCount].name = copyName(vm, name, length);
     info->members[info->memberCount].defaults = defaults;
     info->members[info->memberCount++].arity = arity;
@@ -446,11 +418,7 @@ void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place
     if (info->useCount > 0 && info->uses[info->useCount - 1].place.offset == place.offset) {
         return;
     }
-    if (info->useCount == info->useCapacity) {
-        int capacity = GROW_CAPACITY(info->useCapacity);
-        info->uses = GROW_ARRAY(vm, SelfUse, info->uses, info->useCapacity, capacity);
-        info->useCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, SelfUse, info->uses, info->useCount, info->useCapacity);
     info->uses[info->useCount].name = copyName(vm, name, length);
     info->uses[info->useCount].place = place;
     info->uses[info->useCount].args = args;
@@ -758,11 +726,7 @@ static void findCircles(VM *vm, int index) {
 
 void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity, int defaults) {
     Check *check = vm->check;
-    if (check->functionCount == check->functionCapacity) {
-        int capacity = GROW_CAPACITY(check->functionCapacity);
-        check->functions = GROW_ARRAY(vm, FunctionInfo, check->functions, check->functionCapacity, capacity);
-        check->functionCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, FunctionInfo, check->functions, check->functionCount, check->functionCapacity);
     FunctionInfo *function = &check->functions[check->functionCount++];
     function->unit = check->current;
     function->offset = offset;
@@ -780,11 +744,7 @@ void noxCheckCall(VM *vm, const char *name, int length, CheckPlace place, int sl
                      check->calls[check->callCount - 1].place.offset == place.offset)) {
         return;
     }
-    if (check->callCount == check->callCapacity) {
-        int capacity = GROW_CAPACITY(check->callCapacity);
-        check->calls = GROW_ARRAY(vm, CallInfo, check->calls, check->callCapacity, capacity);
-        check->callCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, CallInfo, check->calls, check->callCount, check->callCapacity);
     CallInfo *call = &check->calls[check->callCount++];
     call->unit = check->current;
     call->place = place;
@@ -796,11 +756,7 @@ void noxCheckCall(VM *vm, const char *name, int length, CheckPlace place, int sl
 
 void noxCheckLocalAssigned(VM *vm, int declared) {
     Check *check = vm->check;
-    if (check->assignedCount == check->assignedCapacity) {
-        int capacity = GROW_CAPACITY(check->assignedCapacity);
-        check->assigned = GROW_ARRAY(vm, LocalPlace, check->assigned, check->assignedCapacity, capacity);
-        check->assignedCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, LocalPlace, check->assigned, check->assignedCount, check->assignedCapacity);
     check->assigned[check->assignedCount].unit = check->current;
     check->assigned[check->assignedCount++].offset = declared;
 }
@@ -896,11 +852,7 @@ static bool memberArity(VM *vm, int target, Name *field, int *min, int *max) {
 
 void noxCheckArrow(VM *vm, const char *name, int length, CheckPlace place) {
     Check *check = vm->check;
-    if (check->arrowCount == check->arrowCapacity) {
-        int capacity = GROW_CAPACITY(check->arrowCapacity);
-        check->arrows = GROW_ARRAY(vm, ArrowCall, check->arrows, check->arrowCapacity, capacity);
-        check->arrowCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, ArrowCall, check->arrows, check->arrowCount, check->arrowCapacity);
     ArrowCall *arrow = &check->arrows[check->arrowCount++];
     arrow->unit = check->current;
     arrow->name = copyName(vm, name, length);
@@ -914,11 +866,7 @@ static int compareNames(const void *a, const void *b) {
 }
 
 void noxCheckField(VM *vm, const char *name, int length) {
-    if (vm->checkFieldCount == vm->checkFieldCapacity) {
-        int capacity = GROW_CAPACITY(vm->checkFieldCapacity);
-        vm->checkFields = GROW_ARRAY(vm, Name, vm->checkFields, vm->checkFieldCapacity, capacity);
-        vm->checkFieldCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, Name, vm->checkFields, vm->checkFieldCount, vm->checkFieldCapacity);
     vm->checkFields[vm->checkFieldCount++] = copyName(vm, name, length);
 }
 
@@ -1176,11 +1124,7 @@ static void freeCheck(VM *vm, Check *check) {
 
 static NameUse *addName(VM *vm, NameKind kind, CheckPlace place) {
     Check *check = vm->check;
-    if (check->nameCount == check->nameCapacity) {
-        int capacity = GROW_CAPACITY(check->nameCapacity);
-        check->names = GROW_ARRAY(vm, NameUse, check->names, check->nameCapacity, capacity);
-        check->nameCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, NameUse, check->names, check->nameCount, check->nameCapacity);
     NameUse *use = &check->names[check->nameCount++];
     use->kind = kind;
     use->unit = check->current;

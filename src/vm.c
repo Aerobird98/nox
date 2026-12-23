@@ -660,25 +660,7 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
             starts[count++ % WINDOW] = offset;
         }
 
-        int target = -1;
-        switch (code[offset]) {
-            case OP_JUMP:
-            case OP_JUMP_IF_FALSE:
-            case OP_JUMP_IF_GIVEN:
-            case OP_AND:
-            case OP_OR:
-            case OP_TRY:
-                target = next + ((code[offset + 1] << 8) | code[offset + 2]);
-                break;
-            case OP_LOOP:
-                target = next - ((code[offset + 1] << 8) | code[offset + 2]);
-                break;
-            case OP_FOR_ITER:
-                target = next + ((code[offset + 3] << 8) | code[offset + 4]);
-                break;
-            default:
-                break;
-        }
+        int target = noxJumpTarget(chunk, offset);
         if (target < errorOffset && target > lastTarget) {
             lastTarget = target;
         }
@@ -1787,11 +1769,7 @@ static UserdataType *userdataType(VM *vm, const char *tag) {
         return type;
     }
 
-    if (vm->userdataTypeCount == vm->userdataTypeCapacity) {
-        int capacity = GROW_CAPACITY(vm->userdataTypeCapacity);
-        vm->userdataTypes = GROW_ARRAY(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCapacity, capacity);
-        vm->userdataTypeCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCount, vm->userdataTypeCapacity);
     type = &vm->userdataTypes[vm->userdataTypeCount++];
     type->tag = tag;
     type->fields = NULL;
@@ -2155,7 +2133,7 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
     // Each instruction jumps straight to the next one's code, which lets the
     // CPU predict every jump separately (GCC and Clang extension).
     static void *dispatchTable[] = {
-#define X(name, effect) &&op_##name,
+#define X(name, effect, operands) &&op_##name,
         NOX_OPCODES(X)
 #undef X
     };

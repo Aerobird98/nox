@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.103.1 (2026-12-23)
+
+- A check no longer takes the comma of a loop with a value (`for k, v in m { v }`) for one between arguments or between what a module returns, and warns of neither.
+
 ## 0.103.0 (2026-12-23)
 
 - A parameter may have a default value (`fun greet(name, greeting = "Hello")`), which it takes when a call leaves its argument out.

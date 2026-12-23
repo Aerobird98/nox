@@ -335,6 +335,11 @@ ObjUpvalue *noxNewUpvalue(VM *vm, Value *slot);
 ObjClosure *noxNewClosure(VM *vm, ObjFunction *function);
 Obj *noxAllocateObject(VM *vm, size_t size, ObjType type);
 ObjList *noxNewList(VM *vm);
+// Puts [value], which the collector can reach, before [position] (0 to the
+// number of items; there is room: noxValueArrayRoom).
+void noxListInsert(VM *vm, ObjList *list, int position, Value value);
+// Takes out the item at [position], which is there.
+void noxListRemove(ObjList *list, int position);
 ObjRange *noxNewRange(VM *vm, double start, double end, double step);
 int noxRangeCount(ObjRange *range);
 ObjMap *noxNewMap(VM *vm);

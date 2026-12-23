@@ -10,12 +10,7 @@ void noxInitValueArray(ValueArray *array) {
 }
 
 void noxWriteValueArray(VM *vm, ValueArray *array, Value value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-
-        array->values = GROW_ARRAY(vm, Value, array->values, oldCapacity, array->capacity);
-    }
+    ROOM_FOR_ONE(vm, Value, array->values, array->count, array->capacity);
 
     // The array may belong to an object the collector has already looked at.
     noxBarrier(vm, value);

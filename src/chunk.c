@@ -6,6 +6,12 @@
 #include "vm.h"
 #include "object.h"
 
+const OpInfo noxOpInfo[OP_COUNT] = {
+#define X(name, effect, operands) {#name, effect, OPERANDS_##operands},
+    NOX_OPCODES(X)
+#undef X
+};
+
 void noxInitByteArray(ByteArray *array) {
     array->values = NULL;
     array->capacity = 0;
@@ -13,12 +19,7 @@ void noxInitByteArray(ByteArray *array) {
 }
 
 void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-
-        array->values = GROW_ARRAY(vm, uint8_t, array->values, oldCapacity, array->capacity);
-    }
+    ROOM_FOR_ONE(vm, uint8_t, array->values, array->count, array->capacity);
 
     array->values[array->count] = value;
     array->count++;
@@ -36,12 +37,7 @@ void noxInitIntArray(IntArray *array) {
 }
 
 void noxWriteIntArray(VM *vm, IntArray *array, int value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-
-        array->values = GROW_ARRAY(vm, int, array->values, oldCapacity, array->capacity);
-    }
+    ROOM_FOR_ONE(vm, int, array->values, array->count, array->capacity);
 
     array->values[array->count] = value;
     array->count++;
@@ -128,11 +124,7 @@ void noxFreeChunk(VM *vm, Chunk *chunk) {
 }
 
 int noxAddLocalInfo(VM *vm, Chunk *chunk, ObjString *name, int slot, int start) {
-    if (chunk->localCapacity < chunk->localCount + 1) {
-        int oldCapacity = chunk->localCapacity;
-        chunk->localCapacity = GROW_CAPACITY(oldCapacity);
-        chunk->locals = GROW_ARRAY(vm, LocalInfo, chunk->locals, oldCapacity, chunk->localCapacity);
-    }
+    ROOM_FOR_ONE(vm, LocalInfo, chunk->locals, chunk->localCount, chunk->localCapacity);
 
     LocalInfo *info = &chunk->locals[chunk->localCount];
     noxBarrierObject(vm, name);
@@ -163,56 +155,44 @@ ObjString *noxUpvalueName(Chunk *chunk, int index) {
 
 int noxNextInstruction(Chunk *chunk, int offset) {
     uint8_t *code = chunk->code.values;
+    if (code[offset] >= OP_COUNT) {
+        return offset + 1;
+    }
 
-    switch (code[offset]) {
-        case OP_GET_LOCAL:
-        case OP_SET_LOCAL:
-        case OP_SET_LOCAL_POP:
-        case OP_GET_UPVALUE:
-        case OP_SET_UPVALUE:
-        case OP_SET_UPVALUE_POP:
-        case OP_CALL:
-        case OP_UNPACK:
-        case OP_HOOK:
+    switch (noxOpInfo[code[offset]].operands) {
+        case OPERANDS_NONE:
+            return offset + 1;
+        case OPERANDS_BYTE:
+        case OPERANDS_LOCAL:
+        case OPERANDS_UPVALUE:
             return offset + 2;
-        case OP_CONSTANT:
-        case OP_GET_GLOBAL:
-        case OP_DEFINE_GLOBAL:
-        case OP_SET_GLOBAL:
-        case OP_SET_GLOBAL_POP:
-        case OP_IMPORT:
-        case OP_METHOD:
-        case OP_METHOD_GUARDED:
-        case OP_GET_FIELD:
-        case OP_SET_FIELD:
-        case OP_CLASS:
-        case OP_CLASS_METHOD:
-        case OP_CLASS_FIELD:
-        case OP_TRY:
-        case OP_JUMP:
-        case OP_JUMP_IF_FALSE:
-        case OP_JUMP_IF_GIVEN:
-        case OP_AND:
-        case OP_OR:
-        case OP_LOOP:
-        case OP_ADD_CONST:
-        case OP_SUBTRACT_CONST:
-        case OP_MULTIPLY_CONST:
-        case OP_LESS_CONST:
-        case OP_LESS_EQUAL_CONST:
-        case OP_GREATER_CONST:
-        case OP_GREATER_EQUAL_CONST:
+        case OPERANDS_CONSTANT:
+        case OPERANDS_GLOBAL:
+        case OPERANDS_JUMP:
+        case OPERANDS_LOOP:
             return offset + 3;
-        case OP_FORMAT:
+        case OPERANDS_FORMAT:
             return offset + 4;
-        case OP_FOR_ITER:
+        case OPERANDS_ITERATE:
             return offset + 5;
-        case OP_CLOSURE: {
+        case OPERANDS_CLOSURE: {
             int constant = (code[offset + 1] << 8) | code[offset + 2];
             ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);
             return offset + 3 + 2 * function->upvalueCount;
         }
-        default:
-            return offset + 1;
     }
+    return offset + 1;
+}
+
+int noxJumpTarget(Chunk *chunk, int offset) {
+    uint8_t *code = chunk->code.values;
+    Operands operands = code[offset] < OP_COUNT ? noxOpInfo[code[offset]].operands : OPERANDS_NONE;
+    if (operands != OPERANDS_JUMP && operands != OPERANDS_LOOP && operands != OPERANDS_ITERATE) {
+        return -1;
+    }
+
+    // The distance is the last operand, counted from the next instruction.
+    int next = noxNextInstruction(chunk, offset);
+    int distance = (code[next - 2] << 8) | code[next - 1];
+    return operands == OPERANDS_LOOP ? next - distance : next + distance;
 }

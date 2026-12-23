@@ -351,14 +351,6 @@ static void emitByte(Compiler *compiler, uint8_t byte) {
     emitByteAtLine(compiler, byte, compiler->parser->previous.line);
 }
 
-// How many values each instruction pushes (positive) or pops (negative),
-// from the list in chunk.h.
-static const int stackEffects[] = {
-#define X(name, effect) effect,
-    NOX_OPCODES(X)
-#undef X
-};
-
 static void adjustSlots(Compiler *compiler, int delta) {
     compiler->slotCount += delta;
     if (compiler->slotCount > compiler->function->maxSlots) {
@@ -368,7 +360,7 @@ static void adjustSlots(Compiler *compiler, int delta) {
 
 static void emitOpAtLine(Compiler *compiler, OpCode op, int line) {
     emitByteAtLine(compiler, (uint8_t)op, line);
-    adjustSlots(compiler, stackEffects[op]);
+    adjustSlots(compiler, noxOpInfo[op].effect);
 }
 
 static void emitOp(Compiler *compiler, OpCode op) {
@@ -2727,42 +2719,6 @@ static int interpolationNesting(Token token) {
     return 0;
 }
 
-// How many arguments (or parameters) the brackets opened by [open] hold,
-// with [lexer] just past it; -1 if [open] is no `(` or they do not close.
-// How many of the parameters have a default value (`name = value`) goes
-// to [defaults], if it is given.
-static int argumentsAhead(Token open, Lexer lexer, int *defaults) {
-    if (defaults != NULL) {
-        *defaults = 0;
-    }
-    if (open.type != TOKEN_LEFT_PAREN) {
-        return -1;
-    }
-    int depth = 0, count = 0;
-    bool item = false;
-    for (;;) {
-        Token token = noxLexToken(&lexer);
-        depth += interpolationNesting(token);
-        if (token.type == TOKEN_EOF || token.type == TOKEN_ERROR) {
-            return -1;
-        }
-        if (token.type == TOKEN_LEFT_PAREN || token.type == TOKEN_LEFT_BRACKET || token.type == TOKEN_LEFT_BRACE) {
-            depth++;
-        } else if (token.type == TOKEN_RIGHT_PAREN || token.type == TOKEN_RIGHT_BRACKET || token.type == TOKEN_RIGHT_BRACE) {
-            if (--depth < 0) {
-                return count + (item ? 1 : 0);
-            }
-        } else if (token.type == TOKEN_COMMA && depth == 0) {
-            count++;
-            item = false;
-            continue;
-        } else if (token.type == TOKEN_EQUAL && depth == 0 && defaults != NULL) {
-            (*defaults)++;
-        }
-        item = true;
-    }
-}
-
 // Whether [token], after a token of type [before], starts an expression
 // with blocks of its own; [lexer] is just past it. After `.` or `->`, and
 // before the `=` of a map entry, a keyword is a name.
@@ -2861,6 +2817,93 @@ static bool skipToBlock(Lexer *lexer, Token *token) {
         }
         *token = noxLexToken(lexer);
     }
+}
+
+// A look ahead, without consuming anything, over the source from [token]
+// on: for what stands outside any brackets.
+typedef struct {
+    Lexer lexer;       // Just past the token.
+    Token token;
+    TokenType before;  // The type of the token before it.
+    int depth;         // How many brackets are open after the token.
+} Skim;
+
+static Skim skimFrom(Lexer lexer, Token token, TokenType before) {
+    Skim ahead;
+    ahead.lexer = lexer;
+    ahead.token = token;
+    ahead.before = before;
+    ahead.depth = 0;
+    return ahead;
+}
+
+// Takes in the token the look is at. An expression with blocks is passed
+// over first, since its commas are its own: `return for k, v in m { v };`
+// returns one value. False at the end: at a bracket that closes one opened
+// before the look (the depth is then below 0), at a semicolon outside any
+// (inside, it belongs to a function body) or where the source ends.
+static bool skim(Skim *ahead) {
+    while (startsBlockExpression(ahead->token, ahead->before, ahead->lexer)) {
+        if (!skipBlockExpression(&ahead->lexer, &ahead->token)) {
+            return false;
+        }
+        ahead->before = TOKEN_RIGHT_BRACE;
+    }
+    ahead->depth += interpolationNesting(ahead->token);
+    switch (ahead->token.type) {
+        case TOKEN_LEFT_PAREN:
+        case TOKEN_LEFT_BRACKET:
+        case TOKEN_LEFT_BRACE:
+            ahead->depth++;
+            return true;
+        case TOKEN_RIGHT_PAREN:
+        case TOKEN_RIGHT_BRACKET:
+        case TOKEN_RIGHT_BRACE:
+            return --ahead->depth >= 0;
+        case TOKEN_SEMICOLON:
+            return ahead->depth > 0;
+        case TOKEN_ERROR:
+        case TOKEN_EOF:
+            return false;
+        default:
+            return true;
+    }
+}
+
+static void skimOn(Skim *ahead) {
+    ahead->before = ahead->token.type;
+    ahead->token = noxLexToken(&ahead->lexer);
+}
+
+// Whether the look is at a token of that type outside any brackets.
+static bool skimAt(Skim *ahead, TokenType type) { return ahead->depth == 0 && ahead->token.type == type; }
+
+// How many arguments (or parameters) the brackets opened by [open] hold,
+// with [lexer] just past it; -1 if [open] is no `(` or they do not close.
+// How many of the parameters have a default value (`name = value`) goes
+// to [defaults], if it is given.
+static int argumentsAhead(Token open, Lexer lexer, int *defaults) {
+    if (defaults != NULL) {
+        *defaults = 0;
+    }
+    if (open.type != TOKEN_LEFT_PAREN) {
+        return -1;
+    }
+    int count = 0;
+    Skim ahead = skimFrom(lexer, open, open.type);
+    skimOn(&ahead);
+    for (; skim(&ahead); skimOn(&ahead)) {
+        if (skimAt(&ahead, TOKEN_COMMA)) {
+            count++;
+        } else if (skimAt(&ahead, TOKEN_EQUAL) && defaults != NULL) {
+            (*defaults)++;
+        }
+    }
+    if (ahead.depth >= 0) {
+        return -1;
+    }
+    // (A trailing comma has no argument after it, and `()` none at all.)
+    return ahead.before == TOKEN_COMMA || ahead.before == TOKEN_LEFT_PAREN ? count : count + 1;
 }
 
 // Looks ahead, without consuming anything, at the `if` or `match` that is
@@ -3006,54 +3049,13 @@ static void blockStmt(Compiler *compiler) {
 // Looks ahead, without consuming anything, for a comma among the values of
 // a `return`: one outside any brackets, before the semicolon.
 static bool returnsSeveral(Parser *parser) {
-    Lexer lexer = *parser->lexer;
-    Token token = parser->current;
-    int depth = 0;
-    TokenType before = TOKEN_RETURN;
-    for (;;) {
-        // The commas of an expression with blocks are its own: `return
-        // for k, v in m { v };` returns one value.
-        if (startsBlockExpression(token, before, lexer)) {
-            if (!skipBlockExpression(&lexer, &token)) {
-                return false;
-            }
-            before = TOKEN_RIGHT_BRACE;
-            continue;
+    Skim ahead = skimFrom(*parser->lexer, parser->current, TOKEN_RETURN);
+    for (; skim(&ahead); skimOn(&ahead)) {
+        if (skimAt(&ahead, TOKEN_COMMA)) {
+            return true;
         }
-        before = token.type;
-        depth += interpolationNesting(token);
-        switch (token.type) {
-            case TOKEN_LEFT_PAREN:
-            case TOKEN_LEFT_BRACKET:
-            case TOKEN_LEFT_BRACE:
-                depth++;
-                break;
-            case TOKEN_RIGHT_PAREN:
-            case TOKEN_RIGHT_BRACKET:
-            case TOKEN_RIGHT_BRACE:
-                if (--depth < 0) {
-                    return false;
-                }
-                break;
-            case TOKEN_ERROR:
-            case TOKEN_EOF:
-                return false;
-            case TOKEN_SEMICOLON:
-                // Inside brackets a semicolon belongs to a function body.
-                if (depth == 0) {
-                    return false;
-                }
-                break;
-            case TOKEN_COMMA:
-                if (depth == 0) {
-                    return true;
-                }
-                break;
-            default:
-                break;
-        }
-        token = noxLexToken(&lexer);
     }
+    return false;
 }
 
 // For a check: tells it what the module being compiled returns here, if
@@ -3081,27 +3083,20 @@ static void checkReturn(Compiler *compiler) {
                 break;
             }
             // The value, when it is a name alone: `area = area`.
-            Lexer ahead = lexer;
-            Token value = noxLexToken(&ahead);
-            TokenType next = noxLexToken(&ahead).type;
+            Lexer after = lexer;
+            Token value = noxLexToken(&after);
+            TokenType next = noxLexToken(&after).type;
             bool named = value.type == TOKEN_IDENTIFIER && (next == TOKEN_COMMA || next == TOKEN_RIGHT_BRACKET);
             noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key), named ? value.chars : NULL, value.length);
 
             // Past the value, to the comma or the bracket that ends it.
-            int depth = 0;
-            for (;;) {
-                token = noxLexToken(&lexer);
-                depth += interpolationNesting(token);
-                if (token.type == TOKEN_LEFT_PAREN || token.type == TOKEN_LEFT_BRACKET || token.type == TOKEN_LEFT_BRACE) {
-                    depth++;
-                } else if (token.type == TOKEN_RIGHT_PAREN || token.type == TOKEN_RIGHT_BRACKET || token.type == TOKEN_RIGHT_BRACE) {
-                    if (--depth < 0) {
-                        break;
-                    }
-                } else if (token.type == TOKEN_EOF || token.type == TOKEN_ERROR || (token.type == TOKEN_COMMA && depth == 0)) {
-                    break;
-                }
+            token = noxLexToken(&lexer);
+            Skim ahead = skimFrom(lexer, token, TOKEN_EQUAL);
+            while (skim(&ahead) && !skimAt(&ahead, TOKEN_COMMA)) {
+                skimOn(&ahead);
             }
+            token = ahead.token;
+            lexer = ahead.lexer;
             if (token.type != TOKEN_COMMA) {
                 break;
             }
@@ -3741,75 +3736,29 @@ static void restoreParseState(Parser *parser, ParseState *state) {
 // other statement) and for each one where it starts and the token that ends
 // it, plus where the right-hand side starts.
 static int scanMultipleAssignment(Parser *parser, ParseState starts[], const char *ends[], ParseState *values) {
-    Lexer lexer = *parser->lexer;
-    Token token = parser->current;
-    int depth = 0;
     int count = 0;
-
     saveParseState(parser, &starts[0]);
 
-    TokenType before = TOKEN_EOF;
-    for (;;) {
-        // The commas of an expression with blocks are its own: `a, for k,
-        // v in m { v }[0] = ...` has two targets.
-        if (startsBlockExpression(token, before, lexer)) {
-            if (!skipBlockExpression(&lexer, &token)) {
-                return 0;
-            }
-            before = TOKEN_RIGHT_BRACE;
+    Skim ahead = skimFrom(*parser->lexer, parser->current, TOKEN_EOF);
+    for (; skim(&ahead); skimOn(&ahead)) {
+        bool assigns = skimAt(&ahead, TOKEN_EQUAL);
+        if (!assigns && !skimAt(&ahead, TOKEN_COMMA)) {
             continue;
         }
-        before = token.type;
-        depth += interpolationNesting(token);
-        switch (token.type) {
-            case TOKEN_LEFT_PAREN:
-            case TOKEN_LEFT_BRACKET:
-            case TOKEN_LEFT_BRACE:
-                depth++;
-                break;
-            case TOKEN_RIGHT_PAREN:
-            case TOKEN_RIGHT_BRACKET:
-            case TOKEN_RIGHT_BRACE:
-                if (--depth < 0) {
-                    return 0;
-                }
-                break;
-            case TOKEN_SEMICOLON:
-            case TOKEN_ERROR:
-            case TOKEN_EOF:
-                // Inside brackets a semicolon belongs to a function body.
-                if (depth == 0 || token.type != TOKEN_SEMICOLON) {
-                    return 0;
-                }
-                break;
-            case TOKEN_COMMA:
-            case TOKEN_EQUAL: {
-                if (depth > 0) {
-                    break;
-                }
-                if (token.type == TOKEN_EQUAL && count == 0) {
-                    return 0;  // An ordinary assignment.
-                }
-                if (count == MAX_TARGETS) {
-                    return 0;
-                }
-                ends[count++] = token.chars;
-
-                ParseState *next = token.type == TOKEN_EQUAL ? values : &starts[count < MAX_TARGETS ? count : 0];
-                next->previous = token;
-                next->current = noxLexToken(&lexer);
-                next->lexer = lexer;
-                if (token.type == TOKEN_EQUAL) {
-                    return count;
-                }
-                token = next->current;
-                continue;
-            }
-            default:
-                break;
+        if ((assigns && count == 0) || count == MAX_TARGETS) {
+            return 0;  // An ordinary assignment, or too many targets.
         }
-        token = noxLexToken(&lexer);
+        ends[count++] = ahead.token.chars;
+
+        ParseState *next = assigns ? values : &starts[count < MAX_TARGETS ? count : 0];
+        next->previous = ahead.token;
+        next->lexer = ahead.lexer;
+        next->current = noxLexToken(&next->lexer);
+        if (assigns) {
+            return count;
+        }
     }
+    return 0;
 }
 
 // a, b = b, a;  list[0], map.key = 1, 2;  quotient, rest = divide(7, 2);

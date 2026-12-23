@@ -677,12 +677,7 @@ bool nox_insert(NoxVM *vm, int index, int position) {
         vm->stackTop--;
         return false;
     }
-    noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
-    Value *values = list->items.values;
-    memmove(values + position + 1, values + position, sizeof(Value) * (size_t)(count - position));
-    noxBarrier(vm, vm->stackTop[-1]);
-    values[position] = vm->stackTop[-1];
-    noxListReordered(list);
+    noxListInsert(vm, list, position, vm->stackTop[-1]);
     vm->stackTop--;
     return true;
 }
@@ -699,12 +694,8 @@ bool nox_remove(NoxVM *vm, int index, int position) {
         return false;
     }
 
-    Value *values = list->items.values;
-    noxPush(vm, values[position]);
-    // Pushing may have moved nothing but the stack; the list is where it was.
-    memmove(values + position, values + position + 1, sizeof(Value) * (size_t)(count - position - 1));
-    list->items.count--;
-    noxListReordered(list);
+    noxPush(vm, list->items.values[position]);
+    noxListRemove(list, position);
     return true;
 }
 

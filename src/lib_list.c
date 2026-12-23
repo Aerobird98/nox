@@ -60,11 +60,7 @@ static int listInsert(NoxVM *vm, int argc) {
     if (!noxLibListRoom(vm, list, 1)) {
         return 0;
     }
-    noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
-    Value *values = list->items.values;
-    memmove(values + position + 1, values + position, sizeof(Value) * (count - position));
-    noxBarrier(vm, noxLibArgument(vm, 3));
-    values[position] = noxLibArgument(vm, 3);  // Items only moved toward the end.
+    noxListInsert(vm, list, position, noxLibArgument(vm, 3));
     nox_push_value(vm, 1);
     return 1;
 }
@@ -85,11 +81,8 @@ static int listRemove(NoxVM *vm, int argc) {
         return nox_error_kind(vm, "index", "List index %d out of bounds (length %d)", given, count);
     }
 
-    Value *values = list->items.values;
-    noxLibPushValue(vm, values[position]);
-    memmove(values + position, values + position + 1, sizeof(Value) * (count - position - 1));
-    list->items.count--;
-    noxListReordered(list);
+    noxLibPushValue(vm, list->items.values[position]);
+    noxListRemove(list, position);
     return 1;
 }
 

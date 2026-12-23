@@ -711,6 +711,22 @@ ObjList *noxNewList(VM *vm) {
     return list;
 }
 
+void noxListInsert(VM *vm, ObjList *list, int position, Value value) {
+    size_t after = (size_t)(list->items.count - position);
+    noxWriteValueArray(vm, &list->items, NIL_VAL);  // Make room.
+    Value *place = list->items.values + position;
+    memmove(place + 1, place, sizeof(Value) * after);
+    noxBarrier(vm, value);
+    *place = value;  // (Items only moved toward the end: noxListReordered.)
+}
+
+void noxListRemove(ObjList *list, int position) {
+    Value *place = list->items.values + position;
+    list->items.count--;
+    memmove(place, place + 1, sizeof(Value) * (size_t)(list->items.count - position));
+    noxListReordered(list);
+}
+
 ObjRange *noxNewRange(VM *vm, double start, double end, double step) {
     ObjRange *range = ALLOCATE_OBJ(vm, ObjRange, OBJ_RANGE);
     range->start = start;

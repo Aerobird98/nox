@@ -13,6 +13,17 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
 #define GROW_ARRAY(vm, type, pointer, oldCount, count) (type *)noxReallocate(vm, pointer, sizeof(type) * (oldCount), sizeof(type) * (count))
 #define FREE_ARRAY(vm, type, pointer, oldCount)        noxReallocate(vm, pointer, sizeof(type) * (oldCount), 0)
 
+/* Room for one more item in an array of [count] items, before it is put
+   there. */
+#define ROOM_FOR_ONE(vm, type, items, count, capacity)                 \
+    do {                                                               \
+        if ((count) == (capacity)) {                                   \
+            int grown = GROW_CAPACITY(capacity);                       \
+            (items) = GROW_ARRAY(vm, type, items, capacity, grown);    \
+            (capacity) = grown;                                        \
+        }                                                              \
+    } while (0)
+
 /* Allocate through the configured allocator without counting the bytes or
    starting a collection. */
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize);
