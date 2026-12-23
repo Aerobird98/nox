@@ -351,14 +351,6 @@ static void emitByte(Compiler *compiler, uint8_t byte) {
     emitByteAtLine(compiler, byte, compiler->parser->previous.line);
 }
 
-// How many values each instruction pushes (positive) or pops (negative),
-// from the list in chunk.h.
-static const int stackEffects[] = {
-#define X(name, effect) effect,
-    NOX_OPCODES(X)
-#undef X
-};
-
 static void adjustSlots(Compiler *compiler, int delta) {
     compiler->slotCount += delta;
     if (compiler->slotCount > compiler->function->maxSlots) {
@@ -368,7 +360,7 @@ static void adjustSlots(Compiler *compiler, int delta) {
 
 static void emitOpAtLine(Compiler *compiler, OpCode op, int line) {
     emitByteAtLine(compiler, (uint8_t)op, line);
-    adjustSlots(compiler, stackEffects[op]);
+    adjustSlots(compiler, noxOpInfo[op].effect);
 }
 
 static void emitOp(Compiler *compiler, OpCode op) {
