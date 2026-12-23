@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <math.h>
 
+#include "check.h"
 #include "debugger.h"
 #include "fmath.h"
 #include "memory.h"
@@ -1469,6 +1470,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     noxFreePools(vm);  // No blocks yet: this only sets the pools up.
     vm->compiler = NULL;
     vm->check = NULL;
+    vm->checkFields = NULL;
+    vm->checkFieldCount = 0;
+    vm->checkFieldCapacity = 0;
     vm->profile = NULL;
     vm->debugger = NULL;
     vm->errorOffset = -1;
@@ -1622,6 +1626,7 @@ void noxFreeVM(VM *vm) {
 
     noxRawReallocate(vm, vm->grayStack, 0);
     FREE_ARRAY(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCapacity);
+    noxCheckFree(vm);
     noxFreePools(vm);
     noxReleaseReserve(vm);
 }

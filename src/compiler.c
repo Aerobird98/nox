@@ -1611,6 +1611,9 @@ static void method(Compiler *compiler, bool canAssign) {
         consume(parser, TOKEN_IDENTIFIER, "Expect method name after '->'");
     }
     uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    if (compiler->vm->check != NULL) {
+        noxCheckArrow(compiler->vm, parser->previous.chars, parser->previous.length, placeOf(parser, &parser->previous));
+    }
     // Two more constants right after the name, for the VM to remember what
     // it found here (see OP_METHOD).
     makeConstant(compiler, NIL_VAL);
@@ -1931,6 +1934,9 @@ static void logicalOr(Compiler *compiler, bool canAssign) {
 
 // Pushes an identifier's name as a string constant (a map key or field name).
 static void identifierKey(Compiler *compiler) {
+    if (compiler->vm->check != NULL) {
+        noxCheckField(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length);
+    }
     uint16_t constant = makeIdentifierConstant(compiler, &compiler->parser->previous);
     emitOp(compiler, OP_CONSTANT);
     emitShort(compiler, constant);
@@ -2102,6 +2108,9 @@ static void dot(Compiler *compiler, bool canAssign) {
         consume(compiler->parser, TOKEN_IDENTIFIER, "Expect field name after '.'");
     }
     Parser *parser = compiler->parser;
+    if (compiler->vm->check != NULL && canAssign && (isStoreTarget(compiler) || check(parser, TOKEN_EQUAL))) {
+        noxCheckField(compiler->vm, parser->previous.chars, parser->previous.length);
+    }
     bool isPrivate = parser->previous.chars[0] == '_';
     if (isPrivate && parser->classDepth == 0) {
         // The general instructions, which can refuse a private name.

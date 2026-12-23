@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  101
-#define NOX_VERSION_PATCH  4
-#define NOX_VERSION_STRING "0.101.4"
+#define NOX_VERSION_MINOR  102
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.102.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -225,10 +225,14 @@ NoxResult nox_load(NoxVM *vm, const char *name, const char *source);
  * when it ran: a variable no one declares, a name a module does not have,
  * a module that cannot be found, modules that import each other in a
  * circle, a local variable, function or import nothing uses, code after a
- * return, break or continue. Returns true if there was nothing to report. Open the libraries
+ * return, break or continue, `value->name()` where nothing of the program
+ * has a `name`. Returns true if there was nothing to report. Open the libraries
  * and register the modules the program runs with first: they are what a
  * script is checked against. The check declares the script's global names
  * in the VM, so a VM is best used for checking or for running, not both.
+ * The names a script gives values under stay with the VM as well: of a
+ * program in several scripts (its tests, say), check the main one first,
+ * so that the others are held to the names of all of it.
  */
 bool nox_check(NoxVM *vm, const char *name, const char *source);
 
@@ -379,7 +383,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.101.4", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.102.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line

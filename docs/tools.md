@@ -31,6 +31,10 @@ line 7 in 'main': Unreachable code after 'return'.
   What a class inherits from is always a class of the same script or `module.Name`, so the check knows them all.
   One that names no class is reported.
   A function inside the method, which reaches self from outside, is not looked at.
+- `value->name()` where nothing has a `name`.
+  A name is had by a class of the program, a map it writes out (`[name = ...]`), a field it assigns to and a built-in type.
+  What the value is, the check cannot know, so a name another class has passes.
+  Not reported while a module of the program cannot be read.
 - A call with another number of arguments than the function takes.
   The check knows a function of the script declared with `fun` and never assigned to, and one a module gives out by its name (`area = area`).
   It also knows a function of the class called as `self->name()`, and the built-in ones.
