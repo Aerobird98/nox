@@ -2236,29 +2236,37 @@ static void ifExpr(Compiler *compiler, bool canAssign) {
     leaveNesting(parser, 1);
 }
 
-// `match subject { a, b { value } ... } else { value }` where an expression
-// is expected. The subject stays on the stack while the cases are tested, and
-// the chosen value is stored in its slot.
-static void matchExpr(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
+static void blockStmt(Compiler *compiler);
+
+// Stores the value on top of the stack in the local [slot], and pops it.
+static void storeValue(Compiler *compiler, int slot) {
+    emitOp(compiler, OP_SET_LOCAL);
+    emitByte(compiler, (uint8_t)slot);
+    emitOp(compiler, OP_POP);
+}
+
+// The cases of a match, statement or expression, up to the brace that
+// closes them: `value, value { body }` again and again. With a subject, in
+// the local [subject], a value is tested for being equal to it; without
+// one, for being truthy. Each test leaves its result on the stack both
+// where the case body starts and where the next case starts:
+//
+//         <test value 1>
+//         OP_OR   body      (all but the last value of a case)
+//         OP_POP
+//         <test value 2>
+//         OP_AND  next      (the last value)
+//   body: OP_POP
+//         <body>
+//         OP_JUMP end
+//   next: OP_POP
+//         ...
+//
+// The body is a block, or with [asValue] a single value, which takes the
+// place of the subject if there is one and stays on the stack if not.
+// The jumps to the end go to [endJumps]; gives how many there are.
+static int matchCases(Compiler *compiler, bool hasSubject, int subject, bool asValue, int *endJumps) {
     Parser *parser = compiler->parser;
-    if (!enterNesting(parser, 1)) {
-        return;
-    }
-
-    bool hasSubject = !check(parser, TOKEN_LEFT_BRACE);
-    int subject = compiler->slotCount;
-    if (hasSubject) {
-        if (subject >= UINT8_COUNT) {
-            syntaxError(parser, "Too many variables are in scope");
-            subject = 0;
-        }
-        expression(compiler);
-    }
-
-    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
-
-    int endJumps[UINT8_COUNT];
     int endCount = 0;
     int caseCount = 0;
 
@@ -2298,13 +2306,16 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
         for (int i = 0; i < bodyCount; i++) {
             patchJump(compiler, bodyJumps[i]);
         }
+        int tested = compiler->slotCount;  // With the result of the test on the stack.
         emitOp(compiler, OP_POP);
 
-        branchValue(compiler);
-        if (hasSubject) {
-            emitOp(compiler, OP_SET_LOCAL);
-            emitByte(compiler, (uint8_t)subject);
-            emitOp(compiler, OP_POP);
+        if (!asValue) {
+            blockStmt(compiler);
+        } else {
+            branchValue(compiler);
+            if (hasSubject) {
+                storeValue(compiler, subject);
+            }
         }
 
         if (endCount == UINT8_COUNT) {
@@ -2314,10 +2325,8 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
         }
 
         patchJump(compiler, nextJump);
-        // On this path the test result is on the stack, not a branch value.
-        if (hasSubject) {
-            adjustSlots(compiler, 1);
-        }
+        // On this path the test result is still on the stack.
+        adjustSlots(compiler, tested - compiler->slotCount);
         emitOp(compiler, OP_POP);
 
         if (parser->panic) {
@@ -2329,6 +2338,33 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
         syntaxErrorAtCurrent(parser, "Expect at least one case in match");
     }
     consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after match cases");
+    return endCount;
+}
+
+// `match subject { a, b { value } ... } else { value }` where an expression
+// is expected. The subject stays on the stack while the cases are tested, and
+// the chosen value is stored in its slot.
+static void matchExpr(Compiler *compiler, bool canAssign) {
+    (void)canAssign;
+    Parser *parser = compiler->parser;
+    if (!enterNesting(parser, 1)) {
+        return;
+    }
+
+    bool hasSubject = !check(parser, TOKEN_LEFT_BRACE);
+    int subject = compiler->slotCount;
+    if (hasSubject) {
+        if (subject >= UINT8_COUNT) {
+            syntaxError(parser, "Too many variables are in scope");
+            subject = 0;
+        }
+        expression(compiler);
+    }
+
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
+
+    int endJumps[UINT8_COUNT];
+    int endCount = matchCases(compiler, hasSubject, subject, true, endJumps);
 
     consume(parser, TOKEN_ELSE, "Expect 'else': a match expression needs a value when no case matches");
     if (match(parser, TOKEN_MATCH)) {
@@ -2338,15 +2374,53 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
         branchValue(compiler);
     }
     if (hasSubject) {
-        emitOp(compiler, OP_SET_LOCAL);
-        emitByte(compiler, (uint8_t)subject);
-        emitOp(compiler, OP_POP);
+        storeValue(compiler, subject);
     }
 
     for (int i = 0; i < endCount; i++) {
         patchJump(compiler, endJumps[i]);
     }
     leaveNesting(parser, 1);
+}
+
+// The three parts a loop over an iterable is made of, as a statement and
+// as an expression (see forInStmt for the code they add up to).
+
+// `iterable {` after the `in`: the iterable and the place the loop has
+// come to in it, in two hidden locals. Gives the slot of the first.
+static int iterable(Compiler *compiler) {
+    expression(compiler);
+    addHiddenLocal(compiler);
+    int slot = compiler->localCount - 1;
+    emitConstant(compiler, NUMBER_VAL(0));
+    addHiddenLocal(compiler);
+    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+    return slot;
+}
+
+// OP_FOR_ITER: pushes the next [nameCount] loop variables of the iterable
+// in [slot], or jumps. Gives the place of its jump, to patch.
+static int emitForIter(Compiler *compiler, int slot, int nameCount) {
+    emitOp(compiler, OP_FOR_ITER);
+    emitByte(compiler, (uint8_t)slot);
+    emitByte(compiler, (uint8_t)nameCount);
+    int jump = compiler->function->chunk.code.count;
+    emitShort(compiler, 0xffff);
+    return jump;
+}
+
+// Opens the scope of the body, with the loop variables OP_FOR_ITER pushed
+// as its first locals.
+static void loopVariables(Compiler *compiler, Token *names, int nameCount) {
+    openScope(compiler);
+    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
+    if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
+        syntaxError(compiler->parser, "A name is declared twice in this loop");
+    }
+    for (int i = 0; i < nameCount; i++) {
+        addLocal(compiler, names[i]);
+        markInitialized(compiler);
+    }
 }
 
 // What the body of a for expression needs to know about its loop.
@@ -2492,38 +2566,16 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     collect.scopeDepth = compiler->scopeDepth;
 
     if (nameCount > 0) {
-        expression(compiler);
-        addHiddenLocal(compiler);
-        int iterableSlot = compiler->localCount - 1;
-        emitConstant(compiler, NUMBER_VAL(0));
-        addHiddenLocal(compiler);
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
-
-        emitOp(compiler, OP_FOR_ITER);
-        emitByte(compiler, (uint8_t)iterableSlot);
-        emitByte(compiler, (uint8_t)nameCount);
-        int emptyJump = compiler->function->chunk.code.count;
-        emitShort(compiler, 0xffff);
+        int iterableSlot = iterable(compiler);
+        int emptyJump = emitForIter(compiler, iterableSlot, nameCount);
 
         int bodyStart = compiler->function->chunk.code.count;
-        openScope(compiler);
-        adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
-        if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
-            syntaxError(parser, "A name is declared twice in this loop");
-        }
-        for (int i = 0; i < nameCount; i++) {
-            addLocal(compiler, names[i]);
-            markInitialized(compiler);
-        }
+        loopVariables(compiler, names, nameCount);
         collectValue(compiler, &collect);
         consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
         closeScope(compiler);
 
-        emitOp(compiler, OP_FOR_ITER);
-        emitByte(compiler, (uint8_t)iterableSlot);
-        emitByte(compiler, (uint8_t)nameCount);
-        int exitJump = compiler->function->chunk.code.count;
-        emitShort(compiler, 0xffff);
+        int exitJump = emitForIter(compiler, iterableSlot, nameCount);
         emitLoop(compiler, bodyStart);
 
         patchJump(compiler, exitJump);
@@ -3328,12 +3380,7 @@ static void forInStmt(Compiler *compiler, Token first) {
     consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
 
     openScope(compiler);
-    expression(compiler);
-    addHiddenLocal(compiler);
-    int iterableSlot = compiler->localCount - 1;
-    emitConstant(compiler, NUMBER_VAL(0));
-    addHiddenLocal(compiler);
-    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+    int iterableSlot = iterable(compiler);
 
     Loop loop;
     loop.enclosing = compiler->loop;
@@ -3343,24 +3390,10 @@ static void forInStmt(Compiler *compiler, Token first) {
     loop.tryDepth = compiler->tryDepth;
     compiler->loop = &loop;
 
-    emitOp(compiler, OP_FOR_ITER);
-    emitByte(compiler, (uint8_t)iterableSlot);
-    emitByte(compiler, (uint8_t)nameCount);
-    int elseJump = compiler->function->chunk.code.count;
-    emitShort(compiler, 0xffff);
+    int elseJump = emitForIter(compiler, iterableSlot, nameCount);
 
     int bodyStart = compiler->function->chunk.code.count;
-    openScope(compiler);
-    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
-    for (int i = 0; i < nameCount; i++) {
-        for (int j = 0; j < i; j++) {
-            if (names[j].length == names[i].length && memcmp(names[j].chars, names[i].chars, names[i].length) == 0) {
-                syntaxError(parser, "A name is declared twice in this loop");
-            }
-        }
-        addLocal(compiler, names[i]);
-        markInitialized(compiler);
-    }
+    loopVariables(compiler, names, nameCount);
     blockStmt(compiler);
     closeScope(compiler);
 
@@ -3370,11 +3403,7 @@ static void forInStmt(Compiler *compiler, Token first) {
     }
     emitLine(compiler, first.line);
 
-    emitOp(compiler, OP_FOR_ITER);
-    emitByte(compiler, (uint8_t)iterableSlot);
-    emitByte(compiler, (uint8_t)nameCount);
-    int exitJump = compiler->function->chunk.code.count;
-    emitShort(compiler, 0xffff);
+    int exitJump = emitForIter(compiler, iterableSlot, nameCount);
     emitLoop(compiler, bodyStart);
 
     // Breaks land here too, with only the hidden locals left; so does an
@@ -3414,19 +3443,7 @@ static void forInStmt(Compiler *compiler, Token first) {
 //
 // Runs the first case with a value equal to the subject; there is no
 // fallthrough. Without a subject, the first case whose value is truthy runs.
-// Each value is tested like this, leaving the test result on the stack both
-// where the case body starts and where the next case starts:
-//
-//         <test value 1>
-//         OP_OR   body      (all but the last value of a case)
-//         OP_POP
-//         <test value 2>
-//         OP_AND  next      (the last value)
-//   body: OP_POP
-//         <block>
-//         OP_JUMP end
-//   next: OP_POP
-//         ...
+// The cases are compiled by matchCases, as those of a match expression.
 static void matchStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
 
@@ -3447,69 +3464,7 @@ static void matchStmt(Compiler *compiler) {
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
 
     int endJumps[UINT8_COUNT];
-    int endCount = 0;
-    int caseCount = 0;
-
-    while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
-        caseCount++;
-
-        int bodyJumps[UINT8_COUNT];
-        int bodyCount = 0;
-        int nextJump = -1;
-
-        for (;;) {
-            if (hasSubject) {
-                emitOp(compiler, OP_GET_LOCAL);
-                emitByte(compiler, (uint8_t)subject);
-            }
-            expression(compiler);
-            if (hasSubject) {
-                emitOp(compiler, OP_EQUAL);
-            }
-
-            if (!match(parser, TOKEN_COMMA)) {
-                nextJump = emitJump(compiler, OP_AND);
-                break;
-            }
-
-            if (bodyCount == UINT8_COUNT) {
-                syntaxError(parser, "Too many values in case");
-                nextJump = emitJump(compiler, OP_AND);
-                break;
-            }
-            bodyJumps[bodyCount++] = emitJump(compiler, OP_OR);
-            emitOp(compiler, OP_POP);
-        }
-
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after case value");
-
-        for (int i = 0; i < bodyCount; i++) {
-            patchJump(compiler, bodyJumps[i]);
-        }
-        emitOp(compiler, OP_POP);
-
-        blockStmt(compiler);
-
-        if (endCount == UINT8_COUNT) {
-            syntaxError(parser, "Too many cases in match");
-        } else {
-            endJumps[endCount++] = emitJump(compiler, OP_JUMP);
-        }
-
-        patchJump(compiler, nextJump);
-        // On this path the test result is still on the stack.
-        adjustSlots(compiler, 1);
-        emitOp(compiler, OP_POP);
-
-        if (parser->panic) {
-            break;
-        }
-    }
-
-    if (caseCount == 0) {
-        syntaxErrorAtCurrent(parser, "Expect at least one case in match");
-    }
-    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after match cases");
+    int endCount = matchCases(compiler, hasSubject, subject, false, endJumps);
 
     if (match(parser, TOKEN_ELSE)) {
         if (match(parser, TOKEN_MATCH)) {
