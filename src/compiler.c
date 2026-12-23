@@ -1085,7 +1085,7 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
 }
 
 static bool isKeyword(Token token);
-static int argumentsAhead(Token open, Lexer lexer);
+static int argumentsAhead(Token open, Lexer lexer, int *defaults);
 
 // For a check: the local variable [name] is, of this function or of one
 // around it, found the way the variable itself is; NULL for a global.
@@ -1143,7 +1143,7 @@ static void checkUse(Compiler *compiler, Token *name, int global, bool assigned)
     Token after = noxLexToken(&lexer);
     if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
         noxCheckMember(compiler->vm, *import, field.chars, field.length, placeOf(parser, &field), after.type == TOKEN_EQUAL,
-                       argumentsAhead(after, lexer));
+                       argumentsAhead(after, lexer, NULL));
     }
 }
 
@@ -1161,7 +1161,7 @@ static void checkSelfUse(Compiler *compiler, int slot) {
         // self->name(arguments) passes self ahead of them.
         // (The bracket is read before the lexer past it is handed on.)
         Token open = noxLexToken(&lexer);
-        int args = check(parser, TOKEN_ARROW) ? argumentsAhead(open, lexer) : -1;
+        int args = check(parser, TOKEN_ARROW) ? argumentsAhead(open, lexer, NULL) : -1;
         noxCheckSelf(compiler->vm, compiler->classId, field.chars, field.length, placeOf(parser, &field), args < 0 ? -1 : args + 1);
     }
 }
@@ -1208,7 +1208,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         Local *local = isGlobal ? NULL : localNamed(compiler, &name);
         noxCheckCall(compiler->vm, name.chars, name.length, placeOf(compiler->parser, &name), isGlobal ? arg : -1,
                      local != NULL ? placeOf(compiler->parser, &local->identifier).offset : -1,
-                     argumentsAhead(compiler->parser->current, *compiler->parser->lexer));
+                     argumentsAhead(compiler->parser->current, *compiler->parser->lexer, NULL));
     }
     if (compiler->vm->check != NULL) {
         checkUse(compiler, &name, isGlobal ? arg : -1,
@@ -2727,10 +2727,14 @@ static int interpolationNesting(Token token) {
     return 0;
 }
 
-// For a check: how many arguments (or parameters) the brackets opened
-// by [open] hold, with [lexer] just past it; -1 if [open] is no `(` or
-// they do not close.
-static int argumentsAhead(Token open, Lexer lexer) {
+// How many arguments (or parameters) the brackets opened by [open] hold,
+// with [lexer] just past it; -1 if [open] is no `(` or they do not close.
+// How many of the parameters have a default value (`name = value`) goes
+// to [defaults], if it is given.
+static int argumentsAhead(Token open, Lexer lexer, int *defaults) {
+    if (defaults != NULL) {
+        *defaults = 0;
+    }
     if (open.type != TOKEN_LEFT_PAREN) {
         return -1;
     }
@@ -2752,6 +2756,8 @@ static int argumentsAhead(Token open, Lexer lexer) {
             count++;
             item = false;
             continue;
+        } else if (token.type == TOKEN_EQUAL && depth == 0 && defaults != NULL) {
+            (*defaults)++;
         }
         item = true;
     }
@@ -3900,6 +3906,41 @@ static void emitClosure(Compiler *compiler, Compiler *functionCompiler) {
     }
 }
 
+// `= value` after the newest parameter: the value it has when the call
+// leaves it out, worked out anew at each such call, with the parameters
+// before it in scope. [after] parameters follow, which lie above it on
+// the stack and are not to be named yet:
+//
+//         OP_GET_LOCAL parameter
+//         OP_JUMP_IF_GIVEN given
+//         <value>
+//         OP_SET_LOCAL parameter
+//         OP_POP
+//  given:
+static void defaultValue(Compiler *compiler, int after) {
+    int parameter = compiler->localCount - 1;
+    compiler->function->defaults++;
+    if (after < 0 || compiler->localCount + after > UINT8_COUNT) {
+        after = 0;  // A list that does not close, or is too long: reported elsewhere.
+    }
+    for (int i = 0; i < after; i++) {
+        adjustSlots(compiler, 1);
+        addHiddenLocal(compiler);
+    }
+
+    emitOp(compiler, OP_GET_LOCAL);
+    emitByte(compiler, (uint8_t)parameter);
+    int given = emitJump(compiler, OP_JUMP_IF_GIVEN);
+    parsePrecedence(compiler, PREC_OR);
+    emitOp(compiler, OP_SET_LOCAL);
+    emitByte(compiler, (uint8_t)parameter);
+    emitOp(compiler, OP_POP);
+    patchJump(compiler, given);
+
+    compiler->localCount -= after;
+    adjustSlots(compiler, -after);
+}
+
 static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) {
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
@@ -3910,7 +3951,10 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
 
     openScope(&functionCompiler);
 
-    // The parameter list.
+    // The parameter list. A default value is worked out over the
+    // parameters after it, which are on the stack already: how many
+    // there are is read ahead.
+    int parameters = argumentsAhead(functionCompiler.parser->current, *functionCompiler.parser->lexer, NULL);
     consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after identifier");
     if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
         do {
@@ -3923,6 +3967,11 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
             uint16_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
             defineVariable(&functionCompiler, paramConstant);
             adjustSlots(&functionCompiler, 1);  // The argument is already on the stack.
+            if (match(functionCompiler.parser, TOKEN_EQUAL)) {
+                defaultValue(&functionCompiler, parameters - functionCompiler.function->arity);
+            } else if (functionCompiler.function->defaults > 0) {
+                syntaxError(functionCompiler.parser, "A parameter without a default value cannot follow one that has it");
+            }
         } while (match(functionCompiler.parser, TOKEN_COMMA) && !check(functionCompiler.parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
     consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
@@ -3963,8 +4012,10 @@ static void funStmt(Compiler *compiler) {
     uint16_t global = declareVariable(compiler, &name);
     reportIfUnused(compiler);
     if (compiler->vm->check != NULL) {
+        int defaults;
+        int arity = argumentsAhead(parser->current, *parser->lexer, &defaults);
         noxCheckFunction(compiler->vm, name.chars, name.length, placeOf(parser, &name).offset, compiler->scopeDepth == 0 ? global : -1,
-                         compiler->enclosing == NULL && compiler->scopeDepth <= 1, argumentsAhead(parser->current, *parser->lexer));
+                         compiler->enclosing == NULL && compiler->scopeDepth <= 1, arity, defaults);
     }
     initializeVariable(compiler);
 
@@ -4040,7 +4091,7 @@ static void fieldDeclaration(Compiler *compiler) {
         name = parser->previous;
         count++;
         if (parser->checkClass >= 0) {
-            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, -1);
+            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, -1, 0);
         }
 
         if (count > 1 || !check(parser, TOKEN_EQUAL)) {
@@ -4171,8 +4222,9 @@ static void classStmt(Compiler *compiler) {
             Token function = parser->previous;
             bool isInit = function.length == 4 && memcmp(function.chars, "init", 4) == 0;
             if (parser->checkClass >= 0) {
-                noxCheckClassMember(compiler->vm, parser->checkClass, function.chars, function.length,
-                                    argumentsAhead(parser->current, *parser->lexer));
+                int defaults;
+                int arity = argumentsAhead(parser->current, *parser->lexer, &defaults);
+                noxCheckClassMember(compiler->vm, parser->checkClass, function.chars, function.length, arity, defaults);
                 parser->methodClass = parser->checkClass;
             }
             int arity = functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);

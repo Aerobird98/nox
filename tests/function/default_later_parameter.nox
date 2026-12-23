@@ -1,0 +1,7 @@
+// A default value cannot name a parameter after it: the name is a global.
+fun f(a = b, b = 1) {
+  return a;
+}
+
+print(f(1));  // Expect: 1
+f();          // Expect runtime error: Undefined variable 'b'.

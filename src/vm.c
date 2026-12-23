@@ -664,6 +664,7 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
         switch (code[offset]) {
             case OP_JUMP:
             case OP_JUMP_IF_FALSE:
+            case OP_JUMP_IF_GIVEN:
             case OP_AND:
             case OP_OR:
             case OP_TRY:
@@ -994,7 +995,11 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
         // takes one. (The stack has room: fibers start with a few slots.)
         ObjClosure *closure = fiber->closure;
         *vm->stackTop++ = OBJ_VAL(closure);
+        // (Resumed with nothing, a parameter takes its default value.)
         int arity = closure->function->arity;
+        if (arity == 1 && argCount == 0 && closure->function->defaults == 1) {
+            arity = 0;
+        }
         if (arity == 1) {
             *vm->stackTop++ = argument;
         }
@@ -1039,16 +1044,37 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     return true;
 }
 
+// Pushes [count] arguments a call left out, for the function to give
+// their default values to (OP_JUMP_IF_GIVEN).
+static bool leaveOut(VM *vm, int count) {
+    if (!noxEnsureStack(vm, count)) {
+        return false;
+    }
+    while (count-- > 0) {
+        *vm->stackTop++ = UNDEFINED_VAL;
+    }
+    return true;
+}
+
 // Calling a class makes an object of it: with the class and the arguments
 // on the stack, the new object takes the place of the class, and frames are
 // set up to run the class's field initializers and then its `init` with the
 // arguments. `init` returns the object, so that is the value of the call.
 static bool construct(VM *vm, ObjClass *klass, int argCount) {
     int expected = klass->init != NULL ? klass->init->function->arity - 1 : 0;
-    if (argCount != expected) {
-        runtimeError(vm, "arity", "Expect %d argument%s to make %s but got %d", expected, expected == 1 ? "" : "s", klass->name->chars, argCount);
+    int least = expected - (klass->init != NULL ? klass->init->function->defaults : 0);
+    if (argCount < least || argCount > expected) {
+        if (least == expected) {
+            runtimeError(vm, "arity", "Expect %d argument%s to make %s but got %d", expected, expected == 1 ? "" : "s", klass->name->chars, argCount);
+        } else {
+            runtimeError(vm, "arity", "Expect %d to %d arguments to make %s but got %d", least, expected, klass->name->chars, argCount);
+        }
         return false;
     }
+    if (argCount < expected && !leaveOut(vm, expected - argCount)) {
+        return false;
+    }
+    argCount = expected;
 
     // The class stays reachable through the object.
     ObjMap *object = noxNewObject(vm, klass);
@@ -1372,7 +1398,18 @@ static bool callValue(VM *vm, Value callee, int argCount) {
             case OBJ_CLOSURE: {
                 ObjClosure *closure = AS_CLOSURE(callee);
 
-                if (argCount != closure->function->arity) {
+                if (argCount < closure->function->arity && argCount >= closure->function->arity - closure->function->defaults) {
+                    // The parameters left out take their default values.
+                    if (!leaveOut(vm, closure->function->arity - argCount)) {
+                        return false;
+                    }
+                    argCount = closure->function->arity;
+                } else if (argCount != closure->function->arity && closure->function->defaults > 0) {
+                    ObjFunction *function = closure->function;
+                    runtimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", function->arity - function->defaults, function->arity,
+                                 function->identifier->chars, argCount);
+                    return false;
+                } else if (argCount != closure->function->arity) {
                     // A function of a class called with a dot is one short:
                     // say what the arrow is for.
                     ObjFunction *function = closure->function;
@@ -3175,6 +3212,16 @@ dispatch:
             CASE(OP_JUMP_IF_FALSE) {
                 uint16_t offset = READ_SHORT();
                 if (noxValueFalsey(PEEK1()))
+                    ip += offset;
+
+                DROP();
+                DISPATCH();
+            }
+            CASE(OP_JUMP_IF_GIVEN) {
+                // An argument the caller left out is no value at all
+                // (callValue): its default is what comes next.
+                uint16_t offset = READ_SHORT();
+                if (!IS_UNDEFINED(PEEK1()))
                     ip += offset;
 
                 DROP();

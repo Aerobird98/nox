@@ -1671,6 +1671,23 @@ static void testCheck(void) {
     CHECK(strstr(errors, "'changed'") == NULL && strstr(errors, "'moved'") == NULL && strstr(errors, "'later'") == NULL);
     nox_free(vm);
 
+    // Parameters with a default value may be left out, and no others.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "fun f(a, b = [1, 2], c = nil) { return [a, b, c]; }\n"   // 1
+                     "class C {\n"                                             // 2
+                     "  fun m(self, x = 1) { return self->m() + self->m(x); }\n"  // 3
+                     "  fun n(self) { return self->m(1, 2); }\n"               // 4
+                     "}\n"                                                     // 5
+                     "print(f(1), f(1, 2), f(1, 2, 3), C);\n"                  // 6
+                     "print(f(),\n"                                            // 7
+                     "  f(1, 2, 3, 4));\n"));                                  // 8
+    CHECK(strstr(errors, "[warning main:4] Expect 1 to 2 arguments to 'm' but got 3.") != NULL);
+    CHECK(strstr(errors, "[warning main:7] Expect 1 to 3 arguments to 'f' but got 0.") != NULL);
+    CHECK(strstr(errors, "[warning main:8] Expect 1 to 3 arguments to 'f' but got 4.") != NULL);
+    CHECK(strstr(errors, "main:3") == NULL && strstr(errors, "main:6") == NULL);
+    nox_free(vm);
+
     // A module gives out a map written out, so that its names are known.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main", "import loose;\nprint(loose.a);\n"));

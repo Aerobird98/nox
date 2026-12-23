@@ -825,6 +825,7 @@ ObjFunction *noxNewFunction(VM *vm, ObjString *identifier) {
     function->module = identifier;
     noxInitChunk(&function->chunk);
     function->arity = 0;
+    function->defaults = 0;
     function->topLevel = false;
     function->inModule = false;
     function->upvalueCount = 0;

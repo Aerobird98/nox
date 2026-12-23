@@ -1,0 +1,3 @@
+var x = 0;
+fun f(a = x = 1) {}
+// Expect syntax error: Expect right paren ')' after parameters near '='.
