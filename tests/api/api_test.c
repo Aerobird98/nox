@@ -1480,6 +1480,11 @@ static bool checkLoader(NoxVM *vm, const char *name) {
         nox_push_string(vm, "import later;\nreturn [later = later];\n");
         return true;
     }
+    if (strcmp(name, "loops") == 0) {
+        // The commas of the loop are not those of the map.
+        nox_push_string(vm, "var m = [a = 1];\nreturn [all = for k, v in m { v }, m = m];\n");
+        return true;
+    }
     if (strcmp(name, "broken") == 0) {
         nox_push_string(vm, "return [;\n");
         return true;
@@ -1669,6 +1674,21 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'area' but got 3.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 1 argument to 'str' but got 0.") != NULL);
     CHECK(strstr(errors, "'changed'") == NULL && strstr(errors, "'moved'") == NULL && strstr(errors, "'later'") == NULL);
+    nox_free(vm);
+
+    // The commas of an expression with blocks are its own, in the arguments
+    // of a call and in the values a module returns.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "import loops;\n"                                            // 1
+                     "fun one(x) { return x; }\n"                                 // 2
+                     "var m = [a = 1];\n"                                         // 3
+                     "print(one(for k, v in m { v }), one(if m.a { 1 } else { one([1, 2]) },));\n"  // 4
+                     "print(one(for k, v in m { v }, 2), loops.all, loops.m);\n"  // 5
+                     "print(loops.gone);\n"));                                    // 6
+    CHECK(strstr(errors, "main:4") == NULL && strstr(errors, "loops:") == NULL);
+    CHECK(strstr(errors, "[warning main:5] Expect 1 argument to 'one' but got 2.") != NULL);
+    CHECK(strstr(errors, "[warning main:6] Module 'loops' has no 'gone'.") != NULL);
     nox_free(vm);
 
     // Parameters with a default value may be left out, and no others.

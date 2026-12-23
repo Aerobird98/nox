@@ -19,12 +19,7 @@ void noxInitByteArray(ByteArray *array) {
 }
 
 void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-
-        array->values = GROW_ARRAY(vm, uint8_t, array->values, oldCapacity, array->capacity);
-    }
+    ROOM_FOR_ONE(vm, uint8_t, array->values, array->count, array->capacity);
 
     array->values[array->count] = value;
     array->count++;
@@ -42,12 +37,7 @@ void noxInitIntArray(IntArray *array) {
 }
 
 void noxWriteIntArray(VM *vm, IntArray *array, int value) {
-    if (array->capacity < array->count + 1) {
-        int oldCapacity = array->capacity;
-        array->capacity = GROW_CAPACITY(oldCapacity);
-
-        array->values = GROW_ARRAY(vm, int, array->values, oldCapacity, array->capacity);
-    }
+    ROOM_FOR_ONE(vm, int, array->values, array->count, array->capacity);
 
     array->values[array->count] = value;
     array->count++;
@@ -134,11 +124,7 @@ void noxFreeChunk(VM *vm, Chunk *chunk) {
 }
 
 int noxAddLocalInfo(VM *vm, Chunk *chunk, ObjString *name, int slot, int start) {
-    if (chunk->localCapacity < chunk->localCount + 1) {
-        int oldCapacity = chunk->localCapacity;
-        chunk->localCapacity = GROW_CAPACITY(oldCapacity);
-        chunk->locals = GROW_ARRAY(vm, LocalInfo, chunk->locals, oldCapacity, chunk->localCapacity);
-    }
+    ROOM_FOR_ONE(vm, LocalInfo, chunk->locals, chunk->localCount, chunk->localCapacity);
 
     LocalInfo *info = &chunk->locals[chunk->localCount];
     noxBarrierObject(vm, name);

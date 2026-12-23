@@ -1769,11 +1769,7 @@ static UserdataType *userdataType(VM *vm, const char *tag) {
         return type;
     }
 
-    if (vm->userdataTypeCount == vm->userdataTypeCapacity) {
-        int capacity = GROW_CAPACITY(vm->userdataTypeCapacity);
-        vm->userdataTypes = GROW_ARRAY(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCapacity, capacity);
-        vm->userdataTypeCapacity = capacity;
-    }
+    ROOM_FOR_ONE(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCount, vm->userdataTypeCapacity);
     type = &vm->userdataTypes[vm->userdataTypeCount++];
     type->tag = tag;
     type->fields = NULL;
