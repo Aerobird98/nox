@@ -8,6 +8,12 @@
 // has one only during a check; the compiler tells it things when it does.
 typedef struct sCheck Check;
 
+// A name the check keeps, as its own text.
+struct sCheckName {
+    char *chars;
+    int length;
+};
+
 // Where in the source of a script something is: its line, and the byte
 // offset and length of its text (offset -1 when it has no text there).
 typedef struct sCheckPlace {
@@ -63,6 +69,16 @@ int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place);
 void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place);
 void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity);
 void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place, int args);
+
+// Arrows: the script calls `value->name(...)` at [place]; and it gives
+// something a value under [name] (a key of a map written out, a field
+// assigned to; the members of the classes are told by noxCheckClassMember).
+// At the end a call of a name that nothing of the program has, the
+// built-in types and what the host registered included, is reported.
+void noxCheckArrow(VM *vm, const char *name, int length, CheckPlace place);
+void noxCheckField(VM *vm, const char *name, int length);
+// Frees the names noxCheckField told the VM, which outlive a check.
+void noxCheckFree(VM *vm);
 
 // Calls: a function declared with `fun` [name], whose name is at byte
 // [offset], in the global [slot] or a local (-1), at the top level of its

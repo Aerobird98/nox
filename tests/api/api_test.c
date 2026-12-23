@@ -1578,6 +1578,41 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:17] Wild inherits from a member of 'zoo', which is not a module.") != NULL);
     nox_free(vm);
 
+    // value->name(...): a name nothing of the program goes by is told.
+    // A member of a class, a key of a map, a field assigned to and a
+    // function of a built-in type are names; a field only read is not.
+    // What self lacks, its class tells alone.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "class Dog {\n"                                              // 1
+                     "  var name;\n"                                              // 2
+                     "  fun bark(self) { return self->brak(); }\n"                // 3
+                     "}\n"                                                        // 4
+                     "var d = Dog();\n"                                           // 5
+                     "var m = [speak = fun(self) { return 1; }];\n"               // 6
+                     "m.sing = fun(self) { return 2; };\n"                        // 7
+                     "print(d->bark(), d->name(), m->speak(), m->sing());\n"      // 8
+                     "print(\"x\"->upper(), [1]->push(2), m.dance);\n"          // 9
+                     "print(d->brak(), m->dance(),\n"                             // 10
+                     "  \"x\"->uper());\n"));                                   // 11
+    CHECK(strstr(errors, "[warning main:3] Dog has no field or method 'brak'.") != NULL);
+    CHECK(strstr(errors, "[warning main:3] Nothing in the program") == NULL);
+    CHECK(strstr(errors, "[warning main:10] Nothing in the program has a 'brak' to call.") != NULL);
+    CHECK(strstr(errors, "[warning main:10] Nothing in the program has a 'dance' to call.") != NULL);
+    CHECK(strstr(errors, "[warning main:11] Nothing in the program has a 'uper' to call.") != NULL);
+    CHECK(strstr(errors, "main:8") == NULL && strstr(errors, "main:9") == NULL);
+    // The names stay with the VM: a script of the same program checked
+    // after it (a test of a part) is held to them, and to its own.
+    CHECK(!nox_check(vm, "part", "fun f(a) {\n  return a->bark() + a->speak() + a->howl();\n}\nprint(f);\n"));
+    CHECK(strstr(errors, "[warning part:2] Nothing in the program has a 'howl' to call.") != NULL);
+    CHECK(strstr(errors, "'bark' to call") == NULL && strstr(errors, "'speak' to call") == NULL);
+    nox_free(vm);
+    // With a script that cannot be read the names are not all known.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main", "import broken;\nprint(broken->anything());\n"));
+    CHECK(strstr(errors, "to call") == NULL);
+    nox_free(vm);
+
     // An import of the top level is unused only if no script uses it.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main", "import string;\nimport math as m;\nimport json as _json;\nprint(m.pi);\n"));

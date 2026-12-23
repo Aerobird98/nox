@@ -10,6 +10,7 @@
 
 #include <limits.h>
 #include <stdarg.h>
+#include <stdlib.h>
 
 #include "compiler.h"
 #include "map.h"
@@ -24,10 +25,7 @@ typedef enum eUnitState {
     UNIT_BUILT_IN  // Registered with the VM: its value is there to ask.
 } UnitState;
 
-typedef struct sName {
-    char *chars;
-    int length;
-} Name;
+typedef struct sCheckName Name;
 
 // A field of a module that a script reads or assigns to.
 typedef struct sMember {
@@ -121,6 +119,13 @@ typedef struct sCallInfo {
     Name name;
 } CallInfo;
 
+// A call with an arrow, `value->name(...)`.
+typedef struct sArrowCall {
+    int unit;
+    Name name;
+    CheckPlace place;
+} ArrowCall;
+
 // A local variable that is assigned to, by where it is declared.
 typedef struct sLocalPlace {
     int unit;
@@ -190,6 +195,9 @@ struct sCheck {
     CallInfo *calls;
     int callCount;
     int callCapacity;
+    ArrowCall *arrows;
+    int arrowCount;
+    int arrowCapacity;
     LocalPlace *assigned;
     int assignedCount;
     int assignedCapacity;
@@ -425,6 +433,7 @@ void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity
     }
     info->members[info->memberCount].name = copyName(vm, name, length);
     info->members[info->memberCount++].arity = arity;
+    noxCheckField(vm, name, length);
 }
 
 void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place, int args) {
@@ -876,6 +885,150 @@ static bool memberArity(VM *vm, int target, Name *field, int *min, int *max) {
     return found->arity >= 0;
 }
 
+void noxCheckArrow(VM *vm, const char *name, int length, CheckPlace place) {
+    Check *check = vm->check;
+    if (check->arrowCount == check->arrowCapacity) {
+        int capacity = GROW_CAPACITY(check->arrowCapacity);
+        check->arrows = GROW_ARRAY(vm, ArrowCall, check->arrows, check->arrowCapacity, capacity);
+        check->arrowCapacity = capacity;
+    }
+    ArrowCall *arrow = &check->arrows[check->arrowCount++];
+    arrow->unit = check->current;
+    arrow->name = copyName(vm, name, length);
+    arrow->place = place;
+}
+
+static int compareNames(const void *a, const void *b) {
+    const Name *left = (const Name *)a;
+    const Name *right = (const Name *)b;
+    return left->length != right->length ? left->length - right->length : memcmp(left->chars, right->chars, (size_t)left->length);
+}
+
+void noxCheckField(VM *vm, const char *name, int length) {
+    if (vm->checkFieldCount == vm->checkFieldCapacity) {
+        int capacity = GROW_CAPACITY(vm->checkFieldCapacity);
+        vm->checkFields = GROW_ARRAY(vm, Name, vm->checkFields, vm->checkFieldCapacity, capacity);
+        vm->checkFieldCapacity = capacity;
+    }
+    vm->checkFields[vm->checkFieldCount++] = copyName(vm, name, length);
+}
+
+void noxCheckFree(VM *vm) {
+    for (int i = 0; i < vm->checkFieldCount; i++) {
+        freeName(vm, &vm->checkFields[i]);
+    }
+    FREE_ARRAY(vm, Name, vm->checkFields, vm->checkFieldCapacity);
+    vm->checkFields = NULL;
+    vm->checkFieldCount = vm->checkFieldCapacity = 0;
+}
+
+// Puts the names values are given under in order, each once.
+static void sortFields(VM *vm) {
+    if (vm->checkFieldCount == 0) {
+        return;
+    }
+    qsort(vm->checkFields, (size_t)vm->checkFieldCount, sizeof(Name), compareNames);
+    int kept = 1;
+    for (int i = 1; i < vm->checkFieldCount; i++) {
+        if (compareNames(&vm->checkFields[i], &vm->checkFields[kept - 1]) == 0) {
+            freeName(vm, &vm->checkFields[i]);
+        } else {
+            vm->checkFields[kept++] = vm->checkFields[i];
+        }
+    }
+    vm->checkFieldCount = kept;
+}
+
+// Whether the map [value], if it is one, has [key]: a class has its
+// functions and the fields of its objects, and what it inherits.
+static bool mapHas(Value value, Value key) {
+    Value found;
+    if (!IS_MAP(value)) {
+        return false;
+    }
+    if (noxMapLookup(AS_MAP(value), key, &found)) {
+        return true;
+    }
+    return IS_CLASS(value) && ((ObjClass *)AS_MAP(value))->fields != NULL && noxMapLookup(((ObjClass *)AS_MAP(value))->fields, key, &found);
+}
+
+// Whether something the VM holds before the program runs has [name] to
+// call: the functions of a built-in type or of a userdata type, a global
+// variable of the host or what a registered module holds, if it is a map.
+static bool builtInHas(VM *vm, Name *name) {
+    Value key = OBJ_VAL(noxCopyString(vm, name->chars, name->length));
+    Value found;
+    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
+        if (vm->typeMethods[i] != NULL && noxMapGet(vm->typeMethods[i], key, &found)) {
+            return true;
+        }
+    }
+    for (int i = 0; i < vm->userdataTypeCount; i++) {
+        if (vm->userdataTypes[i].fields != NULL && noxMapLookup(vm->userdataTypes[i].fields, key, &found)) {
+            return true;
+        }
+    }
+    for (int i = 0; i < vm->globalValues.count; i++) {
+        if (mapHas(vm->globalValues.values[i], key)) {
+            return true;
+        }
+    }
+    for (int i = 0; i < vm->modules.capacity; i++) {
+        Field *module = &vm->modules.fields[i];
+        if (module->key == NULL || !IS_MAP(module->value)) {
+            continue;
+        }
+        int position = 0;
+        Value held;
+        Value value;
+        while (noxMapNext(AS_MAP(module->value), &position, &held, &value)) {
+            if (mapHas(value, key)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Whether the class check has its say of the name at [offset] of [unit]:
+// `self->name()` in a method.
+static bool isSelfUse(Check *check, int unit, int offset) {
+    for (int i = 0; i < check->classCount; i++) {
+        ClassInfo *info = &check->classes[i];
+        for (int j = 0; info->unit == unit && j < info->useCount; j++) {
+            if (info->uses[j].place.offset == offset) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// `value->name(...)` calls what the value has as `name`. What the value
+// is, nobody knows before the program runs; but a name that nothing of
+// the whole program goes by is a slip of the pen. The names stay with
+// the VM, so a script checked after the program's main one (a test of a
+// part of it) is held to the whole program's names. Not told when a
+// script of the program could not be read: its names are not known.
+static void reportArrows(VM *vm) {
+    Check *check = vm->check;
+    for (int i = 0; i < check->unitCount; i++) {
+        if (check->units[i].state == UNIT_FAILED) {
+            return;
+        }
+    }
+    sortFields(vm);
+    for (int i = 0; i < check->arrowCount; i++) {
+        ArrowCall *arrow = &check->arrows[i];
+        if ((vm->checkFieldCount > 0 &&
+             bsearch(&arrow->name, vm->checkFields, (size_t)vm->checkFieldCount, sizeof(Name), compareNames) != NULL) ||
+            isSelfUse(check, arrow->unit, arrow->place.offset) || builtInHas(vm, &arrow->name)) {
+            continue;
+        }
+        report(vm, arrow->unit, arrow->place, "Nothing in the program has a '%s' to call.", arrow->name.chars);
+    }
+}
+
 static void reportCalls(VM *vm) {
     Check *check = vm->check;
     for (int i = 0; i < check->callCount; i++) {
@@ -976,6 +1129,7 @@ static void reportProgram(VM *vm) {
 
     reportClasses(vm);
     reportCalls(vm);
+    reportArrows(vm);
     findCircles(vm, 0);
 }
 
@@ -1000,6 +1154,10 @@ static void freeCheck(VM *vm, Check *check) {
     FREE_ARRAY(vm, Unit, check->units, check->unitCapacity);
     freeClasses(vm, check);
     freeCalls(vm, check);
+    for (int i = 0; i < check->arrowCount; i++) {
+        freeName(vm, &check->arrows[i].name);
+    }
+    FREE_ARRAY(vm, ArrowCall, check->arrows, check->arrowCapacity);
     FREE_ARRAY(vm, int, check->globalImports, check->globalImportCount);
     FREE_ARRAY(vm, NameUse, check->names, check->nameCapacity);
     FREE_ARRAY(vm, GlobalDeclaration, check->globalDeclarations, check->globalDeclarationCount);

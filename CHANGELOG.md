@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.102.0 (2026-12-23)
+
+- A check reports `value->name()` where nothing of the program has a `name`: no class, map, assigned field or built-in type.
+- The names a check learns stay with the VM, so a program's scripts checked one after another, the main one first, are held to all of them.
+
 ## 0.101.4 (2026-12-21)
 
 - The line editor writes only what a key changes when the input is one row in one colour: a typed letter alone, not the row again. A screen reader speaks what is written, so it read the whole row at every key. Input in several rows or with highlighted colours is drawn anew as before. `tools/test_repl.py` checks the bytes written for each key.

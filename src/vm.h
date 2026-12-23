@@ -111,6 +111,12 @@ struct NoxVM {
 
     Compiler *compiler;
     struct sCheck *check;  // What nox_check is finding out, while it does.
+    // The names the scripts checked so far give a value under: the
+    // members of their classes, the keys of their maps, the fields they
+    // assign to (noxCheckField). In order once a check has reported.
+    struct sCheckName *checkFields;
+    int checkFieldCount;
+    int checkFieldCapacity;
     // What nox_profile_start is measuring, while it does: here, not behind
     // the public API, because its hook runs at every statement.
     struct sProfile *profile;
