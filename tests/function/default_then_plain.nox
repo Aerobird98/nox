@@ -1,0 +1,2 @@
+fun f(a = 1, b) {}
+// Expect syntax error: A parameter without a default value cannot follow one that has it near 'b'.

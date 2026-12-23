@@ -67,6 +67,7 @@ typedef struct sSelfUse {
 typedef struct sClassMember {
     Name name;
     int arity;
+    int defaults;  // How many of its last parameters a call may leave out.
 } ClassMember;
 
 // A class of the program, what it inherits from, what it has, and what
@@ -107,6 +108,7 @@ typedef struct sFunctionInfo {
     bool top;    // At the top level of its script or module.
     Name name;
     int arity;
+    int defaults;  // How many of its last parameters a call may leave out.
 } FunctionInfo;
 
 // A call of a variable by its name.
@@ -424,7 +426,7 @@ void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, Chec
     info->parentPlace = place;
 }
 
-void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity) {
+void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity, int defaults) {
     ClassInfo *info = &vm->check->classes[id];
     if (info->memberCount == info->memberCapacity) {
         int capacity = GROW_CAPACITY(info->memberCapacity);
@@ -432,6 +434,7 @@ void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity
         info->memberCapacity = capacity;
     }
     info->members[info->memberCount].name = copyName(vm, name, length);
+    info->members[info->memberCount].defaults = defaults;
     info->members[info->memberCount++].arity = arity;
     noxCheckField(vm, name, length);
 }
@@ -514,8 +517,9 @@ static ParentKind parentOf(VM *vm, ClassInfo *info, int *checked, ObjClass **bui
 // number); false for a value that is not a function or not known.
 static bool arityOf(Value value, int *min, int *max) {
     if (IS_CLOSURE(value)) {
-        *min = *max = AS_CLOSURE(value)->function->arity;
-        return *min >= 0;
+        *max = AS_CLOSURE(value)->function->arity;
+        *min = *max - AS_CLOSURE(value)->function->defaults;
+        return *max >= 0;
     }
     if (IS_NATIVE(value)) {
         *min = AS_NATIVE(value)->minArgs;
@@ -527,17 +531,19 @@ static bool arityOf(Value value, int *min, int *max) {
 
 // What the class [id] has as [name], counting what it inherits.
 typedef enum {
-    MEMBER_FOUND,    // With its [arity]: -1 a field, -2 one not known.
+    MEMBER_FOUND,    // With its [arity]: -1 a field, -2 one not known; and its [defaults].
     MEMBER_MISSING,  // Neither it nor any class it inherits from has it.
     MEMBER_UNKNOWN   // It inherits from something that is no class (reported on its own).
 } MemberKind;
 
-static MemberKind classMember(VM *vm, int id, Name *name, int *arity) {
+static MemberKind classMember(VM *vm, int id, Name *name, int *arity, int *defaults) {
+    *defaults = 0;
     for (int depth = 0; depth < 64; depth++) {
         ClassInfo *info = &vm->check->classes[id];
         for (int i = 0; i < info->memberCount; i++) {
             if (nameIs(&info->members[i].name, name->chars, name->length)) {
                 *arity = info->members[i].arity;
+                *defaults = info->members[i].defaults;
                 return MEMBER_FOUND;
             }
         }
@@ -552,7 +558,8 @@ static MemberKind classMember(VM *vm, int id, Name *name, int *arity) {
                 ObjString *key = noxCopyString(vm, name->chars, name->length);
                 int min, max;
                 if (noxMapLookup(&builtIn->map, OBJ_VAL(key), &value)) {
-                    *arity = arityOf(value, &min, &max) && min == max ? min : -2;
+                    *arity = arityOf(value, &min, &max) && max >= 0 ? max : -2;
+                    *defaults = *arity >= 0 ? max - min : 0;
                     return MEMBER_FOUND;
                 }
                 if (noxMapLookup(builtIn->fields, OBJ_VAL(key), &value)) {
@@ -606,12 +613,12 @@ static void reportClasses(VM *vm) {
         }
         for (int j = 0; j < info->useCount; j++) {
             SelfUse *use = &info->uses[j];
-            int arity;
-            MemberKind kind = classMember(vm, i, &use->name, &arity);
+            int arity, defaults;
+            MemberKind kind = classMember(vm, i, &use->name, &arity, &defaults);
             if (kind == MEMBER_MISSING) {
                 report(vm, info->unit, use->place, "%s has no field or method '%s'.", info->name.chars, use->name.chars);
             } else if (kind == MEMBER_FOUND && arity >= 0) {
-                reportArity(vm, info->unit, use->place, use->name.chars, arity, arity, use->args);
+                reportArity(vm, info->unit, use->place, use->name.chars, arity - defaults, arity, use->args);
             }
         }
     }
@@ -749,7 +756,7 @@ static void findCircles(VM *vm, int index) {
 
 /* Calls */
 
-void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity) {
+void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity, int defaults) {
     Check *check = vm->check;
     if (check->functionCount == check->functionCapacity) {
         int capacity = GROW_CAPACITY(check->functionCapacity);
@@ -763,6 +770,7 @@ void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot
     function->top = top;
     function->name = copyName(vm, name, length);
     function->arity = arity;
+    function->defaults = defaults;
 }
 
 void noxCheckCall(VM *vm, const char *name, int length, CheckPlace place, int slot, int declared, int args) {
@@ -881,7 +889,8 @@ static bool memberArity(VM *vm, int target, Name *field, int *min, int *max) {
     if (found == NULL || (found->slot >= 0 ? globalFunction(vm, found->slot) == NULL : localAssigned(check, target, found->offset))) {
         return false;
     }
-    *min = *max = found->arity;
+    *max = found->arity;
+    *min = found->arity - found->defaults;
     return found->arity >= 0;
 }
 
@@ -1048,7 +1057,7 @@ static void reportCalls(VM *vm) {
             function = localFunction(check, call->unit, call->declared);
         }
         if (function != NULL && function->arity >= 0) {
-            reportArity(vm, call->unit, call->place, call->name.chars, function->arity, function->arity, call->args);
+            reportArity(vm, call->unit, call->place, call->name.chars, function->arity - function->defaults, function->arity, call->args);
         }
     }
 }

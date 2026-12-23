@@ -5,6 +5,12 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.103.0 (2026-12-23)
+
+- A parameter may have a default value (`fun greet(name, greeting = "Hello")`), which it takes when a call leaves its argument out.
+- The default is an expression worked out at each such call, with the parameters before it in scope; parameters that have one come last.
+- A call with too few or too many arguments is still an error (`Expect 1 to 2 arguments to 'greet' but got 0`), and a check reports it.
+
 ## 0.102.0 (2026-12-23)
 
 - A check reports `value->name()` where nothing of the program has a `name`: no class, map, assigned field or built-in type.

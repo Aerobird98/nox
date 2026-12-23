@@ -98,6 +98,7 @@ typedef struct sObjFunction {
     ObjString *module;
     Chunk chunk;
     int arity;
+    int defaults;  // How many of its last parameters have a default value.
     int upvalueCount;
     int maxSlots;  // The most stack slots the function needs, including slot zero.
     bool topLevel; // The code of a script or module, not a function in it.

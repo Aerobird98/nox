@@ -315,6 +315,9 @@ static int disassembleInstruction(Listing *out, Chunk *chunk, int offset) {
         case OP_JUMP_IF_FALSE: {
             return jumpInstruction(out, "OP_JUMP_IF_FALSE", 1, chunk, offset);
         }
+        case OP_JUMP_IF_GIVEN: {
+            return jumpInstruction(out, "OP_JUMP_IF_GIVEN", 1, chunk, offset);
+        }
         case OP_AND: {
             return jumpInstruction(out, "OP_AND", 1, chunk, offset);
         }
@@ -532,7 +535,8 @@ bool noxVerifyStack(ObjFunction *function, char *message, size_t size) {
                 sound = reach(&check, offset, next - jump, depth);
                 break;
             }
-            case OP_JUMP_IF_FALSE: {
+            case OP_JUMP_IF_FALSE:
+            case OP_JUMP_IF_GIVEN: {
                 sound = reach(&check, offset, next, depth - 1) && reach(&check, offset, next + jump, depth - 1);
                 break;
             }

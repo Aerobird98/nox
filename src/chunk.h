@@ -102,6 +102,7 @@
     X(OP_SET_UPVALUE_POP, -1)                                                         \
     X(OP_SET_GLOBAL_POP, -1)                                                          \
     X(OP_JUMP_IF_FALSE, -1)         /* Pops the condition; jumps if it was falsey. */ \
+    X(OP_JUMP_IF_GIVEN, -1)         /* Pops an argument; jumps if the caller gave it. */ \
     /* Only under nox_set_debug: the event (NOX_HOOK_...) that happens here. Kept    \
        last: put among the others it cost method calls four instructions each. */   \
     X(OP_RAISE, -1)                                                                   \

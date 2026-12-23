@@ -61,13 +61,14 @@ void noxCheckReturn(VM *vm, bool known, CheckPlace place);
 // the dot, is no module. Its fields and functions; and `self.name` in one
 // of its methods. At the end a parent that is no class is reported, and so
 // is a name that neither the class nor what it inherits from has. A member
-// is a field ([arity] -1) or a function taking [arity] parameters; a use
+// is a field ([arity] -1) or a function taking [arity] parameters, the
+// last [defaults] of which a call may leave out; a use
 // with [args] is a call (self included), -1 when it is not one.
 #define NOX_CHECK_SAME_SCRIPT (-1)
 #define NOX_CHECK_UNKNOWN (-2)
 int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place);
 void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place);
-void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity);
+void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity, int defaults);
 void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place, int args);
 
 // Arrows: the script calls `value->name(...)` at [place]; and it gives
@@ -82,14 +83,15 @@ void noxCheckFree(VM *vm);
 
 // Calls: a function declared with `fun` [name], whose name is at byte
 // [offset], in the global [slot] or a local (-1), at the top level of its
-// script or module ([top]), with [arity] parameters. A call of a variable
+// script or module ([top]), with [arity] parameters, the last [defaults]
+// of which a call may leave out. A call of a variable
 // by [name], the global [slot] or the local declared at byte [declared],
 // with [args] arguments (-1: not known). A local declared at [declared]
 // is assigned to; a global [slot] is declared. At the end a call of a
 // function no one changes, with another number of arguments than it
 // takes, is reported; and so are calls of a module's functions
 // (noxCheckMember, its [args]) and of a class's (noxCheckSelf).
-void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity);
+void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity, int defaults);
 void noxCheckCall(VM *vm, const char *name, int length, CheckPlace place, int slot, int declared, int args);
 void noxCheckLocalAssigned(VM *vm, int declared);
 void noxCheckGlobalDeclaration(VM *vm, int slot);

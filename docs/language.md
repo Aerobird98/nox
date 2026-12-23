@@ -722,6 +722,32 @@ names->sort(fun(a, b) { #a < #b });
 
 This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that is one `if` or `match` whose branches hold *value*s returns the chosen one, as a [conditional expression](#conditional-expressions) does: `fun(x) { if x < 0 { -x } else { x } }`. With *statement*s in its branches it stays a _statement_.
 
+A parameter may have a **default value**, the value it takes when a call leaves its argument out:
+
+```nox
+fun greet(name, greeting = "Hello") {
+  return greeting .. ", " .. name;
+}
+
+greet("Ada");        // "Hello, Ada"
+greet("Ada", "Hi");  // "Hi, Ada"
+```
+
+The parameters with a default value come last, so a call leaves out arguments from its end only. A call must still give every other parameter, and never more than there are: `greet()` and `greet(1, 2, 3)` are errors, as they were.
+
+The default is an _expression_, worked out each time a call leaves the argument out, not once when the function is declared. A list or a map written there is a new one for every call. It may name the parameters before it:
+
+```nox
+fun push(item, list = []) {  // A list of its own for each call.
+  list->push(item);
+  return list;
+}
+
+fun span(from, to = from + 10) { to - from }
+```
+
+An argument of `nil` is an argument: the parameter is `nil`, not its default.
+
 A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
 
 ```nox

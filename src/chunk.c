@@ -191,6 +191,7 @@ int noxNextInstruction(Chunk *chunk, int offset) {
         case OP_TRY:
         case OP_JUMP:
         case OP_JUMP_IF_FALSE:
+        case OP_JUMP_IF_GIVEN:
         case OP_AND:
         case OP_OR:
         case OP_LOOP:
