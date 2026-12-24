@@ -123,14 +123,9 @@ bool noxEnsureStack(VM *vm, int needed) {
 
 static bool callNative(VM *vm, ObjNative *native, int argCount) {
     if (argCount < native->minArgs || (native->maxArgs >= 0 && argCount > native->maxArgs)) {
-        const char *name = native->identifier->chars;
-        if (native->minArgs == native->maxArgs) {
-            noxRuntimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
-        } else if (native->maxArgs < 0) {
-            noxRuntimeError(vm, "arity", "Expect at least %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
-        } else {
-            noxRuntimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", native->minArgs, native->maxArgs, name, argCount);
-        }
+        ArityText text;
+        noxRuntimeError(vm, "arity", "Expect %s to '%s' but got %d", noxArity(&text, native->minArgs, native->maxArgs),
+                        native->identifier->chars, argCount);
         return false;
     }
 
@@ -219,12 +214,10 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
 
     int index = vm->globalValues.count;
     noxPush(vm, OBJ_VAL(name));  // Growing the arrays may collect.
+    ROOM_FOR_ONE(vm, GlobalInfo, vm->globalInfo, index, vm->globalInfoCapacity);
+    memset(&vm->globalInfo[index], 0, sizeof(GlobalInfo));
+    vm->globalInfo[index].name = name;
     noxWriteValueArray(vm, &vm->globalValues, UNDEFINED_VAL);
-    noxWriteValueArray(vm, &vm->globalNames, OBJ_VAL(name));
-    noxWriteIntArray(vm, &vm->globalConstants, 0);
-    noxWriteByteArray(vm, &vm->globalAssigned, 0);
-    noxWriteByteArray(vm, &vm->globalImported, 0);
-    noxWriteIntArray(vm, &vm->globalDeclared, 0);
     noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
     noxPop(vm);
     return index;
@@ -475,11 +468,8 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
     int expected = klass->init != NULL ? klass->init->function->arity - 1 : 0;
     int least = expected - (klass->init != NULL ? klass->init->function->defaults : 0);
     if (argCount < least || argCount > expected) {
-        if (least == expected) {
-            noxRuntimeError(vm, "arity", "Expect %d argument%s to make %s but got %d", expected, expected == 1 ? "" : "s", klass->name->chars, argCount);
-        } else {
-            noxRuntimeError(vm, "arity", "Expect %d to %d arguments to make %s but got %d", least, expected, klass->name->chars, argCount);
-        }
+        ArityText text;
+        noxRuntimeError(vm, "arity", "Expect %s to make %s but got %d", noxArity(&text, least, expected), klass->name->chars, argCount);
         return false;
     }
     if (argCount < expected && !leaveOut(vm, expected - argCount)) {
@@ -755,6 +745,21 @@ static int callOperator(VM *vm, Operator op, int argCount, const Value *constant
     return found;
 }
 
+static void functionArityError(VM *vm, ObjFunction *function, int argCount) {
+    ArityText text;
+    noxArity(&text, function->arity - function->defaults, function->arity);
+    // A function of a class called with a dot is one short: say what the
+    // arrow is for.
+    ObjString *first = function->arity > 0 && function->defaults == 0 ? noxLocalName(&function->chunk, 1, 0) : NULL;
+    bool selfMissing = argCount == function->arity - 1 && first != NULL && strcmp(first->chars, "self") == 0;
+    const char *hint = selfMissing ? " ('self' is one of them: '->' passes it)" : "";
+    if (strcmp(function->identifier->chars, "anonymous") == 0) {
+        noxRuntimeError(vm, "arity", "Expect %s but got %d%s", text.chars, argCount, hint);
+    } else {
+        noxRuntimeError(vm, "arity", "Expect %s to '%s' but got %d%s", text.chars, function->identifier->chars, argCount, hint);
+    }
+}
+
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
@@ -766,31 +771,18 @@ static bool callValue(VM *vm, Value callee, int argCount) {
             }
             case OBJ_CLOSURE: {
                 ObjClosure *closure = AS_CLOSURE(callee);
+                ObjFunction *function = closure->function;
 
-                if (argCount < closure->function->arity && argCount >= closure->function->arity - closure->function->defaults) {
-                    // The parameters left out take their default values.
-                    if (!leaveOut(vm, closure->function->arity - argCount)) {
+                if (argCount != function->arity) {
+                    if (argCount > function->arity || argCount < function->arity - function->defaults) {
+                        functionArityError(vm, function, argCount);
                         return false;
                     }
-                    argCount = closure->function->arity;
-                } else if (argCount != closure->function->arity && closure->function->defaults > 0) {
-                    ObjFunction *function = closure->function;
-                    noxRuntimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", function->arity - function->defaults, function->arity,
-                                 function->identifier->chars, argCount);
-                    return false;
-                } else if (argCount != closure->function->arity) {
-                    // A function of a class called with a dot is one short:
-                    // say what the arrow is for.
-                    ObjFunction *function = closure->function;
-                    ObjString *first = function->arity > 0 ? noxLocalName(&function->chunk, 1, 0) : NULL;
-                    bool selfMissing = argCount == function->arity - 1 && first != NULL && strcmp(first->chars, "self") == 0;
-                    const char *hint = selfMissing ? " ('self' is one of them: '->' passes it)" : "";
-                    if (strcmp(function->identifier->chars, "anonymous") == 0) {
-                        noxRuntimeError(vm, "arity", "Expect %d argument%s but got %d%s", function->arity, function->arity == 1 ? "" : "s", argCount, hint);
-                    } else {
-                        noxRuntimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d%s", function->arity, function->arity == 1 ? "" : "s", function->identifier->chars, argCount, hint);
+                    // The parameters left out take their default values.
+                    if (!leaveOut(vm, function->arity - argCount)) {
+                        return false;
                     }
-                    return false;
+                    argCount = function->arity;
                 }
 
                 if (vm->exec.frameCount == NOX_FRAMES_MAX) {
@@ -808,13 +800,13 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                 }
 
                 // The callee and its arguments are already on the stack.
-                if (!noxEnsureStack(vm, closure->function->maxSlots - (argCount + 1) + NOX_FRAME_SLACK)) {
+                if (!noxEnsureStack(vm, function->maxSlots - (argCount + 1) + NOX_FRAME_SLACK)) {
                     return false;
                 }
 
                 CallFrame *frame = &vm->exec.frames[vm->exec.frameCount++];
                 frame->closure = closure;
-                frame->ip = closure->function->chunk.code.values;
+                frame->ip = function->chunk.code.values;
 
                 frame->slots = vm->exec.stackTop - argCount - 1;
                 frame->module = NULL;
@@ -868,106 +860,25 @@ static void closeUpvalues(VM *vm, Value *last) {
 }
 
 void noxInitVM(VM *vm, const NoxConfig *config) {
-    vm->config = *config;
-
     // Every field the garbage collector looks at must be valid before the
     // first allocation, since any allocation may start a collection.
-    vm->poolBlocks = NULL;
+    vm->config = *config;
     noxFreePools(vm);  // No blocks yet: this only sets the pools up.
-    vm->compiler = NULL;
-    vm->check = NULL;
-    vm->checkFields = NULL;
-    vm->checkFieldCount = 0;
-    vm->checkFieldCapacity = 0;
-    vm->profile = NULL;
-    vm->debugger = NULL;
-    vm->errorOffset = -1;
-    vm->errorLength = 0;
-    vm->objects = NULL;
-    vm->bytesAllocated = 0;
+
     vm->nextGC = NOX_GC_MIN_HEAP;
-    vm->gcState = GC_PAUSE;
-    vm->gcWhite = GC_WHITE0;
-    vm->sweepCursor = NULL;
-    vm->gcDebt = 0;
-    vm->gcWork = 0;
-    vm->gcLive = 0;
     vm->gcPause = NOX_GC_PAUSE;
     vm->gcStepMultiplier = NOX_GC_STEP_MULTIPLIER;
-    vm->gcStopped = false;
-    vm->gcRunning = false;
-    vm->gcVerifying = 0;
-#ifdef NOX_STRESS_GC
-    vm->gcHeapIndex = NULL;
-    vm->gcHeapCount = 0;
-    vm->gcHeapTurn = 0;
-#endif
     vm->gcChunked = true;
-    vm->gcFinishTries = 0;
-    vm->gcCleanFrames = 0;
-    vm->gcFramesMarked = 0;
-    vm->gcSlotsMarked = 0;
-    vm->runBase = 0;
-    vm->returnStop = 0;
-#ifdef NOX_GC_TRACE
-    memset(&vm->gcTrace, 0, sizeof(vm->gcTrace));
-#endif
-    vm->grayStack = NULL;
-    vm->grayCount = 0;
-    vm->grayCapacity = 0;
-    vm->handles = NULL;
 
-    vm->native = NULL;
-    vm->nativeDepth = 0;
-    vm->nativeCallCount = 0;
-    vm->errorState = ERROR_NONE;
-    vm->errorMessage[0] = '\0';
+    vm->errorOffset = -1;
     vm->errorValue = NIL_VAL;
-    vm->errorHasValue = false;
-    vm->errorKind[0] = '\0';
+    vm->lastError = NIL_VAL;
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
         vm->errorRoots[i] = NIL_VAL;
     }
-    vm->fiber = NULL;
-    vm->outerHandlers = 0;
+
     vm->randomState = 0x9e3779b97f4a7c15ULL;
-    vm->lastError = NIL_VAL;
-    vm->reporting = false;
-    vm->report = NULL;
-    vm->uncatchable = false;
-    vm->yieldPending = false;
-    vm->yielding = false;
-    vm->fiberDepth = 0;
-    vm->interrupted = 0;
-    vm->heapExceeded = false;
-    vm->memoryFailed = false;
-    vm->userdataTypes = NULL;
-    vm->userdataTypeCount = 0;
-    vm->userdataTypeCapacity = 0;
-    vm->stepLimit = 0;
-    vm->stepsLeft = 0;
     vm->poll = NOX_POLL_INTERVAL;
-
-    memset(&vm->exec, 0, sizeof(vm->exec));
-    vm->hook = NULL;
-    vm->hookMask = 0;
-    vm->inHook = false;
-    vm->debugMarks = false;
-
-    noxInitTable(&vm->globals);
-    noxInitValueArray(&vm->globalValues);
-    noxInitValueArray(&vm->globalNames);
-    noxInitIntArray(&vm->globalConstants);
-    noxInitByteArray(&vm->globalAssigned);
-    noxInitByteArray(&vm->globalImported);
-    noxInitIntArray(&vm->globalDeclared);
-    vm->compilations = 0;
-    noxInitStringSet(&vm->strings);
-    noxInitTable(&vm->modules);
-    noxInitTable(&vm->classes);
-    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
-        vm->typeMethods[i] = NULL;
-    }
 
     vm->exec = newExecState(vm, NOX_STACK_INITIAL, NOX_FRAMES_INITIAL);
 }
@@ -1000,11 +911,7 @@ void noxFreeVM(VM *vm) {
 
     noxFreeTable(vm, &vm->globals);
     noxFreeValueArray(vm, &vm->globalValues);
-    noxFreeValueArray(vm, &vm->globalNames);
-    noxFreeIntArray(vm, &vm->globalConstants);
-    noxFreeByteArray(vm, &vm->globalAssigned);
-    noxFreeByteArray(vm, &vm->globalImported);
-    noxFreeIntArray(vm, &vm->globalDeclared);
+    FREE_ARRAY(vm, GlobalInfo, vm->globalInfo, vm->globalInfoCapacity);
     noxFreeStringSet(vm, &vm->strings);
     noxFreeTable(vm, &vm->modules);
     noxFreeTable(vm, &vm->classes);
@@ -1291,7 +1198,7 @@ dispatch:
                 uint16_t slot = READ_SHORT();
                 Value value = vm->globalValues.values[slot];
                 if (IS_UNDEFINED(value)) {
-                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", vm->globalInfo[slot].name->chars);
                     goto handleError;
                 }
                 PUSH(value);
@@ -1305,7 +1212,7 @@ dispatch:
             CASE(OP_SET_GLOBAL) {
                 uint16_t slot = READ_SHORT();
                 if (IS_UNDEFINED(vm->globalValues.values[slot])) {
-                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", vm->globalInfo[slot].name->chars);
                     goto handleError;
                 }
                 vm->globalValues.values[slot] = PEEK1();
@@ -2229,7 +2136,7 @@ dispatch:
             CASE(OP_SET_GLOBAL_POP) {
                 uint16_t slot = READ_SHORT();
                 if (IS_UNDEFINED(vm->globalValues.values[slot])) {
-                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", vm->globalInfo[slot].name->chars);
                     goto handleError;
                 }
                 vm->globalValues.values[slot] = PEEK1();

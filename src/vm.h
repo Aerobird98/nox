@@ -106,6 +106,15 @@ typedef struct {
     int frameCount;   // How many frames that stack had then.
 } NativeCall;
 
+// What is known of a global variable beside its value.
+typedef struct {
+    ObjString *name;  // Kept alive by the table of globals.
+    int constant;     // 0, or for a constant the compilation that declared it with `def` or `import`; -1: built in.
+    int declared;     // The compilation that last declared it.
+    bool assigned;    // Some compiled code assigns to it.
+    bool imported;    // An import declared it: another script may import into it again.
+} GlobalInfo;
+
 struct NoxVM {
     NoxConfig config;
 
@@ -131,15 +140,8 @@ struct NoxVM {
     // resolves once; the table maps each name to its slot (a number).
     Table globals;
     ValueArray globalValues;
-    ValueArray globalNames;
-    // What the compiler knows about each global: 0, or for a constant the
-    // number of the compilation that declared it with `def` or `import`;
-    // whether any compiled code assigns to it; whether an import declared
-    // it (another script may import into it again).
-    IntArray globalConstants;
-    ByteArray globalAssigned;
-    ByteArray globalImported;
-    IntArray globalDeclared;  // The compilation that last declared each global.
+    GlobalInfo *globalInfo;  // One for each of globalValues.
+    int globalInfoCapacity;
     char indexMessage[80];  // The last "index out of bounds" message.
     int compilations;  // How many compilations have started.
     StringSet strings;
@@ -279,6 +281,7 @@ struct NoxVM {
     bool debugMarks;           // nox_set_debug: compile OP_HOOK into scripts.
 };
 
+// Sets up [vm], which is all zeros but for its reserve.
 void noxInitVM(VM *vm, const NoxConfig *config);
 void noxFreeVM(VM *vm);
 /* Push and pop a value, e.g. to keep a new object alive across an allocation. */

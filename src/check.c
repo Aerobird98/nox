@@ -13,6 +13,7 @@
 #include <stdlib.h>
 
 #include "compiler.h"
+#include "error.h"
 #include "map.h"
 #include "memory.h"
 #include "object.h"
@@ -549,13 +550,8 @@ static void reportArity(VM *vm, int unit, CheckPlace place, const char *name, in
     if (args < 0 || (args >= min && (max < 0 || args <= max))) {
         return;
     }
-    if (min == max) {
-        report(vm, unit, place, "Expect %d argument%s to '%s' but got %d.", min, min == 1 ? "" : "s", name, args);
-    } else if (max < 0) {
-        report(vm, unit, place, "Expect at least %d argument%s to '%s' but got %d.", min, min == 1 ? "" : "s", name, args);
-    } else {
-        report(vm, unit, place, "Expect %d to %d arguments to '%s' but got %d.", min, max, name, args);
-    }
+    ArityText text;
+    report(vm, unit, place, "Expect %s to '%s' but got %d.", noxArity(&text, min, max), name, args);
 }
 
 static void reportClasses(VM *vm) {
@@ -786,7 +782,7 @@ static bool localAssigned(Check *check, int unit, int offset) {
 // `fun`, and never assigned to. NULL if there is none.
 static FunctionInfo *globalFunction(VM *vm, int slot) {
     Check *check = vm->check;
-    if (vm->globalAssigned.values[slot] || slot >= check->declarationCount || check->declarations[slot] != 1) {
+    if (vm->globalInfo[slot].assigned || slot >= check->declarationCount || check->declarations[slot] != 1) {
         return NULL;
     }
     for (int i = 0; i < check->functionCount; i++) {
@@ -997,7 +993,7 @@ static void reportCalls(VM *vm) {
         int min, max;
         if (call->slot >= 0) {
             function = globalFunction(vm, call->slot);
-            if (function == NULL && vm->globalConstants.values[call->slot] < 0 &&
+            if (function == NULL && vm->globalInfo[call->slot].constant < 0 &&
                 arityOf(vm->globalValues.values[call->slot], &min, &max)) {
                 reportArity(vm, call->unit, call->place, call->name.chars, min, max, call->args);  // Built in.
             }
@@ -1070,7 +1066,7 @@ static void reportProgram(VM *vm) {
         // does when it runs.
         for (int j = 0; j < unit->importCount; j++) {
             int slot = unit->imports[j].global;
-            const char *name = slot >= 0 ? AS_STRING(vm->globalNames.values[slot])->chars : "_";
+            const char *name = slot >= 0 ? vm->globalInfo[slot].name->chars : "_";
             if (name[0] != '_' && !globalUsed(check, slot)) {
                 report(vm, i, unit->imports[j].place, "'%s' is never used.", name);
             }
@@ -1078,8 +1074,8 @@ static void reportProgram(VM *vm) {
 
         for (int j = 0; j < unit->globalCount; j++) {
             int slot = unit->globals[j].slot;
-            if (IS_UNDEFINED(vm->globalValues.values[slot]) && vm->globalDeclared.values[slot] < check->firstCompilation) {
-                report(vm, i, unit->globals[j].place, "Undefined variable '%s'.", AS_STRING(vm->globalNames.values[slot])->chars);
+            if (IS_UNDEFINED(vm->globalValues.values[slot]) && vm->globalInfo[slot].declared < check->firstCompilation) {
+                report(vm, i, unit->globals[j].place, "Undefined variable '%s'.", vm->globalInfo[slot].name->chars);
             }
         }
     }
