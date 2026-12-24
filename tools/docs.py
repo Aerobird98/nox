@@ -94,11 +94,20 @@ def sentences(text):
     return [part for part in cut(plain(text).strip()) if part.strip()]
 
 
+def fenced(bare, number):
+    """What closes the block that the line [bare] opens, or None: a block
+    of code, or the front matter (the fields a page may begin with)."""
+    if number == 1 and bare == "---":
+        return bare
+    opened = re.match(r"^(`{3,}|~{3,})", bare)
+    return opened.group(1) if opened else None
+
+
 def blocks(lines):
     """Cuts a page into what the rules count: ("prose", line, lines) for a
     paragraph or one item of a list, ("row", line, cells) for a row of a
-    table, ("heading", line, text). Code blocks, quotations, comments and
-    the targets of reference links are left out."""
+    table, ("heading", line, text). Code blocks, quotations, comments, the
+    front matter and the targets of reference links are left out."""
     found = []
     fence = None
     comment = False
@@ -119,10 +128,10 @@ def blocks(lines):
         if comment:
             comment = "-->" not in bare
             continue
-        opened = re.match(r"^(`{3,}|~{3,})", bare)
+        opened = fenced(bare, number)
         if opened:
             close()
-            fence = opened.group(1)
+            fence = opened
             continue
         if bare.startswith("<!--"):
             close()
@@ -245,7 +254,7 @@ def reflow(lines):
                 out.append((lead if at == 0 else rest) + sentence.strip())
         del run[:]
 
-    for line in lines:
+    for number, line in enumerate(lines, 1):
         bare = line.strip()
         if fence:
             out.append(line)
@@ -256,12 +265,12 @@ def reflow(lines):
             out.append(line)
             comment = "-->" not in bare
             continue
-        opened = re.match(r"^(`{3,}|~{3,})", bare)
+        opened = fenced(bare, number)
         quoted = bare.lstrip("> ").strip()
         if opened or bare.startswith("<!--"):
             close()
             out.append(line)
-            fence = opened.group(1) if opened else None
+            fence = opened
             comment = not opened and "-->" not in bare
         elif (bare.startswith(">") or not quoted or REFERENCE.match(bare) or re.match(r"^</?\w+[^>]*>$", bare) or HEADING.match(quoted)
               or quoted.startswith("|")):
@@ -306,9 +315,9 @@ def targets(lines):
             if bare.startswith(fence):
                 fence = None
             continue
-        opened = re.match(r"^(`{3,}|~{3,})", bare)
+        opened = fenced(bare, number)
         if opened:
-            fence = opened.group(1)
+            fence = opened
             continue
         line = CODE.sub("", line)
         reference = REFERENCE.match(line)
