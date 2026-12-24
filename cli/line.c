@@ -1146,6 +1146,49 @@ static void insertCharacter(Editor *editor, int key) {
     insertBytes(editor, bytes, length);
 }
 
+// The keys that go a step in the text, or delete up to where the step ends.
+static const struct {
+    int key;
+    size_t (*step)(const Editor *editor, size_t position);
+    bool deletes;
+} stepKeys[] = {
+    {KEY_LEFT, previousChar, false},
+    {KEY_CTRL_B, previousChar, false},
+    {KEY_RIGHT, nextChar, false},
+    {KEY_CTRL_F, nextChar, false},
+    {KEY_WORD_LEFT, previousWord, false},
+    {KEY_WORD_RIGHT, nextWord, false},
+    {KEY_HOME, lineStart, false},
+    {KEY_CTRL_A, lineStart, false},
+    {KEY_END, lineEnd, false},
+    {KEY_CTRL_E, lineEnd, false},
+    {KEY_DELETE, nextChar, true},
+    {KEY_DELETE_WORD, nextWord, true},
+    {KEY_CTRL_W, previousWord, true},
+    {KEY_CTRL_U, lineStart, true},
+    {KEY_CTRL_K, lineEnd, true},
+};
+
+// Does what [key] does in stepKeys; false when it is not there.
+static bool stepKey(Editor *editor, int key) {
+    for (size_t i = 0; i < sizeof(stepKeys) / sizeof(stepKeys[0]); i++) {
+        if (stepKeys[i].key != key) {
+            continue;
+        }
+        size_t from = editor->position;
+        size_t to = stepKeys[i].step(editor, from);
+        if (!stepKeys[i].deletes) {
+            editor->position = to;
+        } else if (to < from) {
+            deleteRange(editor, to, from);
+        } else {
+            deleteRange(editor, from, to);
+        }
+        return true;
+    }
+    return false;
+}
+
 static bool abandoned = false;
 
 bool lineAbandoned(void) {
@@ -1230,7 +1273,7 @@ char *lineRead(const LineConfig *config) {
                 if (editor.length == 0) {
                     done = ended = true;
                 } else {
-                    deleteRange(&editor, editor.position, nextChar(&editor, editor.position));
+                    stepKey(&editor, KEY_DELETE);
                 }
                 break;
 
@@ -1247,44 +1290,6 @@ char *lineRead(const LineConfig *config) {
                 break;
             }
 
-            case KEY_DELETE:
-                deleteRange(&editor, editor.position, nextChar(&editor, editor.position));
-                break;
-            case KEY_DELETE_WORD:
-                deleteRange(&editor, editor.position, nextWord(&editor, editor.position));
-                break;
-            case KEY_CTRL_W:
-                deleteRange(&editor, previousWord(&editor, editor.position), editor.position);
-                break;
-            case KEY_CTRL_U:
-                deleteRange(&editor, lineStart(&editor, editor.position), editor.position);
-                break;
-            case KEY_CTRL_K:
-                deleteRange(&editor, editor.position, lineEnd(&editor, editor.position));
-                break;
-
-            case KEY_LEFT:
-            case KEY_CTRL_B:
-                editor.position = previousChar(&editor, editor.position);
-                break;
-            case KEY_RIGHT:
-            case KEY_CTRL_F:
-                editor.position = nextChar(&editor, editor.position);
-                break;
-            case KEY_WORD_LEFT:
-                editor.position = previousWord(&editor, editor.position);
-                break;
-            case KEY_WORD_RIGHT:
-                editor.position = nextWord(&editor, editor.position);
-                break;
-            case KEY_HOME:
-            case KEY_CTRL_A:
-                editor.position = lineStart(&editor, editor.position);
-                break;
-            case KEY_END:
-            case KEY_CTRL_E:
-                editor.position = lineEnd(&editor, editor.position);
-                break;
             case KEY_UP:
             case KEY_CTRL_P:
                 moveUp(&editor);
@@ -1304,7 +1309,7 @@ char *lineRead(const LineConfig *config) {
             }
 
             default:
-                if (key >= 32 && key < 256) {
+                if (!stepKey(&editor, key) && key >= 32 && key < 256) {
                     insertCharacter(&editor, key);
                 }
                 break;

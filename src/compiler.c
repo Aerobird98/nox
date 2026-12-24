@@ -846,76 +846,35 @@ static void closeScope(Compiler *compiler) {
 
 /* Compiler -> Expressions */
 
-// Consumes a compound assignment operator such as `+=` and returns the opcode
-// of its arithmetic, or -1 (consuming nothing) when the next token is not one.
-static int matchCompoundAssign(Parser *parser) {
-    int op;
-    switch (parser->current.type) {
-        case TOKEN_PLUS_EQUAL:
-            op = OP_ADD;
-            break;
-        case TOKEN_MINUS_EQUAL:
-            op = OP_SUBTRACT;
-            break;
-        case TOKEN_STAR_EQUAL:
-            op = OP_MULTIPLY;
-            break;
-        case TOKEN_SLASH_EQUAL:
-            op = OP_DIVIDE;
-            break;
-        case TOKEN_PERCENT_EQUAL:
-            op = OP_MODULO;
-            break;
-        case TOKEN_BACKSLASH_EQUAL:
-            op = OP_INT_DIVIDE;
-            break;
-        case TOKEN_STAR_STAR_EQUAL:
-            op = OP_POWER;
-            break;
-        case TOKEN_DOT_DOT_EQUAL:
-            op = OP_CONCAT;
-            break;
-        case TOKEN_AMP_EQUAL:
-            op = OP_BIT_AND;
-            break;
-        case TOKEN_PIPE_EQUAL:
-            op = OP_BIT_OR;
-            break;
-        case TOKEN_CARET_EQUAL:
-            op = OP_BIT_XOR;
-            break;
-        case TOKEN_LESS_LESS_EQUAL:
-            op = OP_SHIFT_LEFT;
-            break;
-        case TOKEN_GREATER_GREATER_EQUAL:
-            op = OP_SHIFT_RIGHT;
-            break;
-        default:
-            return -1;
+// The opcode of the arithmetic a compound assignment operator such as `+=`
+// does, or -1 for any other token.
+static int compoundOpOf(TokenType type) {
+    switch (type) {
+        case TOKEN_PLUS_EQUAL: return OP_ADD;
+        case TOKEN_MINUS_EQUAL: return OP_SUBTRACT;
+        case TOKEN_STAR_EQUAL: return OP_MULTIPLY;
+        case TOKEN_SLASH_EQUAL: return OP_DIVIDE;
+        case TOKEN_PERCENT_EQUAL: return OP_MODULO;
+        case TOKEN_BACKSLASH_EQUAL: return OP_INT_DIVIDE;
+        case TOKEN_STAR_STAR_EQUAL: return OP_POWER;
+        case TOKEN_DOT_DOT_EQUAL: return OP_CONCAT;
+        case TOKEN_AMP_EQUAL: return OP_BIT_AND;
+        case TOKEN_PIPE_EQUAL: return OP_BIT_OR;
+        case TOKEN_CARET_EQUAL: return OP_BIT_XOR;
+        case TOKEN_LESS_LESS_EQUAL: return OP_SHIFT_LEFT;
+        case TOKEN_GREATER_GREATER_EQUAL: return OP_SHIFT_RIGHT;
+        default: return -1;
     }
-    advance(parser);
-    return op;
 }
 
-static bool isCompoundAssign(Parser *parser) {
-    switch (parser->current.type) {
-        case TOKEN_PLUS_EQUAL:
-        case TOKEN_MINUS_EQUAL:
-        case TOKEN_STAR_EQUAL:
-        case TOKEN_SLASH_EQUAL:
-        case TOKEN_BACKSLASH_EQUAL:
-        case TOKEN_PERCENT_EQUAL:
-        case TOKEN_STAR_STAR_EQUAL:
-        case TOKEN_DOT_DOT_EQUAL:
-        case TOKEN_AMP_EQUAL:
-        case TOKEN_PIPE_EQUAL:
-        case TOKEN_CARET_EQUAL:
-        case TOKEN_LESS_LESS_EQUAL:
-        case TOKEN_GREATER_GREATER_EQUAL:
-            return true;
-        default:
-            return false;
+// Consumes a compound assignment operator and returns its opcode, or -1
+// (consuming nothing) when the next token is not one.
+static int matchCompoundAssign(Parser *parser) {
+    int op = compoundOpOf(parser->current.type);
+    if (op >= 0) {
+        advance(parser);
     }
+    return op;
 }
 
 static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign);
@@ -1155,8 +1114,65 @@ static void checkSelfUse(Compiler *compiler, int slot) {
     }
 }
 
+// Whether what was just parsed is assigned to, in any way.
+static bool isAssigned(Compiler *compiler) {
+    TokenType next = compiler->parser->current.type;
+    return isStoreTarget(compiler) || next == TOKEN_EQUAL || compoundOpOf(next) >= 0;
+}
+
+// The instructions that read and write a variable, an index or a field.
+typedef struct {
+    OpCode get;
+    OpCode set;
+    OpCode update;    // Writes what a compound assignment has made.
+    int copy;         // Copies what [get] pops, so that [update] has it too; -1 for a variable.
+    int operandSize;  // Bytes after each instruction: 0, 1 or 2.
+    uint16_t operand;
+} Target;
+
+static void emitAccess(Compiler *compiler, OpCode op, const Target *target) {
+    emitOp(compiler, op);
+    if (target->operandSize == 2) {
+        emitShort(compiler, target->operand);
+    } else if (target->operandSize == 1) {
+        emitByte(compiler, (uint8_t)target->operand);
+    }
+}
+
+// Compiles a read of [target], an assignment or a compound assignment,
+// whichever the next token says.
+static void accessTarget(Compiler *compiler, const Target *target, bool canAssign) {
+    int compoundOp;
+    OpCode op = target->set;
+    if (canAssign && isStoreTarget(compiler)) {
+        emitStoredValue(compiler);
+    } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
+        expression(compiler);
+    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
+        // `x op= e` compiles to `x = x op (e)`; what x is reached by is
+        // worked out only once.
+        int operatorLine = compiler->parser->previous.line;
+        if (target->copy >= 0) {
+            emitOp(compiler, (OpCode)target->copy);
+        }
+        emitAccess(compiler, target->get, target);
+        int rightStart = compiler->function->chunk.code.count;
+        expression(compiler);
+        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
+        op = target->update;
+    } else {
+        emitAccess(compiler, target->get, target);
+        return;
+    }
+
+    if (target->copy < 0) {
+        compiler->lastSet = compiler->function->chunk.code.count;
+    }
+    emitAccess(compiler, op, target);
+}
+
 static void variableLiteral(Compiler *compiler, bool canAssign) {
-    uint8_t getOp, setOp;
+    OpCode getOp, setOp;
     bool isGlobal = false;
     bool isConstant;
     Token name = compiler->parser->previous;
@@ -1178,8 +1194,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
     }
 
     // An assignment to a constant is caught here, before anything runs.
-    if (canAssign &&
-        (isStoreTarget(compiler) || check(compiler->parser, TOKEN_EQUAL) || isCompoundAssign(compiler->parser))) {
+    if (canAssign && isAssigned(compiler)) {
         if (isConstant && isGlobal && compiler->vm->globalInfo[arg].constant < 0) {
             syntaxError(compiler->parser, "Cannot assign to '%.*s': it is built in", name.length, name.chars);
         } else if (isConstant) {
@@ -1207,38 +1222,8 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         }
     }
 
-    int compoundOp;
-    if (canAssign && isStoreTarget(compiler)) {
-        emitStoredValue(compiler);
-        compiler->lastSet = compiler->function->chunk.code.count;
-        emitOp(compiler, (OpCode)setOp);
-    } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
-        expression(compiler);
-        compiler->lastSet = compiler->function->chunk.code.count;
-        emitOp(compiler, (OpCode)setOp);
-    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
-        // `x op= e` compiles to `x = x op (e)`; the target is read only once.
-        int operatorLine = compiler->parser->previous.line;
-        emitOp(compiler, (OpCode)getOp);
-        if (isGlobal) {
-            emitShort(compiler, (uint16_t)arg);
-        } else {
-            emitByte(compiler, (uint8_t)arg);
-        }
-        int rightStart = compiler->function->chunk.code.count;
-        expression(compiler);
-        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
-        compiler->lastSet = compiler->function->chunk.code.count;
-        emitOp(compiler, (OpCode)setOp);
-    } else {
-        emitOp(compiler, (OpCode)getOp);
-    }
-
-    if (isGlobal) {
-        emitShort(compiler, (uint16_t)arg);
-    } else {
-        emitByte(compiler, (uint8_t)arg);
-    }
+    Target target = {getOp, setOp, setOp, -1, isGlobal ? 2 : 1, (uint16_t)arg};
+    accessTarget(compiler, &target, canAssign);
 }
 
 static void numberLiteral(Compiler *compiler, bool canAssign) {
@@ -2021,32 +2006,16 @@ static void collection(Compiler *compiler, bool canAssign) {
     consume(parser, TOKEN_RIGHT_BRACKET, isMap ? "Expect ']' after map entries" : "Expect ']' after list items");
 }
 
-// With the container and key on the stack, compiles a read, an assignment or
-// a compound assignment of `container[key]`. [mayBePrivate] says the key
-// could be the name of a private member: code outside the classes then gets
-// the instructions that refuse those.
-static void indexAccess(Compiler *compiler, bool canAssign, bool mayBePrivate) {
-    bool guarded = mayBePrivate && compiler->parser->classDepth == 0;
+// With the container and key on the stack, compiles `container[key]`. The key
+// could be the name of a private member: code outside the classes gets the
+// instructions that refuse those. A compound assignment has read by the time
+// it writes, so its key was looked at already.
+static void indexAccess(Compiler *compiler, bool canAssign) {
+    bool guarded = compiler->parser->classDepth == 0;
     OpCode get = guarded ? OP_GET_GUARDED : OP_GET_INDEX;
     OpCode set = guarded ? OP_SET_GUARDED : OP_SET_INDEX;
-    int compoundOp;
-    if (canAssign && isStoreTarget(compiler)) {
-        emitStoredValue(compiler);
-        emitOp(compiler, set);
-    } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
-        expression(compiler);
-        emitOp(compiler, set);
-    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
-        int operatorLine = compiler->parser->previous.line;
-        emitOp(compiler, OP_DUP2);
-        emitOp(compiler, get);
-        int rightStart = compiler->function->chunk.code.count;
-        expression(compiler);
-        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
-        emitOp(compiler, OP_SET_INDEX);  // The read has looked at the key.
-    } else {
-        emitOp(compiler, get);
-    }
+    Target target = {get, set, OP_SET_INDEX, OP_DUP2, 0, 0};
+    accessTarget(compiler, &target, canAssign);
 }
 
 // `container[key]`, or the slice `container[start:end]` where either bound
@@ -2068,14 +2037,14 @@ static void subscript(Compiler *compiler, bool canAssign) {
         }
         consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after slice");
         emitOp(compiler, OP_SLICE);
-        if (canAssign && (isStoreTarget(compiler) || check(parser, TOKEN_EQUAL) || isCompoundAssign(parser))) {
+        if (canAssign && isAssigned(compiler)) {
             syntaxErrorAtCurrent(parser, "Cannot assign to a slice");
         }
         return;
     }
 
     consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after index");
-    indexAccess(compiler, canAssign, true);
+    indexAccess(compiler, canAssign);
 }
 
 // `map.name` is `map["name"]`.
@@ -2090,11 +2059,10 @@ static void dot(Compiler *compiler, bool canAssign) {
     if (compiler->vm->check != NULL && canAssign && (isStoreTarget(compiler) || check(parser, TOKEN_EQUAL))) {
         noxCheckField(compiler->vm, parser->previous.chars, parser->previous.length);
     }
-    bool isPrivate = parser->previous.chars[0] == '_';
-    if (isPrivate && parser->classDepth == 0) {
+    if (parser->previous.chars[0] == '_' && parser->classDepth == 0) {
         // The general instructions, which can refuse a private name.
         identifierKey(compiler);
-        indexAccess(compiler, canAssign, isPrivate);
+        indexAccess(compiler, canAssign);
         return;
     }
 
@@ -2103,27 +2071,8 @@ static void dot(Compiler *compiler, bool canAssign) {
     uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
     makeConstant(compiler, NIL_VAL);
     makeConstant(compiler, NIL_VAL);
-    int compoundOp;
-    if (canAssign && isStoreTarget(compiler)) {
-        emitStoredValue(compiler);
-        emitOp(compiler, OP_SET_FIELD);
-    } else if (canAssign && match(parser, TOKEN_EQUAL)) {
-        expression(compiler);
-        emitOp(compiler, OP_SET_FIELD);
-    } else if (canAssign && (compoundOp = matchCompoundAssign(parser)) >= 0) {
-        // x.name += value: read the field of a copy of x, then store.
-        int operatorLine = parser->previous.line;
-        emitOp(compiler, OP_DUP);
-        emitOp(compiler, OP_GET_FIELD);
-        emitShort(compiler, name);
-        int rightStart = compiler->function->chunk.code.count;
-        expression(compiler);
-        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
-        emitOp(compiler, OP_SET_FIELD);
-    } else {
-        emitOp(compiler, OP_GET_FIELD);
-    }
-    emitShort(compiler, name);
+    Target target = {OP_GET_FIELD, OP_SET_FIELD, OP_SET_FIELD, OP_DUP, 2, name};
+    accessTarget(compiler, &target, canAssign);
 }
 
 static bool isClassOperator(TokenType type);

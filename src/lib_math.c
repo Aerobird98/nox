@@ -12,20 +12,23 @@
 #include "nox.h"
 #include "vm.h"
 
-static int mathAbs(NoxVM *vm, int argc) {
-    nox_push_number(vm, fabs(nox_check_number(vm, 1)));
-    return 1;
-}
+// A function of one number that gives one.
+#define NUMBER_FUNCTION(name, function) \
+    static int name(NoxVM *vm, int argc) { \
+        nox_push_number(vm, function(nox_check_number(vm, 1))); \
+        return 1; \
+    }
 
-static int mathFloor(NoxVM *vm, int argc) {
-    nox_push_number(vm, floor(nox_check_number(vm, 1)));
-    return 1;
-}
-
-static int mathCeil(NoxVM *vm, int argc) {
-    nox_push_number(vm, ceil(nox_check_number(vm, 1)));
-    return 1;
-}
+NUMBER_FUNCTION(mathAbs, fabs)
+NUMBER_FUNCTION(mathFloor, floor)
+NUMBER_FUNCTION(mathCeil, ceil)
+NUMBER_FUNCTION(mathSqrt, sqrt)
+NUMBER_FUNCTION(mathSin, noxSin)
+NUMBER_FUNCTION(mathCos, noxCos)
+NUMBER_FUNCTION(mathTan, noxTan)
+NUMBER_FUNCTION(mathAsin, noxAsin)
+NUMBER_FUNCTION(mathAcos, noxAcos)
+NUMBER_FUNCTION(mathExp, noxExp)
 
 // Rounds half away from zero.
 static int mathRound(NoxVM *vm, int argc) {
@@ -34,45 +37,10 @@ static int mathRound(NoxVM *vm, int argc) {
     return 1;
 }
 
-static int mathSqrt(NoxVM *vm, int argc) {
-    nox_push_number(vm, sqrt(nox_check_number(vm, 1)));
-    return 1;
-}
-
-static int mathSin(NoxVM *vm, int argc) {
-    nox_push_number(vm, noxSin(nox_check_number(vm, 1)));
-    return 1;
-}
-
-static int mathCos(NoxVM *vm, int argc) {
-    nox_push_number(vm, noxCos(nox_check_number(vm, 1)));
-    return 1;
-}
-
-static int mathTan(NoxVM *vm, int argc) {
-    nox_push_number(vm, noxTan(nox_check_number(vm, 1)));
-    return 1;
-}
-
-static int mathAsin(NoxVM *vm, int argc) {
-    nox_push_number(vm, noxAsin(nox_check_number(vm, 1)));
-    return 1;
-}
-
-static int mathAcos(NoxVM *vm, int argc) {
-    nox_push_number(vm, noxAcos(nox_check_number(vm, 1)));
-    return 1;
-}
-
 // atan(y) or atan(y, x).
 static int mathAtan(NoxVM *vm, int argc) {
     double y = nox_check_number(vm, 1);
     nox_push_number(vm, argc >= 2 ? noxAtan2(y, nox_check_number(vm, 2)) : noxAtan(y));
-    return 1;
-}
-
-static int mathExp(NoxVM *vm, int argc) {
-    nox_push_number(vm, noxExp(nox_check_number(vm, 1)));
     return 1;
 }
 
