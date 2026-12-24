@@ -10,8 +10,8 @@
 
 // Argument [arg] as a value; nil when it was not given.
 static inline Value noxLibArgument(NoxVM *vm, int arg) {
-    Value *slot = vm->stack + vm->apiStart + arg - 1;
-    return arg > 0 && slot < vm->stackTop ? *slot : NIL_VAL;
+    Value *slot = vm->exec.stack + vm->exec.apiStart + arg - 1;
+    return arg > 0 && slot < vm->exec.stackTop ? *slot : NIL_VAL;
 }
 
 static inline void noxLibPushValue(NoxVM *vm, Value value) {

@@ -215,16 +215,16 @@ void nox_set_step_limit(NoxVM *vm, long steps) {
 
 // The slot for an API index, or NULL if there is no value there.
 Value *noxApiSlot(VM *vm, int index) {
-    Value *start = vm->stack + vm->apiStart;
-    NOX_ASSERT(vm->stackTop != NULL && vm->stackTop >= start);
+    Value *start = vm->exec.stack + vm->exec.apiStart;
+    NOX_ASSERT(vm->exec.stackTop != NULL && vm->exec.stackTop >= start);
 
     if (index > 0) {
         Value *slot = start + index - 1;
-        return slot < vm->stackTop ? slot : NULL;
+        return slot < vm->exec.stackTop ? slot : NULL;
     }
 
     if (index < 0) {
-        Value *slot = vm->stackTop + index;
+        Value *slot = vm->exec.stackTop + index;
         return slot >= start ? slot : NULL;
     }
 
@@ -232,7 +232,7 @@ Value *noxApiSlot(VM *vm, int index) {
 }
 
 int nox_get_top(NoxVM *vm) {
-    return (int)(vm->stackTop - (vm->stack + vm->apiStart));
+    return (int)(vm->exec.stackTop - (vm->exec.stack + vm->exec.apiStart));
 }
 
 void nox_set_top(NoxVM *vm, int index) {
@@ -247,11 +247,11 @@ void nox_set_top(NoxVM *vm, int index) {
     }
 
     while (top < newTop) {
-        *vm->stackTop++ = NIL_VAL;
+        *vm->exec.stackTop++ = NIL_VAL;
         top++;
     }
 
-    vm->stackTop = vm->stack + vm->apiStart + newTop;
+    vm->exec.stackTop = vm->exec.stack + vm->exec.apiStart + newTop;
 }
 
 void nox_pop(NoxVM *vm, int count) {
@@ -313,11 +313,11 @@ void nox_push_cclosure(NoxVM *vm, NoxCFunction function, const char *name, int c
     ObjNative *native = noxNewNative(vm, function, identifier, count);
     for (int i = 0; i < count; i++) {
         // They leave the stack, so the collector must hear of them here.
-        noxBarrier(vm, vm->stackTop[-1 - count + i]);
-        native->upvalues[i] = vm->stackTop[-1 - count + i];
+        noxBarrier(vm, vm->exec.stackTop[-1 - count + i]);
+        native->upvalues[i] = vm->exec.stackTop[-1 - count + i];
     }
-    vm->stackTop -= count;
-    vm->stackTop[-1] = OBJ_VAL(native);
+    vm->exec.stackTop -= count;
+    vm->exec.stackTop[-1] = OBJ_VAL(native);
 }
 
 void nox_push_upvalue(NoxVM *vm, int index) {
@@ -332,10 +332,10 @@ bool nox_set_upvalue(NoxVM *vm, int index) {
     ObjNative *native = vm->native;
     bool ok = native != NULL && index >= 1 && index <= native->upvalueCount;
     if (ok) {
-        noxBarrier(vm, vm->stackTop[-1]);
-        native->upvalues[index - 1] = vm->stackTop[-1];
+        noxBarrier(vm, vm->exec.stackTop[-1]);
+        native->upvalues[index - 1] = vm->exec.stackTop[-1];
     }
-    vm->stackTop--;
+    vm->exec.stackTop--;
     return ok;
 }
 
@@ -353,11 +353,11 @@ bool nox_set_userdata_fields(NoxVM *vm, const char *tag) {
     if (nox_get_top(vm) < 1) {
         return false;
     }
-    bool ok = tag != NULL && IS_MAP(vm->stackTop[-1]);
+    bool ok = tag != NULL && IS_MAP(vm->exec.stackTop[-1]);
     if (ok) {
-        noxSetUserdataFields(vm, tag, AS_MAP(vm->stackTop[-1]));
+        noxSetUserdataFields(vm, tag, AS_MAP(vm->exec.stackTop[-1]));
     }
-    vm->stackTop--;
+    vm->exec.stackTop--;
     return ok;
 }
 
@@ -592,8 +592,8 @@ bool nox_get_index(NoxVM *vm, int index) {
 
     Value result;
     // The key stays on the stack while a string index allocates.
-    const char *error = noxGetIndex(vm, container, vm->stackTop[-1], &result);
-    vm->stackTop[-1] = error == NULL ? result : NIL_VAL;
+    const char *error = noxGetIndex(vm, container, vm->exec.stackTop[-1], &result);
+    vm->exec.stackTop[-1] = error == NULL ? result : NIL_VAL;
     return error == NULL;
 }
 
@@ -605,8 +605,8 @@ bool nox_set_index(NoxVM *vm, int index) {
     }
 
     // Key and value stay on the stack while the container grows.
-    const char *error = noxSetIndex(vm, container, vm->stackTop[-2], vm->stackTop[-1]);
-    vm->stackTop -= 2;
+    const char *error = noxSetIndex(vm, container, vm->exec.stackTop[-2], vm->exec.stackTop[-1]);
+    vm->exec.stackTop -= 2;
     return error == NULL;
 }
 
@@ -616,8 +616,8 @@ NoxType nox_get_field(NoxVM *vm, int index, const char *name) {
 
     nox_push_string(vm, name);
     Value result;
-    const char *error = noxGetIndex(vm, container, vm->stackTop[-1], &result);
-    vm->stackTop[-1] = error == NULL ? result : NIL_VAL;
+    const char *error = noxGetIndex(vm, container, vm->exec.stackTop[-1], &result);
+    vm->exec.stackTop[-1] = error == NULL ? result : NIL_VAL;
     return nox_type(vm, -1);
 }
 
@@ -626,10 +626,10 @@ bool nox_set_parent(NoxVM *vm, int index) {
     if (nox_get_top(vm) < 1) {
         return false;
     }
-    Value parent = vm->stackTop[-1];
+    Value parent = vm->exec.stackTop[-1];
     bool ok = slot != NULL && IS_MAP(*slot) && AS_MAP(*slot)->kind == MAP_PLAIN && (IS_NIL(parent) || IS_MAP(parent)) &&
               noxMapSetParent(vm, AS_MAP(*slot), IS_NIL(parent) ? NULL : AS_MAP(parent));
-    vm->stackTop--;
+    vm->exec.stackTop--;
     return ok;
 }
 
@@ -648,8 +648,8 @@ bool nox_set_field(NoxVM *vm, int index, const char *name) {
     }
 
     nox_push_string(vm, name);
-    const char *error = noxSetIndex(vm, container, vm->stackTop[-1], vm->stackTop[-2]);
-    vm->stackTop -= 2;
+    const char *error = noxSetIndex(vm, container, vm->exec.stackTop[-1], vm->exec.stackTop[-2]);
+    vm->exec.stackTop -= 2;
     return error == NULL;
 }
 
@@ -659,7 +659,7 @@ bool nox_insert(NoxVM *vm, int index, int position) {
         return false;
     }
     if (slot == NULL || !IS_LIST(*slot)) {
-        vm->stackTop--;
+        vm->exec.stackTop--;
         return false;
     }
 
@@ -669,16 +669,16 @@ bool nox_insert(NoxVM *vm, int index, int position) {
         position += count;
     }
     if (position < 0 || position > count) {
-        vm->stackTop--;
+        vm->exec.stackTop--;
         return false;
     }
     if (count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
         nox_error_kind(vm, "memory", "Out of memory");
-        vm->stackTop--;
+        vm->exec.stackTop--;
         return false;
     }
-    noxListInsert(vm, list, position, vm->stackTop[-1]);
-    vm->stackTop--;
+    noxListInsert(vm, list, position, vm->exec.stackTop[-1]);
+    vm->exec.stackTop--;
     return true;
 }
 
@@ -705,7 +705,7 @@ bool nox_append(NoxVM *vm, int index) {
         return false;
     }
     if (slot == NULL || !IS_LIST(*slot)) {
-        vm->stackTop--;  // Popped all the same, as nox_insert does.
+        vm->exec.stackTop--;  // Popped all the same, as nox_insert does.
         return false;
     }
 
@@ -713,11 +713,11 @@ bool nox_append(NoxVM *vm, int index) {
     if (list->items.count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
         // No room to grow: an error for the script, if one is running.
         nox_error_kind(vm, "memory", "Out of memory");
-        vm->stackTop--;
+        vm->exec.stackTop--;
         return false;
     }
-    noxWriteValueArray(vm, &list->items, vm->stackTop[-1]);
-    vm->stackTop--;
+    noxWriteValueArray(vm, &list->items, vm->exec.stackTop[-1]);
+    vm->exec.stackTop--;
     return true;
 }
 
@@ -728,8 +728,8 @@ bool nox_next(NoxVM *vm, int index) {
         return false;
     }
 
-    Value key = vm->stackTop[-1];
-    vm->stackTop--;
+    Value key = vm->exec.stackTop[-1];
+    vm->exec.stackTop--;
 
     if (IS_LIST(container)) {
         ObjList *list = AS_LIST(container);
@@ -802,7 +802,7 @@ int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...) {
 }
 
 int nox_raise_kind(NoxVM *vm, const char *kind) {
-    Value value = nox_get_top(vm) > 0 ? vm->stackTop[-1] : NIL_VAL;
+    Value value = nox_get_top(vm) > 0 ? vm->exec.stackTop[-1] : NIL_VAL;
     if (vm->errorState == ERROR_NONE) {
         vm->errorValue = value;
         vm->errorHasValue = true;
@@ -810,7 +810,7 @@ int nox_raise_kind(NoxVM *vm, const char *kind) {
         vm->errorState = ERROR_PENDING;
     }
     if (nox_get_top(vm) > 0) {
-        vm->stackTop--;
+        vm->exec.stackTop--;
     }
     return 0;
 }
@@ -946,8 +946,8 @@ void nox_set_global(NoxVM *vm, const char *name) {
 
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     int slot = noxGlobalSlot(vm, identifier);
-    vm->globalValues.values[slot] = vm->stackTop[-1];
-    vm->stackTop--;
+    vm->globalValues.values[slot] = vm->exec.stackTop[-1];
+    vm->exec.stackTop--;
 }
 
 void nox_set_constant(NoxVM *vm, const char *name) {
@@ -971,21 +971,21 @@ void nox_register_module(NoxVM *vm, const char *name) {
 
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
-    noxTableSet(vm, &vm->modules, identifier, vm->stackTop[-2]);
+    noxTableSet(vm, &vm->modules, identifier, vm->exec.stackTop[-2]);
     // What every script shares, no script may change: from here on the
     // map is closed, to scripts and to the host alike.
-    if (IS_MAP(vm->stackTop[-2]) && AS_MAP(vm->stackTop[-2])->kind == MAP_PLAIN) {
-        AS_MAP(vm->stackTop[-2])->kind = MAP_MODULE;
+    if (IS_MAP(vm->exec.stackTop[-2]) && AS_MAP(vm->exec.stackTop[-2])->kind == MAP_PLAIN) {
+        AS_MAP(vm->exec.stackTop[-2])->kind = MAP_MODULE;
     }
 
     // Four modules also hold the methods of the built-in types.
     static const char *const typeModules[] = {"string", "list", "map", "math"};
     for (int i = 0; i < (int)(sizeof(typeModules) / sizeof(typeModules[0])); i++) {
         if (strcmp(name, typeModules[i]) == 0) {
-            vm->typeMethods[i] = IS_MAP(vm->stackTop[-2]) ? AS_MAP(vm->stackTop[-2]) : NULL;
+            vm->typeMethods[i] = IS_MAP(vm->exec.stackTop[-2]) ? AS_MAP(vm->exec.stackTop[-2]) : NULL;
         }
     }
-    vm->stackTop -= 2;
+    vm->exec.stackTop -= 2;
 }
 
 void nox_new_library(NoxVM *vm, const char *name, const NoxFunction *functions) {

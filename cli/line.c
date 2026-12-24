@@ -140,30 +140,20 @@ static int readByte(void) {
             return -1;
         }
 
-        unsigned long code = unit;
+        // A character past U+FFFF comes as two units.
+        WCHAR units[2] = {unit, 0};
+        int unitCount = 1;
         if (unit >= 0xD800 && unit <= 0xDBFF) {
-            WCHAR low;
-            if (!ReadConsoleW(consoleInput, &low, 1, &count, NULL) || count == 0) {
+            if (!ReadConsoleW(consoleInput, &units[1], 1, &count, NULL) || count == 0) {
                 return -1;
             }
-            code = 0x10000 + (((unsigned long)unit - 0xD800) << 10) + ((unsigned long)low - 0xDC00);
+            unitCount = 2;
         }
 
         // Stored last byte first, to be handed out from the end.
-        if (code < 0x80) {
-            pendingBytes[pendingCount++] = (unsigned char)code;
-        } else if (code < 0x800) {
-            pendingBytes[pendingCount++] = (unsigned char)(0x80 | (code & 0x3F));
-            pendingBytes[pendingCount++] = (unsigned char)(0xC0 | (code >> 6));
-        } else if (code < 0x10000) {
-            pendingBytes[pendingCount++] = (unsigned char)(0x80 | (code & 0x3F));
-            pendingBytes[pendingCount++] = (unsigned char)(0x80 | ((code >> 6) & 0x3F));
-            pendingBytes[pendingCount++] = (unsigned char)(0xE0 | (code >> 12));
-        } else {
-            pendingBytes[pendingCount++] = (unsigned char)(0x80 | (code & 0x3F));
-            pendingBytes[pendingCount++] = (unsigned char)(0x80 | ((code >> 6) & 0x3F));
-            pendingBytes[pendingCount++] = (unsigned char)(0x80 | ((code >> 12) & 0x3F));
-            pendingBytes[pendingCount++] = (unsigned char)(0xF0 | (code >> 18));
+        char bytes[4];
+        for (int i = WideCharToMultiByte(CP_UTF8, 0, units, unitCount, bytes, 4, NULL, NULL); i > 0; i--) {
+            pendingBytes[pendingCount++] = (unsigned char)bytes[i - 1];
         }
     }
     return pendingBytes[--pendingCount];

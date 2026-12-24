@@ -76,7 +76,7 @@ static void say(NoxVM *vm, const char *format, ...) {
 // fibers waiting for it, so that `next` over a call that resumes a fiber
 // does not stop in it.
 static int depthOf(NoxVM *vm) {
-    int depth = vm->frameCount;
+    int depth = vm->exec.frameCount;
     for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
         depth += fiber->caller != NULL ? fiber->caller->state.frameCount : vm->mainState.frameCount;
     }
@@ -198,8 +198,8 @@ static bool watchFail(Watch *watch, const char *format, const Token *token) {
 // The two values on top become the one on top. The API has no way to drop
 // a value below another, so the stack of the VM is used here (and for ==).
 static void watchCollapse(NoxVM *vm) {
-    vm->stackTop[-2] = vm->stackTop[-1];
-    vm->stackTop--;
+    vm->exec.stackTop[-2] = vm->exec.stackTop[-1];
+    vm->exec.stackTop--;
 }
 
 // Pushes the variable [name] of frame [level]: a local, else a global.
@@ -356,7 +356,7 @@ static WatchLevel levelOf(TokenType type, bool *found) {
 static bool watchApply(Watch *watch, const Token *op) {
     NoxVM *vm = watch->vm;
     if (op->type == TOKEN_EQUAL_EQUAL || op->type == TOKEN_BANG_EQUAL) {
-        bool equal = noxValuesEqual(vm->stackTop[-2], vm->stackTop[-1]);
+        bool equal = noxValuesEqual(vm->exec.stackTop[-2], vm->exec.stackTop[-1]);
         nox_pop(vm, 2);
         nox_push_bool(vm, equal == (op->type == TOKEN_EQUAL_EQUAL));
         return true;

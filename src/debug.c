@@ -127,7 +127,7 @@ void noxListChunk(VM *vm, Chunk *chunk, char *buffer, size_t size) {
 }
 
 void noxPrintStack(VM *vm) {
-    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+    for (Value *slot = vm->exec.stack; slot < vm->exec.stackTop; slot++) {
         printf("[ %s ]", noxCString(vm, noxStringifyValue(vm, *slot)));
     }
     printf("\n");

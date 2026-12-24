@@ -152,7 +152,7 @@ static const char *list(const char *source, const char *name, bool operands) {
 
     snprintf(listed, sizeof(listed), "error");
     if (nox_load(vm, "unit", source) == NOX_OK) {
-        ObjFunction *function = findFunction(AS_CLOSURE(vm->stackTop[-1])->function, name);
+        ObjFunction *function = findFunction(AS_CLOSURE(vm->exec.stackTop[-1])->function, name);
         if (function != NULL) {
             noxListChunk(vm, &function->chunk, raw, sizeof(raw));
             tidyListing(raw, operands, listed, sizeof(listed));
@@ -1066,7 +1066,7 @@ static void testValues(void) {
         memcpy(&odd, &payloads[i], sizeof(odd));
         nox_push_number(vm, odd);
         CHECK(nox_type(vm, -1) == NOX_TYPE_NUMBER);
-        CHECK(IS_NUMBER(vm->stackTop[-1]) && !IS_OBJ(vm->stackTop[-1]) && !IS_NIL(vm->stackTop[-1]));
+        CHECK(IS_NUMBER(vm->exec.stackTop[-1]) && !IS_OBJ(vm->exec.stackTop[-1]) && !IS_NIL(vm->exec.stackTop[-1]));
         nox_pop(vm, 1);
     }
 
@@ -1134,7 +1134,7 @@ static void testStrings(void) {
     // What a program computes is not interned: another object each time,
     // equal by content, that leads to the interned one when asked.
     ObjString *made = noxNewString(vm, "hello", 5);
-    *vm->stackTop++ = OBJ_VAL(made);
+    *vm->exec.stackTop++ = OBJ_VAL(made);
     CHECK(made != a && !made->interned && a->interned);
     CHECK(noxStringsEqual(made, a) && noxStringsEqual(a, made) && noxValuesEqual(OBJ_VAL(made), OBJ_VAL(a)));
     CHECK(!noxStringsEqual(made, str(vm, "hellp")) && !noxStringsEqual(made, str(vm, "hell")));
@@ -1142,18 +1142,18 @@ static void testStrings(void) {
     CHECK(noxInternString(vm, made) == a && !made->interned);
     ObjString *joined = noxConcatStrings(vm, str(vm, "hel"), str(vm, "lo"));
     CHECK(joined != a && noxStringsEqual(joined, a));
-    vm->stackTop--;
+    vm->exec.stackTop--;
     // A short concatenation looks for the interned string first: the keys
     // a program builds over and over are not allocated each time.
     CHECK(noxConcatShort(vm, OBJ_VAL(str(vm, "hel")), OBJ_VAL(str(vm, "lo"))) == a);
     CHECK(noxConcatShort(vm, OBJ_VAL(str(vm, "k")), NUMBER_VAL(12)) != noxConcatShort(vm, OBJ_VAL(str(vm, "k")), NUMBER_VAL(12)));
     // With no interned equal, the string itself is interned, where it is.
     ObjString *fresh = noxNewString(vm, "not seen before", 15);
-    *vm->stackTop++ = OBJ_VAL(fresh);
+    *vm->exec.stackTop++ = OBJ_VAL(fresh);
     CHECK(noxStringSetFind(&vm->strings, "not seen before", 15, noxHashChars("not seen before", 15)) == NULL);
     CHECK(noxInternString(vm, fresh) == fresh && fresh->interned);
     CHECK(str(vm, "not seen before") == fresh);
-    vm->stackTop--;
+    vm->exec.stackTop--;
 
     // The longest one that still is, and the shortest that is not.
     char text[NOX_SHORT_STRING + 2];
@@ -1739,7 +1739,7 @@ static bool isAlive(NoxVM *vm, void *object) {
 }
 
 static void push(NoxVM *vm, Value value) {
-    *vm->stackTop++ = value;
+    *vm->exec.stackTop++ = value;
 }
 
 static int finalized = 0;
@@ -1850,14 +1850,14 @@ static void testCollector(void) {
     CHECK(strcmp(function->identifier->chars, "kept") == 0);
 
     // Once the stack lets go, all of it is freed.
-    vm->stackTop--;
+    vm->exec.stackTop--;
     noxCollectGarbage(vm);
     CHECK(!isAlive(vm, list) && !isAlive(vm, map) && !isAlive(vm, held) && !isAlive(vm, closure));
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
 
     // A global keeps its value until it gets another.
     nox_new_list(vm);
-    void *global = AS_OBJ(vm->stackTop[-1]);
+    void *global = AS_OBJ(vm->exec.stackTop[-1]);
     nox_set_global(vm, "kept");
     noxCollectGarbage(vm);
     CHECK(isAlive(vm, global));
@@ -1919,7 +1919,7 @@ static void testCollector(void) {
         sound = object->mark == vm->gcWhite && sound;
     }
     CHECK(sound);
-    vm->stackTop -= 2;
+    vm->exec.stackTop -= 2;
     noxCollectGarbage(vm);
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
 
@@ -1933,7 +1933,7 @@ static void testCollector(void) {
     }
     noxCollectGarbage(vm);
     CHECK(isAlive(vm, list));
-    vm->stackTop--;
+    vm->exec.stackTop--;
     noxCollectGarbage(vm);
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
 
@@ -1972,8 +1972,8 @@ static void captureWrite(NoxVM *vm, const char *text) {
 
 // Whether the VM is as a finished run must leave it.
 static bool atRest(NoxVM *vm) {
-    return vm->stackTop == vm->stack + vm->apiStart && vm->frameCount == 0 && vm->handlerCount == 0 &&
-           vm->upvalues == NULL && vm->fiber == NULL && vm->nativeDepth == 0 && vm->nativeCallCount == 0 &&
+    return vm->exec.stackTop == vm->exec.stack + vm->exec.apiStart && vm->exec.frameCount == 0 && vm->exec.handlerCount == 0 &&
+           vm->exec.upvalues == NULL && vm->fiber == NULL && vm->nativeDepth == 0 && vm->nativeCallCount == 0 &&
            vm->compiler == NULL;
 }
 
@@ -1995,7 +1995,7 @@ static void testStackCheck(void) {
     char why[160];
     NoxVM *vm = openVM();
     CHECK(nox_load(vm, "check", source) == NOX_OK);
-    ObjFunction *function = AS_CLOSURE(vm->stackTop[-1])->function;
+    ObjFunction *function = AS_CLOSURE(vm->exec.stackTop[-1])->function;
     Chunk *chunk = &function->chunk;
     CHECK(noxVerifyStack(function, why, sizeof(why)));
 
@@ -2271,7 +2271,7 @@ static void testScripts(int count, char **paths) {
         NoxVM *vm = openVM();
         if (nox_load(vm, paths[i], source) == NOX_OK) {
             checks++;
-            if (!checkFunction(vm, paths[i], AS_CLOSURE(vm->stackTop[-1])->function)) {
+            if (!checkFunction(vm, paths[i], AS_CLOSURE(vm->exec.stackTop[-1])->function)) {
                 failures++;
             }
         }

@@ -47,8 +47,8 @@ typedef struct {
     uint8_t *ip;     // The start of the else block.
 } TryHandler;
 
-// Everything a running thread of execution owns. The VM's own fields hold
-// the running one's; a fiber that is not running keeps its state here.
+// Everything a thread of execution owns. The VM has the running one's
+// (exec); a fiber that is not running keeps its own.
 typedef struct {
     CallFrame *frames;
     int frameCount;
@@ -56,11 +56,11 @@ typedef struct {
     Value *stack;
     Value *stackTop;
     int stackCapacity;
-    ObjUpvalue *upvalues;
-    TryHandler *handlers;
+    ObjUpvalue *upvalues;  // The open ones, which are on the stack.
+    TryHandler *handlers;  // Active try blocks, innermost last.
     int handlerCount;
     int handlerCapacity;
-    int apiStart;
+    int apiStart;  // The C API's window of the stack starts at this slot.
 } ExecState;
 
 typedef enum {
@@ -124,13 +124,8 @@ struct NoxVM {
     // reason.
     struct sDebugger *debugger;
 
-    CallFrame *frames;
-    int frameCount;
-    int frameCapacity;
-
-    Value *stack;
-    Value *stackTop;
-    int stackCapacity;
+    // What is running: the main thread of the script, or a fiber.
+    ExecState exec;
 
     // Globals live in an array, indexed by slot numbers that the compiler
     // resolves once; the table maps each name to its slot (a number).
@@ -203,10 +198,6 @@ struct NoxVM {
     int grayCount;
     int grayCapacity;
 
-    ObjUpvalue *upvalues;  // The list of open-upvalues (on stack).
-
-    // The C API's window of the stack starts at this slot.
-    int apiStart;
     // The native function running right now, for error messages.
     ObjNative *native;
     int nativeDepth;
@@ -229,11 +220,6 @@ struct NoxVM {
     // reported is (nox_error_span): a byte offset, or -1, and a length.
     int errorOffset;
     int errorLength;
-
-    // Active try blocks, innermost last.
-    TryHandler *handlers;
-    int handlerCount;
-    int handlerCapacity;
 
     // The running fiber (NULL: the main one), the main one's state while a
     // fiber runs, and how many try blocks the fibers waiting below have.
@@ -343,12 +329,19 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
    what they return. */
 void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields);
 void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set);
+// What the host said about the userdata type [tag]; NULL if nothing.
+UserdataType *noxFindUserdataType(VM *vm, const char *tag);
 // The fields shared by the userdata type [tag]; NULL if none.
 ObjMap *noxUserdataFields(VM *vm, const char *tag);
 
 extern const char noxOutOfMemory[];
 #define ERROR_KIND(error, kind) ((error) == noxOutOfMemory ? "memory" : (kind))
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
+
+/* Runs [look] on an empty stack window above everything the script has, as a
+   hook, and tells the hook of nox_set_hook of [event]. */
+void noxWithWindow(VM *vm, void (*look)(VM *vm, void *data), void *data);
+void noxRunHook(VM *vm, int event);
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);
 NoxResult noxLoad(VM *vm, const char *identifier, const char *source);

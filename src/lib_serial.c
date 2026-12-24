@@ -50,9 +50,9 @@ static bool pushTagged(NoxVM *vm, const char *key, ObjString *text) {
     if (!noxMapRoom(vm, map)) {
         return nox_error_kind(vm, "memory", "Out of memory"), false;
     }
-    noxMapSet(vm, map, vm->stackTop[-2], vm->stackTop[-3]);
-    vm->stackTop[-3] = vm->stackTop[-1];
-    vm->stackTop -= 2;
+    noxMapSet(vm, map, vm->exec.stackTop[-2], vm->exec.stackTop[-3]);
+    vm->exec.stackTop[-3] = vm->exec.stackTop[-1];
+    vm->exec.stackTop -= 2;
     return true;
 }
 
@@ -155,7 +155,7 @@ static bool appendEncoded(NoxVM *vm, Value value) {
     if (!pushEncoded(vm, value)) {
         return false;
     }
-    bool ok = serialAppend(vm, AS_LIST(vm->stackTop[-2]), vm->stackTop[-1]);
+    bool ok = serialAppend(vm, AS_LIST(vm->exec.stackTop[-2]), vm->exec.stackTop[-1]);
     noxPop(vm);
     return ok;
 }
@@ -169,8 +169,8 @@ static bool encodeNode(NoxVM *vm, Value original, int id) {
         if (IS_NIL(save)) {
             return serialError(vm, "A userdata '%s' has no save function", tag == NULL ? "?" : tag);
         }
-        if (!serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(serialString(vm, "userdata"))) ||
-            !serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(serialString(vm, tag)))) {
+        if (!serialAppend(vm, AS_LIST(vm->exec.stackTop[-1]), OBJ_VAL(serialString(vm, "userdata"))) ||
+            !serialAppend(vm, AS_LIST(vm->exec.stackTop[-1]), OBJ_VAL(serialString(vm, tag)))) {
             return false;
         }
         noxPush(vm, save);
@@ -178,13 +178,13 @@ static bool encodeNode(NoxVM *vm, Value original, int id) {
         if (nox_call(vm, 1) != NOX_OK) {
             return false;
         }
-        bool ok = serialAppend(vm, AS_LIST(vm->stackTop[-2]), vm->stackTop[-1]);
+        bool ok = serialAppend(vm, AS_LIST(vm->exec.stackTop[-2]), vm->exec.stackTop[-1]);
         noxPop(vm);
         if (!ok) {
             return false;
         }
     } else if (IS_LIST(original)) {
-        if (!serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(serialString(vm, "list")))) {
+        if (!serialAppend(vm, AS_LIST(vm->exec.stackTop[-1]), OBJ_VAL(serialString(vm, "list")))) {
             return false;
         }
         // The list may grow while it is written, if a save function adds
@@ -197,10 +197,10 @@ static bool encodeNode(NoxVM *vm, Value original, int id) {
     } else {
         ObjMap *map = AS_MAP(original);
         bool object = map->kind == MAP_OBJECT;
-        if (!serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(serialString(vm, object ? "object" : "map")))) {
+        if (!serialAppend(vm, AS_LIST(vm->exec.stackTop[-1]), OBJ_VAL(serialString(vm, object ? "object" : "map")))) {
             return false;
         }
-        if (object && !serialAppend(vm, AS_LIST(vm->stackTop[-1]), OBJ_VAL(((ObjClass *)map->parent)->path))) {
+        if (object && !serialAppend(vm, AS_LIST(vm->exec.stackTop[-1]), OBJ_VAL(((ObjClass *)map->parent)->path))) {
             return false;
         }
         int position = 0;
@@ -212,8 +212,8 @@ static bool encodeNode(NoxVM *vm, Value original, int id) {
         }
     }
     ObjList *nodes = AS_LIST(noxLibArgument(vm, SERIAL_NODES));
-    noxBarrier(vm, vm->stackTop[-1]);
-    nodes->items.values[id] = vm->stackTop[-1];
+    noxBarrier(vm, vm->exec.stackTop[-1]);
+    nodes->items.values[id] = vm->exec.stackTop[-1];
     noxPop(vm);
     return true;
 }
@@ -235,7 +235,7 @@ static bool pushNames(NoxVM *vm) {
         if (!IS_STRING(key)) {
             return serialError(vm, "%s must be named by strings", "Known values");
         }
-        ObjMap *names = AS_MAP(vm->stackTop[-1]);
+        ObjMap *names = AS_MAP(vm->exec.stackTop[-1]);
         if (IS_OBJ(value) && !IS_STRING(value)) {
             if (names->entryCount == names->entryCapacity && !noxMapRoom(vm, names)) {
                 return nox_error_kind(vm, "memory", "Out of memory"), false;
@@ -498,7 +498,7 @@ static int serialDecode(NoxVM *vm, int argc) {
         if (!makeNode(vm, AS_LIST(node))) {
             return 0;
         }
-        bool ok = serialAppend(vm, AS_LIST(noxLibArgument(vm, SERIAL_MADE)), vm->stackTop[-1]);
+        bool ok = serialAppend(vm, AS_LIST(noxLibArgument(vm, SERIAL_MADE)), vm->exec.stackTop[-1]);
         noxPop(vm);
         if (!ok) {
             return 0;

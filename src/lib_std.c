@@ -162,8 +162,8 @@ void nox_open_core(NoxVM *vm) {
         nox_set_arity(vm, -1, f->min, f->max);
         nox_set_field(vm, -2, f->name);
     }
-    AS_MAP(vm->stackTop[-1])->kind = MAP_MODULE;
-    vm->typeMethods[METHODS_FIBER] = AS_MAP(vm->stackTop[-1]);
+    AS_MAP(vm->exec.stackTop[-1])->kind = MAP_MODULE;
+    vm->typeMethods[METHODS_FIBER] = AS_MAP(vm->exec.stackTop[-1]);
     nox_pop(vm, 1);
 }
 

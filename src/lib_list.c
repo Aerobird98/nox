@@ -41,23 +41,27 @@ static int listPop(NoxVM *vm, int argc) {
     return 1;
 }
 
+// The place that the argument at [index] names in a list whose places go up
+// to [last], counted from the end when it is below zero; -1 with an error
+// raised for any other.
+static int checkPlace(NoxVM *vm, int index, const ObjList *list, int last) {
+    int given;
+    if (!noxLibCheckInteger(vm, index, &given)) {
+        return -1;
+    }
+    int position = given < 0 ? given + list->items.count : given;
+    if (position < 0 || position > last) {
+        nox_error_kind(vm, "index", "List index %d out of bounds (length %d)", given, list->items.count);
+        return -1;
+    }
+    return position;
+}
+
 // insert(list, position, value): inserts before position (#list appends).
 static int listInsert(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
-    int position;
-    if (list == NULL || !noxLibCheckInteger(vm, 2, &position)) {
-        return 0;
-    }
-    int count = list->items.count;
-    int given = position;
-    if (position < 0) {
-        position += count;
-    }
-    if (position < 0 || position > count) {
-        return nox_error_kind(vm, "index", "List index %d out of bounds (length %d)", given, count);
-    }
-
-    if (!noxLibListRoom(vm, list, 1)) {
+    int position = list != NULL ? checkPlace(vm, 2, list, list->items.count) : -1;
+    if (position < 0 || !noxLibListRoom(vm, list, 1)) {
         return 0;
     }
     noxListInsert(vm, list, position, noxLibArgument(vm, 3));
@@ -68,19 +72,10 @@ static int listInsert(NoxVM *vm, int argc) {
 // remove(list, position): removes and returns the item at position.
 static int listRemove(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
-    int position;
-    if (list == NULL || !noxLibCheckInteger(vm, 2, &position)) {
+    int position = list != NULL ? checkPlace(vm, 2, list, list->items.count - 1) : -1;
+    if (position < 0) {
         return 0;
     }
-    int count = list->items.count;
-    int given = position;
-    if (position < 0) {
-        position += count;
-    }
-    if (position < 0 || position >= count) {
-        return nox_error_kind(vm, "index", "List index %d out of bounds (length %d)", given, count);
-    }
-
     noxLibPushValue(vm, list->items.values[position]);
     noxListRemove(list, position);
     return 1;
@@ -140,7 +135,7 @@ static int listCopy(NoxVM *vm, int argc) {
         return 0;
     }
     nox_new_list(vm);
-    ObjList *result = AS_LIST(vm->stackTop[-1]);
+    ObjList *result = AS_LIST(vm->exec.stackTop[-1]);
     if (!noxLibListRoom(vm, result, list->items.count)) {
         return 0;
     }
@@ -232,9 +227,9 @@ static int listSort(NoxVM *vm, int argc) {
     // sort; the result replaces the list's items at the end.
     int count = list->items.count;
     nox_new_list(vm);
-    ObjList *items = AS_LIST(vm->stackTop[-1]);
+    ObjList *items = AS_LIST(vm->exec.stackTop[-1]);
     nox_new_list(vm);
-    ObjList *scratch = AS_LIST(vm->stackTop[-1]);
+    ObjList *scratch = AS_LIST(vm->exec.stackTop[-1]);
     // Both copies at once; a list grown item by item may end up with twice
     // the capacity it needs.
     if (!noxLibRoom(vm, (size_t)count * 4 * sizeof(Value))) {
@@ -269,81 +264,51 @@ static int listJoin(NoxVM *vm, int argc) {
         return 0;
     }
 
+    // A list of strings (the usual case) is joined as it is; of any other,
+    // every item's string form is put on the stack first.
     int count = list->items.count;
-
-    // A list of strings (the usual case) needs no conversions: measure it
-    // and copy the parts straight into the result.
     bool allStrings = true;
-    size_t total = 0;
-    for (int i = 0; i < count; i++) {
-        if (!IS_STRING(list->items.values[i])) {
-            allStrings = false;
-            break;
-        }
-        total += (size_t)AS_STRING(list->items.values[i])->length + (i > 0 ? separatorLength : 0);
+    for (int i = 0; i < count && allStrings; i++) {
+        allStrings = IS_STRING(list->items.values[i]);
     }
-    if (allStrings) {
-        if (total > INT_MAX) {
+    if (!allStrings) {
+        if (!nox_check_stack(vm, count + 2)) {
             return nox_error_kind(vm, "overflow", "List too long to join");
         }
-        // The list and the separator are arguments, so they stay alive
-        // if this allocation collects.
-        if (!noxLibRoom(vm, total + 1)) {
-            return 0;
-        }
-        char *joined = ALLOCATE_ARRAY(vm, char, total + 1);
-        size_t end = 0;
         for (int i = 0; i < count; i++) {
-            if (i > 0) {
-                memcpy(joined + end, separator, separatorLength);
-                end += separatorLength;
-            }
-            ObjString *part = AS_STRING(list->items.values[i]);
-            memcpy(joined + end, part->chars, (size_t)part->length);
-            end += (size_t)part->length;
+            noxLibPushValue(vm, list->items.values[i]);
+            nox_stringify(vm, -1, NULL);
+            vm->exec.stackTop[-2] = vm->exec.stackTop[-1];
+            vm->exec.stackTop--;
         }
-        joined[total] = '\0';
-        noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, joined, (int)total)));
-        return 1;
     }
 
-    // Otherwise stringify every item first (each stays on the stack), then
-    // copy.
-    if (!nox_check_stack(vm, count + 2)) {
-        return nox_error_kind(vm, "overflow", "List too long to join");
+    const Value *parts = allStrings ? list->items.values : vm->exec.stackTop - count;
+    size_t length = count > 1 ? separatorLength * (size_t)(count - 1) : 0;
+    for (int i = 0; i < count; i++) {
+        length += (size_t)AS_STRING(parts[i])->length;
     }
-    int first = nox_get_top(vm) + 1;
-    size_t length = 0;
-    for (int i = 0; i < count && i < list->items.count; i++) {
-        noxLibPushValue(vm, list->items.values[i]);
-        nox_stringify(vm, -1, NULL);
-        vm->stackTop[-2] = vm->stackTop[-1];
-        vm->stackTop--;
-        length += (size_t)AS_STRING(vm->stackTop[-1])->length + (i > 0 ? separatorLength : 0);
-    }
-    int parts = nox_get_top(vm) - first + 1;
-
     if (length > INT_MAX) {
         return nox_error_kind(vm, "overflow", "List too long to join");
     }
+    // The parts and the separator stay alive if this allocation collects:
+    // they are arguments, or on the stack.
     if (!noxLibRoom(vm, length + 1)) {
         return 0;
     }
-    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
-    size_t at = 0;
-    for (int i = 0; i < parts; i++) {
+    char *joined = ALLOCATE_ARRAY(vm, char, length + 1);
+    size_t end = 0;
+    for (int i = 0; i < count; i++) {
         if (i > 0) {
-            memcpy(chars + at, separator, separatorLength);
-            at += separatorLength;
+            memcpy(joined + end, separator, separatorLength);
+            end += separatorLength;
         }
-        ObjString *part = AS_STRING(noxLibArgument(vm, first + i));
-        memcpy(chars + at, part->chars, part->length);
-        at += part->length;
+        const ObjString *part = AS_STRING(parts[i]);
+        memcpy(joined + end, part->chars, (size_t)part->length);
+        end += (size_t)part->length;
     }
-    chars[length] = '\0';
-
-    ObjString *result = noxTakeString(vm, chars, (int)length);
-    noxLibPushValue(vm, OBJ_VAL(result));
+    joined[length] = '\0';
+    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, joined, (int)length)));
     return 1;
 }
 
