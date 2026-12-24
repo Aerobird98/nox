@@ -329,12 +329,19 @@ const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result
    what they return. */
 void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields);
 void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set);
+// What the host said about the userdata type [tag]; NULL if nothing.
+UserdataType *noxFindUserdataType(VM *vm, const char *tag);
 // The fields shared by the userdata type [tag]; NULL if none.
 ObjMap *noxUserdataFields(VM *vm, const char *tag);
 
 extern const char noxOutOfMemory[];
 #define ERROR_KIND(error, kind) ((error) == noxOutOfMemory ? "memory" : (kind))
 const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
+
+/* Runs [look] on an empty stack window above everything the script has, as a
+   hook, and tells the hook of nox_set_hook of [event]. */
+void noxWithWindow(VM *vm, void (*look)(VM *vm, void *data), void *data);
+void noxRunHook(VM *vm, int event);
 
 NoxResult noxInterpret(VM *vm, const char *identifier, const char *source);
 NoxResult noxLoad(VM *vm, const char *identifier, const char *source);

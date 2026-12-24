@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.103.2 (2026-12-24)
+
+- Resuming a fiber takes less work; `src/vm.c` is shorter, with the errors and the indexing in `src/error.c` and `src/index.c`.
+
 ## 0.103.1 (2026-12-23)
 
 - A check no longer takes the comma of a loop with a value (`for k, v in m { v }`) for one between arguments or between what a module returns, and warns of neither.

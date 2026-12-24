@@ -5,9 +5,9 @@
 
 #include "check.h"
 #include "debugger.h"
+#include "error.h"
 #include "fmath.h"
 #include "memory.h"
-#include "number.h"
 #include "profile.h"
 
 #ifdef DEBUG
@@ -16,286 +16,9 @@
 
 /* VM */
 
-// Whether a C function was called from the frame [index] of the stack
-// that [fiber] runs on (NULL for the main one): the next such call below
-// [from], innermost first, or -1.
-static int nativeCalledFrom(VM *vm, ObjFiber *fiber, int index, int from) {
-    for (int i = from - 1; i >= 0; i--) {
-        if (vm->nativeCalls[i].fiber == fiber && vm->nativeCalls[i].frameCount == index + 1) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-// Write the trace of one stack into [out], innermost first, and return how
-// many lines it has; a NULL [out] only counts them. A C function that is
-// waiting for a function it called shows as a line of its own.
-static int traceFrames(VM *vm, ObjFiber *fiber, CallFrame *frames, int frameCount, ErrorFrame *out) {
-    int count = 0;
-    for (int i = frameCount - 1; i >= 0; i--) {
-        // Deep recursion would give thousands of identical lines: keep only
-        // the innermost and outermost frames.
-        if (frameCount > 20 && i == frameCount - 11) {
-            if (out != NULL) {
-                out[count].function = NULL;
-                out[count].native = NULL;
-                out[count].line = frameCount - 20;
-            }
-            count++;
-            i = 10;
-        }
-
-        for (int call = nativeCalledFrom(vm, fiber, i, vm->nativeCallCount); call >= 0; call = nativeCalledFrom(vm, fiber, i, call)) {
-            if (out != NULL) {
-                ObjNative *native = vm->nativeCalls[call].native;
-                noxBarrierObject(vm, native);
-                out[count].function = NULL;
-                out[count].native = native;
-                out[count].line = 0;
-            }
-            count++;
-        }
-
-        if (out != NULL) {
-            ObjFunction *function = frames[i].closure->function;
-            noxBarrierObject(vm, function);
-            out[count].function = function;
-            out[count].native = NULL;
-            // -1 because the IP is sitting on the next instruction to be
-            // executed. A frame that has not run anything yet is on its
-            // first: making an object sets up the frame of init and those
-            // of the field initializers before the first of them runs.
-            ptrdiff_t offset = frames[i].ip - function->chunk.code.values;
-            out[count].line = noxChunkLine(&function->chunk, offset > 0 ? (int)offset - 1 : 0);
-        }
-        count++;
-    }
-    return count;
-}
-
-// The running fiber's frames, then those of whoever resumed it.
-static int traceAll(VM *vm, ErrorFrame *out) {
-    int count = traceFrames(vm, vm->fiber, vm->exec.frames, vm->exec.frameCount, out);
-    for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
-        ExecState *caller = fiber->caller != NULL ? &fiber->caller->state : &vm->mainState;
-        count += traceFrames(vm, fiber->caller, caller->frames, caller->frameCount, out != NULL ? out + count : NULL);
-    }
-    return count;
-}
-
-// One line of a reported stack trace: a function and the script or module
-// it is in, a C function, or a note that frames were left out.
-static void reportTraceLine(VM *vm, ErrorFrame *frame) {
-    if (frame->native != NULL) {
-        vm->config.error(vm, NOX_ERROR_TRACE, frame->native->identifier->chars, 0, "");
-    } else if (frame->function == NULL) {
-        char buffer[64];
-        snprintf(buffer, sizeof(buffer), "... %d more frames ...", frame->line);
-        vm->config.error(vm, NOX_ERROR_TRACE, NULL, -1, buffer);
-    } else {
-        vm->config.error(vm, NOX_ERROR_TRACE, frame->function->identifier->chars, frame->line, frame->function->module->chars);
-    }
-}
-
-// The slots of vm->errorRoots, which keep the pieces of an error (or of the
-// trace list made from one) alive while it is put together: any allocation
-// may collect.
-enum { ROOT_KIND, ROOT_MESSAGE, ROOT_VALUE, ROOT_KEY, ROOT_TRACE, ROOT_ENTRY };
-
-static void clearErrorRoots(VM *vm) {
-    for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
-        vm->errorRoots[i] = NIL_VAL;
-    }
-}
-
-// A new error value of [kind] with [message], carrying [value] (what was
-// given to error(), or nil) and the trace of where the VM is now. It is
-// left in vm->errorValue, for a try's else block.
-static void makeError(VM *vm, const char *kind, ObjString *message, Value value) {
-    vm->errorRoots[ROOT_MESSAGE] = OBJ_VAL(message);
-    vm->errorRoots[ROOT_VALUE] = value;
-    ObjString *kindString = noxCopyString(vm, kind, (int)strlen(kind));
-    vm->errorRoots[ROOT_KIND] = OBJ_VAL(kindString);
-
-    ObjError *error = noxNewError(vm, kindString, message, value);
-    vm->errorValue = OBJ_VAL(error);
-
-    // The frames are plain memory: filling them in cannot collect.
-    noxErrorReserveFrames(vm, error, traceAll(vm, NULL));
-    error->frameCount = traceAll(vm, error->frames);
-
-    clearErrorRoots(vm);
-}
-
-// map[name] = value. The map must be reachable.
-static void setField(VM *vm, ObjMap *map, const char *name, Value value) {
-    vm->errorRoots[ROOT_VALUE] = value;
-    Value key = OBJ_VAL(noxCopyString(vm, name, (int)strlen(name)));
-    vm->errorRoots[ROOT_KEY] = key;
-    noxMapSet(vm, map, key, value);
-}
-
-// What `error.trace` gives: a list of [name = function, module = script or
-// module, line = number], innermost first, where a long run of frames is
-// [skipped = count].
-static Value errorTrace(VM *vm, ObjError *error) {
-    ObjList *trace = noxNewList(vm);
-    vm->errorRoots[ROOT_TRACE] = OBJ_VAL(trace);
-    for (int i = 0; i < error->frameCount; i++) {
-        ErrorFrame *frame = &error->frames[i];
-        ObjMap *entry = noxNewMap(vm);
-        vm->errorRoots[ROOT_ENTRY] = OBJ_VAL(entry);
-        if (frame->native != NULL) {
-            setField(vm, entry, "name", OBJ_VAL(frame->native->identifier));
-            setField(vm, entry, "native", BOOL_VAL(true));
-        } else if (frame->function == NULL) {
-            setField(vm, entry, "skipped", NUMBER_VAL(frame->line));
-        } else {
-            setField(vm, entry, "name", OBJ_VAL(frame->function->identifier));
-            setField(vm, entry, "module", OBJ_VAL(frame->function->module));
-            setField(vm, entry, "line", NUMBER_VAL(frame->line));
-        }
-        noxWriteValueArray(vm, &trace->items, OBJ_VAL(entry));
-    }
-    clearErrorRoots(vm);
-    return OBJ_VAL(trace);
-}
-
-// The field [name] of an error: kind, message, value, line or trace. Any
-// other name gives nil, as a missing key of a map does.
-static Value errorField(VM *vm, ObjError *error, ObjString *name) {
-    if (strcmp(name->chars, "kind") == 0) {
-        return OBJ_VAL(error->kind);
-    }
-    if (strcmp(name->chars, "message") == 0) {
-        return OBJ_VAL(error->message);
-    }
-    if (strcmp(name->chars, "value") == 0) {
-        return error->value;
-    }
-    if (strcmp(name->chars, "line") == 0) {
-        // Of the innermost function written in Nox.
-        for (int i = 0; i < error->frameCount; i++) {
-            if (error->frames[i].function != NULL) {
-                return NUMBER_VAL(error->frames[i].line);
-            }
-            if (error->frames[i].native == NULL) {
-                break;
-            }
-        }
-        return NIL_VAL;
-    }
-    if (strcmp(name->chars, "trace") == 0) {
-        return errorTrace(vm, error);
-    }
-    return NIL_VAL;
-}
-
-// Whether a try block will catch the error being raised. Nothing catches
-// an error the host stops the script with (see pollSignals).
-static bool isCaught(VM *vm) {
-    return !vm->uncatchable && vm->exec.handlerCount + vm->outerHandlers > 0;
-}
-
-static void runHook(VM *vm, int event);
-static void withWindow(VM *vm, void (*look)(VM *vm, void *data), void *data);
-static void writeReport(VM *vm, void *data) {
-    (void)data;
-    noxWriteReport(vm);
-}
-
-// Report an uncaught error through the error callback: the message, then
-// the stack trace of where it was raised. The hook hears of it first
-// (NOX_HOOK_ERROR), with the stack still as it was, and nox_get_error
-// gives it the error.
-static void reportError(VM *vm, ObjError *error) {
-    if (vm->reporting && !vm->uncatchable && vm->exec.frameCount > 0) {
-        vm->lastError = OBJ_VAL(error);
-        withWindow(vm, writeReport, NULL);
-    }
-    if ((vm->hookMask & NOX_HOOK_ERROR) && !vm->uncatchable && vm->exec.frameCount > 0) {
-        vm->lastError = OBJ_VAL(error);
-        runHook(vm, NOX_HOOK_ERROR);
-    }
-    char buffer[sizeof(vm->errorMessage) + 2];
-    int length = error->message->length;
-    if (length > (int)sizeof(buffer) - 2) {
-        length = (int)sizeof(buffer) - 2;
-    }
-    memcpy(buffer, error->message->chars, (size_t)length);
-    if (length > 0 && buffer[length - 1] == '.') {
-        length--;
-    }
-    buffer[length] = '.';
-    buffer[length + 1] = '\0';
-
-    // The kind travels where a syntax error has the name of its script.
-    vm->config.error(vm, NOX_ERROR_RUNTIME, error->kind != NULL ? error->kind->chars : NULL, -1, buffer);
-
-    for (int i = 0; i < error->frameCount; i++) {
-        reportTraceLine(vm, &error->frames[i]);
-    }
-}
-
-// Raise a runtime error of the given [kind] ("type", "index", ...; see
-// docs/language.md). It becomes an error value in vm->errorValue: for the
-// else block of the try that catches it, or else for the host
-// (nox_get_error), in which case it is reported with its stack trace
-// through the error callback too. The stack is unwound later, by whoever
-// started running code (see noxCall).
-static void runtimeError(VM *vm, const char *kind, const char *message, ...) {
-    char buffer[sizeof(vm->errorMessage)];
-
-    va_list args;
-    va_start(args, message);
-    int length = vsnprintf(buffer, sizeof(buffer), message, args);
-    va_end(args);
-
-    if (length < 0) {
-        length = 0;
-    } else if (length > (int)sizeof(buffer) - 1) {
-        length = (int)sizeof(buffer) - 1;
-    }
-
-    vm->errorValue = NIL_VAL;
-    makeError(vm, kind, noxCopyString(vm, buffer, length), NIL_VAL);
-    if (!isCaught(vm)) {
-        reportError(vm, AS_ERROR(vm->errorValue));
-    }
-    vm->errorState = ERROR_RAISED;
-}
-
-// Raise [value] as an error of [kind] (from error() or nox_raise). An error
-// value, caught earlier, is raised again as it is and keeps its kind and
-// trace. Anything else becomes the `value` of a new error whose message is
-// the value's string form.
-static void raiseValue(VM *vm, Value value, const char *kind) {
-    vm->errorValue = value;  // Also keeps it alive while it is stringified.
-
-    if (!IS_ERROR(value)) {
-        ObjString *message = noxStringifyValue(vm, value);
-        if (message == NULL) {
-            message = noxCopyString(vm, "Error value too large to show", 29);
-        }
-        vm->errorRoots[ROOT_MESSAGE] = OBJ_VAL(message);
-        makeError(vm, kind, message, value);
-    }
-    if (!isCaught(vm)) {
-        reportError(vm, AS_ERROR(vm->errorValue));
-    }
-    vm->errorState = ERROR_RAISED;
-}
-
 // How many loop iterations and calls pass between two looks at what the
 // host asked for. The interpreter only counts down in between.
 #define NOX_POLL_INTERVAL 1024
-
-// Stop the script with an error that no try block catches.
-static void stopScript(VM *vm, const char *kind, const char *message) {
-    vm->uncatchable = true;
-    runtimeError(vm, kind, "%s", message);
-}
 
 // Called every NOX_POLL_INTERVAL loop iterations and calls: stops the
 // script when the host interrupted it, when it used up its steps or when
@@ -305,25 +28,25 @@ static bool pollSignals(VM *vm) {
 
     if (vm->interrupted) {
         vm->interrupted = 0;
-        stopScript(vm, "interrupt", "Interrupted");
+        noxStopScript(vm, "interrupt", "Interrupted");
         return false;
     }
     if (vm->memoryFailed) {
         // The script has been running on the reserve since the allocator
         // failed. What it frees as it unwinds is what the error is made of.
         vm->memoryFailed = false;
-        stopScript(vm, "memory", "Out of memory");
+        noxStopScript(vm, "memory", "Out of memory");
         return false;
     }
     if (vm->heapExceeded) {
         vm->heapExceeded = false;
-        stopScript(vm, "memory", "Out of memory: the heap limit was reached");
+        noxStopScript(vm, "memory", "Out of memory: the heap limit was reached");
         return false;
     }
     if (vm->stepLimit > 0) {
         vm->stepsLeft -= NOX_POLL_INTERVAL;
         if (vm->stepsLeft <= 0) {
-            stopScript(vm, "interrupt", "Step limit reached");
+            noxStopScript(vm, "interrupt", "Step limit reached");
             return false;
         }
     }
@@ -349,7 +72,7 @@ static bool stackRoom(VM *vm, size_t bytes) {
 
     void *probe = vm->config.reallocate(NULL, bytes, vm->config.userData);
     if (probe == NULL) {
-        runtimeError(vm, "memory", "%s", noxOutOfMemory);
+        noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
         return false;
     }
     vm->config.reallocate(probe, 0, vm->config.userData);
@@ -363,7 +86,7 @@ bool noxEnsureStack(VM *vm, int needed) {
     }
 
     if (used + needed > NOX_STACK_MAX) {
-        runtimeError(vm, "overflow", "Stack overflow");
+        noxRuntimeError(vm, "overflow", "Stack overflow");
         return false;
     }
 
@@ -402,17 +125,17 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     if (argCount < native->minArgs || (native->maxArgs >= 0 && argCount > native->maxArgs)) {
         const char *name = native->identifier->chars;
         if (native->minArgs == native->maxArgs) {
-            runtimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
+            noxRuntimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
         } else if (native->maxArgs < 0) {
-            runtimeError(vm, "arity", "Expect at least %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
+            noxRuntimeError(vm, "arity", "Expect at least %d argument%s to '%s' but got %d", native->minArgs, native->minArgs == 1 ? "" : "s", name, argCount);
         } else {
-            runtimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", native->minArgs, native->maxArgs, name, argCount);
+            noxRuntimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", native->minArgs, native->maxArgs, name, argCount);
         }
         return false;
     }
 
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
-        runtimeError(vm, "overflow", "Too many nested native calls");
+        noxRuntimeError(vm, "overflow", "Too many nested native calls");
         return false;
     }
 
@@ -448,9 +171,9 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
     if (vm->errorState == ERROR_PENDING) {
         if (vm->errorHasValue) {
             vm->errorHasValue = false;
-            raiseValue(vm, vm->errorValue, vm->errorKind);
+            noxRaiseValue(vm, vm->errorValue, vm->errorKind);
         } else {
-            runtimeError(vm, vm->errorKind, "%s", vm->errorMessage);
+            noxRuntimeError(vm, vm->errorKind, "%s", vm->errorMessage);
         }
         return false;
     }
@@ -469,11 +192,11 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
         // the native must have been called straight from there.
         vm->yieldPending = false;
         if (vm->fiber == NULL) {
-            runtimeError(vm, "fiber", "Cannot yield outside of a fiber");
+            noxRuntimeError(vm, "fiber", "Cannot yield outside of a fiber");
             return false;
         }
         if (vm->nativeDepth != vm->fiberDepth) {
-            runtimeError(vm, "fiber", "Cannot yield across a native call");
+            noxRuntimeError(vm, "fiber", "Cannot yield across a native call");
             return false;
         }
         *vm->exec.stackTop++ = result;
@@ -548,173 +271,6 @@ void noxFreeExecState(VM *vm, ExecState *state) {
     memset(state, 0, sizeof(*state));
 }
 
-// How an error message refers to a value: "nil", "a string", "a list".
-static const char *describeType(Value value) {
-    if (IS_NUMBER(value)) {
-        return "a number";
-    }
-    if (IS_BOOL(value)) {
-        return "a bool";
-    }
-    if (!IS_OBJ(value)) {
-        return "nil";
-    }
-    switch (OBJ_TYPE(value)) {
-        case OBJ_STRING:
-            return "a string";
-        case OBJ_USERDATA:
-            return "a userdata";
-        case OBJ_LIST:
-            return "a list";
-        case OBJ_MAP:
-            return AS_MAP(value)->kind == MAP_CLASS ? "a class" : AS_MAP(value)->kind == MAP_OBJECT ? "an object" : AS_MAP(value)->kind == MAP_MODULE ? "a module" : "a map";
-        case OBJ_FIBER:
-            return "a fiber";
-        case OBJ_RANGE:
-            return "a range";
-        case OBJ_ERROR:
-            return "an error";
-        default:
-            return "a function";
-    }
-}
-
-// Whether two values are the very same one: the same object, not just equal.
-static bool valuesIdentical(Value a, Value b) {
-    if (IS_OBJ(a) && IS_OBJ(b)) {
-        return AS_OBJ(a) == AS_OBJ(b);
-    }
-    return !IS_OBJ(a) && !IS_OBJ(b) && noxValuesEqual(a, b);
-}
-
-static bool isSimplePush(uint8_t op) {
-    return op == OP_CONSTANT || op == OP_NIL || op == OP_TRUE || op == OP_FALSE || op == OP_GET_LOCAL ||
-           op == OP_GET_UPVALUE || op == OP_GET_GLOBAL;
-}
-
-// Finds the variable or field that the offending value of a failed
-// instruction was read from, to name it in the error message. [value] is
-// that operand and [depth] how far it is below the top of the stack. Writes
-// something like "local 'count'" to [out] and returns true, or returns false
-// when the value came from anything more complicated than a variable or a
-// field. Only runs when an error is being reported.
-//
-// It looks at the instructions before the failed one: the operands above the
-// value must each be a single push, and the instruction before those is what
-// produced the value. Nothing may jump into the middle of that sequence, and
-// a variable must still hold the value, so a name is never a guess.
-static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t size) {
-    if (vm->exec.frameCount == 0) {
-        return false;
-    }
-
-    CallFrame *frame = &vm->exec.frames[vm->exec.frameCount - 1];
-    Chunk *chunk = &frame->closure->function->chunk;
-    uint8_t *code = chunk->code.values;
-    int errorOffset = (int)(frame->ip - code);
-
-    // The starts of the instructions before the point of the error (the last
-    // of them is the failed one), and the last place a jump lands before it.
-    enum { WINDOW = 20 };
-    int starts[WINDOW];
-    int count = 0;
-    int lastTarget = -1;
-
-    for (int offset = 0; offset < chunk->code.count;) {
-        int next = noxNextInstruction(chunk, offset);
-        if (offset < errorOffset) {
-            starts[count++ % WINDOW] = offset;
-        }
-
-        int target = noxJumpTarget(chunk, offset);
-        if (target < errorOffset && target > lastTarget) {
-            lastTarget = target;
-        }
-
-        offset = next;
-    }
-
-    // starts[count - 1] is the failed instruction; the producer is depth + 1
-    // instructions before it, and one more may be the constant of a field.
-    if (count < depth + 2 || depth + 3 > WINDOW) {
-        return false;
-    }
-#define START(back) (starts[(count - 1 - (back)) % WINDOW])
-    for (int i = 1; i <= depth; i++) {
-        if (!isSimplePush(code[START(i)])) {
-            return false;
-        }
-    }
-
-    int producer = START(depth + 1);
-    if (code[producer] == OP_DUP && count >= depth + 3) {
-        // `m.a += 1` copies the receiver: what made the original made this.
-        producer = START(depth + 2);
-    }
-    if (lastTarget > producer) {
-        return false;
-    }
-
-    switch (code[producer]) {
-        case OP_GET_LOCAL: {
-            int slot = code[producer + 1];
-            ObjString *name = noxLocalName(chunk, slot, producer);
-            if (name == NULL || !valuesIdentical(frame->slots[slot], value)) {
-                return false;
-            }
-            snprintf(out, size, "local '%s'", name->chars);
-            return true;
-        }
-        case OP_GET_UPVALUE: {
-            int index = code[producer + 1];
-            ObjString *name = noxUpvalueName(chunk, index);
-            if (name == NULL || !valuesIdentical(*frame->closure->upvalues[index]->location, value)) {
-                return false;
-            }
-            snprintf(out, size, "upvalue '%s'", name->chars);
-            return true;
-        }
-        case OP_GET_GLOBAL: {
-            int slot = (code[producer + 1] << 8) | code[producer + 2];
-            if (!valuesIdentical(vm->globalValues.values[slot], value)) {
-                return false;
-            }
-            snprintf(out, size, "global '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
-            return true;
-        }
-        case OP_GET_FIELD: {
-            // x.name: the key is the operand.
-            Value constant = chunk->constants.values[(code[producer + 1] << 8) | code[producer + 2]];
-            snprintf(out, size, "field '%s'", AS_STRING(constant)->chars);
-            return true;
-        }
-        case OP_GET_GUARDED:
-        case OP_GET_INDEX: {
-            // x.name and x["name"]: the key is a string constant.
-            if (count < depth + 3) {
-                return false;
-            }
-            int key = START(depth + 2);
-            if (code[key] != OP_CONSTANT || lastTarget > key) {
-                return false;
-            }
-            Value constant = chunk->constants.values[(code[key + 1] << 8) | code[key + 2]];
-            if (!IS_STRING(constant)) {
-                return false;
-            }
-            snprintf(out, size, "field '%s'", AS_STRING(constant)->chars);
-            return true;
-        }
-        default:
-            return false;
-    }
-#undef START
-}
-
-// Reports that the operand [value], [depth] values below the top of the
-// stack, has the wrong type: "<message> (local 'x' is nil)". [role] names
-// the operand when where it came from is not known: "<message> (left operand
-// is nil)", or with a NULL role "<message> (got nil)".
 // Pushes a new class [name] declared by the code of [function], and has the
 // VM find it by its path (serial): "module.Name" in a module, the name in a
 // script.
@@ -736,98 +292,6 @@ static void declareClass(VM *vm, ObjString *name, ObjFunction *function) {
     noxTableSet(vm, &vm->classes, klass->path, OBJ_VAL(klass));
 }
 
-static void operandError(VM *vm, const char *message, Value value, int depth, const char *role) {
-    char origin[160];
-    if (describeOrigin(vm, value, depth, origin, sizeof(origin))) {
-        runtimeError(vm, "type", "%s (%s is %s)", message, origin, describeType(value));
-    } else if (role != NULL) {
-        runtimeError(vm, "type", "%s (%s is %s)", message, role, describeType(value));
-    } else {
-        runtimeError(vm, "type", "%s (got %s)", message, describeType(value));
-    }
-}
-
-// The error of a binary operator that takes numbers. Its right operand is on
-// top of the stack and the left one below it.
-static void numberOperandsError(VM *vm) {
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    if (!IS_NUMBER(left)) {
-        operandError(vm, "Operands must be numbers", left, 1, "left operand");
-    } else {
-        operandError(vm, "Operands must be numbers", right, 0, "right operand");
-    }
-}
-
-// What `+` says to a string, the likely slip of `"a" + "b"`.
-static const char addStringMessage[] = "Operands must be numbers, '..' joins strings";
-
-// The error of `+`: as numberOperandsError, but a string with a string or
-// a number is told what joins them.
-static void addOperandsError(VM *vm) {
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    bool text = (IS_STRING(left) || IS_STRING(right)) && (IS_STRING(left) || IS_NUMBER(left)) && (IS_STRING(right) || IS_NUMBER(right));
-    if (!text) {
-        numberOperandsError(vm);
-    } else if (!IS_NUMBER(left)) {
-        operandError(vm, addStringMessage, left, 1, "left operand");
-    } else {
-        operandError(vm, addStringMessage, right, 0, "right operand");
-    }
-}
-
-// The error of an ordering comparison: it takes two numbers or two strings.
-static void comparisonError(VM *vm) {
-    static const char message[] = "Operands must be two numbers or two strings";
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    // A number and a string: the string is named, whichever side it is
-    // on, as OP_LESS_CONST and the like do when the number is a constant.
-    if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
-        operandError(vm, message, left, 1, "left operand");
-    } else {
-        operandError(vm, message, right, 0, "right operand");
-    }
-}
-
-// The error of `..`: it joins strings and numbers, two lists or two maps,
-// nothing else.
-static void concatError(VM *vm) {
-    static const char message[] = "Operands must be two strings, two lists or two maps; a number counts as a string";
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    // A map is only joined with a map.
-    bool leftMap = IS_MAP(left) && AS_MAP(left)->kind == MAP_PLAIN;
-    bool rightMap = IS_MAP(right) && AS_MAP(right)->kind == MAP_PLAIN;
-    if ((leftMap || rightMap) && !IS_LIST(left) && !IS_LIST(right)) {
-        static const char mapMessage[] = "A map can only be joined with a map";
-        if (leftMap) {
-            operandError(vm, mapMessage, right, 0, "right operand");
-        } else {
-            operandError(vm, mapMessage, left, 1, "left operand");
-        }
-        return;
-    }
-    // A list is only joined with a list.
-    if (IS_LIST(left) || IS_LIST(right)) {
-        static const char listMessage[] = "A list can only be joined with a list";
-        if (IS_LIST(left)) {
-            operandError(vm, listMessage, right, 0, "right operand");
-        } else {
-            operandError(vm, listMessage, left, 1, "left operand");
-        }
-        return;
-    }
-    // A number and a string: the string is named, whichever side it is
-    // on, as OP_LESS_CONST and the like do when the number is a constant.
-    if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
-        operandError(vm, message, left, 1, "left operand");
-    } else {
-        operandError(vm, message, right, 0, "right operand");
-    }
-}
-
 // `a .. b` for two plain maps, which stay on the stack meanwhile: a new map
 // with the keys of both, in order, the value of [b] where both have a key.
 // NULL after raising an error.
@@ -841,7 +305,7 @@ static ObjMap *concatMaps(VM *vm, ObjMap *a, ObjMap *b) {
         while (noxMapNext(sources[i], &position, &key, &value)) {
             if (result->entryCount == result->entryCapacity && !noxMapRoom(vm, result)) {
                 noxPop(vm);
-                runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                 return NULL;
             }
             noxMapSet(vm, result, key, value);
@@ -857,18 +321,18 @@ static ObjList *concatLists(VM *vm, ObjList *a, ObjList *b) {
     int countA = a->items.count;
     int countB = b->items.count;
     if ((int64_t)countA + countB > INT_MAX) {
-        runtimeError(vm, "overflow", "Resulting list too large");
+        noxRuntimeError(vm, "overflow", "Resulting list too large");
         return NULL;
     }
     if (!noxCanAllocate(vm, sizeof(ObjList) + (size_t)(countA + countB) * sizeof(Value))) {
-        runtimeError(vm, "memory", "%s", noxOutOfMemory);
+        noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
         return NULL;
     }
     ObjList *result = noxNewList(vm);
     noxPush(vm, OBJ_VAL(result));  // Growing the list may collect.
     if (!noxValueArrayRoom(vm, &result->items, countA + countB)) {
         noxPop(vm);
-        runtimeError(vm, "memory", "%s", noxOutOfMemory);
+        noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
         return NULL;
     }
     for (int i = 0; i < countA; i++) {
@@ -884,7 +348,6 @@ static ObjList *concatLists(VM *vm, ObjList *a, ObjList *b) {
 static NoxResult run(VM *vm, int baseFrame);
 static NoxResult runLoop(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
-static void runHook(VM *vm, int event);
 static bool construct(VM *vm, ObjClass *klass, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
 
@@ -898,19 +361,19 @@ static void closeUpvalues(VM *vm, Value *last);
 // in the resumer, like the failure of any call.
 static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     if (fiber->status == FIBER_DONE) {
-        runtimeError(vm, "fiber", "Cannot resume a finished fiber");
+        noxRuntimeError(vm, "fiber", "Cannot resume a finished fiber");
         return false;
     }
     if (fiber->status == FIBER_RUNNING) {
-        runtimeError(vm, "fiber", "Cannot resume a running fiber");
+        noxRuntimeError(vm, "fiber", "Cannot resume a running fiber");
         return false;
     }
     if (argCount > 1) {
-        runtimeError(vm, "arity", "Expect at most 1 argument to resume a fiber but got %d", argCount);
+        noxRuntimeError(vm, "arity", "Expect at most 1 argument to resume a fiber but got %d", argCount);
         return false;
     }
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
-        runtimeError(vm, "overflow", "Too many nested native calls");
+        noxRuntimeError(vm, "overflow", "Too many nested native calls");
         return false;
     }
 
@@ -1013,9 +476,9 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
     int least = expected - (klass->init != NULL ? klass->init->function->defaults : 0);
     if (argCount < least || argCount > expected) {
         if (least == expected) {
-            runtimeError(vm, "arity", "Expect %d argument%s to make %s but got %d", expected, expected == 1 ? "" : "s", klass->name->chars, argCount);
+            noxRuntimeError(vm, "arity", "Expect %d argument%s to make %s but got %d", expected, expected == 1 ? "" : "s", klass->name->chars, argCount);
         } else {
-            runtimeError(vm, "arity", "Expect %d to %d arguments to make %s but got %d", least, expected, klass->name->chars, argCount);
+            noxRuntimeError(vm, "arity", "Expect %d to %d arguments to make %s but got %d", least, expected, klass->name->chars, argCount);
         }
         return false;
     }
@@ -1066,41 +529,6 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
     return true;
 }
 
-// The name a module was registered under. Only for error messages: it
-// looks through every module.
-static const char *moduleName(VM *vm, ObjMap *map) {
-    for (int i = 0; i < vm->modules.capacity; i++) {
-        Field *field = &vm->modules.fields[i];
-        if (field->key != NULL && IS_MAP(field->value) && AS_MAP(field->value) == map) {
-            return field->key->chars;
-        }
-    }
-    return "?";
-}
-
-// The error of reading or calling something an object, a class or a module
-// does not have.
-static void memberError(VM *vm, ObjMap *map, Value key, const char *what) {
-    if (map->kind == MAP_MODULE) {
-        const char *module = moduleName(vm, map);
-        if (IS_STRING(key)) {
-            runtimeError(vm, "name", "Module '%s' has no '%s'", module, AS_STRING(key)->chars);
-        } else {
-            runtimeError(vm, "name", "Module '%s' has no such key", module);
-        }
-        return;
-    }
-    const char *name = noxClassOf(map)->name->chars;
-    if (map->kind == MAP_CLASS) {
-        what = "function";
-    }
-    if (IS_STRING(key)) {
-        runtimeError(vm, "name", "%s has no %s '%s'", name, what, AS_STRING(key)->chars);
-    } else {
-        runtimeError(vm, "name", "%s has no such %s", name, what);
-    }
-}
-
 // The functions a class may define for operators, by the names they are
 // stored under in the class.
 typedef enum {
@@ -1116,8 +544,6 @@ typedef enum {
 
 static const char *const operatorNames[] = {"+", "-", "*", "/", NOX_UNARY_MINUS, "==", "<", "<="};
 
-static UserdataType *findUserdataType(VM *vm, const char *tag);
-
 // Where the operator functions of [value] are: the class of an object or
 // the shared fields of a userdata, with the name of the type for errors.
 // NULL for a value that has no such place.
@@ -1128,7 +554,7 @@ static ObjMap *operatorHome(VM *vm, Value value, const char **name) {
         return &klass->map;
     }
     if (IS_USERDATA(value)) {
-        UserdataType *type = findUserdataType(vm, AS_USERDATA(value)->tag);
+        UserdataType *type = noxFindUserdataType(vm, AS_USERDATA(value)->tag);
         *name = AS_USERDATA(value)->tag;
         return type != NULL ? type->fields : NULL;
     }
@@ -1183,9 +609,9 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
             return 0;
         }
         if (op == OPERATOR_NEGATE) {
-            runtimeError(vm, "type", "%s has no operator '-' of one operand", typeName);
+            noxRuntimeError(vm, "type", "%s has no operator '-' of one operand", typeName);
         } else {
-            runtimeError(vm, "type", "%s has no operator '%s'", typeName, operatorNames[op]);
+            noxRuntimeError(vm, "type", "%s has no operator '%s'", typeName, operatorNames[op]);
         }
         return -1;
     }
@@ -1217,7 +643,7 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
 // like a native one.
 static int runOperator(VM *vm, Operator op, int argCount) {
     if (vm->nativeDepth >= NOX_MAX_NATIVE_DEPTH) {
-        runtimeError(vm, "overflow", "Too many nested native calls");
+        noxRuntimeError(vm, "overflow", "Too many nested native calls");
         return -1;
     }
     int found = prepareOperator(vm, op, argCount, NULL, false);
@@ -1329,11 +755,6 @@ static int callOperator(VM *vm, Operator op, int argCount, const Value *constant
     return found;
 }
 
-// The error of reaching for a private member from outside the classes.
-static void privateError(VM *vm, ObjMap *map, Value key) {
-    runtimeError(vm, "name", "'%s' is private to %s", AS_STRING(key)->chars, noxClassOf(map)->name->chars);
-}
-
 static bool callValue(VM *vm, Value callee, int argCount) {
     if (IS_OBJ(callee)) {
         switch (OBJ_TYPE(callee)) {
@@ -1354,7 +775,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                     argCount = closure->function->arity;
                 } else if (argCount != closure->function->arity && closure->function->defaults > 0) {
                     ObjFunction *function = closure->function;
-                    runtimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", function->arity - function->defaults, function->arity,
+                    noxRuntimeError(vm, "arity", "Expect %d to %d arguments to '%s' but got %d", function->arity - function->defaults, function->arity,
                                  function->identifier->chars, argCount);
                     return false;
                 } else if (argCount != closure->function->arity) {
@@ -1365,15 +786,15 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                     bool selfMissing = argCount == function->arity - 1 && first != NULL && strcmp(first->chars, "self") == 0;
                     const char *hint = selfMissing ? " ('self' is one of them: '->' passes it)" : "";
                     if (strcmp(function->identifier->chars, "anonymous") == 0) {
-                        runtimeError(vm, "arity", "Expect %d argument%s but got %d%s", function->arity, function->arity == 1 ? "" : "s", argCount, hint);
+                        noxRuntimeError(vm, "arity", "Expect %d argument%s but got %d%s", function->arity, function->arity == 1 ? "" : "s", argCount, hint);
                     } else {
-                        runtimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d%s", function->arity, function->arity == 1 ? "" : "s", function->identifier->chars, argCount, hint);
+                        noxRuntimeError(vm, "arity", "Expect %d argument%s to '%s' but got %d%s", function->arity, function->arity == 1 ? "" : "s", function->identifier->chars, argCount, hint);
                     }
                     return false;
                 }
 
                 if (vm->exec.frameCount == NOX_FRAMES_MAX) {
-                    runtimeError(vm, "overflow", "Too many nested calls");
+                    noxRuntimeError(vm, "overflow", "Too many nested calls");
                     return false;
                 }
 
@@ -1414,7 +835,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
         }
     }
 
-    runtimeError(vm, "type", "Can only call functions and fibers (got %s)", describeType(callee));
+    noxRuntimeError(vm, "type", "Can only call functions and fibers (got %s)", noxDescribeType(callee));
     return false;
 }
 
@@ -1603,45 +1024,7 @@ void noxFreeVM(VM *vm) {
 }
 
 // Run until the frame count drops back to [baseFrame].
-/* Indexing */
 
-// Turns an index into a position in [0, count), or [0, count] when allowEnd is
-// set (assigning one past the end of a list appends). Negative indexes count
-// from the end.
-static const char *toPosition(VM *vm, Value key, int count, bool allowEnd, int kind, int *position) {
-    // [kind]: 0 for a list, 1 for a string, 2 for a range.
-    static const char *const notInteger[] = {"List index must be an integer", "String index must be an integer", "Range index must be an integer"};
-    static const char *const names[] = {"List", "String", "Range"};
-
-    if (!IS_NUMBER(key)) {
-        return notInteger[kind];
-    }
-
-    Number number = AS_NUMBER(key);
-    if (number != floor(number)) {
-        return notInteger[kind];
-    }
-    Number given = number;
-    if (number < 0) {
-        number += count;
-    }
-    if (number < 0 || number > count || (number == count && !allowEnd)) {
-        // The message names the index and the length; it is read before
-        // anything else can write here.
-        char index[32];
-        noxFormatDouble(index, sizeof(index), 'g', 14, given);
-        snprintf(vm->indexMessage, sizeof(vm->indexMessage), "%s index %s out of bounds (length %d)", names[kind], index, count);
-        return vm->indexMessage;
-    }
-
-    *position = (int)number;
-    return NULL;
-}
-
-// The entry of [key] in a map small enough to have no index, found by
-// comparing bits alone, or NULL if that fails (the general lookup then
-// decides). Bits match only for equal keys; a nil key can match nothing
-// but a deleted entry, whose value is nil as well.
 // The bitwise operators work on 32-bit unsigned integers: a number is
 // truncated toward zero and wrapped modulo 2^32, so -1 is 0xffffffff. NaN
 // and the infinities count as 0.
@@ -1672,6 +1055,10 @@ static inline uint32_t shiftBits(uint32_t bits, Number count) {
     return count >= 0 ? bits << (int)count : bits >> (int)-count;
 }
 
+// The entry of [key] in a map small enough to have no index, found by
+// comparing bits alone, or NULL if that fails (the general lookup then
+// decides). Bits match only for equal keys; a nil key can match nothing
+// but a deleted entry, whose value is nil as well.
 static inline MapEntry *smallMapFind(ObjMap *map, Value key) {
 #if NOX_NAN_BOXING
     if (map->index == NULL) {
@@ -1690,75 +1077,6 @@ static inline MapEntry *smallMapFind(ObjMap *map, Value key) {
     return NULL;
 }
 
-// What the host said about the userdata type [tag]; NULL if nothing.
-static UserdataType *findUserdataType(VM *vm, const char *tag) {
-    if (tag == NULL) {
-        return NULL;
-    }
-    // Usually the very same string literal names the type everywhere.
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        if (vm->userdataTypes[i].tag == tag) {
-            return &vm->userdataTypes[i];
-        }
-    }
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        if (strcmp(vm->userdataTypes[i].tag, tag) == 0) {
-            return &vm->userdataTypes[i];
-        }
-    }
-    return NULL;
-}
-
-ObjMap *noxUserdataFields(VM *vm, const char *tag) {
-    UserdataType *type = findUserdataType(vm, tag);
-    return type == NULL ? NULL : type->fields;
-}
-
-// The same, adding an empty entry for a new type.
-static UserdataType *userdataType(VM *vm, const char *tag) {
-    UserdataType *type = findUserdataType(vm, tag);
-    if (type != NULL) {
-        return type;
-    }
-
-    ROOM_FOR_ONE(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCount, vm->userdataTypeCapacity);
-    type = &vm->userdataTypes[vm->userdataTypeCount++];
-    type->tag = tag;
-    type->fields = NULL;
-    type->get = NULL;
-    type->set = NULL;
-    return type;
-}
-
-// [fields] must be reachable (on the stack, say): adding the type allocates.
-void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields) {
-    userdataType(vm, tag)->fields = fields;
-}
-
-// A native function for a type's get or set, named for error messages.
-static ObjNative *accessor(VM *vm, NoxCFunction function, const char *name) {
-    ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
-    noxPush(vm, OBJ_VAL(identifier));  // Making the function may collect.
-    ObjNative *native = noxNewNative(vm, function, identifier, 0);
-    noxPop(vm);
-    return native;
-}
-
-void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set) {
-    // Each function is stored as soon as it exists: the types are roots,
-    // and making the next one may collect. The array may move as well.
-    userdataType(vm, tag)->get = NULL;
-    userdataType(vm, tag)->set = NULL;
-    if (get != NULL) {
-        ObjNative *native = accessor(vm, get, "get");
-        userdataType(vm, tag)->get = native;
-    }
-    if (set != NULL) {
-        ObjNative *native = accessor(vm, set, "set");
-        userdataType(vm, tag)->set = native;
-    }
-}
-
 // Reading a field of a userdata: the userdata and the key are the top two
 // values of the stack and are replaced by the result. The fields of the
 // type come first; what they do not have is asked of the type's get
@@ -1767,9 +1085,9 @@ void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunctio
 static bool userdataGet(VM *vm, int depth) {
     Value object = vm->exec.stackTop[-2];
     Value key = vm->exec.stackTop[-1];
-    UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
+    UserdataType *type = noxFindUserdataType(vm, AS_USERDATA(object)->tag);
     if (type == NULL || (type->fields == NULL && type->get == NULL)) {
-        operandError(vm, "This userdata has no fields", object, depth, NULL);
+        noxOperandError(vm, "This userdata has no fields", object, depth, NULL);
         return false;
     }
 
@@ -1803,9 +1121,9 @@ static bool userdataGet(VM *vm, int depth) {
 // fields cannot be assigned. False if an error was raised.
 static bool userdataSet(VM *vm, int depth) {
     Value object = vm->exec.stackTop[-3];
-    UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
+    UserdataType *type = noxFindUserdataType(vm, AS_USERDATA(object)->tag);
     if (type == NULL || type->set == NULL) {
-        operandError(vm, "The fields of this userdata cannot be assigned", object, depth, NULL);
+        noxOperandError(vm, "The fields of this userdata cannot be assigned", object, depth, NULL);
         return false;
     }
 
@@ -1830,192 +1148,6 @@ static bool userdataSet(VM *vm, int depth) {
     return true;
 }
 
-const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
-    if (IS_LIST(object)) {
-        ObjList *list = AS_LIST(object);
-        int position;
-        const char *error = toPosition(vm, key, list->items.count, false, 0, &position);
-        if (error != NULL) {
-            return error;
-        }
-        *result = list->items.values[position];
-        return NULL;
-    }
-
-    if (IS_MAP(object)) {
-        if (!noxMapLookup(AS_MAP(object), key, result)) {
-            if (AS_MAP(object)->kind != MAP_PLAIN) {
-                return "No such field";
-            }
-            *result = NIL_VAL;
-        }
-        return NULL;
-    }
-
-    if (IS_STRING(object)) {
-        ObjString *string = AS_STRING(object);
-        int position;
-        const char *error = toPosition(vm, key, string->length, false, 1, &position);
-        if (error != NULL) {
-            return error;
-        }
-        *result = OBJ_VAL(noxCopyString(vm, string->chars + position, 1));
-        return NULL;
-    }
-
-    if (IS_RANGE(object)) {
-        // The number a loop over the range would give at that step.
-        ObjRange *range = AS_RANGE(object);
-        int position;
-        const char *error = toPosition(vm, key, noxRangeCount(range), false, 2, &position);
-        if (error != NULL) {
-            return error;
-        }
-        *result = NUMBER_VAL(range->start + position * range->step);
-        return NULL;
-    }
-
-    if (IS_ERROR(object)) {
-        *result = IS_STRING(key) ? errorField(vm, AS_ERROR(object), AS_STRING(key)) : NIL_VAL;
-        return NULL;
-    }
-
-    if (IS_USERDATA(object)) {
-        // Only the fields its type shares: this is how the host's C code
-        // reads them. A script's read may call the type's get function and
-        // is handled by the interpreter (userdataGet).
-        UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
-        if (type == NULL || type->fields == NULL) {
-            return "This userdata has no fields";
-        }
-        if (!noxMapLookup(type->fields, key, result)) {
-            *result = NIL_VAL;
-        }
-        return NULL;
-    }
-
-    return "Only lists, maps, strings, ranges and errors can be indexed";
-}
-
-// Resolves the bound of a slice: nil is [fallback], negative counts from
-// the end, and anything outside is clamped to [0, count].
-static bool sliceBound(Value bound, int count, int fallback, int *position) {
-    if (IS_NIL(bound)) {
-        *position = fallback;
-        return true;
-    }
-    if (!IS_NUMBER(bound) || AS_NUMBER(bound) != floor(AS_NUMBER(bound))) {
-        return false;
-    }
-    Number number = AS_NUMBER(bound);
-    if (number < 0) {
-        number += count;
-    }
-    *position = number < 0 ? 0 : number > count ? count : (int)number;
-    return true;
-}
-
-const char noxOutOfMemory[] = "Out of memory";
-
-const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result) {
-    if (!IS_LIST(object) && !IS_STRING(object) && !IS_RANGE(object)) {
-        return "Only lists, strings and ranges can be sliced";
-    }
-
-    int count = IS_LIST(object) ? AS_LIST(object)->items.count : IS_STRING(object) ? AS_STRING(object)->length : noxRangeCount(AS_RANGE(object));
-    int from, to;
-    if (!sliceBound(start, count, 0, &from) || !sliceBound(end, count, count, &to)) {
-        return "Slice bounds must be integers";
-    }
-    int length = to > from ? to - from : 0;
-
-    if (IS_STRING(object)) {
-        if (!noxCanAllocate(vm, (size_t)length + 1)) {
-            return noxOutOfMemory;
-        }
-        *result = OBJ_VAL(noxNewString(vm, AS_STRING(object)->chars + from, length));
-        return NULL;
-    }
-
-    if (IS_RANGE(object)) {
-        // A part of a range is a range: the same steps, fewer of them.
-        ObjRange *range = AS_RANGE(object);
-        if (!noxCanAllocate(vm, sizeof(ObjRange))) {
-            return noxOutOfMemory;
-        }
-        double first = range->start + from * range->step;
-        ObjRange *part = noxNewRange(vm, first, range->start + to * range->step, range->step);
-        if (noxRangeCount(part) != length) {
-            // A step that is not a whole number may round the end past
-            // one step more or less: end halfway into the last step.
-            part->end = length == 0 ? first : first + (length - 0.5) * range->step;
-        }
-        *result = OBJ_VAL(part);
-        return NULL;
-    }
-
-    ObjList *slice = noxNewList(vm);
-    noxPush(vm, OBJ_VAL(slice));  // Growing the list may collect.
-    if (!noxValueArrayRoom(vm, &slice->items, length)) {
-        noxPop(vm);
-        return noxOutOfMemory;
-    }
-    for (int i = 0; i < length; i++) {
-        noxWriteValueArray(vm, &slice->items, AS_LIST(object)->items.values[from + i]);
-    }
-    noxPop(vm);
-    *result = OBJ_VAL(slice);
-    return NULL;
-}
-
-const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
-    if (IS_LIST(object)) {
-        ObjList *list = AS_LIST(object);
-        int position;
-        const char *error = toPosition(vm, key, list->items.count, true, 0, &position);
-        if (error != NULL) {
-            return error;
-        }
-        if (position == list->items.count) {
-            if (!noxValueArrayRoom(vm, &list->items, 1)) {
-                return noxOutOfMemory;
-            }
-            noxWriteValueArray(vm, &list->items, value);
-        } else {
-            noxBarrier(vm, value);
-            list->items.values[position] = value;
-        }
-        return NULL;
-    }
-
-    if (IS_MAP(object)) {
-        if (IS_NIL(key)) {
-            return "Map key cannot be nil";
-        }
-        if (!noxIsValidMapKey(key)) {
-            return "Map key cannot be NaN";
-        }
-        ObjMap *map = AS_MAP(object);
-        if (map->kind == MAP_CLASS) {
-            return "A class cannot be changed";
-        }
-        if (map->kind == MAP_MODULE) {
-            return "A module cannot be changed";
-        }
-        if (map->kind == MAP_OBJECT) {
-            // An object has the fields of its class, no more and no fewer.
-            return noxMapReplace(vm, map, key, value) ? NULL : "No such field";
-        }
-        if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
-            return noxOutOfMemory;
-        }
-        noxMapSet(vm, map, key, value);
-        return NULL;
-    }
-
-    return "Only lists and maps support index assignment";
-}
-
 // Computed gotos are a GCC/Clang extension; debug builds trace every
 // instruction from the loop head, so they use the plain switch.
 #ifndef NOX_COMPUTED_GOTO
@@ -2030,41 +1162,6 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wpedantic"
 #endif
-
-// Reports [event] to the hook of nox_set_hook, with the line the innermost
-// function is at: its ip has just been noted.
-// Runs [look] on an empty stack window above everything the script has,
-// as a hook: it may look around with the API but runs no script.
-static void withWindow(VM *vm, void (*look)(VM *vm, void *data), void *data) {
-    int top = (int)(vm->exec.stackTop - vm->exec.stack);
-    int savedApiStart = vm->exec.apiStart;
-    vm->exec.apiStart = top;
-    vm->inHook = true;
-    look(vm, data);
-    vm->inHook = false;
-    vm->exec.stackTop = vm->exec.stack + top;
-    vm->exec.apiStart = savedApiStart;
-}
-
-typedef struct {
-    int event;
-    int line;
-} HookCall;
-
-static void callHook(VM *vm, void *data) {
-    HookCall *call = (HookCall *)data;
-    vm->hook(vm, call->event, call->line);
-}
-
-static void runHook(VM *vm, int event) {
-    if (vm->inHook) {
-        return;
-    }
-    CallFrame *frame = &vm->exec.frames[vm->exec.frameCount - 1];
-    Chunk *chunk = &frame->closure->function->chunk;
-    HookCall call = {event, noxChunkLine(chunk, (int)(frame->ip - chunk->code.values) - 1)};
-    withWindow(vm, callHook, &call);
-}
 
 static NoxResult runLoop(VM *vm, int baseFrame) {
 // In a test build every push checks that there is room (the compiler's
@@ -2194,7 +1291,7 @@ dispatch:
                 uint16_t slot = READ_SHORT();
                 Value value = vm->globalValues.values[slot];
                 if (IS_UNDEFINED(value)) {
-                    SYNC_IP(), runtimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 PUSH(value);
@@ -2208,7 +1305,7 @@ dispatch:
             CASE(OP_SET_GLOBAL) {
                 uint16_t slot = READ_SHORT();
                 if (IS_UNDEFINED(vm->globalValues.values[slot])) {
-                    SYNC_IP(), runtimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 vm->globalValues.values[slot] = PEEK1();
@@ -2257,7 +1354,7 @@ dispatch:
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS, 2, NULL, true);
-                    SYNC_IP(), comparisonError(vm);
+                    SYNC_IP(), noxComparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2274,7 +1371,7 @@ dispatch:
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS_EQUAL, 2, NULL, true);
-                    SYNC_IP(), comparisonError(vm);
+                    SYNC_IP(), noxComparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2291,7 +1388,7 @@ dispatch:
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS, 2, NULL, false);
-                    SYNC_IP(), comparisonError(vm);
+                    SYNC_IP(), noxComparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2308,7 +1405,7 @@ dispatch:
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS_EQUAL, 2, NULL, false);
-                    SYNC_IP(), comparisonError(vm);
+                    SYNC_IP(), noxComparisonError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2319,7 +1416,7 @@ dispatch:
             CASE(OP_ADD) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     OPERATOR(OPERATOR_ADD, 2, NULL, false);
-                    SYNC_IP(), addOperandsError(vm);
+                    SYNC_IP(), noxAddOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2330,7 +1427,7 @@ dispatch:
             CASE(OP_SUBTRACT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     OPERATOR(OPERATOR_SUBTRACT, 2, NULL, false);
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2341,7 +1438,7 @@ dispatch:
             CASE(OP_MULTIPLY) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     OPERATOR(OPERATOR_MULTIPLY, 2, NULL, false);
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2352,7 +1449,7 @@ dispatch:
             CASE(OP_DIVIDE) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
                     OPERATOR(OPERATOR_DIVIDE, 2, NULL, false);
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2362,7 +1459,7 @@ dispatch:
             }
             CASE(OP_MODULO) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2379,7 +1476,7 @@ dispatch:
             }
             CASE(OP_INT_DIVIDE) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2390,7 +1487,7 @@ dispatch:
             }
             CASE(OP_POWER) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2400,7 +1497,7 @@ dispatch:
             }
             CASE(OP_BIT_AND) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2410,7 +1507,7 @@ dispatch:
             }
             CASE(OP_BIT_OR) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2420,7 +1517,7 @@ dispatch:
             }
             CASE(OP_BIT_XOR) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2430,7 +1527,7 @@ dispatch:
             }
             CASE(OP_SHIFT_LEFT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2440,7 +1537,7 @@ dispatch:
             }
             CASE(OP_SHIFT_RIGHT) {
                 if (!IS_NUMBER(PEEK1()) || !IS_NUMBER(PEEK2())) {
-                    SYNC_IP(), numberOperandsError(vm);
+                    SYNC_IP(), noxNumberOperandsError(vm);
                     goto handleError;
                 }
                 Number b = AS_NUMBER(POP());
@@ -2450,7 +1547,7 @@ dispatch:
             }
             CASE(OP_BIT_NOT) {
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = NUMBER_VAL((Number)(uint32_t)~toUint32(AS_NUMBER(PEEK1())));
@@ -2463,7 +1560,7 @@ dispatch:
             CASE(OP_NEGATE) {
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_NEGATE, 1, NULL, false);
-                    SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK1()));
@@ -2503,7 +1600,7 @@ dispatch:
                 // Only text and numbers are joined; anything else goes
                 // through str() or an interpolation first.
                 if ((!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) || (!IS_STRING(PEEK2()) && !IS_NUMBER(PEEK2()))) {
-                    SYNC_IP(), concatError(vm);
+                    SYNC_IP(), noxConcatError(vm);
                     goto handleError;
                 }
 
@@ -2515,16 +1612,16 @@ dispatch:
                 }
                 ObjString *left = right != NULL ? noxStringifyValue(vm, PEEK2()) : NULL;
                 if (left == NULL) {
-                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 vm->exec.stackTop[-2] = OBJ_VAL(left);
                 if ((int64_t)AS_STRING(PEEK2())->length + AS_STRING(PEEK1())->length > NOX_MAX_STRING) {
-                    SYNC_IP(), runtimeError(vm, "overflow", "Resulting string too large");
+                    SYNC_IP(), noxRuntimeError(vm, "overflow", "Resulting string too large");
                     goto handleError;
                 }
                 if (!noxCanAllocate(vm, noxConcatSize(AS_STRING(PEEK2()), AS_STRING(PEEK1())))) {
-                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 ObjString *c = noxConcatStrings(vm, AS_STRING(PEEK2()), AS_STRING(PEEK1()));
@@ -2538,7 +1635,7 @@ dispatch:
                 if (!IS_STRING(PEEK1()) && !IS_NUMBER(PEEK1())) {
                     ObjString *text = noxStringifyValue(vm, PEEK1());
                     if (text == NULL) {
-                        SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                        SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                         goto handleError;
                     }
                     vm->exec.stackTop[-1] = OBJ_VAL(text);
@@ -2551,12 +1648,12 @@ dispatch:
                 int width = READ_BYTE();
                 int precision = READ_BYTE();
                 if ((flags & (NOX_FORMAT_PRECISION | NOX_FORMAT_ZERO)) && !IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, (flags & NOX_FORMAT_PRECISION) ? "Only a number can be given decimals" : "Only a number can be padded with zeros", PEEK1(), 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, (flags & NOX_FORMAT_PRECISION) ? "Only a number can be given decimals" : "Only a number can be padded with zeros", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 ObjString *text = noxFormatValue(vm, PEEK1(), flags, width, precision);
                 if (text == NULL) {
-                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = OBJ_VAL(text);
@@ -2574,7 +1671,7 @@ dispatch:
                 } else if (IS_RANGE(a)) {
                     length = noxRangeCount(AS_RANGE(a));
                 } else {
-                    SYNC_IP(), operandError(vm, "Operand must be a string, list, map or range", a, 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, "Operand must be a string, list, map or range", a, 0, NULL);
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = NUMBER_VAL(length);
@@ -2585,12 +1682,12 @@ dispatch:
                 int count = READ_BYTE();
                 Value value = PEEK1();
                 if (!IS_LIST(value)) {
-                    SYNC_IP(), operandError(vm, "Can only unpack a list", value, 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, "Can only unpack a list", value, 0, NULL);
                     goto handleError;
                 }
                 ObjList *list = AS_LIST(value);
                 if (list->items.count != count) {
-                    SYNC_IP(), runtimeError(vm, "index", "Expect a list of %d values to unpack but got %d", count, list->items.count);
+                    SYNC_IP(), noxRuntimeError(vm, "index", "Expect a list of %d values to unpack but got %d", count, list->items.count);
                     goto handleError;
                 }
                 DROP();
@@ -2608,7 +1705,7 @@ dispatch:
                 // The list stays on the stack below the value while it grows.
                 ValueArray *items = &AS_LIST(PEEK2())->items;
                 if (items->count == items->capacity && !noxValueArrayRoom(vm, items, 1)) {
-                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 noxWriteValueArray(vm, items, PEEK1());
@@ -2623,7 +1720,7 @@ dispatch:
             CASE(OP_MAP_INSERT) {
                 ObjMap *map = AS_MAP(PEEKN(2));
                 if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
-                    SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 if (IS_STRING(PEEK2())) {
@@ -2634,7 +1731,7 @@ dispatch:
                 }
                 const char *error = noxSetIndex(vm, PEEKN(2), PEEK2(), PEEK1());
                 if (error != NULL) {
-                    SYNC_IP(), runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
+                    SYNC_IP(), noxRuntimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     goto handleError;
                 }
                 DROP();
@@ -2643,7 +1740,7 @@ dispatch:
             }
             CASE(OP_GET_GUARDED) {
                 if (IS_MAP(PEEK2()) && IS_HIDDEN(AS_MAP(PEEK2()), PEEK1())) {
-                    SYNC_IP(), privateError(vm, AS_MAP(PEEK2()), PEEK1());
+                    SYNC_IP(), noxPrivateError(vm, AS_MAP(PEEK2()), PEEK1());
                     goto handleError;
                 }
                 goto getIndex;
@@ -2692,7 +1789,7 @@ dispatch:
                         result = entry->value;
                     } else if (!noxMapLookup(AS_MAP(PEEK2()), PEEK1(), &result)) {
                         if (AS_MAP(PEEK2())->kind != MAP_PLAIN) {
-                            SYNC_IP(), memberError(vm, AS_MAP(PEEK2()), PEEK1(), "field");
+                            SYNC_IP(), noxMemberError(vm, AS_MAP(PEEK2()), PEEK1(), "field");
                             goto handleError;
                         }
                         result = NIL_VAL;
@@ -2715,9 +1812,9 @@ dispatch:
                 if (error != NULL) {
                     SYNC_IP();
                     if (!IS_LIST(PEEK2()) && !IS_STRING(PEEK2()) && !IS_RANGE(PEEK2())) {
-                        operandError(vm, error, PEEK2(), 1 - fused, NULL);
+                        noxOperandError(vm, error, PEEK2(), 1 - fused, NULL);
                     } else {
-                        runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
+                        noxRuntimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
                     goto handleError;
                 }
@@ -2731,9 +1828,9 @@ dispatch:
                 const char *error = noxSlice(vm, PEEKN(2), PEEK2(), PEEK1(), &result);
                 if (error != NULL) {
                     if (!IS_LIST(PEEKN(2)) && !IS_STRING(PEEKN(2)) && !IS_RANGE(PEEKN(2))) {
-                        operandError(vm, error, PEEKN(2), 2, NULL);
+                        noxOperandError(vm, error, PEEKN(2), 2, NULL);
                     } else {
-                        runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
+                        noxRuntimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
                     goto handleError;
                 }
@@ -2744,7 +1841,7 @@ dispatch:
             }
             CASE(OP_SET_GUARDED) {
                 if (IS_MAP(PEEKN(2)) && IS_HIDDEN(AS_MAP(PEEKN(2)), PEEK2())) {
-                    SYNC_IP(), privateError(vm, AS_MAP(PEEKN(2)), PEEK2());
+                    SYNC_IP(), noxPrivateError(vm, AS_MAP(PEEKN(2)), PEEK2());
                     goto handleError;
                 }
                 goto setIndex;
@@ -2795,11 +1892,11 @@ dispatch:
                     // a class is closed.
                     ObjMap *map = AS_MAP(PEEKN(2));
                     if (map->kind == MAP_CLASS) {
-                        SYNC_IP(), runtimeError(vm, "type", "A class cannot be changed (%s)", noxClassOf(map)->name->chars);
+                        SYNC_IP(), noxRuntimeError(vm, "type", "A class cannot be changed (%s)", noxClassOf(map)->name->chars);
                         goto handleError;
                     }
                     if (map->kind == MAP_MODULE) {
-                        SYNC_IP(), runtimeError(vm, "type", "A module cannot be changed (%s)", moduleName(vm, map));
+                        SYNC_IP(), noxRuntimeError(vm, "type", "A module cannot be changed (%s)", noxModuleName(vm, map));
                         goto handleError;
                     }
                     MapEntry *entry = smallMapFind(map, PEEK2());
@@ -2807,7 +1904,7 @@ dispatch:
                         noxBarrier(vm, PEEK1());
                         entry->value = PEEK1();
                     } else if (!noxMapReplace(vm, map, PEEK2(), PEEK1())) {
-                        SYNC_IP(), memberError(vm, map, PEEK2(), "field");
+                        SYNC_IP(), noxMemberError(vm, map, PEEK2(), "field");
                         goto handleError;
                     }
                     vm->exec.stackTop[-3] = PEEK1();
@@ -2824,7 +1921,7 @@ dispatch:
                     } else {
                         ObjMap *map = AS_MAP(PEEKN(2));
                         if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
-                            SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                            SYNC_IP(), noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                             goto handleError;
                         }
                         noxMapSet(vm, map, PEEK2(), PEEK1());
@@ -2846,9 +1943,9 @@ dispatch:
                 if (error != NULL) {
                     SYNC_IP();
                     if (!IS_LIST(PEEKN(2)) && !IS_MAP(PEEKN(2))) {
-                        operandError(vm, error, PEEKN(2), 2 - fused, NULL);
+                        noxOperandError(vm, error, PEEKN(2), 2 - fused, NULL);
                     } else {
-                        runtimeError(vm, ERROR_KIND(error, "index"), "%s", error);
+                        noxRuntimeError(vm, ERROR_KIND(error, "index"), "%s", error);
                     }
                     goto handleError;
                 }
@@ -2937,7 +2034,7 @@ dispatch:
                     }
                     *state = NUMBER_VAL(position + 1);
                 } else {
-                    SYNC_IP(), runtimeError(vm, "type", "Can only iterate over lists, maps, strings, fibers and ranges (got %s)", describeType(*iterable));
+                    SYNC_IP(), noxRuntimeError(vm, "type", "Can only iterate over lists, maps, strings, fibers and ranges (got %s)", noxDescribeType(*iterable));
                     goto handleError;
                 }
                 DISPATCH();
@@ -2953,13 +2050,13 @@ dispatch:
 
                 for (int i = 0; i < vm->exec.frameCount; i++) {
                     if (vm->exec.frames[i].module != NULL && noxStringsEqual(vm->exec.frames[i].module, name)) {
-                        SYNC_IP(), runtimeError(vm, "import", "Cyclic import of module '%s'", name->chars);
+                        SYNC_IP(), noxRuntimeError(vm, "import", "Cyclic import of module '%s'", name->chars);
                         goto handleError;
                     }
                 }
 
                 if (vm->config.load == NULL) {
-                    SYNC_IP(), runtimeError(vm, "import", "Cannot import module '%s' without a module loader", name->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "import", "Cannot import module '%s' without a module loader", name->chars);
                     goto handleError;
                 }
 
@@ -2975,9 +2072,9 @@ dispatch:
                     vm->exec.stackTop = vm->exec.stack + base;
                     if (vm->errorHasValue) {
                         vm->errorHasValue = false;
-                        raiseValue(vm, vm->errorValue, vm->errorKind);
+                        noxRaiseValue(vm, vm->errorValue, vm->errorKind);
                     } else {
-                        SYNC_IP(), runtimeError(vm, vm->errorKind, "%s", vm->errorMessage);
+                        SYNC_IP(), noxRuntimeError(vm, vm->errorKind, "%s", vm->errorMessage);
                     }
                     goto handleError;
                 }
@@ -2985,7 +2082,7 @@ dispatch:
                 Value source = vm->exec.stackTop > vm->exec.stack + base ? vm->exec.stackTop[-1] : NIL_VAL;
                 vm->exec.stackTop = vm->exec.stack + base;
                 if (!found || !IS_STRING(source)) {
-                    SYNC_IP(), runtimeError(vm, "import", "Cannot find module '%s'", name->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "import", "Cannot find module '%s'", name->chars);
                     goto handleError;
                 }
 
@@ -2995,7 +2092,7 @@ dispatch:
                 ObjFunction *function = noxCompileModule(vm, name->chars, noxCString(vm, AS_STRING(source)));
                 if (function == NULL) {
                     DROP();
-                    SYNC_IP(), runtimeError(vm, "import", "Cannot compile module '%s'", name->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "import", "Cannot compile module '%s'", name->chars);
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = OBJ_VAL(function);
@@ -3014,7 +2111,7 @@ dispatch:
                 uint16_t offset = READ_SHORT();
                 if (vm->exec.handlerCount == vm->exec.handlerCapacity) {
                     if (vm->exec.handlerCount == NOX_MAX_TRY) {
-                        SYNC_IP(), runtimeError(vm, "overflow", "Too many try blocks and defers open at once");
+                        SYNC_IP(), noxRuntimeError(vm, "overflow", "Too many try blocks and defers open at once");
                         goto handleError;
                     }
                     int capacity = vm->exec.handlerCapacity < 8 ? 8 : vm->exec.handlerCapacity * 2;
@@ -3054,7 +2151,7 @@ dispatch:
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_ADD, 2, &constant, false);
-                    SYNC_IP(), operandError(vm, IS_STRING(PEEK1()) ? addStringMessage : "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxAddConstError(vm);
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) + AS_NUMBER(constant));
@@ -3064,7 +2161,7 @@ dispatch:
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_SUBTRACT, 2, &constant, false);
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxOperandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) - AS_NUMBER(constant));
@@ -3074,7 +2171,7 @@ dispatch:
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_MULTIPLY, 2, &constant, false);
-                    SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxOperandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) * AS_NUMBER(constant));
@@ -3084,7 +2181,7 @@ dispatch:
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_LESS, 2, &constant, false);
-                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxOperandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) < AS_NUMBER(constant));
@@ -3094,7 +2191,7 @@ dispatch:
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
                     OPERATOR(OPERATOR_LESS_EQUAL, 2, &constant, false);
-                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxOperandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) <= AS_NUMBER(constant));
@@ -3103,7 +2200,7 @@ dispatch:
             CASE(OP_GREATER_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxOperandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) > AS_NUMBER(constant));
@@ -3112,7 +2209,7 @@ dispatch:
             CASE(OP_GREATER_EQUAL_CONST) {
                 Value constant = READ_CONSTANT();
                 if (!IS_NUMBER(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
+                    SYNC_IP(), noxOperandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
                 vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) >= AS_NUMBER(constant));
@@ -3132,7 +2229,7 @@ dispatch:
             CASE(OP_SET_GLOBAL_POP) {
                 uint16_t slot = READ_SHORT();
                 if (IS_UNDEFINED(vm->globalValues.values[slot])) {
-                    SYNC_IP(), runtimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+                    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
                     goto handleError;
                 }
                 vm->globalValues.values[slot] = PEEK1();
@@ -3186,7 +2283,7 @@ dispatch:
                 // The name is read again by OP_METHOD.
                 Value name = frame->closure->function->chunk.constants.values[(ip[0] << 8) | ip[1]];
                 if (IS_MAP(PEEK1()) && IS_HIDDEN(AS_MAP(PEEK1()), name)) {
-                    SYNC_IP(), privateError(vm, AS_MAP(PEEK1()), name);
+                    SYNC_IP(), noxPrivateError(vm, AS_MAP(PEEK1()), name);
                     goto handleError;
                 }
                 goto method;
@@ -3255,13 +2352,13 @@ dispatch:
                 if (IS_NIL(function)) {
                     SYNC_IP();
                     if (IS_MAP(receiver) && AS_MAP(receiver)->kind != MAP_PLAIN) {
-                        memberError(vm, AS_MAP(receiver), name, "method");
+                        noxMemberError(vm, AS_MAP(receiver), name, "method");
                     } else if (IS_MAP(receiver) || IS_USERDATA(receiver)) {
-                        runtimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
+                        noxRuntimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
                     } else if (methods != NULL) {
-                        runtimeError(vm, "name", "No method '%s' on %s", AS_STRING(name)->chars, describeType(receiver));
+                        noxRuntimeError(vm, "name", "No method '%s' on %s", AS_STRING(name)->chars, noxDescribeType(receiver));
                     } else {
-                        operandError(vm, "This value has no methods", receiver, 0, NULL);
+                        noxOperandError(vm, "This value has no methods", receiver, 0, NULL);
                     }
                     goto handleError;
                 }
@@ -3298,7 +2395,7 @@ dispatch:
 
                 if (!IS_OBJ(callee) || (OBJ_TYPE(callee) != OBJ_CLOSURE && OBJ_TYPE(callee) != OBJ_NATIVE &&
                                         OBJ_TYPE(callee) != OBJ_FIBER && !IS_CLASS(callee))) {
-                    operandError(vm, "Can only call functions and fibers", callee, argCount, NULL);
+                    noxOperandError(vm, "Can only call functions and fibers", callee, argCount, NULL);
                     goto handleError;
                 }
 
@@ -3320,12 +2417,12 @@ dispatch:
                 ObjClass *klass = AS_CLASS(PEEK2());
                 SYNC_IP();
                 if (!IS_CLASS(PEEK1())) {
-                    operandError(vm, "A class can only inherit from a class", PEEK1(), 0, NULL);
+                    noxOperandError(vm, "A class can only inherit from a class", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 ObjClass *parent = AS_CLASS(PEEK1());
                 if (!noxMapSetParent(vm, &klass->map, &parent->map)) {
-                    runtimeError(vm, "overflow", "Too many classes inherit from one another");
+                    noxRuntimeError(vm, "overflow", "Too many classes inherit from one another");
                     goto handleError;
                 }
                 // It starts with the fields, initializers and init of its
@@ -3345,11 +2442,11 @@ dispatch:
                 Value existing;
                 SYNC_IP();
                 if (noxMapGet(&klass->map, name, &existing) || noxMapGet(klass->fields, name, &existing)) {
-                    runtimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                    noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
                     goto handleError;
                 }
                 if (!noxMapRoom(vm, &klass->map)) {
-                    runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 noxMapSet(vm, &klass->map, name, PEEK1());
@@ -3365,15 +2462,15 @@ dispatch:
                 Value existing;
                 SYNC_IP();
                 if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
-                    runtimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                    noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
                     goto handleError;
                 }
                 if (klass->fields->live >= NOX_MAX_FIELDS) {
-                    runtimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
+                    noxRuntimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
                     goto handleError;
                 }
                 if (!noxMapRoom(vm, klass->fields)) {
-                    runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 noxMapAdd(vm, klass->fields, name, PEEK1());
@@ -3384,7 +2481,7 @@ dispatch:
                 ObjClass *klass = AS_CLASS(PEEK2());
                 SYNC_IP();
                 if (!noxValueArrayRoom(vm, &klass->initializers, 1)) {
-                    runtimeError(vm, "memory", "%s", noxOutOfMemory);
+                    noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
                 noxBarrier(vm, PEEK1());
@@ -3395,7 +2492,7 @@ dispatch:
             CASE(OP_RAISE) {
                 // The error a defer caught, raised again as it was.
                 SYNC_IP();
-                raiseValue(vm, PEEK1(), "error");
+                noxRaiseValue(vm, PEEK1(), "error");
                 goto handleError;
             }
             CASE(OP_HOOK) {
@@ -3405,7 +2502,7 @@ dispatch:
                 uint8_t event = READ_BYTE();
                 if (vm->hookMask & event) {
                     SYNC_IP();
-                    runHook(vm, event);
+                    noxRunHook(vm, event);
                     LOAD_FRAME();
                 }
                 // A hook or a debugger that interrupted stops the script
@@ -3446,7 +2543,7 @@ dispatch:
                         kind++;
                     }
                     if (*kind == NULL || strlen(name) != (size_t)AS_STRING(PEEK1())->length) {
-                        SYNC_IP(), runtimeError(vm, "type", "'%s' is not the name of a type", name);
+                        SYNC_IP(), noxRuntimeError(vm, "type", "'%s' is not the name of a type", name);
                         goto handleError;
                     }
                     bool is = strcmp(noxKindName(vm, -2), name) == 0;
@@ -3455,7 +2552,7 @@ dispatch:
                     DISPATCH();
                 }
                 if (!IS_CLASS(PEEK1())) {
-                    SYNC_IP(), operandError(vm, "The right side of 'is' must be a class or the name of a type", PEEK1(), 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, "The right side of 'is' must be a class or the name of a type", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 bool is = false;
@@ -3492,7 +2589,7 @@ dispatch:
                     found = !IS_NIL(value) && noxIsValidMapKey(value) && noxMapGet(AS_MAP(container), value, &ignored);
                 } else if (IS_STRING(container)) {
                     if (!IS_STRING(value)) {
-                        SYNC_IP(), operandError(vm, "Only a string can be looked for in a string", value, 1, "left operand");
+                        SYNC_IP(), noxOperandError(vm, "Only a string can be looked for in a string", value, 1, "left operand");
                         goto handleError;
                     }
                     ObjString *whole = AS_STRING(container);
@@ -3511,7 +2608,7 @@ dispatch:
                         found = inside && steps == floor(steps);
                     }
                 } else {
-                    SYNC_IP(), operandError(vm, "Can only look in lists, maps, strings and ranges", container, 0, "right operand");
+                    SYNC_IP(), noxOperandError(vm, "Can only look in lists, maps, strings and ranges", container, 0, "right operand");
                     goto handleError;
                 }
                 DROP();
@@ -3541,11 +2638,11 @@ dispatch:
             }
             CASE(OP_YIELD) {
                 if (vm->fiber == NULL) {
-                    SYNC_IP(), runtimeError(vm, "fiber", "Cannot yield outside of a fiber");
+                    SYNC_IP(), noxRuntimeError(vm, "fiber", "Cannot yield outside of a fiber");
                     goto handleError;
                 }
                 if (baseFrame != 0) {
-                    SYNC_IP(), runtimeError(vm, "fiber", "Cannot yield across a native call");
+                    SYNC_IP(), noxRuntimeError(vm, "fiber", "Cannot yield across a native call");
                     goto handleError;
                 }
                 // The yielded value is on top; resumeFiber takes it.
@@ -3698,7 +2795,7 @@ NoxResult noxCall(VM *vm, int argCount) {
 
     bool ok = false;
     if (!ready) {
-        stopScript(vm, "memory", "Out of memory");
+        noxStopScript(vm, "memory", "Out of memory");
     } else {
         ok = callValue(vm, vm->exec.stack[calleeSlot], argCount);
         if (ok && vm->exec.frameCount > baseFrame) {
@@ -3782,6 +2879,41 @@ NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
 }
 
 /* Debugging */
+
+// Runs [look] on an empty stack window above everything the script has,
+// as a hook: it may look around with the API but runs no script.
+void noxWithWindow(VM *vm, void (*look)(VM *vm, void *data), void *data) {
+    int top = (int)(vm->exec.stackTop - vm->exec.stack);
+    int savedApiStart = vm->exec.apiStart;
+    vm->exec.apiStart = top;
+    vm->inHook = true;
+    look(vm, data);
+    vm->inHook = false;
+    vm->exec.stackTop = vm->exec.stack + top;
+    vm->exec.apiStart = savedApiStart;
+}
+
+typedef struct {
+    int event;
+    int line;
+} HookCall;
+
+static void callHook(VM *vm, void *data) {
+    HookCall *call = (HookCall *)data;
+    vm->hook(vm, call->event, call->line);
+}
+
+// Reports [event] to the hook of nox_set_hook, with the line the innermost
+// function is at: its ip has just been noted.
+void noxRunHook(VM *vm, int event) {
+    if (vm->inHook) {
+        return;
+    }
+    CallFrame *frame = &vm->exec.frames[vm->exec.frameCount - 1];
+    Chunk *chunk = &frame->closure->function->chunk;
+    HookCall call = {event, noxChunkLine(chunk, (int)(frame->ip - chunk->code.values) - 1)};
+    noxWithWindow(vm, callHook, &call);
+}
 
 void nox_set_hook(NoxVM *vm, NoxHookFn hook, int mask) {
     mask &= NOX_HOOK_CALL | NOX_HOOK_RETURN | NOX_HOOK_LINE | NOX_HOOK_ERROR;
