@@ -418,7 +418,7 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
             if (!valuesIdentical(vm->globalValues.values[slot], value)) {
                 return false;
             }
-            snprintf(out, size, "global '%s'", AS_STRING(vm->globalNames.values[slot])->chars);
+            snprintf(out, size, "global '%s'", vm->globalInfo[slot].name->chars);
             return true;
         }
         case OP_GET_FIELD: {
@@ -550,6 +550,15 @@ void noxConcatError(VM *vm) {
     } else {
         noxOperandError(vm, message, right, 0, "right operand");
     }
+}
+
+const char *noxArity(ArityText *text, int min, int max) {
+    if (max >= 0 && max != min) {
+        snprintf(text->chars, sizeof(text->chars), "%d to %d arguments", min, max);
+    } else {
+        snprintf(text->chars, sizeof(text->chars), "%s%d argument%s", max < 0 ? "at least " : "", min, min == 1 ? "" : "s");
+    }
+    return text->chars;
 }
 
 // The name a module was registered under. Only for error messages: it

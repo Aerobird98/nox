@@ -2113,7 +2113,7 @@ static void testRuns(void) {
     int slot = noxGlobalSlot(vm, str(vm, "counter"));
     CHECK(noxGlobalSlot(vm, str(vm, "counter")) == slot);
     CHECK(slot >= 0 && slot < vm->globalValues.count && IS_CLOSURE(vm->globalValues.values[slot]));
-    CHECK(AS_STRING(vm->globalNames.values[slot]) == str(vm, "counter"));
+    CHECK(vm->globalInfo[slot].name == str(vm, "counter"));
     CHECK(noxGlobalSlot(vm, str(vm, "not declared yet")) != slot);
     CHECK(atRest(vm));
 

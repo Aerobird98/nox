@@ -76,7 +76,7 @@ static int disassembleInstruction(Listing *out, Chunk *chunk, int offset) {
             emit(out, " %5d '%s'", wide, noxCString(out->vm, noxStringifyValue(out->vm, chunk->constants.values[wide])));
             break;
         case OPERANDS_GLOBAL:
-            emit(out, " %5d '%s'", wide, AS_STRING(out->vm->globalNames.values[wide])->chars);
+            emit(out, " %5d '%s'", wide, out->vm->globalInfo[wide].name->chars);
             break;
         case OPERANDS_JUMP:
         case OPERANDS_LOOP:

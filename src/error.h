@@ -28,6 +28,14 @@ void noxAddConstError(VM *vm);
 void noxComparisonError(VM *vm);
 void noxConcatError(VM *vm);
 // An object, a class or a module has no such member, or a private one.
+// How many arguments a function takes, from [min] to [max] (-1: any number),
+// as the errors about a call say it: "1 argument", "at least 2 arguments",
+// "1 to 3 arguments". Written into [text], whose characters it returns.
+typedef struct {
+    char chars[48];
+} ArityText;
+const char *noxArity(ArityText *text, int min, int max);
+
 const char *noxModuleName(VM *vm, ObjMap *map);
 void noxMemberError(VM *vm, ObjMap *map, Value key, const char *what);
 void noxPrivateError(VM *vm, ObjMap *map, Value key);

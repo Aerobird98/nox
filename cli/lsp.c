@@ -1169,18 +1169,36 @@ static void didSave(Server *server, int params, int id) {
 
 /* Names: where a name is declared, where it is used, renaming it */
 
+// The position that is the field [name] of the map at [index]; -1 and -1 if
+// it has none.
+static void readPosition(NoxVM *vm, int index, const char *name, int *line, int *character) {
+    *line = -1;
+    *character = -1;
+    if (nox_get_field(vm, index, name) == NOX_TYPE_MAP) {
+        *line = numberField(vm, -1, "line");
+        *character = numberField(vm, -1, "character");
+    }
+    nox_pop(vm, 1);
+}
+
+// The first and last line of the range of the params; -1 and -1 if they have
+// none.
+static void readLines(NoxVM *vm, int params, int *first, int *last) {
+    int character;
+    *first = -1;
+    *last = -1;
+    if (nox_get_field(vm, params, "range") == NOX_TYPE_MAP) {
+        readPosition(vm, -1, "start", first, &character);
+        readPosition(vm, -1, "end", last, &character);
+    }
+    nox_pop(vm, 1);
+}
 
 // The name at the textDocument and position of the params, or -1.
 static int nameAt(Server *server, int params) {
-    NoxVM *vm = server->vm;
     int document = documentOf(server, params);
-    int line = -1;
-    int character = -1;
-    if (nox_get_field(vm, params, "position") == NOX_TYPE_MAP) {
-        line = numberField(vm, -1, "line");
-        character = numberField(vm, -1, "character");
-    }
-    nox_pop(vm, 1);
+    int line, character;
+    readPosition(server->vm, params, "position", &line, &character);
     for (int i = 0; i < server->nameCount; i++) {
         Name *name = &server->names[i];
         if (name->document == document && name->line == line && name->start <= character && character <= name->end) {
@@ -1413,15 +1431,9 @@ static int offsetAt(Document *document, int line, int character) {
 // The open file and byte offset of the textDocument and position of the
 // params; false if there is no such text.
 static bool cursorOf(Server *server, int params, int *document, int *offset) {
-    NoxVM *vm = server->vm;
     *document = documentOf(server, params);
-    int line = -1;
-    int character = -1;
-    if (nox_get_field(vm, params, "position") == NOX_TYPE_MAP) {
-        line = numberField(vm, -1, "line");
-        character = numberField(vm, -1, "character");
-    }
-    nox_pop(vm, 1);
+    int line, character;
+    readPosition(server->vm, params, "position", &line, &character);
     *offset = *document >= 0 ? offsetAt(&server->documents[*document], line, character) : -1;
     return *offset >= 0;
 }
@@ -2138,19 +2150,8 @@ static void addHint(Server *server, Document *document, int offset, const char *
 static void inlayHints(Server *server, int params, int id) {
     NoxVM *vm = server->vm;
     int document = documentOf(server, params);
-    int first = 0;
-    int last = -1;
-    if (nox_get_field(vm, params, "range") == NOX_TYPE_MAP) {
-        if (nox_get_field(vm, -1, "start") == NOX_TYPE_MAP) {
-            first = numberField(vm, -1, "line");
-        }
-        nox_pop(vm, 1);
-        if (nox_get_field(vm, -1, "end") == NOX_TYPE_MAP) {
-            last = numberField(vm, -1, "line");
-        }
-        nox_pop(vm, 1);
-    }
-    nox_pop(vm, 1);
+    int first, last;
+    readLines(vm, params, &first, &last);
     nox_new_list(vm);
     for (int i = 0; i < server->nameCount && document >= 0; i++) {
         Name *name = &server->names[i];
@@ -2430,17 +2431,8 @@ static void addFixes(Server *server, int document, const Finding *finding) {
 static void codeActions(Server *server, int params, int id) {
     NoxVM *vm = server->vm;
     int document = documentOf(server, params);
-    int first = -1;
-    int last = -1;
-    if (nox_get_field(vm, params, "range") == NOX_TYPE_MAP) {
-        nox_get_field(vm, -1, "start");
-        first = numberField(vm, -1, "line");
-        nox_pop(vm, 1);
-        nox_get_field(vm, -1, "end");
-        last = numberField(vm, -1, "line");
-        nox_pop(vm, 1);
-    }
-    nox_pop(vm, 1);
+    int first, last;
+    readLines(vm, params, &first, &last);
     nox_new_list(vm);
     if (document >= 0 && server->documents[document].text != NULL) {
         for (int i = 0; i < server->findingCount; i++) {

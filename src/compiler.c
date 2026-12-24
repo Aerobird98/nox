@@ -1,5 +1,6 @@
 #include "compiler.h"
 
+#include "ahead.h"
 #include "check.h"
 #include "lexer.h"
 #include "memory.h"
@@ -642,6 +643,16 @@ static void emitReturn(Compiler *compiler) {
     emitReturnOp(compiler);
 }
 
+static Local *newLocal(Compiler *compiler, int depth) {
+    Local *local = &compiler->locals[compiler->localCount++];
+    memset(local, 0, sizeof(*local));
+    local->depth = depth;
+    local->info = -1;
+    local->import = -1;
+    local->name = -1;
+    return local;
+}
+
 static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *identifier) {
     compiler->parser = parser;
     compiler->vm = vm;
@@ -677,17 +688,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
         noxBarrierObject(vm, compiler->function->module);
     }
 
-    Local *local = &compiler->locals[compiler->localCount++];
-    local->depth = 0;
-    local->isUpvalue = false;
-    local->info = -1;
-    local->isConstant = false;
-    local->isUsed = false;
-    local->isReported = false;
-    local->import = -1;
-    local->name = -1;
-    local->identifier.chars = "";
-    local->identifier.length = 0;
+    newLocal(compiler, 0)->identifier.chars = "";
 }
 
 // Ends the defers written in the scopes deeper than [depth], last one first.
@@ -968,16 +969,8 @@ static void addLocal(Compiler *compiler, Token identifier) {
         return;
     }
 
-    Local *local = &compiler->locals[compiler->localCount++];
-    local->depth = -1;
-    local->isUpvalue = false;
-    local->info = -1;
-    local->isConstant = false;
-    local->isUsed = false;
-    local->isReported = false;
-    local->import = -1;
+    Local *local = newLocal(compiler, -1);
     local->identifier = identifier;
-    local->name = -1;
     if (compiler->vm->check != NULL) {
         CheckPlace place = placeOf(compiler->parser, &identifier);
         local->name = noxCheckName(compiler->vm, place, place);  // A declaration stands for itself.
@@ -1082,7 +1075,6 @@ static int resolveUpvalue(Compiler *compiler, Token *identifier) {
 }
 
 static bool isKeyword(Token token);
-static int argumentsAhead(Token open, Lexer lexer, int *defaults);
 
 // For a check: the local variable [name] is, of this function or of one
 // around it, found the way the variable itself is; NULL for a global.
@@ -1140,7 +1132,7 @@ static void checkUse(Compiler *compiler, Token *name, int global, bool assigned)
     Token after = noxLexToken(&lexer);
     if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
         noxCheckMember(compiler->vm, *import, field.chars, field.length, placeOf(parser, &field), after.type == TOKEN_EQUAL,
-                       argumentsAhead(after, lexer, NULL));
+                       noxArgumentsAhead(after, lexer, NULL));
     }
 }
 
@@ -1158,7 +1150,7 @@ static void checkSelfUse(Compiler *compiler, int slot) {
         // self->name(arguments) passes self ahead of them.
         // (The bracket is read before the lexer past it is handed on.)
         Token open = noxLexToken(&lexer);
-        int args = check(parser, TOKEN_ARROW) ? argumentsAhead(open, lexer, NULL) : -1;
+        int args = check(parser, TOKEN_ARROW) ? noxArgumentsAhead(open, lexer, NULL) : -1;
         noxCheckSelf(compiler->vm, compiler->classId, field.chars, field.length, placeOf(parser, &field), args < 0 ? -1 : args + 1);
     }
 }
@@ -1182,18 +1174,18 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         isGlobal = true;
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
-        isConstant = compiler->vm->globalConstants.values[arg] != 0;
+        isConstant = compiler->vm->globalInfo[arg].constant != 0;
     }
 
     // An assignment to a constant is caught here, before anything runs.
     if (canAssign &&
         (isStoreTarget(compiler) || check(compiler->parser, TOKEN_EQUAL) || isCompoundAssign(compiler->parser))) {
-        if (isConstant && isGlobal && compiler->vm->globalConstants.values[arg] < 0) {
+        if (isConstant && isGlobal && compiler->vm->globalInfo[arg].constant < 0) {
             syntaxError(compiler->parser, "Cannot assign to '%.*s': it is built in", name.length, name.chars);
         } else if (isConstant) {
             syntaxError(compiler->parser, "Cannot assign to constant '%.*s'", name.length, name.chars);
         } else if (isGlobal) {
-            compiler->vm->globalAssigned.values[arg] = 1;
+            compiler->vm->globalInfo[arg].assigned = true;
         } else if (compiler->vm->check != NULL) {
             Local *local = localNamed(compiler, &name);
             if (local != NULL) {
@@ -1205,7 +1197,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         Local *local = isGlobal ? NULL : localNamed(compiler, &name);
         noxCheckCall(compiler->vm, name.chars, name.length, placeOf(compiler->parser, &name), isGlobal ? arg : -1,
                      local != NULL ? placeOf(compiler->parser, &local->identifier).offset : -1,
-                     argumentsAhead(compiler->parser->current, *compiler->parser->lexer, NULL));
+                     noxArgumentsAhead(compiler->parser->current, *compiler->parser->lexer, NULL));
     }
     if (compiler->vm->check != NULL) {
         checkUse(compiler, &name, isGlobal ? arg : -1,
@@ -2192,6 +2184,17 @@ static void branchValue(Compiler *compiler) {
     consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
 }
 
+// After an `else`: whether a block is what follows, just past its brace. If
+// not, it is another statement or expression of the kind that [word] starts,
+// just past that word.
+static bool elseBlock(Parser *parser, TokenType word) {
+    if (match(parser, word)) {
+        return false;
+    }
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+    return true;
+}
+
 // `if condition { value } else { value }` where an expression is expected.
 static void ifExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
@@ -2212,11 +2215,10 @@ static void ifExpr(Compiler *compiler, bool canAssign) {
     adjustSlots(compiler, -1);
 
     consume(parser, TOKEN_ELSE, "Expect 'else': an if expression needs a value on both paths");
-    if (match(parser, TOKEN_IF)) {
-        ifExpr(compiler, false);
-    } else {
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+    if (elseBlock(parser, TOKEN_IF)) {
         branchValue(compiler);
+    } else {
+        ifExpr(compiler, false);
     }
 
     patchJump(compiler, elseJump);
@@ -2354,11 +2356,10 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
     int endCount = matchCases(compiler, hasSubject, subject, true, endJumps);
 
     consume(parser, TOKEN_ELSE, "Expect 'else': a match expression needs a value when no case matches");
-    if (match(parser, TOKEN_MATCH)) {
-        matchExpr(compiler, false);
-    } else {
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+    if (elseBlock(parser, TOKEN_MATCH)) {
         branchValue(compiler);
+    } else {
+        matchExpr(compiler, false);
     }
     if (hasSubject) {
         storeValue(compiler, subject);
@@ -2724,291 +2725,6 @@ static Token peekToken(Parser *parser) {
     return noxLexToken(&lexer);
 }
 
-static bool skipToBlock(Lexer *lexer, Token *token);
-
-// How a token of a string changes the nesting of the code around it:
-// `"a %(` opens an interpolation, `) b"` closes one and `) b %(` does both.
-static int interpolationNesting(Token token) {
-    if (token.type == TOKEN_INTERPOLATION && token.chars[0] != ')') {
-        return 1;
-    }
-    if (token.type == TOKEN_STRING && token.chars[0] == ')') {
-        return -1;
-    }
-    return 0;
-}
-
-// Whether [token], after a token of type [before], starts an expression
-// with blocks of its own; [lexer] is just past it. After `.` or `->`, and
-// before the `=` of a map entry, a keyword is a name.
-static bool startsBlockExpression(Token token, TokenType before, Lexer lexer) {
-    if (token.type != TOKEN_IF && token.type != TOKEN_MATCH && token.type != TOKEN_FOR && token.type != TOKEN_FUN) {
-        return false;
-    }
-    return before != TOKEN_DOT && before != TOKEN_ARROW && noxLexToken(&lexer).type != TOKEN_EQUAL;
-}
-
-// Skips a block from its left brace [token] to the token after its right
-// brace. False if the source ends first.
-static bool skipBlock(Lexer *lexer, Token *token) {
-    int depth = 0;
-    for (;;) {
-        switch (token->type) {
-            case TOKEN_LEFT_BRACE:
-                depth++;
-                break;
-            case TOKEN_RIGHT_BRACE:
-                if (--depth == 0) {
-                    *token = noxLexToken(lexer);
-                    return true;
-                }
-                break;
-            case TOKEN_EOF:
-            case TOKEN_ERROR:
-                return false;
-            default:
-                break;
-        }
-        *token = noxLexToken(lexer);
-    }
-}
-
-// Skips an expression that has blocks of its own, from its first word
-// [token] to the token after it: `if c { a } else { b }`, `match s { ... }
-// else { ... }`, `for ... { ... }` or `fun (...) { ... }`. Their braces
-// must not be taken for the block of the statement around them.
-static bool skipBlockExpression(Lexer *lexer, Token *token) {
-    TokenType type = token->type;
-    *token = noxLexToken(lexer);
-    if (!skipToBlock(lexer, token) || !skipBlock(lexer, token)) {
-        return false;
-    }
-    if (type == TOKEN_FOR || type == TOKEN_FUN) {
-        return true;
-    }
-    // `else` and another `if` or `match`, or the last block.
-    if (token->type != TOKEN_ELSE) {
-        return true;
-    }
-    *token = noxLexToken(lexer);
-    if (token->type == TOKEN_IF || token->type == TOKEN_MATCH) {
-        return skipBlockExpression(lexer, token);
-    }
-    return skipBlock(lexer, token);
-}
-
-// Skips the tokens up to the left brace that opens a block, outside any
-// parentheses or brackets and any expression with blocks of its own: the
-// end of a condition or a match subject. False if the source ends first.
-static bool skipToBlock(Lexer *lexer, Token *token) {
-    int depth = 0;
-    TokenType before = TOKEN_EOF;
-    for (;;) {
-        if (startsBlockExpression(*token, before, *lexer)) {
-            if (!skipBlockExpression(lexer, token)) {
-                return false;
-            }
-            before = TOKEN_RIGHT_BRACE;
-            continue;
-        }
-        before = token->type;
-        depth += interpolationNesting(*token);
-        switch (token->type) {
-            case TOKEN_LEFT_PAREN:
-            case TOKEN_LEFT_BRACKET:
-                depth++;
-                break;
-            case TOKEN_RIGHT_PAREN:
-            case TOKEN_RIGHT_BRACKET:
-                depth--;
-                break;
-            case TOKEN_LEFT_BRACE:
-                if (depth <= 0) {
-                    return true;
-                }
-                break;
-            case TOKEN_EOF:
-            case TOKEN_ERROR:
-            case TOKEN_SEMICOLON:
-                return false;
-            default:
-                break;
-        }
-        *token = noxLexToken(lexer);
-    }
-}
-
-// A look ahead, without consuming anything, over the source from [token]
-// on: for what stands outside any brackets.
-typedef struct {
-    Lexer lexer;       // Just past the token.
-    Token token;
-    TokenType before;  // The type of the token before it.
-    int depth;         // How many brackets are open after the token.
-} Skim;
-
-static Skim skimFrom(Lexer lexer, Token token, TokenType before) {
-    Skim ahead;
-    ahead.lexer = lexer;
-    ahead.token = token;
-    ahead.before = before;
-    ahead.depth = 0;
-    return ahead;
-}
-
-// Takes in the token the look is at. An expression with blocks is passed
-// over first, since its commas are its own: `return for k, v in m { v };`
-// returns one value. False at the end: at a bracket that closes one opened
-// before the look (the depth is then below 0), at a semicolon outside any
-// (inside, it belongs to a function body) or where the source ends.
-static bool skim(Skim *ahead) {
-    while (startsBlockExpression(ahead->token, ahead->before, ahead->lexer)) {
-        if (!skipBlockExpression(&ahead->lexer, &ahead->token)) {
-            return false;
-        }
-        ahead->before = TOKEN_RIGHT_BRACE;
-    }
-    ahead->depth += interpolationNesting(ahead->token);
-    switch (ahead->token.type) {
-        case TOKEN_LEFT_PAREN:
-        case TOKEN_LEFT_BRACKET:
-        case TOKEN_LEFT_BRACE:
-            ahead->depth++;
-            return true;
-        case TOKEN_RIGHT_PAREN:
-        case TOKEN_RIGHT_BRACKET:
-        case TOKEN_RIGHT_BRACE:
-            return --ahead->depth >= 0;
-        case TOKEN_SEMICOLON:
-            return ahead->depth > 0;
-        case TOKEN_ERROR:
-        case TOKEN_EOF:
-            return false;
-        default:
-            return true;
-    }
-}
-
-static void skimOn(Skim *ahead) {
-    ahead->before = ahead->token.type;
-    ahead->token = noxLexToken(&ahead->lexer);
-}
-
-// Whether the look is at a token of that type outside any brackets.
-static bool skimAt(Skim *ahead, TokenType type) { return ahead->depth == 0 && ahead->token.type == type; }
-
-// How many arguments (or parameters) the brackets opened by [open] hold,
-// with [lexer] just past it; -1 if [open] is no `(` or they do not close.
-// How many of the parameters have a default value (`name = value`) goes
-// to [defaults], if it is given.
-static int argumentsAhead(Token open, Lexer lexer, int *defaults) {
-    if (defaults != NULL) {
-        *defaults = 0;
-    }
-    if (open.type != TOKEN_LEFT_PAREN) {
-        return -1;
-    }
-    int count = 0;
-    Skim ahead = skimFrom(lexer, open, open.type);
-    skimOn(&ahead);
-    for (; skim(&ahead); skimOn(&ahead)) {
-        if (skimAt(&ahead, TOKEN_COMMA)) {
-            count++;
-        } else if (skimAt(&ahead, TOKEN_EQUAL) && defaults != NULL) {
-            (*defaults)++;
-        }
-    }
-    if (ahead.depth >= 0) {
-        return -1;
-    }
-    // (A trailing comma has no argument after it, and `()` none at all.)
-    return ahead.before == TOKEN_COMMA || ahead.before == TOKEN_LEFT_PAREN ? count : count + 1;
-}
-
-// Looks ahead, without consuming anything, at the `if` or `match` that is
-// [token]: whether its first branch holds a value (`{ x * 2 }`) and not
-// statements. Only then can it be a value at all, so a function whose whole
-// body it is returns it: `fun (x) { if x < 0 { -x } else { x } }`.
-static bool branchesHoldValues(Lexer lexer, Token token) {
-    bool isMatch = token.type == TOKEN_MATCH;
-    token = noxLexToken(&lexer);
-    if (!skipToBlock(&lexer, &token)) {
-        return false;
-    }
-    if (isMatch) {
-        // Past the brace of the match, up to the block of its first case.
-        token = noxLexToken(&lexer);
-        if (token.type == TOKEN_RIGHT_BRACE || !skipToBlock(&lexer, &token)) {
-            return false;
-        }
-    }
-
-    // [token] is the left brace of the first branch.
-    token = noxLexToken(&lexer);
-    switch (token.type) {
-        case TOKEN_RIGHT_BRACE:
-        case TOKEN_LEFT_BRACE:
-        case TOKEN_VAR:
-        case TOKEN_DEF:
-        case TOKEN_FOR:
-        case TOKEN_TRY:
-        case TOKEN_DEFER:
-        case TOKEN_CLASS:
-        case TOKEN_RETURN:
-        case TOKEN_BREAK:
-        case TOKEN_CONTINUE:
-        case TOKEN_IMPORT:
-            return false;
-        case TOKEN_IF:
-        case TOKEN_MATCH:
-            return branchesHoldValues(lexer, token);
-        case TOKEN_FUN: {
-            // `fun name(` declares; `fun (` starts a value, or a statement
-            // that does something with one: the semicolon tells.
-            Lexer after = lexer;
-            if (noxLexToken(&after).type == TOKEN_IDENTIFIER) {
-                return false;
-            }
-            break;
-        }
-        default:
-            break;
-    }
-
-    // A statement ends with a semicolon; a value has none of its own.
-    int depth = 0;
-    for (;;) {
-        switch (token.type) {
-            case TOKEN_LEFT_PAREN:
-            case TOKEN_LEFT_BRACKET:
-            case TOKEN_LEFT_BRACE:
-                depth++;
-                break;
-            case TOKEN_RIGHT_PAREN:
-            case TOKEN_RIGHT_BRACKET:
-                depth--;
-                break;
-            case TOKEN_RIGHT_BRACE:
-                if (depth == 0) {
-                    return true;
-                }
-                depth--;
-                break;
-            case TOKEN_SEMICOLON:
-                if (depth == 0) {
-                    return false;
-                }
-                break;
-            case TOKEN_EOF:
-            case TOKEN_ERROR:
-                return false;
-            default:
-                break;
-        }
-        token = noxLexToken(&lexer);
-    }
-}
-
 // [bodyStart]: this is the first thing in the body of a function. If the
 // body ends right after the expression, with no semicolon, the function
 // returns its value: `fun (x) { x * 2 }`.
@@ -3068,9 +2784,9 @@ static void blockStmt(Compiler *compiler) {
 // Looks ahead, without consuming anything, for a comma among the values of
 // a `return`: one outside any brackets, before the semicolon.
 static bool returnsSeveral(Parser *parser) {
-    Skim ahead = skimFrom(*parser->lexer, parser->current, TOKEN_RETURN);
-    for (; skim(&ahead); skimOn(&ahead)) {
-        if (skimAt(&ahead, TOKEN_COMMA)) {
+    Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_RETURN);
+    for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
+        if (noxSkimAt(&ahead, TOKEN_COMMA)) {
             return true;
         }
     }
@@ -3110,9 +2826,9 @@ static void checkReturn(Compiler *compiler) {
 
             // Past the value, to the comma or the bracket that ends it.
             token = noxLexToken(&lexer);
-            Skim ahead = skimFrom(lexer, token, TOKEN_EQUAL);
-            while (skim(&ahead) && !skimAt(&ahead, TOKEN_COMMA)) {
-                skimOn(&ahead);
+            Skim ahead = noxSkimFrom(lexer, token, TOKEN_EQUAL);
+            while (noxSkim(&ahead) && !noxSkimAt(&ahead, TOKEN_COMMA)) {
+                noxSkimOn(&ahead);
             }
             token = ahead.token;
             lexer = ahead.lexer;
@@ -3178,11 +2894,10 @@ static void ifStmt(Compiler *compiler) {
 
     patchJump(compiler, thenJump);
 
-    if (match(compiler->parser, TOKEN_IF)) {
-        ifStmt(compiler);
-    } else {
-        consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+    if (elseBlock(compiler->parser, TOKEN_IF)) {
         blockStmt(compiler);
+    } else {
+        ifStmt(compiler);
     }
 
     patchJump(compiler, elseJump);
@@ -3253,7 +2968,6 @@ static void copyCode(Compiler *compiler, int start, int end) {
 //                                  exit: OP_JUMP end
 //                                  else: <else branch>
 //                                   end:
-static void addLocal(Compiler *compiler, Token identifier);
 static void forInStmt(Compiler *compiler, Token names[2], int nameCount);
 
 static void forStmt(Compiler *compiler) {
@@ -3307,11 +3021,10 @@ static void forStmt(Compiler *compiler) {
         patchJump(compiler, firstExitJump);
 
         compiler->loop = loop.enclosing;  // break/continue in else belong outside.
-        if (match(parser, TOKEN_FOR)) {
-            forStmt(compiler);
-        } else {
-            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+        if (elseBlock(parser, TOKEN_FOR)) {
             blockStmt(compiler);
+        } else {
+            forStmt(compiler);
         }
 
         patchJump(compiler, endJump);
@@ -3398,11 +3111,10 @@ static void forInStmt(Compiler *compiler, Token names[2], int nameCount) {
         emitOp(compiler, OP_POP);
         emitOp(compiler, OP_POP);
 
-        if (match(parser, TOKEN_FOR)) {
-            forStmt(compiler);
-        } else {
-            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+        if (elseBlock(parser, TOKEN_FOR)) {
             blockStmt(compiler);
+        } else {
+            forStmt(compiler);
         }
 
         patchJump(compiler, endJump);
@@ -3417,17 +3129,13 @@ static void forInStmt(Compiler *compiler, Token names[2], int nameCount) {
 static void matchStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
 
-    // The subject lives in a hidden local; its empty name cannot clash.
+    // The subject lives in a hidden local.
     bool hasSubject = !check(parser, TOKEN_LEFT_BRACE);
     openScope(compiler);
     int subject = 0;
     if (hasSubject) {
         expression(compiler);
-        Token hidden = parser->previous;
-        hidden.chars = "";
-        hidden.length = 0;
-        addLocal(compiler, hidden);
-        compiler->locals[compiler->localCount - 1].depth = compiler->scopeDepth;
+        addHiddenLocal(compiler);
         subject = compiler->localCount - 1;
     }
 
@@ -3437,11 +3145,10 @@ static void matchStmt(Compiler *compiler) {
     int endCount = matchCases(compiler, hasSubject, subject, false, endJumps);
 
     if (match(parser, TOKEN_ELSE)) {
-        if (match(parser, TOKEN_MATCH)) {
-            matchStmt(compiler);
-        } else {
-            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
+        if (elseBlock(parser, TOKEN_MATCH)) {
             blockStmt(compiler);
+        } else {
+            matchStmt(compiler);
         }
     }
 
@@ -3459,19 +3166,19 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         VM *vm = compiler->vm;
         // A constant cannot be declared again, by this script or once it has
         // its value. (One whose script never ran can.)
-        if (slot < vm->globalConstants.count && vm->globalConstants.values[slot] != 0 &&
-            (vm->globalConstants.values[slot] == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
-            if (vm->globalConstants.values[slot] < 0) {
+        if (vm->globalInfo[slot].constant != 0 &&
+            (vm->globalInfo[slot].constant == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
+            if (vm->globalInfo[slot].constant < 0) {
                 syntaxError(compiler->parser, "'%.*s' is built in and cannot be declared again", identifier->length, identifier->chars);
             } else {
                 syntaxError(compiler->parser, "Constant '%.*s' is already defined", identifier->length, identifier->chars);
             }
-        } else if (vm->globalDeclared.values[slot] == vm->compilations) {
+        } else if (vm->globalInfo[slot].declared == vm->compilations) {
             // Twice in one script is a mistake; a later script (or a line
             // typed into the REPL) may declare the name again.
             syntaxError(compiler->parser, "'%.*s' is already declared in this script", identifier->length, identifier->chars);
         }
-        vm->globalDeclared.values[slot] = vm->compilations;
+        vm->globalInfo[slot].declared = vm->compilations;
         if (vm->check != NULL) {
             noxCheckGlobalDeclaration(vm, slot);
             noxCheckGlobalDeclared(vm, slot, placeOf(compiler->parser, identifier));
@@ -3528,10 +3235,10 @@ static void fixVariable(Compiler *compiler, uint16_t slot, Token *name) {
     if (compiler->scopeDepth > 0) {
         compiler->locals[compiler->localCount - 1].isConstant = true;
     } else if (!parser->panic) {
-        if (vm->globalAssigned.values[slot]) {
+        if (vm->globalInfo[slot].assigned) {
             syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", name->length, name->chars);
         }
-        vm->globalConstants.values[slot] = vm->compilations;
+        vm->globalInfo[slot].constant = vm->compilations;
     }
 }
 
@@ -3573,14 +3280,14 @@ static void importStmt(Compiler *compiler) {
     if (compiler->scopeDepth == 0) {
         uint16_t slot = globalSlot(compiler, &name);
         VM *vm = compiler->vm;
-        if (vm->globalImported.values[slot] && vm->globalConstants.values[slot] != vm->compilations) {
-            vm->globalConstants.values[slot] = 0;
+        if (vm->globalInfo[slot].imported && vm->globalInfo[slot].constant != vm->compilations) {
+            vm->globalInfo[slot].constant = 0;
         }
     }
     uint16_t global = declareVariable(compiler, &name);
     fixVariable(compiler, global, &name);  // The module, for as long as the name is there.
     if (compiler->scopeDepth == 0) {
-        compiler->vm->globalImported.values[global] = 1;
+        compiler->vm->globalInfo[global].imported = true;
     }
     if (compiler->vm->check != NULL && !parser->hadError) {
         Token whole = first;
@@ -3708,10 +3415,10 @@ static int scanMultipleAssignment(Parser *parser, ParseState starts[], const cha
     int count = 0;
     saveParseState(parser, &starts[0]);
 
-    Skim ahead = skimFrom(*parser->lexer, parser->current, TOKEN_EOF);
-    for (; skim(&ahead); skimOn(&ahead)) {
-        bool assigns = skimAt(&ahead, TOKEN_EQUAL);
-        if (!assigns && !skimAt(&ahead, TOKEN_COMMA)) {
+    Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_EOF);
+    for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
+        bool assigns = noxSkimAt(&ahead, TOKEN_EQUAL);
+        if (!assigns && !noxSkimAt(&ahead, TOKEN_COMMA)) {
             continue;
         }
         if ((assigns && count == 0) || count == MAX_TARGETS) {
@@ -3872,7 +3579,7 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
     // The parameter list. A default value is worked out over the
     // parameters after it, which are on the stack already: how many
     // there are is read ahead.
-    int parameters = argumentsAhead(functionCompiler.parser->current, *functionCompiler.parser->lexer, NULL);
+    int parameters = noxArgumentsAhead(functionCompiler.parser->current, *functionCompiler.parser->lexer, NULL);
     consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after identifier");
     if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
         do {
@@ -3931,7 +3638,7 @@ static void funStmt(Compiler *compiler) {
     reportIfUnused(compiler);
     if (compiler->vm->check != NULL) {
         int defaults;
-        int arity = argumentsAhead(parser->current, *parser->lexer, &defaults);
+        int arity = noxArgumentsAhead(parser->current, *parser->lexer, &defaults);
         noxCheckFunction(compiler->vm, name.chars, name.length, placeOf(parser, &name).offset, compiler->scopeDepth == 0 ? global : -1,
                          compiler->enclosing == NULL && compiler->scopeDepth <= 1, arity, defaults);
     }
@@ -4141,7 +3848,7 @@ static void classStmt(Compiler *compiler) {
             bool isInit = function.length == 4 && memcmp(function.chars, "init", 4) == 0;
             if (parser->checkClass >= 0) {
                 int defaults;
-                int arity = argumentsAhead(parser->current, *parser->lexer, &defaults);
+                int arity = noxArgumentsAhead(parser->current, *parser->lexer, &defaults);
                 noxCheckClassMember(compiler->vm, parser->checkClass, function.chars, function.length, arity, defaults);
                 parser->methodClass = parser->checkClass;
             }
@@ -4289,7 +3996,7 @@ static void statementBody(Compiler *compiler) {
     // A function whose body is one `if` or `match` with values in its
     // branches returns the value, as with any other single expression.
     if (bodyStart && (check(compiler->parser, TOKEN_IF) || check(compiler->parser, TOKEN_MATCH)) &&
-        branchesHoldValues(*compiler->parser->lexer, compiler->parser->current)) {
+        noxBranchesHoldValues(*compiler->parser->lexer, compiler->parser->current)) {
         exprStmt(compiler, true);
         if (compiler->parser->panic) {
             synchronize(compiler->parser);

@@ -126,6 +126,7 @@ NoxVM *nox_new(const NoxConfig *config) {
     if (vm == NULL) {
         return NULL;
     }
+    memset(vm, 0, sizeof(VM));
 
     // So does the block kept for running out of memory. Setting the VM up
     // allocates; if that already eats the reserve, there is no VM to have.
@@ -954,7 +955,7 @@ void nox_set_constant(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     int slot = noxGlobalSlot(vm, identifier);
     // No compilation has this number, so no script counts as its owner.
-    vm->globalConstants.values[slot] = -1;
+    vm->globalInfo[slot].constant = -1;
 }
 
 void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {
