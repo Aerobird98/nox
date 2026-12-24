@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.103.4 (2026-12-24)
+
+- One function compiles every assignment, to a variable, an index or a field; the keys of the line editor are a table.
+
 ## 0.103.3 (2026-12-24)
 
 - The wrong number of arguments is told in one way everywhere, also of a function without a name; the compiler's look ahead is in `src/ahead.c`.
