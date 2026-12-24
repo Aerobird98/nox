@@ -619,11 +619,11 @@ static bool pushSource(VM *vm, const char *name) {
         return false;
     }
 
-    int base = (int)(vm->stackTop - vm->stack);
-    int savedApiStart = vm->apiStart;
-    vm->apiStart = base;
+    int base = (int)(vm->exec.stackTop - vm->exec.stack);
+    int savedApiStart = vm->exec.apiStart;
+    vm->exec.apiStart = base;
     bool found = vm->config.load(vm, name);
-    vm->apiStart = savedApiStart;
+    vm->exec.apiStart = savedApiStart;
 
     // An error of the loader means no source; nothing is running that
     // could catch it.
@@ -634,13 +634,13 @@ static bool pushSource(VM *vm, const char *name) {
         found = false;
     }
 
-    Value source = vm->stackTop > vm->stack + base ? vm->stackTop[-1] : NIL_VAL;
-    vm->stackTop = vm->stack + base;
+    Value source = vm->exec.stackTop > vm->exec.stack + base ? vm->exec.stackTop[-1] : NIL_VAL;
+    vm->exec.stackTop = vm->exec.stack + base;
     if (!found || !IS_STRING(source)) {
         return false;
     }
 
-    *vm->stackTop++ = source;
+    *vm->exec.stackTop++ = source;
     return true;
 }
 
@@ -1308,8 +1308,8 @@ bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, vo
             continue;
         }
         // The source stays on the stack while it is compiled.
-        compileUnit(vm, i, noxCString(vm, AS_STRING(vm->stackTop[-1])));
-        vm->stackTop--;
+        compileUnit(vm, i, noxCString(vm, AS_STRING(vm->exec.stackTop[-1])));
+        vm->exec.stackTop--;
     }
 
     reportProgram(vm);

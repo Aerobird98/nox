@@ -47,8 +47,8 @@ typedef struct {
     uint8_t *ip;     // The start of the else block.
 } TryHandler;
 
-// Everything a running thread of execution owns. The VM's own fields hold
-// the running one's; a fiber that is not running keeps its state here.
+// Everything a thread of execution owns. The VM has the running one's
+// (exec); a fiber that is not running keeps its own.
 typedef struct {
     CallFrame *frames;
     int frameCount;
@@ -56,11 +56,11 @@ typedef struct {
     Value *stack;
     Value *stackTop;
     int stackCapacity;
-    ObjUpvalue *upvalues;
-    TryHandler *handlers;
+    ObjUpvalue *upvalues;  // The open ones, which are on the stack.
+    TryHandler *handlers;  // Active try blocks, innermost last.
     int handlerCount;
     int handlerCapacity;
-    int apiStart;
+    int apiStart;  // The C API's window of the stack starts at this slot.
 } ExecState;
 
 typedef enum {
@@ -124,13 +124,8 @@ struct NoxVM {
     // reason.
     struct sDebugger *debugger;
 
-    CallFrame *frames;
-    int frameCount;
-    int frameCapacity;
-
-    Value *stack;
-    Value *stackTop;
-    int stackCapacity;
+    // What is running: the main thread of the script, or a fiber.
+    ExecState exec;
 
     // Globals live in an array, indexed by slot numbers that the compiler
     // resolves once; the table maps each name to its slot (a number).
@@ -203,10 +198,6 @@ struct NoxVM {
     int grayCount;
     int grayCapacity;
 
-    ObjUpvalue *upvalues;  // The list of open-upvalues (on stack).
-
-    // The C API's window of the stack starts at this slot.
-    int apiStart;
     // The native function running right now, for error messages.
     ObjNative *native;
     int nativeDepth;
@@ -229,11 +220,6 @@ struct NoxVM {
     // reported is (nox_error_span): a byte offset, or -1, and a length.
     int errorOffset;
     int errorLength;
-
-    // Active try blocks, innermost last.
-    TryHandler *handlers;
-    int handlerCount;
-    int handlerCapacity;
 
     // The running fiber (NULL: the main one), the main one's state while a
     // fiber runs, and how many try blocks the fibers waiting below have.

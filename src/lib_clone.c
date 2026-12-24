@@ -95,7 +95,7 @@ static bool copyOf(NoxVM *vm, Value value, Value *result) {
             if (nox_call(vm, 1) != NOX_OK) {
                 return false;
             }
-            Value copy = vm->stackTop[-1];
+            Value copy = vm->exec.stackTop[-1];
             // Kept by [seen]; nothing is left to fill in.
             ObjMap *seen = seenMap(vm);
             if (seen->entryCount == seen->entryCapacity && !noxMapRoom(vm, seen)) {

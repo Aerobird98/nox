@@ -16,14 +16,6 @@
 
 /* VM */
 
-static void resetStack(VM *vm) {
-    vm->stackTop = vm->stack;
-    vm->frameCount = 0;
-    vm->handlerCount = 0;
-    // Keep track of open upvalues (the ones that are still on the stack).
-    vm->upvalues = NULL;
-}
-
 // Whether a C function was called from the frame [index] of the stack
 // that [fiber] runs on (NULL for the main one): the next such call below
 // [from], innermost first, or -1.
@@ -84,7 +76,7 @@ static int traceFrames(VM *vm, ObjFiber *fiber, CallFrame *frames, int frameCoun
 
 // The running fiber's frames, then those of whoever resumed it.
 static int traceAll(VM *vm, ErrorFrame *out) {
-    int count = traceFrames(vm, vm->fiber, vm->frames, vm->frameCount, out);
+    int count = traceFrames(vm, vm->fiber, vm->exec.frames, vm->exec.frameCount, out);
     for (ObjFiber *fiber = vm->fiber; fiber != NULL; fiber = fiber->caller) {
         ExecState *caller = fiber->caller != NULL ? &fiber->caller->state : &vm->mainState;
         count += traceFrames(vm, fiber->caller, caller->frames, caller->frameCount, out != NULL ? out + count : NULL);
@@ -203,7 +195,7 @@ static Value errorField(VM *vm, ObjError *error, ObjString *name) {
 // Whether a try block will catch the error being raised. Nothing catches
 // an error the host stops the script with (see pollSignals).
 static bool isCaught(VM *vm) {
-    return !vm->uncatchable && vm->handlerCount + vm->outerHandlers > 0;
+    return !vm->uncatchable && vm->exec.handlerCount + vm->outerHandlers > 0;
 }
 
 static void runHook(VM *vm, int event);
@@ -218,11 +210,11 @@ static void writeReport(VM *vm, void *data) {
 // (NOX_HOOK_ERROR), with the stack still as it was, and nox_get_error
 // gives it the error.
 static void reportError(VM *vm, ObjError *error) {
-    if (vm->reporting && !vm->uncatchable && vm->frameCount > 0) {
+    if (vm->reporting && !vm->uncatchable && vm->exec.frameCount > 0) {
         vm->lastError = OBJ_VAL(error);
         withWindow(vm, writeReport, NULL);
     }
-    if ((vm->hookMask & NOX_HOOK_ERROR) && !vm->uncatchable && vm->frameCount > 0) {
+    if ((vm->hookMask & NOX_HOOK_ERROR) && !vm->uncatchable && vm->exec.frameCount > 0) {
         vm->lastError = OBJ_VAL(error);
         runHook(vm, NOX_HOOK_ERROR);
     }
@@ -365,8 +357,8 @@ static bool stackRoom(VM *vm, size_t bytes) {
 }
 
 bool noxEnsureStack(VM *vm, int needed) {
-    int used = (int)(vm->stackTop - vm->stack);
-    if (used + needed <= vm->stackCapacity) {
+    int used = (int)(vm->exec.stackTop - vm->exec.stack);
+    if (used + needed <= vm->exec.stackCapacity) {
         return true;
     }
 
@@ -375,7 +367,7 @@ bool noxEnsureStack(VM *vm, int needed) {
         return false;
     }
 
-    int capacity = vm->stackCapacity;
+    int capacity = vm->exec.stackCapacity;
     while (capacity < used + needed) {
         capacity *= 2;
     }
@@ -389,16 +381,16 @@ bool noxEnsureStack(VM *vm, int needed) {
 
     // Growing moves the stack, so every pointer into it (stackTop, frame
     // slots, open upvalues) is rebased by its offset from the start.
-    uintptr_t oldStack = (uintptr_t)vm->stack;
-    vm->stack = (Value *)growStack(vm, vm->stack, sizeof(Value) * vm->stackCapacity, sizeof(Value) * capacity);
-    vm->stackCapacity = capacity;
+    uintptr_t oldStack = (uintptr_t)vm->exec.stack;
+    vm->exec.stack = (Value *)growStack(vm, vm->exec.stack, sizeof(Value) * vm->exec.stackCapacity, sizeof(Value) * capacity);
+    vm->exec.stackCapacity = capacity;
 
-#define REBASE(pointer) (vm->stack + (((uintptr_t)(pointer) - oldStack) / sizeof(Value)))
-    vm->stackTop = REBASE(vm->stackTop);
-    for (int i = 0; i < vm->frameCount; i++) {
-        vm->frames[i].slots = REBASE(vm->frames[i].slots);
+#define REBASE(pointer) (vm->exec.stack + (((uintptr_t)(pointer) - oldStack) / sizeof(Value)))
+    vm->exec.stackTop = REBASE(vm->exec.stackTop);
+    for (int i = 0; i < vm->exec.frameCount; i++) {
+        vm->exec.frames[i].slots = REBASE(vm->exec.frames[i].slots);
     }
-    for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+    for (ObjUpvalue *upvalue = vm->exec.upvalues; upvalue != NULL; upvalue = upvalue->next) {
         upvalue->location = REBASE(upvalue->location);
     }
 #undef REBASE
@@ -430,25 +422,25 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
 
     // The native's window starts at its first argument. Use offsets, not
     // pointers: the native may grow (and so move) the stack.
-    int calleeSlot = (int)(vm->stackTop - vm->stack) - argCount - 1;
-    int savedApiStart = vm->apiStart;
+    int calleeSlot = (int)(vm->exec.stackTop - vm->exec.stack) - argCount - 1;
+    int savedApiStart = vm->exec.apiStart;
     ObjNative *savedNative = vm->native;
 
-    vm->apiStart = calleeSlot + 1;
+    vm->exec.apiStart = calleeSlot + 1;
     vm->native = native;
     vm->nativeDepth++;
     // For stack traces: who called, and from where.
     NativeCall *call = &vm->nativeCalls[vm->nativeCallCount++];
     call->native = native;
     call->fiber = vm->fiber;
-    call->frameCount = vm->frameCount;
+    call->frameCount = vm->exec.frameCount;
 
     int results = native->function(vm, argCount);
 
     vm->nativeCallCount--;
     vm->nativeDepth--;
     vm->native = savedNative;
-    vm->apiStart = savedApiStart;
+    vm->exec.apiStart = savedApiStart;
 
     if (vm->errorState != ERROR_NONE) {
         vm->yieldPending = false;  // The error comes first.
@@ -467,8 +459,8 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
         return false;
     }
 
-    Value result = results > 0 && vm->stackTop > vm->stack + calleeSlot + 1 ? vm->stackTop[-1] : NIL_VAL;
-    vm->stackTop = vm->stack + calleeSlot;
+    Value result = results > 0 && vm->exec.stackTop > vm->exec.stack + calleeSlot + 1 ? vm->exec.stackTop[-1] : NIL_VAL;
+    vm->exec.stackTop = vm->exec.stack + calleeSlot;
 
     if (vm->yieldPending) {
         // nox_yield: the result is what the fiber yields, and the value it
@@ -484,12 +476,12 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
             runtimeError(vm, "fiber", "Cannot yield across a native call");
             return false;
         }
-        *vm->stackTop++ = result;
+        *vm->exec.stackTop++ = result;
         vm->yielding = true;
         return false;  // Not an error: see handleError.
     }
 
-    *vm->stackTop++ = result;
+    *vm->exec.stackTop++ = result;
     return true;
 }
 
@@ -517,37 +509,27 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
 
 /* Fibers */
 
-static void saveState(VM *vm, ExecState *state) {
-    state->frames = vm->frames;
-    state->frameCount = vm->frameCount;
-    state->frameCapacity = vm->frameCapacity;
-    state->stack = vm->stack;
-    state->stackTop = vm->stackTop;
-    state->stackCapacity = vm->stackCapacity;
-    state->upvalues = vm->upvalues;
-    state->handlers = vm->handlers;
-    state->handlerCount = vm->handlerCount;
-    state->handlerCapacity = vm->handlerCapacity;
-    state->apiStart = vm->apiStart;
-}
-
-static void loadState(VM *vm, ExecState *state) {
-    vm->frames = state->frames;
-    vm->frameCount = state->frameCount;
-    vm->frameCapacity = state->frameCapacity;
-    vm->stack = state->stack;
-    vm->stackTop = state->stackTop;
-    vm->stackCapacity = state->stackCapacity;
-    vm->upvalues = state->upvalues;
-    vm->handlers = state->handlers;
-    vm->handlerCount = state->handlerCount;
-    vm->handlerCapacity = state->handlerCapacity;
-    vm->apiStart = state->apiStart;
+// Goes on with [state].
+static void loadState(VM *vm, const ExecState *state) {
+    vm->exec = *state;
     noxStackSwitched(vm);  // Another stack: the collector starts it afresh.
 }
 
 #define FIBER_STACK_INITIAL  32
 #define FIBER_FRAMES_INITIAL 4
+
+// Room to run in: a stack of so many slots and so many frames. (Raw
+// allocations: they never collect, so a half-made fiber is safe.)
+static ExecState newExecState(VM *vm, int slots, int frames) {
+    ExecState state;
+    memset(&state, 0, sizeof(state));
+    state.stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * slots);
+    state.stackTop = state.stack;
+    state.stackCapacity = slots;
+    state.frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * frames);
+    state.frameCapacity = frames;
+    return state;
+}
 
 ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure) {
     ObjFiber *fiber = (ObjFiber *)noxAllocateObject(vm, sizeof(ObjFiber), OBJ_FIBER);
@@ -555,20 +537,7 @@ ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure) {
     fiber->status = FIBER_NEW;
     fiber->caller = NULL;
     fiber->scanned = 0;
-
-    // Raw allocations: they never collect, so the half-made fiber is safe.
-    ExecState *state = &fiber->state;
-    state->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * FIBER_STACK_INITIAL);
-    state->stackTop = state->stack;
-    state->stackCapacity = FIBER_STACK_INITIAL;
-    state->frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * FIBER_FRAMES_INITIAL);
-    state->frameCount = 0;
-    state->frameCapacity = FIBER_FRAMES_INITIAL;
-    state->upvalues = NULL;
-    state->handlers = NULL;
-    state->handlerCount = 0;
-    state->handlerCapacity = 0;
-    state->apiStart = 0;
+    fiber->state = newExecState(vm, FIBER_STACK_INITIAL, FIBER_FRAMES_INITIAL);
     return fiber;
 }
 
@@ -576,10 +545,7 @@ void noxFreeExecState(VM *vm, ExecState *state) {
     growStack(vm, state->stack, sizeof(Value) * state->stackCapacity, 0);
     growStack(vm, state->frames, sizeof(CallFrame) * state->frameCapacity, 0);
     growStack(vm, state->handlers, sizeof(TryHandler) * state->handlerCapacity, 0);
-    state->stack = state->stackTop = NULL;
-    state->frames = NULL;
-    state->handlers = NULL;
-    state->stackCapacity = state->frameCapacity = state->handlerCapacity = 0;
+    memset(state, 0, sizeof(*state));
 }
 
 // How an error message refers to a value: "nil", "a string", "a list".
@@ -638,11 +604,11 @@ static bool isSimplePush(uint8_t op) {
 // produced the value. Nothing may jump into the middle of that sequence, and
 // a variable must still hold the value, so a name is never a guess.
 static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t size) {
-    if (vm->frameCount == 0) {
+    if (vm->exec.frameCount == 0) {
         return false;
     }
 
-    CallFrame *frame = &vm->frames[vm->frameCount - 1];
+    CallFrame *frame = &vm->exec.frames[vm->exec.frameCount - 1];
     Chunk *chunk = &frame->closure->function->chunk;
     uint8_t *code = chunk->code.values;
     int errorOffset = (int)(frame->ip - code);
@@ -784,8 +750,8 @@ static void operandError(VM *vm, const char *message, Value value, int depth, co
 // The error of a binary operator that takes numbers. Its right operand is on
 // top of the stack and the left one below it.
 static void numberOperandsError(VM *vm) {
-    Value left = vm->stackTop[-2];
-    Value right = vm->stackTop[-1];
+    Value left = vm->exec.stackTop[-2];
+    Value right = vm->exec.stackTop[-1];
     if (!IS_NUMBER(left)) {
         operandError(vm, "Operands must be numbers", left, 1, "left operand");
     } else {
@@ -799,8 +765,8 @@ static const char addStringMessage[] = "Operands must be numbers, '..' joins str
 // The error of `+`: as numberOperandsError, but a string with a string or
 // a number is told what joins them.
 static void addOperandsError(VM *vm) {
-    Value left = vm->stackTop[-2];
-    Value right = vm->stackTop[-1];
+    Value left = vm->exec.stackTop[-2];
+    Value right = vm->exec.stackTop[-1];
     bool text = (IS_STRING(left) || IS_STRING(right)) && (IS_STRING(left) || IS_NUMBER(left)) && (IS_STRING(right) || IS_NUMBER(right));
     if (!text) {
         numberOperandsError(vm);
@@ -814,8 +780,8 @@ static void addOperandsError(VM *vm) {
 // The error of an ordering comparison: it takes two numbers or two strings.
 static void comparisonError(VM *vm) {
     static const char message[] = "Operands must be two numbers or two strings";
-    Value left = vm->stackTop[-2];
-    Value right = vm->stackTop[-1];
+    Value left = vm->exec.stackTop[-2];
+    Value right = vm->exec.stackTop[-1];
     // A number and a string: the string is named, whichever side it is
     // on, as OP_LESS_CONST and the like do when the number is a constant.
     if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
@@ -829,8 +795,8 @@ static void comparisonError(VM *vm) {
 // nothing else.
 static void concatError(VM *vm) {
     static const char message[] = "Operands must be two strings, two lists or two maps; a number counts as a string";
-    Value left = vm->stackTop[-2];
-    Value right = vm->stackTop[-1];
+    Value left = vm->exec.stackTop[-2];
+    Value right = vm->exec.stackTop[-1];
     // A map is only joined with a map.
     bool leftMap = IS_MAP(left) && AS_MAP(left)->kind == MAP_PLAIN;
     bool rightMap = IS_MAP(right) && AS_MAP(right)->kind == MAP_PLAIN;
@@ -948,11 +914,11 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
         return false;
     }
 
-    Value argument = argCount == 1 ? vm->stackTop[-1] : NIL_VAL;
-    vm->stackTop -= argCount + 1;  // The fiber stays reachable as the callee's value is still in it.
+    Value argument = argCount == 1 ? vm->exec.stackTop[-1] : NIL_VAL;
+    vm->exec.stackTop -= argCount + 1;  // The fiber stays reachable as the callee's value is still in it.
 
     ExecState *callerState = vm->fiber != NULL ? &vm->fiber->state : &vm->mainState;
-    saveState(vm, callerState);
+    *callerState = vm->exec;
     int savedOuterHandlers = vm->outerHandlers;
     vm->outerHandlers += callerState->handlerCount;
 
@@ -976,40 +942,40 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
         // First resume: call the fiber's function, with the argument if it
         // takes one. (The stack has room: fibers start with a few slots.)
         ObjClosure *closure = fiber->closure;
-        *vm->stackTop++ = OBJ_VAL(closure);
+        *vm->exec.stackTop++ = OBJ_VAL(closure);
         // (Resumed with nothing, a parameter takes its default value.)
         int arity = closure->function->arity;
         if (arity == 1 && argCount == 0 && closure->function->defaults == 1) {
             arity = 0;
         }
         if (arity == 1) {
-            *vm->stackTop++ = argument;
+            *vm->exec.stackTop++ = argument;
         }
         started = callValue(vm, OBJ_VAL(closure), arity);
     } else {
-        *vm->stackTop++ = argument;  // The value of the yield expression.
+        *vm->exec.stackTop++ = argument;  // The value of the yield expression.
     }
 
     NoxResult result = started ? run(vm, 0) : NOX_RUNTIME_ERROR;
     Value value = NIL_VAL;
     if (result == RUN_YIELD) {
-        value = *--vm->stackTop;
+        value = *--vm->exec.stackTop;
         fiber->status = FIBER_SUSPENDED;
     } else if (result == NOX_OK) {
-        value = *--vm->stackTop;
+        value = *--vm->exec.stackTop;
         fiber->status = FIBER_DONE;
     } else {
         // Failed: close what it captured, so its stack can be dropped.
-        closeUpvalues(vm, vm->stack);
-        vm->frameCount = 0;
-        vm->stackTop = vm->stack;
-        vm->handlerCount = 0;
+        closeUpvalues(vm, vm->exec.stack);
+        vm->exec.frameCount = 0;
+        vm->exec.stackTop = vm->exec.stack;
+        vm->exec.handlerCount = 0;
         fiber->status = FIBER_DONE;
     }
 
     vm->nativeDepth--;
     vm->fiberDepth = savedFiberDepth;
-    saveState(vm, &fiber->state);
+    fiber->state = vm->exec;
     fiber->scanned = 0;
     noxRegray(vm, (Obj *)fiber);
     vm->fiber = fiber->caller;
@@ -1022,7 +988,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
     }
 
     // There is room: the callee and its argument were popped.
-    *vm->stackTop++ = value;
+    *vm->exec.stackTop++ = value;
     return true;
 }
 
@@ -1033,7 +999,7 @@ static bool leaveOut(VM *vm, int count) {
         return false;
     }
     while (count-- > 0) {
-        *vm->stackTop++ = UNDEFINED_VAL;
+        *vm->exec.stackTop++ = UNDEFINED_VAL;
     }
     return true;
 }
@@ -1060,26 +1026,26 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
 
     // The class stays reachable through the object.
     ObjMap *object = noxNewObject(vm, klass);
-    vm->stackTop[-argCount - 1] = OBJ_VAL(object);
+    vm->exec.stackTop[-argCount - 1] = OBJ_VAL(object);
 
     if (klass->init != NULL) {
         // The object is also the first argument of init.
-        if (vm->stackTop - vm->stack >= vm->stackCapacity && !noxEnsureStack(vm, 1)) {
+        if (vm->exec.stackTop - vm->exec.stack >= vm->exec.stackCapacity && !noxEnsureStack(vm, 1)) {
             return false;
         }
-        Value *first = vm->stackTop - argCount;
+        Value *first = vm->exec.stackTop - argCount;
         memmove(first + 1, first, sizeof(Value) * (size_t)argCount);
         *first = OBJ_VAL(object);
-        vm->stackTop++;
+        vm->exec.stackTop++;
         // The arity was checked above; with a free frame and room on the
         // stack, the usual case, the frame is set up right here.
         ObjClosure *init = klass->init;
-        if (vm->frameCount < vm->frameCapacity &&
-            (vm->stackTop - vm->stack) + init->function->maxSlots + NOX_FRAME_SLACK <= vm->stackCapacity) {
-            CallFrame *frame = &vm->frames[vm->frameCount++];
+        if (vm->exec.frameCount < vm->exec.frameCapacity &&
+            (vm->exec.stackTop - vm->exec.stack) + init->function->maxSlots + NOX_FRAME_SLACK <= vm->exec.stackCapacity) {
+            CallFrame *frame = &vm->exec.frames[vm->exec.frameCount++];
             frame->closure = init;
             frame->ip = init->function->chunk.code.values;
-            frame->slots = vm->stackTop - argCount - 2;
+            frame->slots = vm->exec.stackTop - argCount - 2;
             frame->module = NULL;
         } else if (!callValue(vm, OBJ_VAL(init), argCount + 1)) {
             return false;
@@ -1091,8 +1057,8 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
         if (!noxEnsureStack(vm, 2)) {
             return false;
         }
-        *vm->stackTop++ = klass->initializers.values[i];
-        *vm->stackTop++ = OBJ_VAL(object);
+        *vm->exec.stackTop++ = klass->initializers.values[i];
+        *vm->exec.stackTop++ = OBJ_VAL(object);
         if (!callValue(vm, klass->initializers.values[i], 1)) {
             return false;
         }
@@ -1189,11 +1155,11 @@ static bool findOperator(VM *vm, ObjMap *home, Operator op, Value *function) {
 // and the result is 1. The result is 0 if the operand has no such type (or
 // no `==`, which has a meaning without one), and -1 after raising an error.
 static int prepareOperator(VM *vm, Operator op, int argCount, const Value *constant, bool swapped) {
-    Value receiver = constant != NULL || swapped ? vm->stackTop[-1] : vm->stackTop[-argCount];
+    Value receiver = constant != NULL || swapped ? vm->exec.stackTop[-1] : vm->exec.stackTop[-argCount];
     const char *typeName = NULL;
     ObjMap *home = operatorHome(vm, receiver, &typeName);
     if (home == NULL && op <= OPERATOR_DIVIDE && constant == NULL && IS_NUMBER(receiver)) {
-        home = operatorHome(vm, vm->stackTop[-1], &typeName);
+        home = operatorHome(vm, vm->exec.stackTop[-1], &typeName);
     }
     if (home == NULL) {
         return 0;
@@ -1202,7 +1168,7 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
     // An equality function is only asked about another value of its kind:
     // an object about an object, a userdata about one of its own tag.
     if (op == OPERATOR_EQUAL) {
-        Value other = vm->stackTop[-1];
+        Value other = vm->exec.stackTop[-1];
         bool alike = IS_USERDATA(receiver)
                          ? IS_USERDATA(other) && strcmp(AS_USERDATA(other)->tag, AS_USERDATA(receiver)->tag) == 0
                          : IS_MAP(other) && AS_MAP(other)->kind == MAP_OBJECT;
@@ -1233,16 +1199,16 @@ static int prepareOperator(VM *vm, Operator op, int argCount, const Value *const
         return -1;
     }
     if (constant != NULL) {
-        *vm->stackTop++ = *constant;
+        *vm->exec.stackTop++ = *constant;
     } else if (swapped) {
-        Value right = vm->stackTop[-1];
-        vm->stackTop[-1] = vm->stackTop[-2];
-        vm->stackTop[-2] = right;
+        Value right = vm->exec.stackTop[-1];
+        vm->exec.stackTop[-1] = vm->exec.stackTop[-2];
+        vm->exec.stackTop[-2] = right;
     }
-    Value *first = vm->stackTop - argCount;
+    Value *first = vm->exec.stackTop - argCount;
     memmove(first + 1, first, sizeof(Value) * (size_t)argCount);
     *first = function;
-    vm->stackTop++;
+    vm->exec.stackTop++;
     return 1;
 }
 
@@ -1277,17 +1243,17 @@ static int askOperator(VM *vm, Operator op, Value a, Value b) {
     if (!noxEnsureStack(vm, 2)) {
         return -1;
     }
-    *vm->stackTop++ = a;
-    *vm->stackTop++ = b;
+    *vm->exec.stackTop++ = a;
+    *vm->exec.stackTop++ = b;
     int found = runOperator(vm, op, 2);
     if (found < 0) {
         return -1;
     }
     if (found == 0) {
-        vm->stackTop -= 2;
+        vm->exec.stackTop -= 2;
         return -2;
     }
-    return noxValueFalsey(*--vm->stackTop) ? 0 : 1;
+    return noxValueFalsey(*--vm->exec.stackTop) ? 0 : 1;
 }
 
 int noxEqualValues(VM *vm, Value a, Value b) {
@@ -1322,8 +1288,8 @@ int noxFindInList(VM *vm, ObjList *list, Value value, int start) {
 // place of the operands. The result is 1 when answered, 0 when this is not
 // such a type, and -1 after an error.
 static int deriveLessEqual(VM *vm, const Value *constant, bool swapped) {
-    Value left = constant != NULL ? vm->stackTop[-1] : swapped ? vm->stackTop[-1] : vm->stackTop[-2];
-    Value right = constant != NULL ? *constant : swapped ? vm->stackTop[-2] : vm->stackTop[-1];
+    Value left = constant != NULL ? vm->exec.stackTop[-1] : swapped ? vm->exec.stackTop[-1] : vm->exec.stackTop[-2];
+    Value right = constant != NULL ? *constant : swapped ? vm->exec.stackTop[-2] : vm->exec.stackTop[-1];
     const char *typeName = NULL;
     ObjMap *home = IS_OBJ(left) ? operatorHome(vm, left, &typeName) : NULL;
     Value function;
@@ -1340,9 +1306,9 @@ static int deriveLessEqual(VM *vm, const Value *constant, bool swapped) {
         return -1;
     }
     if (constant == NULL) {
-        vm->stackTop--;
+        vm->exec.stackTop--;
     }
-    vm->stackTop[-1] = BOOL_VAL(answer == 1);
+    vm->exec.stackTop[-1] = BOOL_VAL(answer == 1);
     return 1;
 }
 
@@ -1357,7 +1323,7 @@ static int callOperator(VM *vm, Operator op, int argCount, const Value *constant
         }
     }
     int found = prepareOperator(vm, op, argCount, constant, swapped);
-    if (found > 0 && !callValue(vm, vm->stackTop[-argCount - 1], argCount)) {
+    if (found > 0 && !callValue(vm, vm->exec.stackTop[-argCount - 1], argCount)) {
         return -1;
     }
     return found;
@@ -1406,18 +1372,18 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                     return false;
                 }
 
-                if (vm->frameCount == NOX_FRAMES_MAX) {
+                if (vm->exec.frameCount == NOX_FRAMES_MAX) {
                     runtimeError(vm, "overflow", "Too many nested calls");
                     return false;
                 }
 
-                if (vm->frameCount == vm->frameCapacity) {
-                    int capacity = vm->frameCapacity * 2;
+                if (vm->exec.frameCount == vm->exec.frameCapacity) {
+                    int capacity = vm->exec.frameCapacity * 2;
                     if (!stackRoom(vm, sizeof(CallFrame) * (size_t)capacity)) {
                         return false;
                     }
-                    vm->frames = (CallFrame *)growStack(vm, vm->frames, sizeof(CallFrame) * vm->frameCapacity, sizeof(CallFrame) * capacity);
-                    vm->frameCapacity = capacity;
+                    vm->exec.frames = (CallFrame *)growStack(vm, vm->exec.frames, sizeof(CallFrame) * vm->exec.frameCapacity, sizeof(CallFrame) * capacity);
+                    vm->exec.frameCapacity = capacity;
                 }
 
                 // The callee and its arguments are already on the stack.
@@ -1425,11 +1391,11 @@ static bool callValue(VM *vm, Value callee, int argCount) {
                     return false;
                 }
 
-                CallFrame *frame = &vm->frames[vm->frameCount++];
+                CallFrame *frame = &vm->exec.frames[vm->exec.frameCount++];
                 frame->closure = closure;
                 frame->ip = closure->function->chunk.code.values;
 
-                frame->slots = vm->stackTop - argCount - 1;
+                frame->slots = vm->exec.stackTop - argCount - 1;
                 frame->module = NULL;
                 return true;
             }
@@ -1454,7 +1420,7 @@ static bool callValue(VM *vm, Value callee, int argCount) {
 
 static ObjUpvalue *captureUpvalue(VM *vm, Value *local) {
     // The link to change: the head of the list or the next of an upvalue.
-    ObjUpvalue **link = &vm->upvalues;
+    ObjUpvalue **link = &vm->exec.upvalues;
     while (*link != NULL && (*link)->location > local) {
         link = &(*link)->next;
     }
@@ -1470,13 +1436,13 @@ static ObjUpvalue *captureUpvalue(VM *vm, Value *local) {
 }
 
 static void closeUpvalues(VM *vm, Value *last) {
-    while (vm->upvalues != NULL && vm->upvalues->location >= last) {
-        ObjUpvalue *upvalue = vm->upvalues;
+    while (vm->exec.upvalues != NULL && vm->exec.upvalues->location >= last) {
+        ObjUpvalue *upvalue = vm->exec.upvalues;
         upvalue->closed = *upvalue->location;
         noxBarrier(vm, upvalue->closed);
         upvalue->location = &upvalue->closed;
         upvalue->fiber = NULL;
-        vm->upvalues = upvalue->next;
+        vm->exec.upvalues = upvalue->next;
     }
 }
 
@@ -1530,7 +1496,6 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->grayCapacity = 0;
     vm->handles = NULL;
 
-    vm->apiStart = 0;
     vm->native = NULL;
     vm->nativeDepth = 0;
     vm->nativeCallCount = 0;
@@ -1542,9 +1507,6 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
         vm->errorRoots[i] = NIL_VAL;
     }
-    vm->handlers = NULL;
-    vm->handlerCount = 0;
-    vm->handlerCapacity = 0;
     vm->fiber = NULL;
     vm->outerHandlers = 0;
     vm->randomState = 0x9e3779b97f4a7c15ULL;
@@ -1565,15 +1527,11 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->stepsLeft = 0;
     vm->poll = NOX_POLL_INTERVAL;
 
-    vm->stack = NULL;
-    vm->stackCapacity = 0;
-    vm->frames = NULL;
-    vm->frameCapacity = 0;
+    memset(&vm->exec, 0, sizeof(vm->exec));
     vm->hook = NULL;
     vm->hookMask = 0;
     vm->inHook = false;
     vm->debugMarks = false;
-    resetStack(vm);
 
     noxInitTable(&vm->globals);
     noxInitValueArray(&vm->globalValues);
@@ -1590,21 +1548,17 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
         vm->typeMethods[i] = NULL;
     }
 
-    vm->stack = (Value *)growStack(vm, NULL, 0, sizeof(Value) * NOX_STACK_INITIAL);
-    vm->stackCapacity = NOX_STACK_INITIAL;
-    vm->frames = (CallFrame *)growStack(vm, NULL, 0, sizeof(CallFrame) * NOX_FRAMES_INITIAL);
-    vm->frameCapacity = NOX_FRAMES_INITIAL;
-    resetStack(vm);
+    vm->exec = newExecState(vm, NOX_STACK_INITIAL, NOX_FRAMES_INITIAL);
 }
 
 void noxPush(VM *vm, Value value) {
     if (noxEnsureStack(vm, 1)) {
-        *vm->stackTop++ = value;
+        *vm->exec.stackTop++ = value;
     }
 }
 
 Value noxPop(VM *vm) {
-    return *(--vm->stackTop);
+    return *(--vm->exec.stackTop);
 }
 
 void noxFreeVM(VM *vm) {
@@ -1621,9 +1575,7 @@ void noxFreeVM(VM *vm) {
         vm->handles = next;
     }
 
-    noxRawReallocate(vm, vm->stack, 0);
-    noxRawReallocate(vm, vm->frames, 0);
-    noxRawReallocate(vm, vm->handlers, 0);
+    noxFreeExecState(vm, &vm->exec);
 
     noxFreeTable(vm, &vm->globals);
     noxFreeValueArray(vm, &vm->globalValues);
@@ -1813,8 +1765,8 @@ void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunctio
 // function. False if that raised an error. [depth] is how many instructions
 // after the one that made the userdata the failing one is, for the message.
 static bool userdataGet(VM *vm, int depth) {
-    Value object = vm->stackTop[-2];
-    Value key = vm->stackTop[-1];
+    Value object = vm->exec.stackTop[-2];
+    Value key = vm->exec.stackTop[-1];
     UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
     if (type == NULL || (type->fields == NULL && type->get == NULL)) {
         operandError(vm, "This userdata has no fields", object, depth, NULL);
@@ -1823,13 +1775,13 @@ static bool userdataGet(VM *vm, int depth) {
 
     Value result = NIL_VAL;
     if (type->fields != NULL && noxMapLookup(type->fields, key, &result)) {
-        vm->stackTop -= 1;
-        vm->stackTop[-1] = result;
+        vm->exec.stackTop -= 1;
+        vm->exec.stackTop[-1] = result;
         return true;
     }
     if (type->get == NULL) {
-        vm->stackTop -= 1;
-        vm->stackTop[-1] = NIL_VAL;
+        vm->exec.stackTop -= 1;
+        vm->exec.stackTop[-1] = NIL_VAL;
         return true;
     }
 
@@ -1838,10 +1790,10 @@ static bool userdataGet(VM *vm, int depth) {
     if (!noxEnsureStack(vm, 1)) {
         return false;
     }
-    vm->stackTop[0] = vm->stackTop[-1];
-    vm->stackTop[-1] = vm->stackTop[-2];
-    vm->stackTop[-2] = OBJ_VAL(get);
-    vm->stackTop++;
+    vm->exec.stackTop[0] = vm->exec.stackTop[-1];
+    vm->exec.stackTop[-1] = vm->exec.stackTop[-2];
+    vm->exec.stackTop[-2] = OBJ_VAL(get);
+    vm->exec.stackTop++;
     return callNative(vm, get, 2);  // Leaves its result in their place.
 }
 
@@ -1850,7 +1802,7 @@ static bool userdataGet(VM *vm, int depth) {
 // by any assignment. It is up to the type's set function; without one the
 // fields cannot be assigned. False if an error was raised.
 static bool userdataSet(VM *vm, int depth) {
-    Value object = vm->stackTop[-3];
+    Value object = vm->exec.stackTop[-3];
     UserdataType *type = findUserdataType(vm, AS_USERDATA(object)->tag);
     if (type == NULL || type->set == NULL) {
         operandError(vm, "The fields of this userdata cannot be assigned", object, depth, NULL);
@@ -1863,18 +1815,18 @@ static bool userdataSet(VM *vm, int depth) {
     if (!noxEnsureStack(vm, 2)) {
         return false;
     }
-    Value key = vm->stackTop[-2];
-    Value value = vm->stackTop[-1];
-    vm->stackTop[-3] = value;
-    vm->stackTop[-2] = OBJ_VAL(set);
-    vm->stackTop[-1] = object;
-    vm->stackTop[0] = key;
-    vm->stackTop[1] = value;
-    vm->stackTop += 2;
+    Value key = vm->exec.stackTop[-2];
+    Value value = vm->exec.stackTop[-1];
+    vm->exec.stackTop[-3] = value;
+    vm->exec.stackTop[-2] = OBJ_VAL(set);
+    vm->exec.stackTop[-1] = object;
+    vm->exec.stackTop[0] = key;
+    vm->exec.stackTop[1] = value;
+    vm->exec.stackTop += 2;
     if (!callNative(vm, set, 3)) {
         return false;
     }
-    vm->stackTop--;  // What set returned; the value is left.
+    vm->exec.stackTop--;  // What set returned; the value is left.
     return true;
 }
 
@@ -2084,14 +2036,14 @@ const char *noxSetIndex(VM *vm, Value object, Value key, Value value) {
 // Runs [look] on an empty stack window above everything the script has,
 // as a hook: it may look around with the API but runs no script.
 static void withWindow(VM *vm, void (*look)(VM *vm, void *data), void *data) {
-    int top = (int)(vm->stackTop - vm->stack);
-    int savedApiStart = vm->apiStart;
-    vm->apiStart = top;
+    int top = (int)(vm->exec.stackTop - vm->exec.stack);
+    int savedApiStart = vm->exec.apiStart;
+    vm->exec.apiStart = top;
     vm->inHook = true;
     look(vm, data);
     vm->inHook = false;
-    vm->stackTop = vm->stack + top;
-    vm->apiStart = savedApiStart;
+    vm->exec.stackTop = vm->exec.stack + top;
+    vm->exec.apiStart = savedApiStart;
 }
 
 typedef struct {
@@ -2108,7 +2060,7 @@ static void runHook(VM *vm, int event) {
     if (vm->inHook) {
         return;
     }
-    CallFrame *frame = &vm->frames[vm->frameCount - 1];
+    CallFrame *frame = &vm->exec.frames[vm->exec.frameCount - 1];
     Chunk *chunk = &frame->closure->function->chunk;
     HookCall call = {event, noxChunkLine(chunk, (int)(frame->ip - chunk->code.values) - 1)};
     withWindow(vm, callHook, &call);
@@ -2118,12 +2070,12 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
 // In a test build every push checks that there is room (the compiler's
 // maxSlots and the VM's growing of the stack promise it) and every pop and
 // peek that it stays within the running frame.
-#define PUSH(value)     (NOX_ASSERT(vm->stackTop < vm->stack + vm->stackCapacity), *vm->stackTop++ = value)
-#define POP()           (NOX_ASSERT(vm->stackTop > slots), *(--vm->stackTop))
-#define DROP()          (NOX_ASSERT(vm->stackTop > slots), vm->stackTop--)
-#define PEEK1()         (NOX_ASSERT(vm->stackTop - 1 >= slots), *(vm->stackTop - 1))
-#define PEEK2()         (NOX_ASSERT(vm->stackTop - 2 >= slots), *(vm->stackTop - 2))
-#define PEEKN(n)        (NOX_ASSERT(vm->stackTop - 1 - (n) >= slots), *(vm->stackTop - 1 - (n)))
+#define PUSH(value)     (NOX_ASSERT(vm->exec.stackTop < vm->exec.stack + vm->exec.stackCapacity), *vm->exec.stackTop++ = value)
+#define POP()           (NOX_ASSERT(vm->exec.stackTop > slots), *(--vm->exec.stackTop))
+#define DROP()          (NOX_ASSERT(vm->exec.stackTop > slots), vm->exec.stackTop--)
+#define PEEK1()         (NOX_ASSERT(vm->exec.stackTop - 1 >= slots), *(vm->exec.stackTop - 1))
+#define PEEK2()         (NOX_ASSERT(vm->exec.stackTop - 2 >= slots), *(vm->exec.stackTop - 2))
+#define PEEKN(n)        (NOX_ASSERT(vm->exec.stackTop - 1 - (n) >= slots), *(vm->exec.stackTop - 1 - (n)))
 #define READ_BYTE()     (*ip++)
 #define READ_SHORT()    (ip += 2, (uint16_t)((ip[-2] << 8) | ip[-1]))
 #define READ_CONSTANT() (frame->closure->function->chunk.constants.values[READ_SHORT()])
@@ -2173,7 +2125,7 @@ static NoxResult runLoop(VM *vm, int baseFrame) {
     }
 #define LOAD_FRAME()                                \
     do {                                            \
-        frame = &vm->frames[vm->frameCount - 1];    \
+        frame = &vm->exec.frames[vm->exec.frameCount - 1];    \
         ip = frame->ip;                             \
         slots = frame->slots;                       \
     } while (false)
@@ -2234,7 +2186,7 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_CLOSE_UPVALUE) {
-                closeUpvalues(vm, vm->stackTop - 1);
+                closeUpvalues(vm, vm->exec.stackTop - 1);
                 DROP();
                 DISPATCH();
             }
@@ -2271,7 +2223,7 @@ dispatch:
                     OPERATOR(OPERATOR_EQUAL, 2, NULL, false);
                 }
                 DROP();
-                vm->stackTop[-1] = BOOL_VAL(equal);
+                vm->exec.stackTop[-1] = BOOL_VAL(equal);
                 DISPATCH();
             }
             CASE(OP_NOT_EQUAL) {
@@ -2288,12 +2240,12 @@ dispatch:
                     }
                     LOAD_FRAME();
                     if (found > 0) {
-                        vm->stackTop[-1] = BOOL_VAL(noxValueFalsey(PEEK1()));
+                        vm->exec.stackTop[-1] = BOOL_VAL(noxValueFalsey(PEEK1()));
                         DISPATCH();
                     }
                 }
                 DROP();
-                vm->stackTop[-1] = BOOL_VAL(!equal);
+                vm->exec.stackTop[-1] = BOOL_VAL(!equal);
                 DISPATCH();
             }
             CASE(OP_GREATER) {
@@ -2301,7 +2253,7 @@ dispatch:
                     if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
                         int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
                         DROP();
-                        vm->stackTop[-1] = BOOL_VAL(order > 0);
+                        vm->exec.stackTop[-1] = BOOL_VAL(order > 0);
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS, 2, NULL, true);
@@ -2318,7 +2270,7 @@ dispatch:
                     if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
                         int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
                         DROP();
-                        vm->stackTop[-1] = BOOL_VAL(order >= 0);
+                        vm->exec.stackTop[-1] = BOOL_VAL(order >= 0);
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS_EQUAL, 2, NULL, true);
@@ -2335,7 +2287,7 @@ dispatch:
                     if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
                         int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
                         DROP();
-                        vm->stackTop[-1] = BOOL_VAL(order < 0);
+                        vm->exec.stackTop[-1] = BOOL_VAL(order < 0);
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS, 2, NULL, false);
@@ -2352,7 +2304,7 @@ dispatch:
                     if (IS_STRING(PEEK1()) && IS_STRING(PEEK2())) {
                         int order = noxCompareStrings(AS_STRING(PEEK2()), AS_STRING(PEEK1()));
                         DROP();
-                        vm->stackTop[-1] = BOOL_VAL(order <= 0);
+                        vm->exec.stackTop[-1] = BOOL_VAL(order <= 0);
                         DISPATCH();
                     }
                     OPERATOR(OPERATOR_LESS_EQUAL, 2, NULL, false);
@@ -2501,11 +2453,11 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
-                vm->stackTop[-1] = NUMBER_VAL((Number)(uint32_t)~toUint32(AS_NUMBER(PEEK1())));
+                vm->exec.stackTop[-1] = NUMBER_VAL((Number)(uint32_t)~toUint32(AS_NUMBER(PEEK1())));
                 DISPATCH();
             }
             CASE(OP_NOT) {
-                vm->stackTop[-1] = BOOL_VAL(noxValueFalsey(PEEK1()));
+                vm->exec.stackTop[-1] = BOOL_VAL(noxValueFalsey(PEEK1()));
                 DISPATCH();
             }
             CASE(OP_NEGATE) {
@@ -2514,14 +2466,14 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operand must be a number", PEEK1(), 0, NULL);
                     goto handleError;
                 }
-                vm->stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK1()));
+                vm->exec.stackTop[-1] = NUMBER_VAL(-AS_NUMBER(PEEK1()));
                 DISPATCH();
             }
             CASE(OP_CONCAT) {
                 ObjString *small = noxConcatShort(vm, PEEK2(), PEEK1());
                 if (small != NULL) {
                     DROP();
-                    vm->stackTop[-1] = OBJ_VAL(small);
+                    vm->exec.stackTop[-1] = OBJ_VAL(small);
                     DISPATCH();
                 }
 
@@ -2533,7 +2485,7 @@ dispatch:
                         goto handleError;
                     }
                     DROP();
-                    vm->stackTop[-1] = OBJ_VAL(merged);
+                    vm->exec.stackTop[-1] = OBJ_VAL(merged);
                     DISPATCH();
                 }
                 if (IS_LIST(PEEK1()) && IS_LIST(PEEK2())) {
@@ -2544,7 +2496,7 @@ dispatch:
                         goto handleError;
                     }
                     DROP();
-                    vm->stackTop[-1] = OBJ_VAL(joined);
+                    vm->exec.stackTop[-1] = OBJ_VAL(joined);
                     DISPATCH();
                 }
 
@@ -2559,14 +2511,14 @@ dispatch:
                 // the new strings stay reachable while the result is built.
                 ObjString *right = noxStringifyValue(vm, PEEK1());
                 if (right != NULL) {
-                    vm->stackTop[-1] = OBJ_VAL(right);
+                    vm->exec.stackTop[-1] = OBJ_VAL(right);
                 }
                 ObjString *left = right != NULL ? noxStringifyValue(vm, PEEK2()) : NULL;
                 if (left == NULL) {
                     SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
-                vm->stackTop[-2] = OBJ_VAL(left);
+                vm->exec.stackTop[-2] = OBJ_VAL(left);
                 if ((int64_t)AS_STRING(PEEK2())->length + AS_STRING(PEEK1())->length > NOX_MAX_STRING) {
                     SYNC_IP(), runtimeError(vm, "overflow", "Resulting string too large");
                     goto handleError;
@@ -2589,7 +2541,7 @@ dispatch:
                         SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
                         goto handleError;
                     }
-                    vm->stackTop[-1] = OBJ_VAL(text);
+                    vm->exec.stackTop[-1] = OBJ_VAL(text);
                 }
                 DISPATCH();
             }
@@ -2607,7 +2559,7 @@ dispatch:
                     SYNC_IP(), runtimeError(vm, "memory", "%s", noxOutOfMemory);
                     goto handleError;
                 }
-                vm->stackTop[-1] = OBJ_VAL(text);
+                vm->exec.stackTop[-1] = OBJ_VAL(text);
                 DISPATCH();
             }
             CASE(OP_LENGTH) {
@@ -2625,7 +2577,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operand must be a string, list, map or range", a, 0, NULL);
                     goto handleError;
                 }
-                vm->stackTop[-1] = NUMBER_VAL(length);
+                vm->exec.stackTop[-1] = NUMBER_VAL(length);
                 DISPATCH();
             }
             CASE(OP_UNPACK) {
@@ -2704,7 +2656,7 @@ dispatch:
                         // Every object of a class keeps a field in the same
                         // place, so the place found for one serves the next.
                         if (IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)map->parent) {
-                            vm->stackTop[-1] = map->entries[(int)AS_NUMBER(site[2])].value;
+                            vm->exec.stackTop[-1] = map->entries[(int)AS_NUMBER(site[2])].value;
                             DISPATCH();
                         }
                         int position = noxMapFindPosition(map, site[0]);
@@ -2712,13 +2664,13 @@ dispatch:
                             site[1] = OBJ_VAL(map->parent);
                             site[2] = NUMBER_VAL(position);
                             noxBarrier(vm, site[1]);
-                            vm->stackTop[-1] = map->entries[position].value;
+                            vm->exec.stackTop[-1] = map->entries[position].value;
                             DISPATCH();
                         }
                     } else {
                         MapEntry *entry = smallMapFind(map, site[0]);
                         if (entry != NULL) {
-                            vm->stackTop[-1] = entry->value;
+                            vm->exec.stackTop[-1] = entry->value;
                             DISPATCH();
                         }
                     }
@@ -2746,7 +2698,7 @@ dispatch:
                         result = NIL_VAL;
                     }
                     DROP();
-                    vm->stackTop[-1] = result;
+                    vm->exec.stackTop[-1] = result;
                     DISPATCH();
                 }
                 if (IS_USERDATA(PEEK2())) {
@@ -2770,7 +2722,7 @@ dispatch:
                     goto handleError;
                 }
                 DROP();
-                vm->stackTop[-1] = result;
+                vm->exec.stackTop[-1] = result;
                 DISPATCH();
             }
             CASE(OP_SLICE) {
@@ -2787,7 +2739,7 @@ dispatch:
                 }
                 DROP();
                 DROP();
-                vm->stackTop[-1] = result;
+                vm->exec.stackTop[-1] = result;
                 DISPATCH();
             }
             CASE(OP_SET_GUARDED) {
@@ -2812,7 +2764,7 @@ dispatch:
                             }
                             noxBarrier(vm, PEEK1());
                             map->entries[position].value = PEEK1();
-                            vm->stackTop[-2] = PEEK1();
+                            vm->exec.stackTop[-2] = PEEK1();
                             DROP();
                             DISPATCH();
                         }
@@ -2821,7 +2773,7 @@ dispatch:
                         if (entry != NULL) {
                             noxBarrier(vm, PEEK1());
                             entry->value = PEEK1();
-                            vm->stackTop[-2] = PEEK1();
+                            vm->exec.stackTop[-2] = PEEK1();
                             DROP();
                             DISPATCH();
                         }
@@ -2829,9 +2781,9 @@ dispatch:
                 }
                 // Everything else as OP_SET_INDEX does it, with the key
                 // between the container and the value.
-                vm->stackTop[0] = vm->stackTop[-1];
-                vm->stackTop[-1] = site[0];
-                vm->stackTop++;
+                vm->exec.stackTop[0] = vm->exec.stackTop[-1];
+                vm->exec.stackTop[-1] = site[0];
+                vm->exec.stackTop++;
                 fused = 1;
                 goto setIndexFused;
             }
@@ -2858,7 +2810,7 @@ dispatch:
                         SYNC_IP(), memberError(vm, map, PEEK2(), "field");
                         goto handleError;
                     }
-                    vm->stackTop[-3] = PEEK1();
+                    vm->exec.stackTop[-3] = PEEK1();
                     DROP();
                     DROP();
                     DISPATCH();
@@ -2877,7 +2829,7 @@ dispatch:
                         }
                         noxMapSet(vm, map, PEEK2(), PEEK1());
                     }
-                    vm->stackTop[-3] = PEEK1();
+                    vm->exec.stackTop[-3] = PEEK1();
                     DROP();
                     DROP();
                     DISPATCH();
@@ -2901,7 +2853,7 @@ dispatch:
                     goto handleError;
                 }
                 // Like any assignment, this leaves the assigned value.
-                vm->stackTop[-3] = PEEK1();
+                vm->exec.stackTop[-3] = PEEK1();
                 DROP();
                 DROP();
                 DISPATCH();
@@ -2979,7 +2931,7 @@ dispatch:
                         goto handleError;
                     }
                     if (fiber->status == FIBER_DONE) {
-                        vm->stackTop -= names == 2 ? 2 : 1;
+                        vm->exec.stackTop -= names == 2 ? 2 : 1;
                         ip += offset;
                         DISPATCH();
                     }
@@ -2999,8 +2951,8 @@ dispatch:
                     DISPATCH();
                 }
 
-                for (int i = 0; i < vm->frameCount; i++) {
-                    if (vm->frames[i].module != NULL && noxStringsEqual(vm->frames[i].module, name)) {
+                for (int i = 0; i < vm->exec.frameCount; i++) {
+                    if (vm->exec.frames[i].module != NULL && noxStringsEqual(vm->exec.frames[i].module, name)) {
                         SYNC_IP(), runtimeError(vm, "import", "Cyclic import of module '%s'", name->chars);
                         goto handleError;
                     }
@@ -3012,15 +2964,15 @@ dispatch:
                 }
 
                 // The loader pushes the source in an API window of its own.
-                int base = (int)(vm->stackTop - vm->stack);
-                int savedApiStart = vm->apiStart;
-                vm->apiStart = base;
+                int base = (int)(vm->exec.stackTop - vm->exec.stack);
+                int savedApiStart = vm->exec.apiStart;
+                vm->exec.apiStart = base;
                 SYNC_IP();  // The loader may run code and report errors.
                 bool found = vm->config.load(vm, name->chars);
-                vm->apiStart = savedApiStart;
+                vm->exec.apiStart = savedApiStart;
 
                 if (vm->errorState == ERROR_PENDING) {
-                    vm->stackTop = vm->stack + base;
+                    vm->exec.stackTop = vm->exec.stack + base;
                     if (vm->errorHasValue) {
                         vm->errorHasValue = false;
                         raiseValue(vm, vm->errorValue, vm->errorKind);
@@ -3030,8 +2982,8 @@ dispatch:
                     goto handleError;
                 }
 
-                Value source = vm->stackTop > vm->stack + base ? vm->stackTop[-1] : NIL_VAL;
-                vm->stackTop = vm->stack + base;
+                Value source = vm->exec.stackTop > vm->exec.stack + base ? vm->exec.stackTop[-1] : NIL_VAL;
+                vm->exec.stackTop = vm->exec.stack + base;
                 if (!found || !IS_STRING(source)) {
                     SYNC_IP(), runtimeError(vm, "import", "Cannot find module '%s'", name->chars);
                     goto handleError;
@@ -3046,9 +2998,9 @@ dispatch:
                     SYNC_IP(), runtimeError(vm, "import", "Cannot compile module '%s'", name->chars);
                     goto handleError;
                 }
-                vm->stackTop[-1] = OBJ_VAL(function);
+                vm->exec.stackTop[-1] = OBJ_VAL(function);
                 ObjClosure *closure = noxNewClosure(vm, function);
-                vm->stackTop[-1] = OBJ_VAL(closure);
+                vm->exec.stackTop[-1] = OBJ_VAL(closure);
 
                 SYNC_IP();
                 if (!callValue(vm, OBJ_VAL(closure), 0)) {
@@ -3060,25 +3012,25 @@ dispatch:
             }
             CASE(OP_TRY) {
                 uint16_t offset = READ_SHORT();
-                if (vm->handlerCount == vm->handlerCapacity) {
-                    if (vm->handlerCount == NOX_MAX_TRY) {
+                if (vm->exec.handlerCount == vm->exec.handlerCapacity) {
+                    if (vm->exec.handlerCount == NOX_MAX_TRY) {
                         SYNC_IP(), runtimeError(vm, "overflow", "Too many try blocks and defers open at once");
                         goto handleError;
                     }
-                    int capacity = vm->handlerCapacity < 8 ? 8 : vm->handlerCapacity * 2;
-                    vm->handlers = (TryHandler *)growStack(vm, vm->handlers, sizeof(TryHandler) * vm->handlerCapacity, sizeof(TryHandler) * capacity);
-                    vm->handlerCapacity = capacity;
+                    int capacity = vm->exec.handlerCapacity < 8 ? 8 : vm->exec.handlerCapacity * 2;
+                    vm->exec.handlers = (TryHandler *)growStack(vm, vm->exec.handlers, sizeof(TryHandler) * vm->exec.handlerCapacity, sizeof(TryHandler) * capacity);
+                    vm->exec.handlerCapacity = capacity;
                 }
-                TryHandler *handler = &vm->handlers[vm->handlerCount++];
-                handler->frameCount = vm->frameCount;
-                handler->stackSlot = (int)(vm->stackTop - vm->stack);
+                TryHandler *handler = &vm->exec.handlers[vm->exec.handlerCount++];
+                handler->frameCount = vm->exec.frameCount;
+                handler->stackSlot = (int)(vm->exec.stackTop - vm->exec.stack);
                 handler->ip = ip + offset;
                 DISPATCH();
             }
             CASE(OP_END_TRY) {
                 // The try block that ends is this frame's latest.
-                NOX_ASSERT(vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount == vm->frameCount);
-                vm->handlerCount--;
+                NOX_ASSERT(vm->exec.handlerCount > 0 && vm->exec.handlers[vm->exec.handlerCount - 1].frameCount == vm->exec.frameCount);
+                vm->exec.handlerCount--;
                 DISPATCH();
             }
             CASE(OP_DUP) {
@@ -3105,7 +3057,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, IS_STRING(PEEK1()) ? addStringMessage : "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) + AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) + AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_SUBTRACT_CONST) {
@@ -3115,7 +3067,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) - AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) - AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_MULTIPLY_CONST) {
@@ -3125,7 +3077,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operands must be numbers", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) * AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = NUMBER_VAL(AS_NUMBER(PEEK1()) * AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_LESS_CONST) {
@@ -3135,7 +3087,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) < AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) < AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_LESS_EQUAL_CONST) {
@@ -3145,7 +3097,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) <= AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) <= AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_GREATER_CONST) {
@@ -3154,7 +3106,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) > AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) > AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_GREATER_EQUAL_CONST) {
@@ -3163,7 +3115,7 @@ dispatch:
                     SYNC_IP(), operandError(vm, "Operands must be two numbers or two strings", PEEK1(), 0, "left operand");
                     goto handleError;
                 }
-                vm->stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) >= AS_NUMBER(constant));
+                vm->exec.stackTop[-1] = BOOL_VAL(AS_NUMBER(PEEK1()) >= AS_NUMBER(constant));
                 DISPATCH();
             }
             CASE(OP_SET_LOCAL_POP) {
@@ -3313,7 +3265,7 @@ dispatch:
                     }
                     goto handleError;
                 }
-                vm->stackTop[-1] = function;
+                vm->exec.stackTop[-1] = function;
                 PUSH(receiver);
                 DISPATCH();
             }
@@ -3333,12 +3285,12 @@ dispatch:
                 if (IS_OBJ(callee) && OBJ_TYPE(callee) == OBJ_CLOSURE) {
                     ObjClosure *closure = AS_CLOSURE(callee);
                     ObjFunction *function = closure->function;
-                    if (argCount == function->arity && vm->frameCount < vm->frameCapacity &&
-                        (vm->stackTop - vm->stack) + function->maxSlots + NOX_FRAME_SLACK <= vm->stackCapacity) {
-                        frame = &vm->frames[vm->frameCount++];
+                    if (argCount == function->arity && vm->exec.frameCount < vm->exec.frameCapacity &&
+                        (vm->exec.stackTop - vm->exec.stack) + function->maxSlots + NOX_FRAME_SLACK <= vm->exec.stackCapacity) {
+                        frame = &vm->exec.frames[vm->exec.frameCount++];
                         frame->closure = closure;
                         frame->ip = ip = function->chunk.code.values;
-                        frame->slots = slots = vm->stackTop - argCount - 1;
+                        frame->slots = slots = vm->exec.stackTop - argCount - 1;
                         frame->module = NULL;
                         DISPATCH();
                     }
@@ -3471,12 +3423,12 @@ dispatch:
                 // leaves nothing, so what was set up under it (see
                 // construct) goes on as if it had never run.
                 closeUpvalues(vm, frame->slots);
-                vm->frameCount--;
-                while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > vm->frameCount) {
-                    vm->handlerCount--;
+                vm->exec.frameCount--;
+                while (vm->exec.handlerCount > 0 && vm->exec.handlers[vm->exec.handlerCount - 1].frameCount > vm->exec.frameCount) {
+                    vm->exec.handlerCount--;
                 }
-                vm->stackTop = frame->slots;
-                if (NOX_UNLIKELY(vm->frameCount <= vm->returnStop)) {
+                vm->exec.stackTop = frame->slots;
+                if (NOX_UNLIKELY(vm->exec.frameCount <= vm->returnStop)) {
                     goto returnStop;
                 }
                 LOAD_FRAME();
@@ -3499,7 +3451,7 @@ dispatch:
                     }
                     bool is = strcmp(noxKindName(vm, -2), name) == 0;
                     DROP();
-                    vm->stackTop[-1] = BOOL_VAL(is);
+                    vm->exec.stackTop[-1] = BOOL_VAL(is);
                     DISPATCH();
                 }
                 if (!IS_CLASS(PEEK1())) {
@@ -3513,7 +3465,7 @@ dispatch:
                     }
                 }
                 DROP();
-                vm->stackTop[-1] = BOOL_VAL(is);
+                vm->exec.stackTop[-1] = BOOL_VAL(is);
                 DISPATCH();
             }
             CASE(OP_IN) {
@@ -3563,7 +3515,7 @@ dispatch:
                     goto handleError;
                 }
                 DROP();
-                vm->stackTop[-1] = BOOL_VAL(found);
+                vm->exec.stackTop[-1] = BOOL_VAL(found);
                 DISPATCH();
             }
             CASE(OP_CLOSURE) {
@@ -3607,12 +3559,12 @@ dispatch:
 
                     closeUpvalues(vm, frame->slots);
 
-                    vm->frameCount--;
+                    vm->exec.frameCount--;
                     // Returning from inside try blocks leaves them.
-                    while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > vm->frameCount) {
-                        vm->handlerCount--;
+                    while (vm->exec.handlerCount > 0 && vm->exec.handlers[vm->exec.handlerCount - 1].frameCount > vm->exec.frameCount) {
+                        vm->exec.handlerCount--;
                     }
-                    vm->stackTop = frame->slots;
+                    vm->exec.stackTop = frame->slots;
                     PUSH(result);
 
                     // A module's top level finished: remember what it returned,
@@ -3628,7 +3580,7 @@ dispatch:
 
                     // One comparison for both: this run is over, or the frame
                     // going on is one the collector took for untouched.
-                    if (NOX_UNLIKELY(vm->frameCount <= vm->returnStop)) {
+                    if (NOX_UNLIKELY(vm->exec.frameCount <= vm->returnStop)) {
                         goto returnStop;
                     }
                 }
@@ -3644,7 +3596,7 @@ returnStop:
     // Off the fast path: this run is over, or the frame going on is one
     // the collector took for untouched.
     noxStackUnwound(vm);
-    if (vm->frameCount == baseFrame) {
+    if (vm->exec.frameCount == baseFrame) {
         return NOX_OK;
     }
     goto returnResume;
@@ -3663,13 +3615,13 @@ handleError:
     // Resume at the innermost try block, if it was entered by this run: one
     // further out belongs to an outer run, reached once the natives between
     // them return.
-    if (!vm->uncatchable && vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
-        TryHandler *handler = &vm->handlers[--vm->handlerCount];
-        closeUpvalues(vm, vm->stack + handler->stackSlot);
-        vm->frameCount = handler->frameCount;
+    if (!vm->uncatchable && vm->exec.handlerCount > 0 && vm->exec.handlers[vm->exec.handlerCount - 1].frameCount > baseFrame) {
+        TryHandler *handler = &vm->exec.handlers[--vm->exec.handlerCount];
+        closeUpvalues(vm, vm->exec.stack + handler->stackSlot);
+        vm->exec.frameCount = handler->frameCount;
         noxStackUnwound(vm);
-        vm->stackTop = vm->stack + handler->stackSlot;
-        vm->frames[vm->frameCount - 1].ip = handler->ip;
+        vm->exec.stackTop = vm->exec.stack + handler->stackSlot;
+        vm->exec.frames[vm->exec.frameCount - 1].ip = handler->ip;
         LOAD_FRAME();
 
         Value error = vm->errorValue;
@@ -3740,30 +3692,30 @@ NoxResult noxCall(VM *vm, int argCount) {
         vm->poll = NOX_POLL_INTERVAL;
     }
 
-    int calleeSlot = (int)(vm->stackTop - vm->stack) - argCount - 1;
-    int baseFrame = vm->frameCount;
-    int savedApiStart = vm->apiStart;
+    int calleeSlot = (int)(vm->exec.stackTop - vm->exec.stack) - argCount - 1;
+    int baseFrame = vm->exec.frameCount;
+    int savedApiStart = vm->exec.apiStart;
 
     bool ok = false;
     if (!ready) {
         stopScript(vm, "memory", "Out of memory");
     } else {
-        ok = callValue(vm, vm->stack[calleeSlot], argCount);
-        if (ok && vm->frameCount > baseFrame) {
+        ok = callValue(vm, vm->exec.stack[calleeSlot], argCount);
+        if (ok && vm->exec.frameCount > baseFrame) {
             ok = run(vm, baseFrame) == NOX_OK;
         }
     }
 
     if (!ok) {
         // Unwind everything this call started.
-        closeUpvalues(vm, vm->stack + calleeSlot);
-        vm->frameCount = baseFrame;
+        closeUpvalues(vm, vm->exec.stack + calleeSlot);
+        vm->exec.frameCount = baseFrame;
         noxStackUnwound(vm);
-        vm->stackTop = vm->stack + calleeSlot;
-        while (vm->handlerCount > 0 && vm->handlers[vm->handlerCount - 1].frameCount > baseFrame) {
-            vm->handlerCount--;
+        vm->exec.stackTop = vm->exec.stack + calleeSlot;
+        while (vm->exec.handlerCount > 0 && vm->exec.handlers[vm->exec.handlerCount - 1].frameCount > baseFrame) {
+            vm->exec.handlerCount--;
         }
-        vm->apiStart = savedApiStart;
+        vm->exec.apiStart = savedApiStart;
 
         // Inside a native function the error keeps unwinding once the native
         // returns; at the top level it ends here.
@@ -3808,9 +3760,9 @@ NoxResult noxLoad(VM *vm, const char *identifier, const char *source) {
         return NOX_SYNTAX_ERROR;
     }
 
-    *vm->stackTop++ = OBJ_VAL(function);
+    *vm->exec.stackTop++ = OBJ_VAL(function);
     ObjClosure *closure = noxNewClosure(vm, function);
-    vm->stackTop[-1] = OBJ_VAL(closure);
+    vm->exec.stackTop[-1] = OBJ_VAL(closure);
 
     return NOX_OK;
 }
@@ -3823,7 +3775,7 @@ NoxResult noxInterpret(VM *vm, const char *identifier, const char *source) {
 
     result = noxCall(vm, 0);
     if (result == NOX_OK) {
-        vm->stackTop--;  // The script's return value.
+        vm->exec.stackTop--;  // The script's return value.
     }
 
     return result;
@@ -3847,10 +3799,10 @@ void nox_set_debug(NoxVM *vm, bool on) {
 
 // The frame [level] calls up from the innermost one, or NULL.
 static CallFrame *frameAt(VM *vm, int level) {
-    if (level < 0 || level >= vm->frameCount) {
+    if (level < 0 || level >= vm->exec.frameCount) {
         return NULL;
     }
-    return &vm->frames[vm->frameCount - 1 - level];
+    return &vm->exec.frames[vm->exec.frameCount - 1 - level];
 }
 
 // Where in its code a frame is: at the instruction being run.
@@ -3893,17 +3845,17 @@ const char *nox_get_local(NoxVM *vm, int level, int index) {
     }
     // Growing the stack moves it: read the frame again.
     frame = frameAt(vm, level);
-    *vm->stackTop++ = frame->slots[local->slot];
+    *vm->exec.stackTop++ = frame->slots[local->slot];
     return local->name->chars;
 }
 
 bool nox_set_local(NoxVM *vm, int level, int index) {
-    if (vm->stackTop - vm->stack <= vm->apiStart) {
+    if (vm->exec.stackTop - vm->exec.stack <= vm->exec.apiStart) {
         return false;
     }
     CallFrame *frame = frameAt(vm, level);
     LocalInfo *local = frame != NULL && index >= 0 ? localAt(frame, index) : NULL;
-    Value value = *--vm->stackTop;
+    Value value = *--vm->exec.stackTop;
     if (local == NULL) {
         return false;
     }

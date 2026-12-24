@@ -5,6 +5,7 @@
 #include "memory.h"
 #include "number.h"
 #include "profile.h"
+#include "utf8.h"
 #include "vm.h"
 
 #if defined(DEBUG) || defined(NOX_ASSERTS)
@@ -79,14 +80,18 @@ typedef struct sHandler {
 
 #define NOX_MAX_HANDLERS 64
 
+// Jumps out of the body of a loop, to where only its end tells.
+typedef struct {
+    int at[UINT8_COUNT];
+    int count;
+} Jumps;
+
 // The innermost loop being compiled, for break and continue.
 typedef struct sLoop {
     struct sLoop *enclosing;
     int scopeDepth;  // Locals deeper than this are popped by break/continue.
-    int breakJumps[UINT8_COUNT];
-    int breakCount;
-    int continueJumps[UINT8_COUNT];
-    int continueCount;
+    Jumps breaks;
+    Jumps continues;
     int tryDepth;  // Try blocks that break/continue would leave are ended.
 } Loop;
 
@@ -1302,20 +1307,10 @@ static int hexDigit(char c) {
 }
 
 static void writeUtf8(VM *vm, ByteArray *buffer, uint32_t point) {
-    if (point < 0x80) {
-        noxWriteByteArray(vm, buffer, (uint8_t)point);
-    } else if (point < 0x800) {
-        noxWriteByteArray(vm, buffer, (uint8_t)(0xC0 | (point >> 6)));
-        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | (point & 0x3F)));
-    } else if (point < 0x10000) {
-        noxWriteByteArray(vm, buffer, (uint8_t)(0xE0 | (point >> 12)));
-        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | ((point >> 6) & 0x3F)));
-        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | (point & 0x3F)));
-    } else {
-        noxWriteByteArray(vm, buffer, (uint8_t)(0xF0 | (point >> 18)));
-        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | ((point >> 12) & 0x3F)));
-        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | ((point >> 6) & 0x3F)));
-        noxWriteByteArray(vm, buffer, (uint8_t)(0x80 | (point & 0x3F)));
+    char bytes[4];
+    int count = noxEncodeUtf8(point, bytes);
+    for (int i = 0; i < count; i++) {
+        noxWriteByteArray(vm, buffer, (uint8_t)bytes[i]);
     }
 }
 
@@ -2419,11 +2414,65 @@ static void loopVariables(Compiler *compiler, Token *names, int nameCount) {
 typedef struct {
     int listSlot;    // The slot of the list being built.
     int scopeDepth;  // Locals deeper than this are popped by break.
-    int breakJumps[UINT8_COUNT];
-    int breakCount;
+    Jumps breaks;
 } Collect;
 
 static void discardLocals(Compiler *compiler, int depth);
+
+// The names of `for name in` and `for name, name in`, read up to the
+// iterable: how many there are, 0 for a loop that goes on while a condition
+// holds. Telling them apart takes one token after the identifier: when it
+// starts a condition ([started]), it is read already.
+static int loopNames(Parser *parser, Token names[2], bool *started) {
+    *started = false;
+    if (!match(parser, TOKEN_IDENTIFIER)) {
+        return 0;
+    }
+    names[0] = parser->previous;
+    if (match(parser, TOKEN_IN)) {
+        return 1;
+    }
+    if (!match(parser, TOKEN_COMMA)) {
+        *started = true;
+        return 0;
+    }
+    consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
+    names[1] = parser->previous;
+    consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
+    return 2;
+}
+
+// The condition of a loop and the brace after it; false if it has none.
+static bool loopCondition(Compiler *compiler, bool started) {
+    Parser *parser = compiler->parser;
+    if (started) {
+        // Finish the condition the identifier started.
+        literal(compiler, true);
+        parseInfix(compiler, PREC_ASSIGNMENT, true);
+    } else if (match(parser, TOKEN_LEFT_BRACE)) {
+        return false;
+    } else {
+        expression(compiler);
+    }
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+    return true;
+}
+
+// Emits a jump out of the body of a loop, a `break` or a `continue`.
+static void jumpOut(Compiler *compiler, Jumps *jumps, const char *word) {
+    if (jumps->count == UINT8_COUNT) {
+        syntaxError(compiler->parser, "Too many %ss in loop", word);
+        return;
+    }
+    jumps->at[jumps->count++] = emitJump(compiler, OP_JUMP);
+}
+
+// Makes the jumps land here.
+static void patchJumps(Compiler *compiler, const Jumps *jumps) {
+    for (int i = 0; i < jumps->count; i++) {
+        patchJump(compiler, jumps->at[i]);
+    }
+}
 
 // Compiles the body of a for expression, appending its value to the list. A
 // body that is an `if` may leave out the `else`: an iteration that takes no
@@ -2461,11 +2510,7 @@ static void collectValue(Compiler *compiler, Collect *collect) {
             syntaxErrorAtCurrent(parser, "In a for expression 'break' stands alone in its branch, without ';'");
         }
         discardLocals(compiler, collect->scopeDepth);
-        if (collect->breakCount == UINT8_COUNT) {
-            syntaxError(parser, "Too many breaks in loop");
-        } else {
-            collect->breakJumps[collect->breakCount++] = emitJump(compiler, OP_JUMP);
-        }
+        jumpOut(compiler, &collect->breaks, "break");
     } else if (check(parser, TOKEN_RIGHT_BRACE)) {
         syntaxErrorAtCurrent(parser, "Expect expression: the body of a for expression needs a value");
     } else {
@@ -2509,22 +2554,9 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
 
-    // As in the statement: `for name in` and `for name, name in` iterate,
-    // anything else is a condition.
     Token names[2];
-    int nameCount = 0;
-    bool startsWithIdentifier = false;
-    if (match(parser, TOKEN_IDENTIFIER)) {
-        names[nameCount++] = parser->previous;
-        if (match(parser, TOKEN_COMMA)) {
-            consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
-            names[nameCount++] = parser->previous;
-            consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
-        } else if (!match(parser, TOKEN_IN)) {
-            nameCount = 0;
-            startsWithIdentifier = true;
-        }
-    }
+    bool started;
+    int nameCount = loopNames(parser, names, &started);
     if (parser->panic) {
         return;
     }
@@ -2552,7 +2584,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
 
     Collect collect;
     collect.listSlot = compiler->localCount - 1;
-    collect.breakCount = 0;
+    collect.breaks.count = 0;
 
     openScope(compiler);
     collect.scopeDepth = compiler->scopeDepth;
@@ -2574,18 +2606,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
         patchJump(compiler, emptyJump);
     } else {
         int loopStart = compiler->function->chunk.code.count;
-        int exitJump = -1;
-        if (startsWithIdentifier) {
-            // Finish the condition the identifier started.
-            literal(compiler, true);
-            parseInfix(compiler, PREC_ASSIGNMENT, true);
-            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
-            exitJump = emitJump(compiler, OP_JUMP_IF_FALSE);
-        } else if (!match(parser, TOKEN_LEFT_BRACE)) {
-            expression(compiler);
-            consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
-            exitJump = emitJump(compiler, OP_JUMP_IF_FALSE);
-        }
+        int exitJump = loopCondition(compiler, started) ? emitJump(compiler, OP_JUMP_IF_FALSE) : -1;
 
         collectValue(compiler, &collect);
         consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
@@ -2593,14 +2614,12 @@ static void forExpr(Compiler *compiler, bool canAssign) {
 
         if (exitJump >= 0) {
             patchJump(compiler, exitJump);
-        } else if (collect.breakCount == 0 && !parser->panic) {
+        } else if (collect.breaks.count == 0 && !parser->panic) {
             syntaxError(parser, "A for expression without a condition needs a 'break' to end");
         }
     }
 
-    for (int i = 0; i < collect.breakCount; i++) {
-        patchJump(compiler, collect.breakJumps[i]);
-    }
+    patchJumps(compiler, &collect.breaks);
     closeScope(compiler);
 
     // The list stays on the stack as the value; the temporaries below it
@@ -3182,43 +3201,31 @@ static void discardLocals(Compiler *compiler, int depth) {
     compiler->slotCount = slotCount;
 }
 
-static void breakStmt(Compiler *compiler) {
-    if (compiler->loop == NULL) {
-        syntaxError(compiler->parser, "Cannot use 'break' outside of a loop");
+// Compiles what follows a `break` or a `continue`.
+static void leaveLoopStmt(Compiler *compiler, bool breaks) {
+    const char *word = breaks ? "break" : "continue";
+    Loop *loop = compiler->loop;
+    if (loop == NULL) {
+        syntaxError(compiler->parser, "Cannot use '%s' outside of a loop", word);
         return;
     }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after 'break'");
+    consume(compiler->parser, TOKEN_SEMICOLON,
+            breaks ? "Expect semicolon ';' after 'break'" : "Expect semicolon ';' after 'continue'");
 
-    Loop *loop = compiler->loop;
     // The deferred blocks first: they are kept in locals.
     leaveHandlers(compiler, loop->tryDepth);
     discardLocals(compiler, loop->scopeDepth);
-
-    if (loop->breakCount == UINT8_COUNT) {
-        syntaxError(compiler->parser, "Too many breaks in loop");
-        return;
-    }
-    loop->breakJumps[loop->breakCount++] = emitJump(compiler, OP_JUMP);
+    jumpOut(compiler, breaks ? &loop->breaks : &loop->continues, word);
 }
 
-static void continueStmt(Compiler *compiler) {
-    if (compiler->loop == NULL) {
-        syntaxError(compiler->parser, "Cannot use 'continue' outside of a loop");
-        return;
-    }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after 'continue'");
-
-    Loop *loop = compiler->loop;
-    // The deferred blocks first: they are kept in locals.
-    leaveHandlers(compiler, loop->tryDepth);
-    discardLocals(compiler, loop->scopeDepth);
-
-    // Where the loop goes next is only known at the end of its body.
-    if (loop->continueCount == UINT8_COUNT) {
-        syntaxError(compiler->parser, "Too many continues in loop");
-        return;
-    }
-    loop->continueJumps[loop->continueCount++] = emitJump(compiler, OP_JUMP);
+// The loop [loop] is the innermost one from here on.
+static void enterLoop(Compiler *compiler, Loop *loop) {
+    loop->enclosing = compiler->loop;
+    loop->scopeDepth = compiler->scopeDepth;
+    loop->breaks.count = 0;
+    loop->continues.count = 0;
+    loop->tryDepth = compiler->tryDepth;
+    compiler->loop = loop;
 }
 
 // Append a copy of the code in [start, end) of the current chunk. Used to
@@ -3247,42 +3254,26 @@ static void copyCode(Compiler *compiler, int start, int end) {
 //                                  else: <else branch>
 //                                   end:
 static void addLocal(Compiler *compiler, Token identifier);
-static void forInStmt(Compiler *compiler, Token first);
+static void forInStmt(Compiler *compiler, Token names[2], int nameCount);
 
 static void forStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     int forLine = parser->previous.line;
     int loopStart = compiler->function->chunk.code.count;
 
-    // `for name in` and `for name, name in` iterate; anything else is a
-    // condition. Telling them apart takes one token after the identifier.
-    bool startsWithIdentifier = false;
-    if (match(parser, TOKEN_IDENTIFIER)) {
-        if (check(parser, TOKEN_IN) || check(parser, TOKEN_COMMA)) {
-            forInStmt(compiler, parser->previous);
-            return;
-        }
-        startsWithIdentifier = true;
+    Token names[2];
+    bool started;
+    int nameCount = loopNames(parser, names, &started);
+    if (nameCount > 0) {
+        forInStmt(compiler, names, nameCount);
+        return;
     }
 
     Loop loop;
-    loop.enclosing = compiler->loop;
-    loop.scopeDepth = compiler->scopeDepth;
-    loop.breakCount = 0;
-    loop.continueCount = 0;
-    loop.tryDepth = compiler->tryDepth;
-    compiler->loop = &loop;
+    enterLoop(compiler, &loop);
 
-    if (startsWithIdentifier) {
-        // Finish the condition the identifier started.
-        literal(compiler, true);
-        parseInfix(compiler, PREC_ASSIGNMENT, true);
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
-    } else if (match(parser, TOKEN_LEFT_BRACE)) {
+    if (!loopCondition(compiler, started)) {
         emitOp(compiler, OP_TRUE);
-    } else {
-        expression(compiler);
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
     }
     int conditionEnd = compiler->function->chunk.code.count;
 
@@ -3294,9 +3285,7 @@ static void forStmt(Compiler *compiler) {
     // The token after the body tells whether there is an else branch.
     bool hasElse = check(parser, TOKEN_ELSE);
 
-    for (int i = 0; i < loop.continueCount; i++) {
-        patchJump(compiler, loop.continueJumps[i]);
-    }
+    patchJumps(compiler, &loop.continues);
     emitLine(compiler, forLine);
 
     int exitJump = firstExitJump;
@@ -3330,9 +3319,7 @@ static void forStmt(Compiler *compiler) {
 
     // A break skips the pop above (the condition is not on the stack inside
     // the body) and the else branch (the body ran).
-    for (int i = 0; i < loop.breakCount; i++) {
-        patchJump(compiler, loop.breakJumps[i]);
-    }
+    patchJumps(compiler, &loop.breaks);
 
     compiler->loop = loop.enclosing;
 }
@@ -3368,28 +3355,14 @@ static void addHiddenLocal(Compiler *compiler) {
 //   else: <pop hidden locals>
 //         <else branch>
 //    end:
-static void forInStmt(Compiler *compiler, Token first) {
+static void forInStmt(Compiler *compiler, Token names[2], int nameCount) {
     Parser *parser = compiler->parser;
-
-    Token names[2];
-    int nameCount = 1;
-    names[0] = first;
-    if (match(parser, TOKEN_COMMA)) {
-        consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
-        names[nameCount++] = parser->previous;
-    }
-    consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
 
     openScope(compiler);
     int iterableSlot = iterable(compiler);
 
     Loop loop;
-    loop.enclosing = compiler->loop;
-    loop.scopeDepth = compiler->scopeDepth;
-    loop.breakCount = 0;
-    loop.continueCount = 0;
-    loop.tryDepth = compiler->tryDepth;
-    compiler->loop = &loop;
+    enterLoop(compiler, &loop);
 
     int elseJump = emitForIter(compiler, iterableSlot, nameCount);
 
@@ -3399,10 +3372,8 @@ static void forInStmt(Compiler *compiler, Token first) {
     closeScope(compiler);
 
     // continue already popped the loop variables.
-    for (int i = 0; i < loop.continueCount; i++) {
-        patchJump(compiler, loop.continueJumps[i]);
-    }
-    emitLine(compiler, first.line);
+    patchJumps(compiler, &loop.continues);
+    emitLine(compiler, names[0].line);
 
     int exitJump = emitForIter(compiler, iterableSlot, nameCount);
     emitLoop(compiler, bodyStart);
@@ -3414,9 +3385,7 @@ static void forInStmt(Compiler *compiler, Token first) {
     if (!hasElse) {
         patchJump(compiler, elseJump);
     }
-    for (int i = 0; i < loop.breakCount; i++) {
-        patchJump(compiler, loop.breakJumps[i]);
-    }
+    patchJumps(compiler, &loop.breaks);
     compiler->loop = loop.enclosing;
     closeScope(compiler);
 
@@ -4344,9 +4313,9 @@ static void statementBody(Compiler *compiler) {
     } else if (match(compiler->parser, TOKEN_RETURN)) {
         returnStmt(compiler);
     } else if (match(compiler->parser, TOKEN_BREAK)) {
-        breakStmt(compiler);
+        leaveLoopStmt(compiler, true);
     } else if (match(compiler->parser, TOKEN_CONTINUE)) {
-        continueStmt(compiler);
+        leaveLoopStmt(compiler, false);
     } else if (match(compiler->parser, TOKEN_IMPORT)) {
         importStmt(compiler);
     } else if (match(compiler->parser, TOKEN_DEFER)) {

@@ -12,6 +12,7 @@
 
 #include "lib.h"
 #include "number.h"
+#include "utf8.h"
 
 // How deep lists and maps may be nested, in either direction. It also ends
 // the encoding of a list that holds itself.
@@ -354,26 +355,7 @@ static bool readString(Reader *reader) {
         }
 
         char bytes[4];
-        size_t count;
-        if (code < 0x80) {
-            bytes[0] = (char)code;
-            count = 1;
-        } else if (code < 0x800) {
-            bytes[0] = (char)(0xC0 | (code >> 6));
-            bytes[1] = (char)(0x80 | (code & 0x3F));
-            count = 2;
-        } else if (code < 0x10000) {
-            bytes[0] = (char)(0xE0 | (code >> 12));
-            bytes[1] = (char)(0x80 | ((code >> 6) & 0x3F));
-            bytes[2] = (char)(0x80 | (code & 0x3F));
-            count = 3;
-        } else {
-            bytes[0] = (char)(0xF0 | (code >> 18));
-            bytes[1] = (char)(0x80 | ((code >> 12) & 0x3F));
-            bytes[2] = (char)(0x80 | ((code >> 6) & 0x3F));
-            bytes[3] = (char)(0x80 | (code & 0x3F));
-            count = 4;
-        }
+        size_t count = (size_t)noxEncodeUtf8((uint32_t)code, bytes);
         if (!put(scratch, bytes, count)) {
             return false;
         }

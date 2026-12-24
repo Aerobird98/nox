@@ -1038,18 +1038,30 @@ static void readHelp(Server *server, const char *document) {
 // What a name is to the editor's colours (semanticTokens): the legend's
 // types and modifiers, in initialize's order.
 enum { TOKEN_NAMESPACE, TOKEN_CLASS, TOKEN_FUNCTION, TOKEN_PARAMETER, TOKEN_VARIABLE, TOKEN_PROPERTY };
-static const char *tokenTypes[] = {"namespace", "class", "function", "parameter", "variable", "property", NULL};
 enum { MODIFIER_DECLARATION = 1, MODIFIER_READONLY = 2, MODIFIER_DEFAULT_LIBRARY = 4 };
-static const char *tokenModifiers[] = {"declaration", "readonly", "defaultLibrary", NULL};
 
-// Pushes a list of the words of a NULL-ended array.
-static void pushWords(NoxVM *vm, const char *const *words) {
-    nox_new_list(vm);
-    for (int i = 0; words[i] != NULL; i++) {
-        nox_push_string(vm, words[i]);
-        nox_append(vm, -2);
-    }
-}
+// What the server can do, as initialize answers. (textDocumentSync 1: the
+// editor sends the whole text on every change.)
+static const char *const ABILITIES =
+    "{\"capabilities\":{\"textDocumentSync\":1,"
+    "\"definitionProvider\":true,"
+    "\"referencesProvider\":true,"
+    "\"renameProvider\":{\"prepareProvider\":true},"
+    "\"hoverProvider\":true,"
+    "\"documentFormattingProvider\":true,"
+    "\"documentSymbolProvider\":true,"
+    "\"documentHighlightProvider\":true,"
+    "\"foldingRangeProvider\":true,"
+    "\"workspaceSymbolProvider\":true,"
+    "\"inlayHintProvider\":true,"
+    "\"documentLinkProvider\":{\"resolveProvider\":false},"
+    "\"semanticTokensProvider\":{\"legend\":{"
+    "\"tokenTypes\":[\"namespace\",\"class\",\"function\",\"parameter\",\"variable\",\"property\"],"
+    "\"tokenModifiers\":[\"declaration\",\"readonly\",\"defaultLibrary\"]},\"full\":true},"
+    "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},"
+    "\"completionProvider\":{\"triggerCharacters\":[\".\"]},"
+    "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]}},"
+    "\"serverInfo\":{\"name\":\"nox\",\"version\":\"" NOX_VERSION_STRING "\"}}";
 
 static void initialize(Server *server, int params, int id) {
     NoxVM *vm = server->vm;
@@ -1071,70 +1083,7 @@ static void initialize(Server *server, int params, int id) {
     }
     nox_set_top(vm, params > id ? params : id);
 
-    nox_new_map(vm);
-    nox_new_map(vm);
-    setNumber(vm, "textDocumentSync", 1);  // The whole text on every change.
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "definitionProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "referencesProvider");
-    nox_new_map(vm);
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "prepareProvider");
-    nox_set_field(vm, -2, "renameProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "hoverProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "documentFormattingProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "documentSymbolProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "documentHighlightProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "foldingRangeProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "workspaceSymbolProvider");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "inlayHintProvider");
-    nox_new_map(vm);
-    nox_push_bool(vm, false);
-    nox_set_field(vm, -2, "resolveProvider");
-    nox_set_field(vm, -2, "documentLinkProvider");
-    nox_new_map(vm);
-    nox_new_map(vm);
-    pushWords(vm, tokenTypes);
-    nox_set_field(vm, -2, "tokenTypes");
-    pushWords(vm, tokenModifiers);
-    nox_set_field(vm, -2, "tokenModifiers");
-    nox_set_field(vm, -2, "legend");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "full");
-    nox_set_field(vm, -2, "semanticTokensProvider");
-    nox_new_map(vm);
-    nox_new_list(vm);
-    nox_push_string(vm, "quickfix");
-    nox_append(vm, -2);
-    nox_set_field(vm, -2, "codeActionKinds");
-    nox_set_field(vm, -2, "codeActionProvider");
-    nox_new_map(vm);
-    nox_new_list(vm);
-    nox_push_string(vm, ".");
-    nox_append(vm, -2);
-    nox_set_field(vm, -2, "triggerCharacters");
-    nox_set_field(vm, -2, "completionProvider");
-    nox_new_map(vm);
-    nox_new_list(vm);
-    nox_push_string(vm, "(");
-    nox_append(vm, -2);
-    nox_push_string(vm, ",");
-    nox_append(vm, -2);
-    nox_set_field(vm, -2, "triggerCharacters");
-    nox_set_field(vm, -2, "signatureHelpProvider");
-    nox_set_field(vm, -2, "capabilities");
-    nox_new_map(vm);
-    setString(vm, "name", "nox");
-    setString(vm, "version", NOX_VERSION_STRING);
-    nox_set_field(vm, -2, "serverInfo");
+    decodeMessage(&server->channel, ABILITIES);
     respond(server, id, 0, NULL);
 }
 

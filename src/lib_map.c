@@ -16,7 +16,7 @@ static int collect(NoxVM *vm, bool keys) {
         return 0;
     }
     nox_new_list(vm);
-    ObjList *result = AS_LIST(vm->stackTop[-1]);
+    ObjList *result = AS_LIST(vm->exec.stackTop[-1]);
     if (!noxLibListRoom(vm, result, map->live)) {
         return 0;
     }
@@ -86,7 +86,7 @@ static int mapCopy(NoxVM *vm, int argc) {
     } else {
         nox_new_map(vm);
     }
-    ObjMap *result = AS_MAP(vm->stackTop[-1]);
+    ObjMap *result = AS_MAP(vm->exec.stackTop[-1]);
     int position = 0;
     Value key, value;
     while (noxMapNext(map, &position, &key, &value)) {

@@ -509,33 +509,23 @@ bool runConsole(NoxVM *vm) {
 // arguments (nil when there are none). A handler answers it.
 typedef void (*Handler)(Adapter *adapter, int request, int arguments);
 
+// What the adapter can do, as initialize answers.
+static const char *const ABILITIES =
+    "{\"supportsConfigurationDoneRequest\":true,"
+    "\"supportsEvaluateForHovers\":true,"
+    "\"supportsConditionalBreakpoints\":true,"
+    "\"supportsHitConditionalBreakpoints\":true,"
+    "\"supportsLogPoints\":true,"
+    "\"supportsSetVariable\":true,"
+    "\"exceptionBreakpointFilters\":[{\"filter\":\"uncaught\",\"label\":\"Uncaught Errors\","
+    "\"description\":\"Stop where an error that no try catches is raised\",\"default\":true}]}";
+
 static void initialize(Adapter *adapter, int request, int arguments) {
     (void)arguments;
     NoxVM *vm = adapter->channel.vm;
-    nox_new_map(vm);
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "supportsConfigurationDoneRequest");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "supportsEvaluateForHovers");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "supportsConditionalBreakpoints");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "supportsHitConditionalBreakpoints");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "supportsLogPoints");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "supportsSetVariable");
+    decodeMessage(&adapter->channel, ABILITIES);
     nox_push_bool(vm, adapter->runner->back != NULL);
     nox_set_field(vm, -2, "supportsStepBack");
-    nox_new_list(vm);
-    nox_new_map(vm);
-    setString(vm, "filter", "uncaught");
-    setString(vm, "label", "Uncaught Errors");
-    setString(vm, "description", "Stop where an error that no try catches is raised");
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "default");
-    nox_append(vm, -2);
-    nox_set_field(vm, -2, "exceptionBreakpointFilters");
     respond(adapter, request, NULL);
     nox_push_nil(vm);
     sendEvent(adapter, "initialized");

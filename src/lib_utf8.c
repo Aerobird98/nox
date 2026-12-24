@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "nox.h"
+#include "utf8.h"
 
 // Decodes the character at [at], which is before [length]. Returns how
 // many bytes it takes, or 0 if what is there is not UTF-8: a wrong byte, a
@@ -44,30 +45,6 @@ static int decode(const unsigned char *bytes, size_t length, size_t at, uint32_t
     }
     *code = value;
     return count;
-}
-
-// Writes [code] as UTF-8 into [bytes] (room for 4) and returns the count.
-static int encode(uint32_t code, char *bytes) {
-    if (code < 0x80) {
-        bytes[0] = (char)code;
-        return 1;
-    }
-    if (code < 0x800) {
-        bytes[0] = (char)(0xC0 | (code >> 6));
-        bytes[1] = (char)(0x80 | (code & 0x3F));
-        return 2;
-    }
-    if (code < 0x10000) {
-        bytes[0] = (char)(0xE0 | (code >> 12));
-        bytes[1] = (char)(0x80 | ((code >> 6) & 0x3F));
-        bytes[2] = (char)(0x80 | (code & 0x3F));
-        return 3;
-    }
-    bytes[0] = (char)(0xF0 | (code >> 18));
-    bytes[1] = (char)(0x80 | ((code >> 12) & 0x3F));
-    bytes[2] = (char)(0x80 | ((code >> 6) & 0x3F));
-    bytes[3] = (char)(0x80 | (code & 0x3F));
-    return 4;
 }
 
 static int invalid(NoxVM *vm, size_t at) {
@@ -181,7 +158,7 @@ static int utf8Char(NoxVM *vm, int argc) {
         if (!(code >= 0 && code <= 0x10FFFF) || code != (double)(uint32_t)code || (code >= 0xD800 && code <= 0xDFFF)) {
             return nox_error_kind(vm, "value", "Argument %d is not the number of a character", i);
         }
-        length += (size_t)encode((uint32_t)code, bytes + length);
+        length += (size_t)noxEncodeUtf8((uint32_t)code, bytes + length);
     }
     nox_push_lstring(vm, bytes, length);
     return 1;

@@ -771,8 +771,8 @@ static void updateReturnStop(VM *vm) {
 }
 
 void noxStackUnwound(VM *vm) {
-    if (vm->frameCount <= vm->gcCleanFrames) {
-        vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+    if (vm->exec.frameCount <= vm->gcCleanFrames) {
+        vm->gcCleanFrames = vm->exec.frameCount > 0 ? vm->exec.frameCount - 1 : 0;
     }
     // What was marked of the clean part is marked only as far as the clean
     // part now goes: the slots above it may be pushed again, by the host
@@ -796,7 +796,7 @@ void noxStackSwitched(VM *vm) {
 
 // How many slots at the bottom of the running stack belong to clean frames.
 static int cleanSlots(VM *vm) {
-    return vm->gcCleanFrames < vm->frameCount ? (int)(vm->frames[vm->gcCleanFrames].slots - vm->stack) : 0;
+    return vm->gcCleanFrames < vm->exec.frameCount ? (int)(vm->exec.frames[vm->gcCleanFrames].slots - vm->exec.stack) : 0;
 }
 
 static bool stackPending(VM *vm) {
@@ -810,8 +810,8 @@ static void markStackPiece(VM *vm) {
     if (vm->gcFramesMarked < vm->gcCleanFrames) {
         int end = vm->gcCleanFrames - vm->gcFramesMarked > piece ? vm->gcFramesMarked + piece : vm->gcCleanFrames;
         for (int i = vm->gcFramesMarked; i < end; i++) {
-            noxMarkObject(vm, (Obj *)vm->frames[i].closure);
-            noxMarkObject(vm, (Obj *)vm->frames[i].module);
+            noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
+            noxMarkObject(vm, (Obj *)vm->exec.frames[i].module);
         }
         vm->gcWork += (size_t)(end - vm->gcFramesMarked) * sizeof(CallFrame);
         vm->gcFramesMarked = end;
@@ -821,7 +821,7 @@ static void markStackPiece(VM *vm) {
     int limit = cleanSlots(vm);
     int end = limit - vm->gcSlotsMarked > piece ? vm->gcSlotsMarked + piece : limit;
     for (int i = vm->gcSlotsMarked; i < end; i++) {
-        noxMarkValue(vm, vm->stack[i]);
+        noxMarkValue(vm, vm->exec.stack[i]);
     }
     vm->gcWork += (size_t)(end - vm->gcSlotsMarked) * sizeof(Value);
     vm->gcSlotsMarked = end;
@@ -852,27 +852,27 @@ static bool markSome(VM *vm, size_t limit) {
 // been marked; later, only what is above its clean frames needs it.
 static void markRoots(VM *vm, bool start) {
     if (start) {
-        vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+        vm->gcCleanFrames = vm->exec.frameCount > 0 ? vm->exec.frameCount - 1 : 0;
         vm->gcFramesMarked = 0;
         vm->gcSlotsMarked = 0;
     }
 
-    int cleanFrames = vm->gcCleanFrames < vm->frameCount ? vm->gcCleanFrames : vm->frameCount;
+    int cleanFrames = vm->gcCleanFrames < vm->exec.frameCount ? vm->gcCleanFrames : vm->exec.frameCount;
     int clean = cleanSlots(vm);
-    for (Value *slot = vm->stack + clean; slot < vm->stackTop; slot++) {
+    for (Value *slot = vm->exec.stack + clean; slot < vm->exec.stackTop; slot++) {
         noxMarkValue(vm, *slot);
     }
-    for (int i = cleanFrames; i < vm->frameCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->frames[i].closure);
-        noxMarkObject(vm, (Obj *)vm->frames[i].module);
+    for (int i = cleanFrames; i < vm->exec.frameCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
+        noxMarkObject(vm, (Obj *)vm->exec.frames[i].module);
     }
-    vm->gcWork += (size_t)(vm->stackTop - vm->stack - clean) * sizeof(Value) + (size_t)(vm->frameCount - cleanFrames) * sizeof(CallFrame);
+    vm->gcWork += (size_t)(vm->exec.stackTop - vm->exec.stack - clean) * sizeof(Value) + (size_t)(vm->exec.frameCount - cleanFrames) * sizeof(CallFrame);
 
     // Every frame but the running one waits on a call from now on. If the
     // clean part was done, so is what has just joined it.
     bool framesDone = vm->gcFramesMarked >= cleanFrames;
     bool slotsDone = vm->gcSlotsMarked >= clean;
-    vm->gcCleanFrames = vm->frameCount > 0 ? vm->frameCount - 1 : 0;
+    vm->gcCleanFrames = vm->exec.frameCount > 0 ? vm->exec.frameCount - 1 : 0;
     if (framesDone) {
         vm->gcFramesMarked = vm->gcCleanFrames;
     }
@@ -881,7 +881,7 @@ static void markRoots(VM *vm, bool start) {
     }
     updateReturnStop(vm);
 
-    for (ObjUpvalue *upvalue = vm->upvalues; upvalue != NULL; upvalue = upvalue->next) {
+    for (ObjUpvalue *upvalue = vm->exec.upvalues; upvalue != NULL; upvalue = upvalue->next) {
         noxMarkObject(vm, (Obj *)upvalue);
     }
 
@@ -923,11 +923,11 @@ static void markRoots(VM *vm, bool start) {
 // that is not.
 static void verifyMarks(VM *vm) {
     vm->gcVerifying = GC_VERIFY_MARKS;
-    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+    for (Value *slot = vm->exec.stack; slot < vm->exec.stackTop; slot++) {
         noxMarkValue(vm, *slot);
     }
-    for (int i = 0; i < vm->frameCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->frames[i].closure);
+    for (int i = 0; i < vm->exec.frameCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
     }
     for (Obj *object = vm->objects; object != NULL; object = object->next) {
         if (object->mark == GC_BLACK) {
@@ -975,12 +975,12 @@ static void verifyHeap(VM *vm) {
 
     // The roots: the whole of the running stack, then the rest, with the
     // bookkeeping of the incremental marking left as it was.
-    for (Value *slot = vm->stack; slot < vm->stackTop; slot++) {
+    for (Value *slot = vm->exec.stack; slot < vm->exec.stackTop; slot++) {
         noxMarkValue(vm, *slot);
     }
-    for (int i = 0; i < vm->frameCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->frames[i].closure);
-        noxMarkObject(vm, (Obj *)vm->frames[i].module);
+    for (int i = 0; i < vm->exec.frameCount; i++) {
+        noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
+        noxMarkObject(vm, (Obj *)vm->exec.frames[i].module);
     }
     int cleanFrames = vm->gcCleanFrames;
     int framesMarked = vm->gcFramesMarked;
