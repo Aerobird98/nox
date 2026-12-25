@@ -307,6 +307,12 @@ static Site **linesOf(VM *vm, Profile *profile, int *count) {
     return lines;
 }
 
+// The file of [module], if the host knows it.
+static const char *fileName(NoxVM *vm, const char *module, NoxFileFn fileOf, void *data) {
+    const char *file = fileOf != NULL ? fileOf(vm, module, data) : NULL;
+    return file != NULL ? file : module;
+}
+
 bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
     Profile *profile = vm->profile;
     if (profile == NULL) {
@@ -320,8 +326,7 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
     Report text = {vm, NULL, 0, 0};
     for (int i = 0; i < count;) {
         const char *module = lines[i]->module;
-        const char *file = fileOf != NULL ? fileOf(vm, module, data) : NULL;
-        add(&text, "SF:%s\n", file != NULL ? file : module);
+        add(&text, "SF:%s\n", fileName(vm, module, fileOf, data));
         int found = 0, hit = 0;
         for (; i < count && strcmp(lines[i]->module, module) == 0; i++) {
             add(&text, "DA:%d,%ld\n", lines[i]->line, lines[i]->calls);
@@ -371,9 +376,8 @@ bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data) {
     add(&text, ", \"files\": {");
     for (int i = 0; i < count;) {
         const char *module = lines[i]->module;
-        const char *file = fileOf != NULL ? fileOf(vm, module, data) : NULL;
         add(&text, i > 0 ? ",\n  " : "\n  ");
-        addJsonString(&text, file != NULL ? file : module);
+        addJsonString(&text, fileName(vm, module, fileOf, data));
         add(&text, ": [");
         for (int first = i; i < count && strcmp(lines[i]->module, module) == 0; i++) {
             add(&text, "%s[%d, %ld, ", i > first ? ", " : "", lines[i]->line, lines[i]->calls);

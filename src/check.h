@@ -30,8 +30,11 @@ bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, vo
 
 /* What the compiler tells a check. */
 
-// Reports a finding in the script being compiled.
-void noxCheckWarn(VM *vm, CheckPlace place, const char *format, ...);
+// The script being compiled, where the number of a module is asked for.
+#define NOX_CHECK_SAME_SCRIPT (-1)
+
+// Reports a finding in the script or module [unit].
+void noxCheckWarn(VM *vm, int unit, CheckPlace place, const char *format, ...);
 // The script imports the module [path] at [line]: gives the number the
 // check knows the module by. [topLevel] says the import runs as soon as
 // the script does, not later in a function; [global] is the slot of the
@@ -64,7 +67,6 @@ void noxCheckReturn(VM *vm, bool known, CheckPlace place);
 // is a field ([arity] -1) or a function taking [arity] parameters, the
 // last [defaults] of which a call may leave out; a use
 // with [args] is a call (self included), -1 when it is not one.
-#define NOX_CHECK_SAME_SCRIPT (-1)
 #define NOX_CHECK_UNKNOWN (-2)
 int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place);
 void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place);

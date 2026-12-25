@@ -258,6 +258,10 @@ void noxRuntimeError(VM *vm, const char *kind, const char *message, ...) {
     vm->errorState = ERROR_RAISED;
 }
 
+void noxMemoryError(VM *vm) {
+    noxRuntimeError(vm, "memory", "%s", noxOutOfMemory);
+}
+
 // Raise [value] as an error of [kind] (from error() or nox_raise). An error
 // value, caught earlier, is raised again as it is and keeps its kind and
 // trace. Anything else becomes the `value` of a new error whose message is
@@ -465,20 +469,35 @@ void noxOperandError(VM *vm, const char *message, Value value, int depth, const 
     }
 }
 
-// The error of a binary operator that takes numbers. Its right operand is on
-// top of the stack and the left one below it.
-void noxNumberOperandsError(VM *vm) {
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    if (!IS_NUMBER(left)) {
-        noxOperandError(vm, "Operands must be numbers", left, 1, "left operand");
+// What the operators say: `+` to a string too, the likely slip of
+// `"a" + "b"`.
+static const char numbersMessage[] = "Operands must be numbers";
+static const char addStringMessage[] = "Operands must be numbers, '..' joins strings";
+static const char orderMessage[] = "Operands must be two numbers or two strings";
+
+// The error of a binary operator whose right operand is on top of the stack
+// and the left one below it: names the one at fault.
+static void binaryError(VM *vm, const char *message, bool leftIsWrong) {
+    if (leftIsWrong) {
+        noxOperandError(vm, message, vm->exec.stackTop[-2], 1, "left operand");
     } else {
-        noxOperandError(vm, "Operands must be numbers", right, 0, "right operand");
+        noxOperandError(vm, message, vm->exec.stackTop[-1], 0, "right operand");
     }
 }
 
-// What `+` says to a string, the likely slip of `"a" + "b"`.
-static const char addStringMessage[] = "Operands must be numbers, '..' joins strings";
+// The same with a constant number on the right, which is not on the stack.
+static void constError(VM *vm, const char *message) {
+    noxOperandError(vm, message, vm->exec.stackTop[-1], 0, "left operand");
+}
+
+// The error of an operator that takes numbers.
+void noxNumberOperandsError(VM *vm) {
+    binaryError(vm, numbersMessage, !IS_NUMBER(vm->exec.stackTop[-2]));
+}
+
+void noxNumberConstError(VM *vm) {
+    constError(vm, numbersMessage);
+}
 
 // The error of `+`: as numberOperandsError, but a string with a string or
 // a number is told what joins them.
@@ -486,70 +505,49 @@ void noxAddOperandsError(VM *vm) {
     Value left = vm->exec.stackTop[-2];
     Value right = vm->exec.stackTop[-1];
     bool text = (IS_STRING(left) || IS_STRING(right)) && (IS_STRING(left) || IS_NUMBER(left)) && (IS_STRING(right) || IS_NUMBER(right));
-    if (!text) {
-        noxNumberOperandsError(vm);
-    } else if (!IS_NUMBER(left)) {
-        noxOperandError(vm, addStringMessage, left, 1, "left operand");
-    } else {
-        noxOperandError(vm, addStringMessage, right, 0, "right operand");
-    }
+    binaryError(vm, text ? addStringMessage : numbersMessage, !IS_NUMBER(left));
 }
 
-// The same for `+` and a constant number, which is not on the stack.
 void noxAddConstError(VM *vm) {
-    Value left = vm->exec.stackTop[-1];
-    noxOperandError(vm, IS_STRING(left) ? addStringMessage : "Operands must be numbers", left, 0, "left operand");
+    constError(vm, IS_STRING(vm->exec.stackTop[-1]) ? addStringMessage : numbersMessage);
 }
 
-// The error of an ordering comparison: it takes two numbers or two strings.
-void noxComparisonError(VM *vm) {
-    static const char message[] = "Operands must be two numbers or two strings";
+// The error of an operator that takes two numbers or two strings. Of a
+// number and a string the string is named, whichever side it is on, as when
+// the number is a constant.
+static void alikeError(VM *vm, const char *message) {
     Value left = vm->exec.stackTop[-2];
     Value right = vm->exec.stackTop[-1];
-    // A number and a string: the string is named, whichever side it is
-    // on, as OP_LESS_CONST and the like do when the number is a constant.
-    if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
-        noxOperandError(vm, message, left, 1, "left operand");
-    } else {
-        noxOperandError(vm, message, right, 0, "right operand");
-    }
+    binaryError(vm, message, (!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right)));
+}
+
+// The error of an ordering comparison.
+void noxComparisonError(VM *vm) {
+    alikeError(vm, orderMessage);
+}
+
+void noxComparisonConstError(VM *vm) {
+    constError(vm, orderMessage);
 }
 
 // The error of `..`: it joins strings and numbers, two lists or two maps,
 // nothing else.
 void noxConcatError(VM *vm) {
-    static const char message[] = "Operands must be two strings, two lists or two maps; a number counts as a string";
     Value left = vm->exec.stackTop[-2];
     Value right = vm->exec.stackTop[-1];
     // A map is only joined with a map.
     bool leftMap = IS_MAP(left) && AS_MAP(left)->kind == MAP_PLAIN;
     bool rightMap = IS_MAP(right) && AS_MAP(right)->kind == MAP_PLAIN;
     if ((leftMap || rightMap) && !IS_LIST(left) && !IS_LIST(right)) {
-        static const char mapMessage[] = "A map can only be joined with a map";
-        if (leftMap) {
-            noxOperandError(vm, mapMessage, right, 0, "right operand");
-        } else {
-            noxOperandError(vm, mapMessage, left, 1, "left operand");
-        }
+        binaryError(vm, "A map can only be joined with a map", !leftMap);
         return;
     }
     // A list is only joined with a list.
     if (IS_LIST(left) || IS_LIST(right)) {
-        static const char listMessage[] = "A list can only be joined with a list";
-        if (IS_LIST(left)) {
-            noxOperandError(vm, listMessage, right, 0, "right operand");
-        } else {
-            noxOperandError(vm, listMessage, left, 1, "left operand");
-        }
+        binaryError(vm, "A list can only be joined with a list", !IS_LIST(left));
         return;
     }
-    // A number and a string: the string is named, whichever side it is
-    // on, as OP_LESS_CONST and the like do when the number is a constant.
-    if ((!IS_NUMBER(left) && !IS_STRING(left)) || (IS_STRING(left) && IS_NUMBER(right))) {
-        noxOperandError(vm, message, left, 1, "left operand");
-    } else {
-        noxOperandError(vm, message, right, 0, "right operand");
-    }
+    alikeError(vm, "Operands must be two strings, two lists or two maps; a number counts as a string");
 }
 
 const char *noxArity(ArityText *text, int min, int max) {

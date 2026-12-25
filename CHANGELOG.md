@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.103.5 (2026-12-25)
+
+- The prompt completes `clone` and the modules `json`, `serial` and `debug`, and the editors color them; `tools/check_words.py` finds a word missing from any such list.
+- Inside, what was said several times is said once: the parse rules hold the instruction of each operator, and an operator on two numbers is one macro.
+
 ## 0.103.4 (2026-12-24)
 
 - One function compiles every assignment, to a variable, an index or a field; the keys of the line editor are a table.

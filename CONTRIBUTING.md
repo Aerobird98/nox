@@ -136,7 +136,8 @@ Nine rules keep the pages short and in order.
    `README.md` has at most 800 words of prose, any other page 1500.
    A line holds one whole sentence.
 6. **A program writes or checks what it can.**
-   `tools/check_api_docs.py` holds `docs/api.md` to the header, `tools/stdlib_docs.py` gives the editor `docs/stdlib.md`, and `tools/tutorial.py` runs the tutorial.
+   `tools/check_api_docs.py` holds `docs/api.md` to the header, and `tools/check_words.py` the editors to the words of the language.
+   `tools/stdlib_docs.py` gives the editor `docs/stdlib.md`, and `tools/tutorial.py` runs the tutorial.
 7. **Comments are short.**
    [Code style](#code-style) has their rules.
 8. **A changelog entry is one sentence.**

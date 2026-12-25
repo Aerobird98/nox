@@ -81,7 +81,7 @@ typedef struct sHandler {
 
 #define NOX_MAX_HANDLERS 64
 
-// Jumps out of the body of a loop, to where only its end tells.
+// Jumps to one place that comes later in the code.
 typedef struct {
     int at[UINT8_COUNT];
     int count;
@@ -169,11 +169,17 @@ typedef struct sParseRule {
     ParseFn prefix;
     ParseFn infix;
     Precedence precedence;
+    // What an operator between two operands does, or a word or a sign that
+    // stands before one, or a compound assignment before it assigns.
+    OpCode op;
 } ParseRule;
+
+// The op of a rule that has none: no operator loads a constant.
+#define NO_OPERATOR OP_CONSTANT
 
 /* Static Declarations */
 
-static ParseRule *getRule(TokenType type);
+static const ParseRule *getRule(TokenType type);
 static void statement(Compiler *compiler);
 
 /* Parser */
@@ -397,9 +403,13 @@ static void emitReturnOp(Compiler *compiler) {
     compiler->lastReturn = compiler->function->chunk.code.count;
 }
 
+static void emitShortAtLine(Compiler *compiler, uint16_t value, int line) {
+    emitByteAtLine(compiler, (value >> 8) & 0xff, line);
+    emitByteAtLine(compiler, value & 0xff, line);
+}
+
 static void emitShort(Compiler *compiler, uint16_t value) {
-    emitByte(compiler, (value >> 8) & 0xff);
-    emitByte(compiler, value & 0xff);
+    emitShortAtLine(compiler, value, compiler->parser->previous.line);
 }
 
 static uint16_t makeConstant(Compiler *compiler, Value value) {
@@ -430,17 +440,21 @@ static uint16_t globalSlot(Compiler *compiler, Token *identifier) {
     return (uint16_t)slot;
 }
 
-static void emitConstant(Compiler *compiler, Value value) {
+static void emitConstantAtLine(Compiler *compiler, Value value, int line) {
     // Add the constant before emitting: until it is in the chunk, nothing
     // keeps a freshly created object alive, and emitting may collect.
     uint16_t constant = makeConstant(compiler, value);
     compiler->lastConstant = compiler->function->chunk.code.count;
-    emitOp(compiler, OP_CONSTANT);
-    emitShort(compiler, constant);
+    emitOpAtLine(compiler, OP_CONSTANT, line);
+    emitShortAtLine(compiler, constant, line);
 }
 
-static int emitJump(Compiler *compiler, uint8_t instruction) {
-    emitOp(compiler, (OpCode)instruction);
+static void emitConstant(Compiler *compiler, Value value) {
+    emitConstantAtLine(compiler, value, compiler->parser->previous.line);
+}
+
+static int emitJump(Compiler *compiler, OpCode op) {
+    emitOp(compiler, op);
     emitByte(compiler, 0xff);
     emitByte(compiler, 0xff);
     return compiler->function->chunk.code.count - 2;
@@ -462,6 +476,28 @@ static void patchJump(Compiler *compiler, int offset) {
     compiler->jumpTarget = compiler->function->chunk.code.count;
 }
 
+// Emits one more of the [jumps]; [what] they are is told when they are too
+// many.
+static void addJump(Compiler *compiler, Jumps *jumps, OpCode op, const char *what) {
+    if (jumps->count == UINT8_COUNT) {
+        syntaxError(compiler->parser, "Too many %s", what);
+        return;
+    }
+    jumps->at[jumps->count++] = emitJump(compiler, op);
+}
+
+// Makes the jumps land here.
+static void patchJumps(Compiler *compiler, const Jumps *jumps) {
+    for (int i = 0; i < jumps->count; i++) {
+        patchJump(compiler, jumps->at[i]);
+    }
+}
+
+// The number of the constant that the instruction at [offset] names.
+static int constantAt(const Chunk *chunk, int offset) {
+    return (chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2];
+}
+
 // Whether the code so far ends with an OP_CONSTANT of a number that starts at
 // [offset], and nothing jumps to after it: the value on top of the stack is
 // then that constant whichever way the code got there.
@@ -475,11 +511,11 @@ static bool endsWithNumber(Compiler *compiler, int offset, Number *number) {
         chunk->code.values[offset] != OP_CONSTANT || compiler->jumpTarget == chunk->code.count) {
         return false;
     }
-    int constant = (chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2];
-    if (!IS_NUMBER(chunk->constants.values[constant])) {
+    Value constant = chunk->constants.values[constantAt(chunk, offset)];
+    if (!IS_NUMBER(constant)) {
         return false;
     }
-    *number = AS_NUMBER(chunk->constants.values[constant]);
+    *number = AS_NUMBER(constant);
     return true;
 }
 
@@ -492,19 +528,14 @@ static void foldInto(Compiler *compiler, int offset, int pushed, Number number, 
     // The code is [pushed] OP_CONSTANTs. Their constants go too, when they
     // are the last of the chunk (they are, unless one was a name before).
     for (int i = pushed - 1; i >= 0; i--) {
-        int constant = (chunk->code.values[offset + i * 3 + 1] << 8) | chunk->code.values[offset + i * 3 + 2];
-        if (constant == chunk->constants.count - 1) {
+        if (constantAt(chunk, offset + i * 3) == chunk->constants.count - 1) {
             chunk->constants.count--;
         }
     }
     noxTruncateChunk(chunk, offset);
     adjustSlots(compiler, -pushed);
 
-    uint16_t constant = makeConstant(compiler, NUMBER_VAL(number));
-    compiler->lastConstant = chunk->code.count;
-    emitOpAtLine(compiler, OP_CONSTANT, line);
-    emitByteAtLine(compiler, (constant >> 8) & 0xff, line);
-    emitByteAtLine(compiler, constant & 0xff, line);
+    emitConstantAtLine(compiler, NUMBER_VAL(number), line);
 }
 
 // `1 + 2`, with both operands number constants ([leftStart] is where the
@@ -517,7 +548,7 @@ static bool foldBinary(Compiler *compiler, OpCode op, int line, int leftStart, i
     if (leftStart < 0 || rightStart != leftStart + 3 || !endsWithNumber(compiler, rightStart, &right)) {
         return false;
     }
-    left = AS_NUMBER(chunk->constants.values[(chunk->code.values[leftStart + 1] << 8) | chunk->code.values[leftStart + 2]]);
+    left = AS_NUMBER(chunk->constants.values[constantAt(chunk, leftStart)]);
 
     switch (op) {
         case OP_ADD:      result = left + right; break;
@@ -555,8 +586,7 @@ static void emitBinaryOp(Compiler *compiler, OpCode op, int line, int rightStart
 
     // An instruction that starts the operand and is all of it.
     if (!NOX_NO_OPTIMIZE && rightStart >= 0 && chunk->code.count == rightStart + 3 && chunk->code.values[rightStart] == OP_CONSTANT) {
-        int constant = (chunk->code.values[rightStart + 1] << 8) | chunk->code.values[rightStart + 2];
-        if (IS_NUMBER(chunk->constants.values[constant])) {
+        if (IS_NUMBER(chunk->constants.values[constantAt(chunk, rightStart)])) {
             chunk->code.values[rightStart] = (uint8_t)fused;
             // Errors are reported at the operator, as without the fusion.
             noxSetChunkLine(compiler->vm, chunk, rightStart, line);
@@ -598,8 +628,7 @@ static void emitLoop(Compiler *compiler, int loopStart) {
         syntaxError(compiler->parser, "Too much code to loop back");
     }
 
-    emitByte(compiler, (offset >> 8) & 0xff);
-    emitByte(compiler, offset & 0xff);
+    emitShort(compiler, (uint16_t)offset);
 }
 
 // Leaves the handlers from the innermost down to the one numbered [depth]
@@ -759,7 +788,7 @@ static void checkUnused(Compiler *compiler, Local *local) {
         local->identifier.chars[0] == '_') {
         return;
     }
-    noxCheckWarn(compiler->vm, placeOf(compiler->parser, &local->identifier), "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
+    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, placeOf(compiler->parser, &local->identifier), "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
 }
 
 // The variable a declaration has just made is one a check reports if
@@ -846,32 +875,18 @@ static void closeScope(Compiler *compiler) {
 
 /* Compiler -> Expressions */
 
-// The opcode of the arithmetic a compound assignment operator such as `+=`
-// does, or -1 for any other token.
-static int compoundOpOf(TokenType type) {
-    switch (type) {
-        case TOKEN_PLUS_EQUAL: return OP_ADD;
-        case TOKEN_MINUS_EQUAL: return OP_SUBTRACT;
-        case TOKEN_STAR_EQUAL: return OP_MULTIPLY;
-        case TOKEN_SLASH_EQUAL: return OP_DIVIDE;
-        case TOKEN_PERCENT_EQUAL: return OP_MODULO;
-        case TOKEN_BACKSLASH_EQUAL: return OP_INT_DIVIDE;
-        case TOKEN_STAR_STAR_EQUAL: return OP_POWER;
-        case TOKEN_DOT_DOT_EQUAL: return OP_CONCAT;
-        case TOKEN_AMP_EQUAL: return OP_BIT_AND;
-        case TOKEN_PIPE_EQUAL: return OP_BIT_OR;
-        case TOKEN_CARET_EQUAL: return OP_BIT_XOR;
-        case TOKEN_LESS_LESS_EQUAL: return OP_SHIFT_LEFT;
-        case TOKEN_GREATER_GREATER_EQUAL: return OP_SHIFT_RIGHT;
-        default: return -1;
-    }
+// What a compound assignment operator such as `+=` does before it assigns,
+// or NO_OPERATOR for any other token.
+static OpCode compoundOpOf(TokenType type) {
+    const ParseRule *rule = getRule(type);
+    return rule->prefix == NULL && rule->infix == NULL ? rule->op : NO_OPERATOR;
 }
 
-// Consumes a compound assignment operator and returns its opcode, or -1
-// (consuming nothing) when the next token is not one.
-static int matchCompoundAssign(Parser *parser) {
-    int op = compoundOpOf(parser->current.type);
-    if (op >= 0) {
+// Consumes a compound assignment operator and returns what it does, or
+// NO_OPERATOR (consuming nothing) when the next token is not one.
+static OpCode matchCompoundAssign(Parser *parser) {
+    OpCode op = compoundOpOf(parser->current.type);
+    if (op != NO_OPERATOR) {
         advance(parser);
     }
     return op;
@@ -908,7 +923,7 @@ static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign
     }
 
     if (canAssign && !isStoreTarget(compiler) &&
-        (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) >= 0)) {
+        (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) != NO_OPERATOR)) {
         syntaxError(compiler->parser, "Cannot resolve assignment");
     }
 }
@@ -1117,7 +1132,7 @@ static void checkSelfUse(Compiler *compiler, int slot) {
 // Whether what was just parsed is assigned to, in any way.
 static bool isAssigned(Compiler *compiler) {
     TokenType next = compiler->parser->current.type;
-    return isStoreTarget(compiler) || next == TOKEN_EQUAL || compoundOpOf(next) >= 0;
+    return isStoreTarget(compiler) || next == TOKEN_EQUAL || compoundOpOf(next) != NO_OPERATOR;
 }
 
 // The instructions that read and write a variable, an index or a field.
@@ -1142,13 +1157,13 @@ static void emitAccess(Compiler *compiler, OpCode op, const Target *target) {
 // Compiles a read of [target], an assignment or a compound assignment,
 // whichever the next token says.
 static void accessTarget(Compiler *compiler, const Target *target, bool canAssign) {
-    int compoundOp;
+    OpCode compoundOp;
     OpCode op = target->set;
     if (canAssign && isStoreTarget(compiler)) {
         emitStoredValue(compiler);
     } else if (canAssign && match(compiler->parser, TOKEN_EQUAL)) {
         expression(compiler);
-    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) >= 0) {
+    } else if (canAssign && (compoundOp = matchCompoundAssign(compiler->parser)) != NO_OPERATOR) {
         // `x op= e` compiles to `x = x op (e)`; what x is reached by is
         // worked out only once.
         int operatorLine = compiler->parser->previous.line;
@@ -1158,7 +1173,7 @@ static void accessTarget(Compiler *compiler, const Target *target, bool canAssig
         emitAccess(compiler, target->get, target);
         int rightStart = compiler->function->chunk.code.count;
         expression(compiler);
-        emitBinaryOp(compiler, (OpCode)compoundOp, operatorLine, rightStart);
+        emitBinaryOp(compiler, compoundOp, operatorLine, rightStart);
         op = target->update;
     } else {
         emitAccess(compiler, target->get, target);
@@ -1503,61 +1518,33 @@ static void interpolation(Compiler *compiler, bool canAssign) {
     }
 }
 
-/*
-static void stringLiteral(Compiler *compiler, bool canAssign) {
-    ObjString *string = noxCopyString(compiler->vm, compiler->parser->previous.chars + 1, compiler->parser->previous.length - 2);
-    emitConstant(compiler, OBJ_VAL(string));
+// nil, true or false.
+static void wordLiteral(Compiler *compiler, bool canAssign) {
+    emitOp(compiler, getRule(compiler->parser->previous.type)->op);
 }
-*/
 
-static void literal(Compiler *compiler, bool canAssign) {
-    switch (compiler->parser->previous.type) {
-        case TOKEN_IDENTIFIER: {
-            variableLiteral(compiler, canAssign);
-            break;
-        }
-        case TOKEN_NUMBER: {
-            numberLiteral(compiler, canAssign);
-            break;
-        }
-        case TOKEN_TRUE: {
-            emitOp(compiler, OP_TRUE);
-            break;
-        }
-        case TOKEN_FALSE: {
-            emitOp(compiler, OP_FALSE);
-            break;
-        }
-        case TOKEN_STRING: {
-            stringLiteral(compiler, canAssign);
-            break;
-        }
-        case TOKEN_NIL: {
-            emitOp(compiler, OP_NIL);
-            break;
-        }
-        default: {
-            return;  // Unreachable.
-        }
+// The arguments of a call after the first [count], which are on the stack
+// with what is called under them, and the call.
+static void arguments(Compiler *compiler, int count) {
+    Parser *parser = compiler->parser;
+    if (!check(parser, TOKEN_RIGHT_PAREN)) {
+        do {
+            expression(compiler);
+            count++;
+            if (count == UINT8_MAX) {
+                syntaxError(parser, "Too many arguments");
+            }
+        } while (match(parser, TOKEN_COMMA) && !check(parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
+    consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
+    emitOp(compiler, OP_CALL);
+    emitByte(compiler, (uint8_t)count);
+    // The callee and the arguments are replaced by the result.
+    adjustSlots(compiler, -count);
 }
 
 static void call(Compiler *compiler, bool canAssign) {
-    int argCount = 0;
-    if (!check(compiler->parser, TOKEN_RIGHT_PAREN)) {
-        do {
-            expression(compiler);
-            argCount++;
-            if (argCount == UINT8_MAX) {
-                syntaxError(compiler->parser, "Too many arguments");
-            }
-        } while (match(compiler->parser, TOKEN_COMMA) && !check(compiler->parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
-    }
-    consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
-    emitOp(compiler, OP_CALL);
-    emitByte(compiler, argCount);
-    // The callee and the arguments are replaced by the result.
-    adjustSlots(compiler, -argCount);
+    arguments(compiler, 0);
 }
 
 // `receiver->name(arguments)` calls the function in the receiver's field
@@ -1588,27 +1575,11 @@ static void method(Compiler *compiler, bool canAssign) {
 
     emitOp(compiler, guarded ? OP_METHOD_GUARDED : OP_METHOD);
     emitShort(compiler, name);
-
-    int argCount = 1;  // The receiver.
-    if (!check(parser, TOKEN_RIGHT_PAREN)) {
-        do {
-            expression(compiler);
-            argCount++;
-            if (argCount == UINT8_MAX) {
-                syntaxError(parser, "Too many arguments");
-            }
-        } while (match(parser, TOKEN_COMMA) && !check(parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
-    }
-    consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
-    emitOp(compiler, OP_CALL);
-    emitByte(compiler, argCount);
-    adjustSlots(compiler, -argCount);
+    arguments(compiler, 1);
 }
 
 static void unary(Compiler *compiler, bool canAssign) {
-    // Remember the operator.
     TokenType operatorType = compiler->parser->previous.type;
-    // Remember the line the operator is at.
     int operatorLine = compiler->parser->previous.line;
 
     // Compile the operand.
@@ -1622,45 +1593,19 @@ static void unary(Compiler *compiler, bool canAssign) {
         return;
     }
 
-    // Emit the operator instruction.
-    switch (operatorType) {
-        case TOKEN_NOT:
-        case TOKEN_BANG: {
-            emitOpAtLine(compiler, OP_NOT, operatorLine);
-            break;
-        }
-        case TOKEN_MINUS: {
-            emitOpAtLine(compiler, OP_NEGATE, operatorLine);
-            break;
-        }
-        case TOKEN_HASHTAG: {
-            emitOpAtLine(compiler, OP_LENGTH, operatorLine);
-            break;
-        }
-        case TOKEN_TILDE: {
-            emitOpAtLine(compiler, OP_BIT_NOT, operatorLine);
-            break;
-        }
-        default: {
-            return;  // Unreachable.
-        }
-    }
+    // (The rule of a minus tells what it does between two operands.)
+    emitOpAtLine(compiler, operatorType == TOKEN_MINUS ? OP_NEGATE : getRule(operatorType)->op, operatorLine);
 }
 
+static void binary(Compiler *compiler, bool canAssign);
+
+// Whether the token compares two operands (`in` and `is` do something else).
 static bool isComparison(TokenType type) {
-    return type == TOKEN_LESS || type == TOKEN_LESS_EQUAL || type == TOKEN_GREATER || type == TOKEN_GREATER_EQUAL;
+    return getRule(type)->infix == binary && getRule(type)->precedence == PREC_COMPARISON;
 }
 
-static OpCode comparisonOp(TokenType type) {
-    switch (type) {
-        case TOKEN_LESS:       return OP_LESS;
-        case TOKEN_LESS_EQUAL: return OP_LESS_EQUAL;
-        case TOKEN_GREATER:    return OP_GREATER;
-        default:               return OP_GREATER_EQUAL;
-    }
-}
-
-static void emitSetSlot(Compiler *compiler, int slot) {
+// Stores the value on top of the stack in the local [slot], and pops it.
+static void storeValue(Compiler *compiler, int slot) {
     emitOp(compiler, OP_SET_LOCAL);
     emitByte(compiler, (uint8_t)slot);
     emitOp(compiler, OP_POP);
@@ -1670,7 +1615,7 @@ static void emitSetSlot(Compiler *compiler, int slot) {
 // once. Called with the first two operands on the stack and another
 // comparison operator ahead. The verdict so far is kept in the slot of the
 // first operand, with the operand the next link compares against above it.
-static void comparisonChain(Compiler *compiler, TokenType operatorType, int operatorLine) {
+static void comparisonChain(Compiler *compiler, OpCode op, int operatorLine) {
     Parser *parser = compiler->parser;
     int slot = compiler->slotCount - 2;
     if (slot + 1 >= UINT8_COUNT) {
@@ -1678,26 +1623,22 @@ static void comparisonChain(Compiler *compiler, TokenType operatorType, int oper
         slot = 0;
     }
 
-    int falseJumps[UINT8_COUNT];
-    int falseCount = 0;
+    Jumps falseJumps;
+    falseJumps.count = 0;
 
     // [a, b] -> [a < b, b]
     emitOp(compiler, OP_DUP2);
-    emitOpAtLine(compiler, comparisonOp(operatorType), operatorLine);
-    emitSetSlot(compiler, slot);
+    emitOpAtLine(compiler, op, operatorLine);
+    storeValue(compiler, slot);
 
     for (;;) {
         // Stop at the first link that fails, without evaluating the rest.
         emitOp(compiler, OP_GET_LOCAL);
         emitByte(compiler, (uint8_t)slot);
-        if (falseCount == UINT8_COUNT) {
-            syntaxError(parser, "Too many comparisons in a chain");
-            return;
-        }
-        falseJumps[falseCount++] = emitJump(compiler, OP_JUMP_IF_FALSE);
+        addJump(compiler, &falseJumps, OP_JUMP_IF_FALSE, "comparisons in a chain");
 
         advance(parser);
-        operatorType = parser->previous.type;
+        op = getRule(parser->previous.type)->op;
         operatorLine = parser->previous.line;
         parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
 
@@ -1707,20 +1648,18 @@ static void comparisonChain(Compiler *compiler, TokenType operatorType, int oper
 
         // [true, b, c] -> [b < c, c]
         emitOp(compiler, OP_DUP2);
-        emitOpAtLine(compiler, comparisonOp(operatorType), operatorLine);
-        emitSetSlot(compiler, slot);
-        emitSetSlot(compiler, slot + 1);
+        emitOpAtLine(compiler, op, operatorLine);
+        storeValue(compiler, slot);
+        storeValue(compiler, slot + 1);
     }
 
     // [true, b, c] -> [b < c]
-    emitOpAtLine(compiler, comparisonOp(operatorType), operatorLine);
-    emitSetSlot(compiler, slot);
+    emitOpAtLine(compiler, op, operatorLine);
+    storeValue(compiler, slot);
     int endJump = emitJump(compiler, OP_JUMP);
 
     // [false, b] -> [false]
-    for (int i = 0; i < falseCount; i++) {
-        patchJump(compiler, falseJumps[i]);
-    }
+    patchJumps(compiler, &falseJumps);
     adjustSlots(compiler, 1);
     emitOp(compiler, OP_POP);
 
@@ -1758,121 +1697,22 @@ static void inOperator(Compiler *compiler, bool canAssign) {
 }
 
 static void binary(Compiler *compiler, bool canAssign) {
-    // Remember the operator.
-    TokenType operatorType = compiler->parser->previous.type;
-    // Remember the line the operator is at.
+    const ParseRule *rule = getRule(compiler->parser->previous.type);
     int operatorLine = compiler->parser->previous.line;
+
+    // Where the left operand starts if it is a number constant, or -1.
+    int rightStart = compiler->function->chunk.code.count;
+    Number leftNumber;
+    int leftStart = endsWithNumber(compiler, rightStart - 3, &leftNumber) ? rightStart - 3 : -1;
 
     // Compile the right operand. Power is right-associative and binds tighter
     // than unary minus on its left, but accepts one on its right: -2 ** -1.
-    ParseRule *rule = getRule(operatorType);
-    int rightStart = compiler->function->chunk.code.count;
-    // Where the left operand starts if it is a number constant, or -1.
-    Number leftNumber;
-    int leftStart = endsWithNumber(compiler, rightStart - 3, &leftNumber) ? rightStart - 3 : -1;
-    if (operatorType == TOKEN_STAR_STAR) {
-        parsePrecedence(compiler, PREC_UNARY);
-    } else {
-        parsePrecedence(compiler, (Precedence)(rule->precedence + 1));
-    }
+    parsePrecedence(compiler, rule->op == OP_POWER ? PREC_UNARY : (Precedence)(rule->precedence + 1));
 
     if (rule->precedence == PREC_COMPARISON && isComparison(compiler->parser->current.type)) {
-        comparisonChain(compiler, operatorType, operatorLine);
-        return;
-    }
-
-    if (leftStart >= 0) {
-        OpCode op = operatorType == TOKEN_PLUS    ? OP_ADD
-                    : operatorType == TOKEN_MINUS ? OP_SUBTRACT
-                    : operatorType == TOKEN_STAR  ? OP_MULTIPLY
-                    : operatorType == TOKEN_SLASH ? OP_DIVIDE
-                                                  : OP_COUNT;
-        if (foldBinary(compiler, op, operatorLine, leftStart, rightStart)) {
-            return;
-        }
-    }
-
-    // Emit the operator instruction.
-    switch (operatorType) {
-        case TOKEN_BANG_EQUAL: {
-            emitOpAtLine(compiler, OP_NOT_EQUAL, operatorLine);
-            break;
-        }
-        case TOKEN_EQUAL_EQUAL: {
-            emitOpAtLine(compiler, OP_EQUAL, operatorLine);
-            break;
-        }
-        case TOKEN_GREATER: {
-            emitBinaryOp(compiler, OP_GREATER, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_GREATER_EQUAL: {
-            emitBinaryOp(compiler, OP_GREATER_EQUAL, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_LESS: {
-            emitBinaryOp(compiler, OP_LESS, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_LESS_EQUAL: {
-            emitBinaryOp(compiler, OP_LESS_EQUAL, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_DOT_DOT: {
-            emitOpAtLine(compiler, OP_CONCAT, operatorLine);
-            break;
-        }
-        case TOKEN_PLUS: {
-            emitBinaryOp(compiler, OP_ADD, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_MINUS: {
-            emitBinaryOp(compiler, OP_SUBTRACT, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_STAR: {
-            emitBinaryOp(compiler, OP_MULTIPLY, operatorLine, rightStart);
-            break;
-        }
-        case TOKEN_SLASH: {
-            emitOpAtLine(compiler, OP_DIVIDE, operatorLine);
-            break;
-        }
-        case TOKEN_PERCENT: {
-            emitOpAtLine(compiler, OP_MODULO, operatorLine);
-            break;
-        }
-        case TOKEN_BACKSLASH: {
-            emitOpAtLine(compiler, OP_INT_DIVIDE, operatorLine);
-            break;
-        }
-        case TOKEN_STAR_STAR: {
-            emitOpAtLine(compiler, OP_POWER, operatorLine);
-            break;
-        }
-        case TOKEN_AMP: {
-            emitOpAtLine(compiler, OP_BIT_AND, operatorLine);
-            break;
-        }
-        case TOKEN_PIPE: {
-            emitOpAtLine(compiler, OP_BIT_OR, operatorLine);
-            break;
-        }
-        case TOKEN_CARET: {
-            emitOpAtLine(compiler, OP_BIT_XOR, operatorLine);
-            break;
-        }
-        case TOKEN_LESS_LESS: {
-            emitOpAtLine(compiler, OP_SHIFT_LEFT, operatorLine);
-            break;
-        }
-        case TOKEN_GREATER_GREATER: {
-            emitOpAtLine(compiler, OP_SHIFT_RIGHT, operatorLine);
-            break;
-        }
-        default: {
-            return;  // Unreachable.
-        }
+        comparisonChain(compiler, rule->op, operatorLine);
+    } else if (!foldBinary(compiler, rule->op, operatorLine, leftStart, rightStart)) {
+        emitBinaryOp(compiler, rule->op, operatorLine, rightStart);
     }
 }
 
@@ -1901,9 +1741,7 @@ static void identifierKey(Compiler *compiler) {
     if (compiler->vm->check != NULL) {
         noxCheckField(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length);
     }
-    uint16_t constant = makeIdentifierConstant(compiler, &compiler->parser->previous);
-    emitOp(compiler, OP_CONSTANT);
-    emitShort(compiler, constant);
+    emitConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length)));
 }
 
 // Whether a token is a reserved word: `if`, `in`, `not`, ...
@@ -1973,7 +1811,7 @@ static void collection(Compiler *compiler, bool canAssign) {
             isMap = true;
         } else {
             // The identifier starts an ordinary expression.
-            literal(compiler, false);
+            variableLiteral(compiler, false);
             parseInfix(compiler, PREC_OR, false);
         }
     } else {
@@ -2176,13 +2014,6 @@ static void ifExpr(Compiler *compiler, bool canAssign) {
 
 static void blockStmt(Compiler *compiler);
 
-// Stores the value on top of the stack in the local [slot], and pops it.
-static void storeValue(Compiler *compiler, int slot) {
-    emitOp(compiler, OP_SET_LOCAL);
-    emitByte(compiler, (uint8_t)slot);
-    emitOp(compiler, OP_POP);
-}
-
 // The cases of a match, statement or expression, up to the brace that
 // closes them: `value, value { body }` again and again. With a subject, in
 // the local [subject], a value is tested for being equal to it; without
@@ -2202,17 +2033,17 @@ static void storeValue(Compiler *compiler, int slot) {
 //
 // The body is a block, or with [asValue] a single value, which takes the
 // place of the subject if there is one and stays on the stack if not.
-// The jumps to the end go to [endJumps]; gives how many there are.
-static int matchCases(Compiler *compiler, bool hasSubject, int subject, bool asValue, int *endJumps) {
+// The jumps to the end go to [ends].
+static void matchCases(Compiler *compiler, bool hasSubject, int subject, bool asValue, Jumps *ends) {
     Parser *parser = compiler->parser;
-    int endCount = 0;
+    ends->count = 0;
     int caseCount = 0;
 
     while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
         caseCount++;
 
-        int bodyJumps[UINT8_COUNT];
-        int bodyCount = 0;
+        Jumps bodyJumps;
+        bodyJumps.count = 0;
         int nextJump = -1;
 
         for (;;) {
@@ -2229,21 +2060,13 @@ static int matchCases(Compiler *compiler, bool hasSubject, int subject, bool asV
                 nextJump = emitJump(compiler, OP_AND);
                 break;
             }
-
-            if (bodyCount == UINT8_COUNT) {
-                syntaxError(parser, "Too many values in case");
-                nextJump = emitJump(compiler, OP_AND);
-                break;
-            }
-            bodyJumps[bodyCount++] = emitJump(compiler, OP_OR);
+            addJump(compiler, &bodyJumps, OP_OR, "values in case");
             emitOp(compiler, OP_POP);
         }
 
         consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after case value");
 
-        for (int i = 0; i < bodyCount; i++) {
-            patchJump(compiler, bodyJumps[i]);
-        }
+        patchJumps(compiler, &bodyJumps);
         int tested = compiler->slotCount;  // With the result of the test on the stack.
         emitOp(compiler, OP_POP);
 
@@ -2256,11 +2079,7 @@ static int matchCases(Compiler *compiler, bool hasSubject, int subject, bool asV
             }
         }
 
-        if (endCount == UINT8_COUNT) {
-            syntaxError(parser, "Too many cases in match");
-        } else {
-            endJumps[endCount++] = emitJump(compiler, OP_JUMP);
-        }
+        addJump(compiler, ends, OP_JUMP, "cases in match");
 
         patchJump(compiler, nextJump);
         // On this path the test result is still on the stack.
@@ -2276,7 +2095,6 @@ static int matchCases(Compiler *compiler, bool hasSubject, int subject, bool asV
         syntaxErrorAtCurrent(parser, "Expect at least one case in match");
     }
     consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after match cases");
-    return endCount;
 }
 
 // `match subject { a, b { value } ... } else { value }` where an expression
@@ -2301,8 +2119,8 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
 
-    int endJumps[UINT8_COUNT];
-    int endCount = matchCases(compiler, hasSubject, subject, true, endJumps);
+    Jumps ends;
+    matchCases(compiler, hasSubject, subject, true, &ends);
 
     consume(parser, TOKEN_ELSE, "Expect 'else': a match expression needs a value when no case matches");
     if (elseBlock(parser, TOKEN_MATCH)) {
@@ -2314,9 +2132,7 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
         storeValue(compiler, subject);
     }
 
-    for (int i = 0; i < endCount; i++) {
-        patchJump(compiler, endJumps[i]);
-    }
+    patchJumps(compiler, &ends);
     leaveNesting(parser, 1);
 }
 
@@ -2397,7 +2213,7 @@ static bool loopCondition(Compiler *compiler, bool started) {
     Parser *parser = compiler->parser;
     if (started) {
         // Finish the condition the identifier started.
-        literal(compiler, true);
+        variableLiteral(compiler, true);
         parseInfix(compiler, PREC_ASSIGNMENT, true);
     } else if (match(parser, TOKEN_LEFT_BRACE)) {
         return false;
@@ -2406,22 +2222,6 @@ static bool loopCondition(Compiler *compiler, bool started) {
     }
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
     return true;
-}
-
-// Emits a jump out of the body of a loop, a `break` or a `continue`.
-static void jumpOut(Compiler *compiler, Jumps *jumps, const char *word) {
-    if (jumps->count == UINT8_COUNT) {
-        syntaxError(compiler->parser, "Too many %ss in loop", word);
-        return;
-    }
-    jumps->at[jumps->count++] = emitJump(compiler, OP_JUMP);
-}
-
-// Makes the jumps land here.
-static void patchJumps(Compiler *compiler, const Jumps *jumps) {
-    for (int i = 0; i < jumps->count; i++) {
-        patchJump(compiler, jumps->at[i]);
-    }
 }
 
 // Compiles the body of a for expression, appending its value to the list. A
@@ -2460,7 +2260,7 @@ static void collectValue(Compiler *compiler, Collect *collect) {
             syntaxErrorAtCurrent(parser, "In a for expression 'break' stands alone in its branch, without ';'");
         }
         discardLocals(compiler, collect->scopeDepth);
-        jumpOut(compiler, &collect->breaks, "break");
+        addJump(compiler, &collect->breaks, OP_JUMP, "breaks in loop");
     } else if (check(parser, TOKEN_RIGHT_BRACE)) {
         syntaxErrorAtCurrent(parser, "Expect expression: the body of a for expression needs a value");
     } else {
@@ -2581,88 +2381,89 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     }
 }
 
-static ParseRule rules[] = {
-    {group, call, PREC_CALL},            // TOKEN_LEFT_PAREN
-    {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_PAREN
-    {NULL, NULL, PREC_NONE},             // TOKEN_LEFT_BRACE
-    {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_BRACE
-    {collection, subscript, PREC_CALL},  // TOKEN_LEFT_BRACKET
-    {NULL, NULL, PREC_NONE},             // TOKEN_RIGHT_BRACKET
-    {NULL, NULL, PREC_NONE},             // TOKEN_COMMA
-    {NULL, dot, PREC_CALL},              // TOKEN_DOT
-    {NULL, binary, PREC_TERM},           // TOKEN_DOT_DOT
-    {unary, NULL, PREC_NONE},            // TOKEN_HASHTAG
-    {unary, binary, PREC_TERM},          // TOKEN_MINUS
-    {NULL, binary, PREC_TERM},           // TOKEN_PLUS
-    {NULL, NULL, PREC_NONE},             // TOKEN_SEMICOLON
-    {NULL, NULL, PREC_NONE},             // TOKEN_COLON
-    {NULL, method, PREC_CALL},           // TOKEN_ARROW
-    {unary, NULL, PREC_NONE},            // TOKEN_TILDE
-    {NULL, binary, PREC_FACTOR},         // TOKEN_SLASH
-    {NULL, binary, PREC_FACTOR},         // TOKEN_STAR
-    {unary, NULL, PREC_NONE},            // TOKEN_BANG
-    {unary, inOperator, PREC_COMPARISON}, // TOKEN_NOT
-    {NULL, binary, PREC_EQUALITY},       // TOKEN_BANG_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_EQUAL
-    {NULL, binary, PREC_EQUALITY},       // TOKEN_EQUAL_EQUAL
-    {NULL, binary, PREC_COMPARISON},     // TOKEN_GREATER
-    {NULL, binary, PREC_COMPARISON},     // TOKEN_GREATER_EQUAL
-    {NULL, binary, PREC_COMPARISON},     // TOKEN_LESS
-    {NULL, binary, PREC_COMPARISON},     // TOKEN_LESS_EQUAL
-    {NULL, binary, PREC_BIT_AND},        // TOKEN_AMP
-    {NULL, logicalAnd, PREC_AND},        // TOKEN_AMP_AMP
-    {NULL, binary, PREC_BIT_OR},         // TOKEN_PIPE
-    {NULL, logicalOr, PREC_OR},          // TOKEN_PIPE_PIPE
-    {NULL, binary, PREC_FACTOR},         // TOKEN_PERCENT
-    {NULL, binary, PREC_POWER},          // TOKEN_STAR_STAR
-    {NULL, NULL, PREC_NONE},             // TOKEN_PLUS_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_MINUS_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_STAR_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_SLASH_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_PERCENT_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_STAR_STAR_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_DOT_DOT_EQUAL
-    {NULL, binary, PREC_BIT_XOR},        // TOKEN_CARET
-    {NULL, binary, PREC_SHIFT},          // TOKEN_LESS_LESS
-    {NULL, binary, PREC_SHIFT},          // TOKEN_GREATER_GREATER
-    {NULL, NULL, PREC_NONE},             // TOKEN_AMP_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_PIPE_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_CARET_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_LESS_LESS_EQUAL
-    {NULL, NULL, PREC_NONE},             // TOKEN_GREATER_GREATER_EQUAL
-    {NULL, binary, PREC_FACTOR},         // TOKEN_BACKSLASH
-    {NULL, NULL, PREC_NONE},             // TOKEN_BACKSLASH_EQUAL
-    {literal, NULL, PREC_NONE},          // TOKEN_IDENTIFIER
-    {literal, NULL, PREC_NONE},          // TOKEN_STRING
-    {interpolation, NULL, PREC_NONE},    // TOKEN_INTERPOLATION
-    {literal, NULL, PREC_NONE},          // TOKEN_NUMBER
-    {NULL, logicalAnd, PREC_AND},        // TOKEN_AND
-    {NULL, NULL, PREC_NONE},             // TOKEN_ELSE
-    {literal, NULL, PREC_NONE},          // TOKEN_FALSE
-    {forExpr, NULL, PREC_NONE},          // TOKEN_FOR
-    {funLiteral, NULL, PREC_NONE},       // TOKEN_FUN
-    {ifExpr, NULL, PREC_NONE},           // TOKEN_IF
-    {literal, NULL, PREC_NONE},          // TOKEN_NIL
-    {NULL, logicalOr, PREC_OR},          // TOKEN_OR
-    {NULL, NULL, PREC_NONE},             // TOKEN_RETURN
-    {literal, NULL, PREC_NONE},          // TOKEN_TRUE
-    {NULL, NULL, PREC_NONE},             // TOKEN_VAR
-    {NULL, NULL, PREC_NONE},             // TOKEN_DEF
-    {NULL, NULL, PREC_NONE},             // TOKEN_BREAK
-    {NULL, NULL, PREC_NONE},             // TOKEN_CONTINUE
-    {matchExpr, NULL, PREC_NONE},        // TOKEN_MATCH
-    {NULL, inOperator, PREC_COMPARISON}, // TOKEN_IN
-    {NULL, NULL, PREC_NONE},             // TOKEN_TRY
-    {NULL, NULL, PREC_NONE},             // TOKEN_DEFER
-    {NULL, NULL, PREC_NONE},             // TOKEN_IMPORT
-    {NULL, NULL, PREC_NONE},             // TOKEN_CLASS
-    {NULL, isOperator, PREC_COMPARISON}, // TOKEN_IS
-    {yield, NULL, PREC_NONE},            // TOKEN_YIELD
-    {NULL, NULL, PREC_NONE},             // TOKEN_ERROR
-    {NULL, NULL, PREC_NONE},             // TOKEN_EOF
+// What each token does in an expression, in the order of TokenType.
+static const ParseRule rules[] = {
+    {group, call, PREC_CALL, NO_OPERATOR},              // TOKEN_LEFT_PAREN
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_RIGHT_PAREN
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_LEFT_BRACE
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_RIGHT_BRACE
+    {collection, subscript, PREC_CALL, NO_OPERATOR},    // TOKEN_LEFT_BRACKET
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_RIGHT_BRACKET
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_COMMA
+    {NULL, dot, PREC_CALL, NO_OPERATOR},                // TOKEN_DOT
+    {NULL, binary, PREC_TERM, OP_CONCAT},               // TOKEN_DOT_DOT
+    {unary, NULL, PREC_NONE, OP_LENGTH},                // TOKEN_HASHTAG
+    {unary, binary, PREC_TERM, OP_SUBTRACT},            // TOKEN_MINUS
+    {NULL, binary, PREC_TERM, OP_ADD},                  // TOKEN_PLUS
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_SEMICOLON
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_COLON
+    {NULL, method, PREC_CALL, NO_OPERATOR},             // TOKEN_ARROW
+    {unary, NULL, PREC_NONE, OP_BIT_NOT},               // TOKEN_TILDE
+    {NULL, binary, PREC_FACTOR, OP_DIVIDE},             // TOKEN_SLASH
+    {NULL, binary, PREC_FACTOR, OP_MULTIPLY},           // TOKEN_STAR
+    {unary, NULL, PREC_NONE, OP_NOT},                   // TOKEN_BANG
+    {unary, inOperator, PREC_COMPARISON, OP_NOT},       // TOKEN_NOT
+    {NULL, binary, PREC_EQUALITY, OP_NOT_EQUAL},        // TOKEN_BANG_EQUAL
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_EQUAL
+    {NULL, binary, PREC_EQUALITY, OP_EQUAL},            // TOKEN_EQUAL_EQUAL
+    {NULL, binary, PREC_COMPARISON, OP_GREATER},        // TOKEN_GREATER
+    {NULL, binary, PREC_COMPARISON, OP_GREATER_EQUAL},  // TOKEN_GREATER_EQUAL
+    {NULL, binary, PREC_COMPARISON, OP_LESS},           // TOKEN_LESS
+    {NULL, binary, PREC_COMPARISON, OP_LESS_EQUAL},     // TOKEN_LESS_EQUAL
+    {NULL, binary, PREC_BIT_AND, OP_BIT_AND},           // TOKEN_AMP
+    {NULL, logicalAnd, PREC_AND, NO_OPERATOR},          // TOKEN_AMP_AMP
+    {NULL, binary, PREC_BIT_OR, OP_BIT_OR},             // TOKEN_PIPE
+    {NULL, logicalOr, PREC_OR, NO_OPERATOR},            // TOKEN_PIPE_PIPE
+    {NULL, binary, PREC_FACTOR, OP_MODULO},             // TOKEN_PERCENT
+    {NULL, binary, PREC_POWER, OP_POWER},               // TOKEN_STAR_STAR
+    {NULL, NULL, PREC_NONE, OP_ADD},                    // TOKEN_PLUS_EQUAL
+    {NULL, NULL, PREC_NONE, OP_SUBTRACT},               // TOKEN_MINUS_EQUAL
+    {NULL, NULL, PREC_NONE, OP_MULTIPLY},               // TOKEN_STAR_EQUAL
+    {NULL, NULL, PREC_NONE, OP_DIVIDE},                 // TOKEN_SLASH_EQUAL
+    {NULL, NULL, PREC_NONE, OP_MODULO},                 // TOKEN_PERCENT_EQUAL
+    {NULL, NULL, PREC_NONE, OP_POWER},                  // TOKEN_STAR_STAR_EQUAL
+    {NULL, NULL, PREC_NONE, OP_CONCAT},                 // TOKEN_DOT_DOT_EQUAL
+    {NULL, binary, PREC_BIT_XOR, OP_BIT_XOR},           // TOKEN_CARET
+    {NULL, binary, PREC_SHIFT, OP_SHIFT_LEFT},          // TOKEN_LESS_LESS
+    {NULL, binary, PREC_SHIFT, OP_SHIFT_RIGHT},         // TOKEN_GREATER_GREATER
+    {NULL, NULL, PREC_NONE, OP_BIT_AND},                // TOKEN_AMP_EQUAL
+    {NULL, NULL, PREC_NONE, OP_BIT_OR},                 // TOKEN_PIPE_EQUAL
+    {NULL, NULL, PREC_NONE, OP_BIT_XOR},                // TOKEN_CARET_EQUAL
+    {NULL, NULL, PREC_NONE, OP_SHIFT_LEFT},             // TOKEN_LESS_LESS_EQUAL
+    {NULL, NULL, PREC_NONE, OP_SHIFT_RIGHT},            // TOKEN_GREATER_GREATER_EQUAL
+    {NULL, binary, PREC_FACTOR, OP_INT_DIVIDE},         // TOKEN_BACKSLASH
+    {NULL, NULL, PREC_NONE, OP_INT_DIVIDE},             // TOKEN_BACKSLASH_EQUAL
+    {variableLiteral, NULL, PREC_NONE, NO_OPERATOR},    // TOKEN_IDENTIFIER
+    {stringLiteral, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_STRING
+    {interpolation, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_INTERPOLATION
+    {numberLiteral, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_NUMBER
+    {NULL, logicalAnd, PREC_AND, NO_OPERATOR},          // TOKEN_AND
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_ELSE
+    {wordLiteral, NULL, PREC_NONE, OP_FALSE},           // TOKEN_FALSE
+    {forExpr, NULL, PREC_NONE, NO_OPERATOR},            // TOKEN_FOR
+    {funLiteral, NULL, PREC_NONE, NO_OPERATOR},         // TOKEN_FUN
+    {ifExpr, NULL, PREC_NONE, NO_OPERATOR},             // TOKEN_IF
+    {wordLiteral, NULL, PREC_NONE, OP_NIL},             // TOKEN_NIL
+    {NULL, logicalOr, PREC_OR, NO_OPERATOR},            // TOKEN_OR
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_RETURN
+    {wordLiteral, NULL, PREC_NONE, OP_TRUE},            // TOKEN_TRUE
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_VAR
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_DEF
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_BREAK
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_CONTINUE
+    {matchExpr, NULL, PREC_NONE, NO_OPERATOR},          // TOKEN_MATCH
+    {NULL, inOperator, PREC_COMPARISON, NO_OPERATOR},   // TOKEN_IN
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_TRY
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_DEFER
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_IMPORT
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_CLASS
+    {NULL, isOperator, PREC_COMPARISON, NO_OPERATOR},   // TOKEN_IS
+    {yield, NULL, PREC_NONE, NO_OPERATOR},              // TOKEN_YIELD
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_ERROR
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_EOF
 };
 
-static ParseRule *getRule(TokenType type) {
+static const ParseRule *getRule(TokenType type) {
     return &rules[type];
 }
 
@@ -2717,7 +2518,7 @@ static void statements(Compiler *compiler, TokenType end) {
         if (place.offset >= 0 && last.offset >= place.offset) {
             place.length = last.offset + last.length - place.offset;
         }
-        noxCheckWarn(compiler->vm, place, "Unreachable code after '%.*s'.", leaving.length, leaving.chars);
+        noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "Unreachable code after '%.*s'.", leaving.length, leaving.chars);
     }
 }
 
@@ -2879,7 +2680,7 @@ static void leaveLoopStmt(Compiler *compiler, bool breaks) {
     // The deferred blocks first: they are kept in locals.
     leaveHandlers(compiler, loop->tryDepth);
     discardLocals(compiler, loop->scopeDepth);
-    jumpOut(compiler, breaks ? &loop->breaks : &loop->continues, word);
+    addJump(compiler, breaks ? &loop->breaks : &loop->continues, OP_JUMP, breaks ? "breaks in loop" : "continues in loop");
 }
 
 // The loop [loop] is the innermost one from here on.
@@ -3090,8 +2891,8 @@ static void matchStmt(Compiler *compiler) {
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after match subject");
 
-    int endJumps[UINT8_COUNT];
-    int endCount = matchCases(compiler, hasSubject, subject, false, endJumps);
+    Jumps ends;
+    matchCases(compiler, hasSubject, subject, false, &ends);
 
     if (match(parser, TOKEN_ELSE)) {
         if (elseBlock(parser, TOKEN_MATCH)) {
@@ -3101,9 +2902,7 @@ static void matchStmt(Compiler *compiler) {
         }
     }
 
-    for (int i = 0; i < endCount; i++) {
-        patchJump(compiler, endJumps[i]);
-    }
+    patchJumps(compiler, &ends);
 
     closeScope(compiler);  // Pops the subject.
 }
@@ -3506,9 +3305,7 @@ static void defaultValue(Compiler *compiler, int after) {
     emitByte(compiler, (uint8_t)parameter);
     int given = emitJump(compiler, OP_JUMP_IF_GIVEN);
     parsePrecedence(compiler, PREC_OR);
-    emitOp(compiler, OP_SET_LOCAL);
-    emitByte(compiler, (uint8_t)parameter);
-    emitOp(compiler, OP_POP);
+    storeValue(compiler, parameter);
     patchJump(compiler, given);
 
     compiler->localCount -= after;

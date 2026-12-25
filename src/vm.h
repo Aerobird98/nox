@@ -323,23 +323,19 @@ void noxFreeExecState(VM *vm, ExecState *state);
 // The stack slot for a C API index, or NULL if there is no value there.
 Value *noxApiSlot(VM *vm, int index);
 
-// Read and write `object[key]`. They return NULL, or an error message.
+// Read and write `object[key]`. They return NULL, or an error message:
+// noxOutOfMemory when there is no memory for the result.
 const char *noxGetIndex(VM *vm, Value object, Value key, Value *result);
 const char *noxSlice(VM *vm, Value object, Value start, Value end, Value *result);
+const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
+extern const char noxOutOfMemory[];
 
-/* The message noxGetIndex, noxSetIndex and noxSlice return when there is no
-   memory for the result; ERROR_KIND picks the kind of the error to raise for
-   what they return. */
 void noxSetUserdataFields(VM *vm, const char *tag, ObjMap *fields);
 void noxSetUserdataAccess(VM *vm, const char *tag, NoxCFunction get, NoxCFunction set);
 // What the host said about the userdata type [tag]; NULL if nothing.
 UserdataType *noxFindUserdataType(VM *vm, const char *tag);
 // The fields shared by the userdata type [tag]; NULL if none.
 ObjMap *noxUserdataFields(VM *vm, const char *tag);
-
-extern const char noxOutOfMemory[];
-#define ERROR_KIND(error, kind) ((error) == noxOutOfMemory ? "memory" : (kind))
-const char *noxSetIndex(VM *vm, Value object, Value key, Value value);
 
 /* Runs [look] on an empty stack window above everything the script has, as a
    hook, and tells the hook of nox_set_hook of [event]. */
