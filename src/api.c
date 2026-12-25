@@ -654,33 +654,41 @@ bool nox_set_field(NoxVM *vm, int index, const char *name) {
     return error == NULL;
 }
 
-bool nox_insert(NoxVM *vm, int index, int position) {
+// The list at [index], with room for the value on top of the stack; without a
+// list, or without memory for one more, the value is popped and it is NULL.
+static ObjList *listToGrow(VM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
     if (nox_get_top(vm) < 1) {
-        return false;
+        return NULL;
     }
-    if (slot == NULL || !IS_LIST(*slot)) {
+
+    ObjList *list = slot != NULL && IS_LIST(*slot) ? AS_LIST(*slot) : NULL;
+    if (list != NULL && list->items.count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
+        nox_error_kind(vm, "memory", "Out of memory");
+        list = NULL;
+    }
+    if (list == NULL) {
         vm->exec.stackTop--;
+    }
+    return list;
+}
+
+bool nox_insert(NoxVM *vm, int index, int position) {
+    ObjList *list = listToGrow(vm, index);
+    if (list == NULL) {
         return false;
     }
 
-    ObjList *list = AS_LIST(*slot);
     int count = list->items.count;
     if (position < 0) {
         position += count;
     }
-    if (position < 0 || position > count) {
-        vm->exec.stackTop--;
-        return false;
+    bool fits = position >= 0 && position <= count;
+    if (fits) {
+        noxListInsert(vm, list, position, vm->exec.stackTop[-1]);
     }
-    if (count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
-        nox_error_kind(vm, "memory", "Out of memory");
-        vm->exec.stackTop--;
-        return false;
-    }
-    noxListInsert(vm, list, position, vm->exec.stackTop[-1]);
     vm->exec.stackTop--;
-    return true;
+    return fits;
 }
 
 bool nox_remove(NoxVM *vm, int index, int position) {
@@ -701,22 +709,11 @@ bool nox_remove(NoxVM *vm, int index, int position) {
 }
 
 bool nox_append(NoxVM *vm, int index) {
-    Value *slot = noxApiSlot(vm, index);
-    if (nox_get_top(vm) < 1) {
-        return false;
-    }
-    if (slot == NULL || !IS_LIST(*slot)) {
-        vm->exec.stackTop--;  // Popped all the same, as nox_insert does.
+    ObjList *list = listToGrow(vm, index);
+    if (list == NULL) {
         return false;
     }
 
-    ObjList *list = AS_LIST(*slot);
-    if (list->items.count == list->items.capacity && !noxValueArrayRoom(vm, &list->items, 1)) {
-        // No room to grow: an error for the script, if one is running.
-        nox_error_kind(vm, "memory", "Out of memory");
-        vm->exec.stackTop--;
-        return false;
-    }
     noxWriteValueArray(vm, &list->items, vm->exec.stackTop[-1]);
     vm->exec.stackTop--;
     return true;

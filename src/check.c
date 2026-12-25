@@ -238,30 +238,22 @@ static bool nameIs(Name *name, const char *chars, int length) {
     return name->length == length && memcmp(name->chars, chars, (size_t)length) == 0;
 }
 
-static void report(VM *vm, int unit, CheckPlace place, const char *format, ...) {
+void noxCheckWarn(VM *vm, int unit, CheckPlace place, const char *format, ...) {
     char buffer[512];
     va_list args;
     va_start(args, format);
     vsnprintf(buffer, sizeof(buffer), format, args);
     va_end(args);
 
-    vm->check->findings++;
+    Check *check = vm->check;
+    check->findings++;
     // nox_error_span tells the callback where.
     vm->errorOffset = place.offset;
     vm->errorLength = place.length;
-    vm->config.error(vm, NOX_ERROR_WARNING, vm->check->units[unit].name.chars, place.line, buffer);
+    const char *name = check->units[unit == NOX_CHECK_SAME_SCRIPT ? check->current : unit].name.chars;
+    vm->config.error(vm, NOX_ERROR_WARNING, name, place.line, buffer);
     vm->errorOffset = -1;
     vm->errorLength = 0;
-}
-
-void noxCheckWarn(VM *vm, CheckPlace place, const char *format, ...) {
-    char buffer[512];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(buffer, sizeof(buffer), format, args);
-    va_end(args);
-
-    report(vm, vm->check->current, place, "%s", buffer);
 }
 
 static int addUnit(VM *vm, const char *name, int length, UnitState state) {
@@ -274,6 +266,18 @@ static int addUnit(VM *vm, const char *name, int length, UnitState state) {
     unit->state = state;
     unit->importer = -1;
     return check->unitCount++;
+}
+
+// What the host registered as the module [unit]; NULL if that is no map.
+static ObjMap *builtInModule(VM *vm, const Unit *unit) {
+    Value module;
+    bool found = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module);
+    return found && IS_MAP(module) ? AS_MAP(module) : NULL;
+}
+
+// The value [module] has under [name].
+static bool findMember(VM *vm, ObjMap *module, const Name *name, Value *value) {
+    return module != NULL && noxMapLookup(module, OBJ_VAL(noxCopyString(vm, name->chars, name->length)), value);
 }
 
 int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel, int global) {
@@ -468,14 +472,8 @@ static ParentKind parentOf(VM *vm, ClassInfo *info, int *checked, ObjClass **bui
     if (unit->state != UNIT_BUILT_IN) {
         return PARENT_UNSEEN;
     }
-    Value module;
     Value value;
-    ObjString *field = noxCopyString(vm, info->parent.chars, info->parent.length);
-    noxPush(vm, OBJ_VAL(field));  // Making the name of the module may collect.
-    bool found = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module) &&
-                 IS_MAP(module) && noxMapLookup(AS_MAP(module), OBJ_VAL(field), &value) && IS_CLASS(value);
-    noxPop(vm);
-    if (!found) {
+    if (!findMember(vm, builtInModule(vm, unit), &info->parent, &value) || !IS_CLASS(value)) {
         return PARENT_MISSING;
     }
     *builtIn = AS_CLASS(value);  // Kept by the module.
@@ -551,7 +549,7 @@ static void reportArity(VM *vm, int unit, CheckPlace place, const char *name, in
         return;
     }
     ArityText text;
-    report(vm, unit, place, "Expect %s to '%s' but got %d.", noxArity(&text, min, max), name, args);
+    noxCheckWarn(vm, unit, place, "Expect %s to '%s' but got %d.", noxArity(&text, min, max), name, args);
 }
 
 static void reportClasses(VM *vm) {
@@ -565,14 +563,14 @@ static void reportClasses(VM *vm) {
         ObjClass *builtIn;
         if (parentOf(vm, info, &parent, &builtIn) == PARENT_MISSING) {
             if (info->parentUnit == NOX_CHECK_UNKNOWN) {
-                report(vm, info->unit, info->parentPlace, "%s inherits from a member of '%s', which is not a module.",
-                       info->name.chars, info->parent.chars);
+                noxCheckWarn(vm, info->unit, info->parentPlace, "%s inherits from a member of '%s', which is not a module.",
+                             info->name.chars, info->parent.chars);
             } else if (info->parentUnit == NOX_CHECK_SAME_SCRIPT) {
-                report(vm, info->unit, info->parentPlace, "%s inherits from '%s', but the script declares no class of that name.",
-                       info->name.chars, info->parent.chars);
+                noxCheckWarn(vm, info->unit, info->parentPlace, "%s inherits from '%s', but the script declares no class of that name.",
+                             info->name.chars, info->parent.chars);
             } else {
-                report(vm, info->unit, info->parentPlace, "%s inherits from '%s', but module '%s' has no class of that name.",
-                       info->name.chars, info->parent.chars, check->units[info->parentUnit].name.chars);
+                noxCheckWarn(vm, info->unit, info->parentPlace, "%s inherits from '%s', but module '%s' has no class of that name.",
+                             info->name.chars, info->parent.chars, check->units[info->parentUnit].name.chars);
             }
         }
         for (int j = 0; j < info->useCount; j++) {
@@ -580,7 +578,7 @@ static void reportClasses(VM *vm) {
             int arity, defaults;
             MemberKind kind = classMember(vm, i, &use->name, &arity, &defaults);
             if (kind == MEMBER_MISSING) {
-                report(vm, info->unit, use->place, "%s has no field or method '%s'.", info->name.chars, use->name.chars);
+                noxCheckWarn(vm, info->unit, use->place, "%s has no field or method '%s'.", info->name.chars, use->name.chars);
             } else if (kind == MEMBER_FOUND && arity >= 0) {
                 reportArity(vm, info->unit, use->place, use->name.chars, arity - defaults, arity, use->args);
             }
@@ -678,25 +676,11 @@ static bool lacksField(VM *vm, int target, Member *member) {
     Unit *unit = &check->units[target];
 
     if (unit->state == UNIT_BUILT_IN) {
-        Value module;
+        ObjMap *module = builtInModule(vm, unit);
         Value value;
-        ObjString *field = noxCopyString(vm, member->field.chars, member->field.length);
-        noxPush(vm, OBJ_VAL(field));  // Making the name of the module may collect.
-        bool lacks = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module) && IS_MAP(module) &&
-                     !noxMapLookup(AS_MAP(module), OBJ_VAL(field), &value);
-        noxPop(vm);
-        return lacks;
+        return module != NULL && !findMember(vm, module, &member->field, &value);
     }
-
-    if (unit->state != UNIT_COMPILED || !unit->exportsKnown) {
-        return false;
-    }
-
-    if (findExport(unit, &member->field) != NULL) {
-        return false;
-    }
-
-    return true;
+    return unit->state == UNIT_COMPILED && unit->exportsKnown && findExport(unit, &member->field) == NULL;
 }
 
 // Follows the imports from [index], and reports the import that leads back
@@ -708,7 +692,7 @@ static void findCircles(VM *vm, int index) {
     for (int i = 0; i < unit->importCount; i++) {
         Unit *imported = &vm->check->units[unit->imports[i].unit];
         if (imported->visit == 1) {
-            report(vm, index, unit->imports[i].place, "Cyclic import of module '%s'.", imported->name.chars);
+            noxCheckWarn(vm, index, unit->imports[i].place, "Cyclic import of module '%s'.", imported->name.chars);
         } else if (imported->visit == 0) {
             findCircles(vm, unit->imports[i].unit);
             unit = &vm->check->units[index];
@@ -812,14 +796,8 @@ static bool memberArity(VM *vm, int target, Name *field, int *min, int *max) {
     Check *check = vm->check;
     Unit *unit = &check->units[target];
     if (unit->state == UNIT_BUILT_IN) {
-        Value module;
         Value value;
-        ObjString *key = noxCopyString(vm, field->chars, field->length);
-        noxPush(vm, OBJ_VAL(key));  // Making the name of the module may collect.
-        bool found = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module) &&
-                     IS_MAP(module) && noxMapLookup(AS_MAP(module), OBJ_VAL(key), &value);
-        noxPop(vm);
-        return found && arityOf(value, min, max);
+        return findMember(vm, builtInModule(vm, unit), field, &value) && arityOf(value, min, max);
     }
     if (unit->state != UNIT_COMPILED || !unit->exportsKnown) {
         return false;
@@ -978,7 +956,7 @@ static void reportArrows(VM *vm) {
             isSelfUse(check, arrow->unit, arrow->place.offset) || builtInHas(vm, &arrow->name)) {
             continue;
         }
-        report(vm, arrow->unit, arrow->place, "Nothing in the program has a '%s' to call.", arrow->name.chars);
+        noxCheckWarn(vm, arrow->unit, arrow->place, "Nothing in the program has a '%s' to call.", arrow->name.chars);
     }
 }
 
@@ -1043,15 +1021,15 @@ static void reportProgram(VM *vm) {
 
         // What a module gives out is read by name: one map written out.
         if (i > 0 && unit->state == UNIT_COMPILED && !unit->exportsKnown) {
-            report(vm, i, unit->unknownReturn, "A module gives out what it has with one 'return [name = value, ...];' at its end.");
+            noxCheckWarn(vm, i, unit->unknownReturn, "A module gives out what it has with one 'return [name = value, ...];' at its end.");
         }
 
         for (int j = 0; j < unit->memberCount; j++) {
             Member *member = &unit->members[j];
             if (member->isWrite) {
-                report(vm, i, member->place, "A module cannot be changed (%s).", check->units[member->unit].name.chars);
+                noxCheckWarn(vm, i, member->place, "A module cannot be changed (%s).", check->units[member->unit].name.chars);
             } else if (lacksField(vm, member->unit, member)) {
-                report(vm, i, member->place, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
+                noxCheckWarn(vm, i, member->place, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
             } else {
                 int min, max;
                 if (member->args >= 0 && memberArity(vm, member->unit, &member->field, &min, &max)) {
@@ -1068,14 +1046,14 @@ static void reportProgram(VM *vm) {
             int slot = unit->imports[j].global;
             const char *name = slot >= 0 ? vm->globalInfo[slot].name->chars : "_";
             if (name[0] != '_' && !globalUsed(check, slot)) {
-                report(vm, i, unit->imports[j].place, "'%s' is never used.", name);
+                noxCheckWarn(vm, i, unit->imports[j].place, "'%s' is never used.", name);
             }
         }
 
         for (int j = 0; j < unit->globalCount; j++) {
             int slot = unit->globals[j].slot;
             if (IS_UNDEFINED(vm->globalValues.values[slot]) && vm->globalInfo[slot].declared < check->firstCompilation) {
-                report(vm, i, unit->globals[j].place, "Undefined variable '%s'.", vm->globalInfo[slot].name->chars);
+                noxCheckWarn(vm, i, unit->globals[j].place, "Undefined variable '%s'.", vm->globalInfo[slot].name->chars);
             }
         }
     }
@@ -1300,7 +1278,7 @@ bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, vo
 
         if (!pushSource(vm, check->units[i].name.chars)) {
             check->units[i].state = UNIT_FAILED;
-            report(vm, check->units[i].importer, check->units[i].imported, "Cannot find module '%s'.", check->units[i].name.chars);
+            noxCheckWarn(vm, check->units[i].importer, check->units[i].imported, "Cannot find module '%s'.", check->units[i].name.chars);
             continue;
         }
         // The source stays on the stack while it is compiled.

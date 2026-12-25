@@ -139,11 +139,11 @@
       "patterns": [
         {
           "name": "support.function.nox",
-          "match": "\\b(?:print|read|error|range|type|str|num|assert|fiber)\\b(?=\\s*\\()"
+          "match": "\\b(?:print|read|error|range|type|str|num|assert|fiber|clone)\\b(?=\\s*\\()"
         },
         {
           "name": "support.class.nox",
-          "match": "\\b(?:math|string|list|map|gc|time|utf8|json|io|os)\\b(?=\\s*\\.)"
+          "match": "\\b(?:math|string|list|map|gc|time|utf8|json|serial|debug|io|os)\\b(?=\\s*\\.)"
         }
       ]
     },

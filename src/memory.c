@@ -597,18 +597,33 @@ static void markTable(VM *vm, Table *table) {
     vm->gcWork += (size_t)table->capacity * sizeof(Field);
 }
 
-static void markExecState(VM *vm, ExecState *state) {
-    for (Value *slot = state->stack; slot < state->stackTop; slot++) {
-        noxMarkValue(vm, *slot);
+// What a stack keeps alive: the values on it, the functions running on it
+// and the variables captured while they are still there.
+static void markSlots(VM *vm, const Value *slots, int count) {
+    for (int i = 0; i < count; i++) {
+        noxMarkValue(vm, slots[i]);
     }
-    for (int i = 0; i < state->frameCount; i++) {
-        noxMarkObject(vm, (Obj *)state->frames[i].closure);
-        noxMarkObject(vm, (Obj *)state->frames[i].module);
+    vm->gcWork += (size_t)count * sizeof(Value);
+}
+
+static void markFrames(VM *vm, const CallFrame *frames, int count) {
+    for (int i = 0; i < count; i++) {
+        noxMarkObject(vm, (Obj *)frames[i].closure);
+        noxMarkObject(vm, (Obj *)frames[i].module);
     }
+    vm->gcWork += (size_t)count * sizeof(CallFrame);
+}
+
+static void markOpenUpvalues(VM *vm, const ExecState *state) {
     for (ObjUpvalue *upvalue = state->upvalues; upvalue != NULL; upvalue = upvalue->next) {
         noxMarkObject(vm, (Obj *)upvalue);
     }
-    vm->gcWork += (size_t)(state->stackTop - state->stack) * sizeof(Value) + (size_t)state->frameCount * sizeof(CallFrame);
+}
+
+static void markExecState(VM *vm, const ExecState *state) {
+    markSlots(vm, state->stack, (int)(state->stackTop - state->stack));
+    markFrames(vm, state->frames, state->frameCount);
+    markOpenUpvalues(vm, state);
 }
 
 // A long run of references inside one object (a list's items, a map's
@@ -703,19 +718,15 @@ static void blackenObject(VM *vm, Obj *object) {
             int start;
             int end = nextPiece(vm, object, &fiber->scanned, frames + slots, GC_SCAN_CHUNK, &start);
             if (start == 0) {
-                for (ObjUpvalue *upvalue = state->upvalues; upvalue != NULL; upvalue = upvalue->next) {
-                    noxMarkObject(vm, (Obj *)upvalue);
-                }
+                markOpenUpvalues(vm, state);
             }
             for (int i = start; i < end; i++) {
                 if (i < frames) {
-                    noxMarkObject(vm, (Obj *)state->frames[i].closure);
-                    noxMarkObject(vm, (Obj *)state->frames[i].module);
+                    markFrames(vm, state->frames + i, 1);
                 } else {
-                    noxMarkValue(vm, state->stack[i - frames]);
+                    markSlots(vm, state->stack + i - frames, 1);
                 }
             }
-            vm->gcWork += (size_t)(end - start) * sizeof(Value);
             break;
         }
         case OBJ_LIST: {
@@ -807,24 +818,17 @@ static bool stackPending(VM *vm) {
 static void markStackPiece(VM *vm) {
     int piece = vm->gcChunked ? GC_SCAN_CHUNK : INT_MAX / 2;
 
-    if (vm->gcFramesMarked < vm->gcCleanFrames) {
-        int end = vm->gcCleanFrames - vm->gcFramesMarked > piece ? vm->gcFramesMarked + piece : vm->gcCleanFrames;
-        for (int i = vm->gcFramesMarked; i < end; i++) {
-            noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
-            noxMarkObject(vm, (Obj *)vm->exec.frames[i].module);
-        }
-        vm->gcWork += (size_t)(end - vm->gcFramesMarked) * sizeof(CallFrame);
-        vm->gcFramesMarked = end;
+    int frames = vm->gcCleanFrames - vm->gcFramesMarked;
+    if (frames > 0) {
+        int count = frames < piece ? frames : piece;
+        markFrames(vm, vm->exec.frames + vm->gcFramesMarked, count);
+        vm->gcFramesMarked += count;
         return;
     }
-
-    int limit = cleanSlots(vm);
-    int end = limit - vm->gcSlotsMarked > piece ? vm->gcSlotsMarked + piece : limit;
-    for (int i = vm->gcSlotsMarked; i < end; i++) {
-        noxMarkValue(vm, vm->exec.stack[i]);
-    }
-    vm->gcWork += (size_t)(end - vm->gcSlotsMarked) * sizeof(Value);
-    vm->gcSlotsMarked = end;
+    int slots = cleanSlots(vm) - vm->gcSlotsMarked;
+    int count = slots < piece ? slots : piece;
+    markSlots(vm, vm->exec.stack + vm->gcSlotsMarked, count);
+    vm->gcSlotsMarked += count;
 }
 
 // Works off what waits to be marked until the budget is spent. Returns
@@ -859,14 +863,8 @@ static void markRoots(VM *vm, bool start) {
 
     int cleanFrames = vm->gcCleanFrames < vm->exec.frameCount ? vm->gcCleanFrames : vm->exec.frameCount;
     int clean = cleanSlots(vm);
-    for (Value *slot = vm->exec.stack + clean; slot < vm->exec.stackTop; slot++) {
-        noxMarkValue(vm, *slot);
-    }
-    for (int i = cleanFrames; i < vm->exec.frameCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
-        noxMarkObject(vm, (Obj *)vm->exec.frames[i].module);
-    }
-    vm->gcWork += (size_t)(vm->exec.stackTop - vm->exec.stack - clean) * sizeof(Value) + (size_t)(vm->exec.frameCount - cleanFrames) * sizeof(CallFrame);
+    markSlots(vm, vm->exec.stack + clean, (int)(vm->exec.stackTop - vm->exec.stack) - clean);
+    markFrames(vm, vm->exec.frames + cleanFrames, vm->exec.frameCount - cleanFrames);
 
     // Every frame but the running one waits on a call from now on. If the
     // clean part was done, so is what has just joined it.
@@ -881,9 +879,7 @@ static void markRoots(VM *vm, bool start) {
     }
     updateReturnStop(vm);
 
-    for (ObjUpvalue *upvalue = vm->exec.upvalues; upvalue != NULL; upvalue = upvalue->next) {
-        noxMarkObject(vm, (Obj *)upvalue);
-    }
+    markOpenUpvalues(vm, &vm->exec);
 
     // While a fiber runs, the main state waits in mainState; the fibers
     // waiting in between are reached through the running one's caller.
@@ -922,12 +918,7 @@ static void markRoots(VM *vm, bool start) {
 // that is not.
 static void verifyMarks(VM *vm) {
     vm->gcVerifying = GC_VERIFY_MARKS;
-    for (Value *slot = vm->exec.stack; slot < vm->exec.stackTop; slot++) {
-        noxMarkValue(vm, *slot);
-    }
-    for (int i = 0; i < vm->exec.frameCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
-    }
+    markExecState(vm, &vm->exec);
     for (Obj *object = vm->objects; object != NULL; object = object->next) {
         if (object->mark == GC_BLACK) {
             blackenObject(vm, object);
@@ -974,18 +965,12 @@ static void verifyHeap(VM *vm) {
 
     // The roots: the whole of the running stack, then the rest, with the
     // bookkeeping of the incremental marking left as it was.
-    for (Value *slot = vm->exec.stack; slot < vm->exec.stackTop; slot++) {
-        noxMarkValue(vm, *slot);
-    }
-    for (int i = 0; i < vm->exec.frameCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->exec.frames[i].closure);
-        noxMarkObject(vm, (Obj *)vm->exec.frames[i].module);
-    }
     int cleanFrames = vm->gcCleanFrames;
     int framesMarked = vm->gcFramesMarked;
     int slotsMarked = vm->gcSlotsMarked;
     int returnStop = vm->returnStop;
     size_t work = vm->gcWork;
+    markExecState(vm, &vm->exec);
     markRoots(vm, false);
     vm->gcCleanFrames = cleanFrames;
     vm->gcFramesMarked = framesMarked;

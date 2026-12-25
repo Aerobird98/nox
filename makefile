@@ -153,6 +153,7 @@ test: $(NM) $(OBJDIR)/embed $(OBJDIR)/api_test $(OBJDIR)/oom_test $(OBJDIR)/unit
 	@ ./$(OBJDIR)/oom_test
 	@ ./$(OBJDIR)/embed
 	@ python3 tools/check_api_docs.py
+	@ python3 tools/check_words.py
 	@ python3 tools/stdlib_docs.py --check
 	@ python3 tools/tutorial.py
 	@ python3 tools/docs.py

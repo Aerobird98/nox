@@ -17,8 +17,8 @@ syn keyword noxOperatorWord and or not in is
 syn keyword noxBoolean true false
 syn keyword noxConstant nil
 syn keyword noxSelf self
-syn keyword noxBuiltin print read error range type str num assert fiber
-syn keyword noxModule math string list map gc time utf8 json io os
+syn keyword noxBuiltin print read error range type str num assert fiber clone
+syn keyword noxModule math string list map gc time utf8 json serial debug io os
 
 " The name after fun and class.
 syn keyword noxDeclaration fun nextgroup=noxFunctionName skipwhite

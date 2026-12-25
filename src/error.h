@@ -9,6 +9,7 @@
 
 // Raises an error of [kind] ("type", "index", ...; see docs/language.md).
 void noxRuntimeError(VM *vm, const char *kind, const char *message, ...);
+void noxMemoryError(VM *vm);
 // Raises [value], from error() or nox_raise.
 void noxRaiseValue(VM *vm, Value value, const char *kind);
 // Raises an error that no try block catches.
@@ -21,11 +22,14 @@ const char *noxDescribeType(Value value);
 // The operand [value], [depth] values below the top of the stack, has the
 // wrong type; [role] is what to call it when its origin is not known.
 void noxOperandError(VM *vm, const char *message, Value value, int depth, const char *role);
-// A binary operator does not take the two values on top of the stack.
+// A binary operator does not take the two values on top of the stack, or
+// the one there when its right operand is a constant number.
 void noxNumberOperandsError(VM *vm);
+void noxNumberConstError(VM *vm);
 void noxAddOperandsError(VM *vm);
 void noxAddConstError(VM *vm);
 void noxComparisonError(VM *vm);
+void noxComparisonConstError(VM *vm);
 void noxConcatError(VM *vm);
 // An object, a class or a module has no such member, or a private one.
 // How many arguments a function takes, from [min] to [max] (-1: any number),
