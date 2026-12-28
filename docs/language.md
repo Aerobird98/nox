@@ -699,7 +699,7 @@ var picked = for i in [0, 2, 4] { numbers[i] };    // [1, 3, 5]
 
 An `if` _in_ the body picks between two *value*s, so there it needs its `else`.
 
-It goes through all of them: there is no `break`, `continue` or `else` clause here, and a loop that never ran gives an empty list. A `for` at the start of a statement is always a *statement*.
+It goes through all of them: there is no `break`, `continue` or `else` clause here, and a loop that never ran gives an empty list. A `for` at the start of a statement is a *statement*, unless it is the whole body of a [function](#functions).
 
 ### Functions
 
@@ -764,7 +764,14 @@ fun area(w, h) { w * h }
 names->sort(fun(a, b) { #a < #b });
 ```
 
-This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, and a longer body says `return`. A body that is one `if` or `match` whose branches hold *value*s returns the chosen one, as a [conditional expression](#conditional-expressions) does: `fun(x) { if x < 0 { -x } else { x } }`. With *statement*s in its branches it stays a _statement_.
+This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, and a longer body says `return`. A body that is one `if`, `match` or `for` with *value*s in its braces returns what the _expression_ gives, the [chosen value](#conditional-expressions) or the [list of them](#loops):
+
+```nox
+fun size(x) { if x < 0 { -x } else { x } }
+fun doubled(xs) { for x in xs { x * 2 } }
+```
+
+With *statement*s in the braces it stays a _statement_.
 
 A parameter may have a **default value**, the value it takes when a call leaves its argument out:
 

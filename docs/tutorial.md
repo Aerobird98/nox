@@ -150,12 +150,13 @@ hp = 7
 ```
 
 A `for` that stands where a value is expected builds a new list from its body.
-When the body is an `if` without an `else`, it also filters.
+An `if` before the brace filters: only the items it lets through get a value.
 
 ## 5. Functions
 
 `fun` declares a function, and `fun(...) { ... }` without a name is a function as a value.
 When its body is a single expression, that expression is what it returns.
+An `if` or a `for` with values in its braces is one too.
 
 ```nox
 // examples/tutorial/5_functions.nox

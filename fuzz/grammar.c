@@ -510,28 +510,23 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         loopDepth--;
         return;
     }
-    bool statement = strcmp(name, "exprStmt") == 0 || strcmp(name, "assignStmt") == 0;
-    if (statement || strcmp(name, "bodyValue") == 0) {
-        // As the grammar says in words: statements of these never start
-        // with `if`, `match` or `for`, and the value of a body never with
-        // `for`. Made again until they do not.
+    if (strcmp(name, "exprStmt") == 0 || strcmp(name, "assignStmt") == 0) {
+        // As the grammar says in words: these never start with `if`, `match`
+        // or `for`. Made again until they do not.
         size_t start = out.length;
         size_t startExtra = extra;
-        bool wrap = transforming && statement;
         for (int tries = 0; tries < 8; tries++) {
             out.length = start;
             out.text[start] = '\0';
             extra = startExtra;
-            if (wrap) appendExtra("{");
-            if (statement) leftSide = 0;
+            if (transforming) appendExtra("{");
+            leftSide = 0;
             size_t made = out.length;
             derive(rule->body, depth + 1, lexical);
             const char *first = out.text + made;
             while (*first == ' ' || *first == '\n') first++;
-            bool wrong = strncmp(first, "for ", 4) == 0 ||
-                         (statement && (strncmp(first, "if ", 3) == 0 || strncmp(first, "match ", 6) == 0));
-            if (!wrong) {
-                if (wrap) appendExtra("}");
+            if (strncmp(first, "for ", 4) != 0 && strncmp(first, "if ", 3) != 0 && strncmp(first, "match ", 6) != 0) {
+                if (transforming) appendExtra("}");
                 return;
             }
         }
@@ -539,7 +534,7 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         out.text[start] = '\0';
         extra = startExtra;
         appendToken("nil");
-        if (statement) appendToken(";");
+        appendToken(";");
         return;
     }
     if (strcmp(name, "list") == 0 || strcmp(name, "map") == 0) {

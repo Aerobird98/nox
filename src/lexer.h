@@ -25,7 +25,6 @@ typedef enum eTokenType {
     TOKEN_BANG,
     TOKEN_NOT,
     TOKEN_BANG_EQUAL,
-    TOKEN_EQUAL,
     TOKEN_EQUAL_EQUAL,
     TOKEN_GREATER,
     TOKEN_GREATER_EQUAL,
@@ -37,23 +36,25 @@ typedef enum eTokenType {
     TOKEN_PIPE_PIPE,
     TOKEN_PERCENT,
     TOKEN_STAR_STAR,
+    TOKEN_CARET,
+    TOKEN_LESS_LESS,
+    TOKEN_GREATER_GREATER,
+    TOKEN_BACKSLASH,
+    // What assigns: `=`, then those that do something first (noxAssigns).
+    TOKEN_EQUAL,
     TOKEN_PLUS_EQUAL,
     TOKEN_MINUS_EQUAL,
     TOKEN_STAR_EQUAL,
     TOKEN_SLASH_EQUAL,
     TOKEN_PERCENT_EQUAL,
+    TOKEN_BACKSLASH_EQUAL,
     TOKEN_STAR_STAR_EQUAL,
     TOKEN_DOT_DOT_EQUAL,
-    TOKEN_CARET,
-    TOKEN_LESS_LESS,
-    TOKEN_GREATER_GREATER,
     TOKEN_AMP_EQUAL,
     TOKEN_PIPE_EQUAL,
     TOKEN_CARET_EQUAL,
     TOKEN_LESS_LESS_EQUAL,
     TOKEN_GREATER_GREATER_EQUAL,
-    TOKEN_BACKSLASH,
-    TOKEN_BACKSLASH_EQUAL,
     TOKEN_IDENTIFIER,
     TOKEN_STRING,
     TOKEN_INTERPOLATION,
@@ -83,6 +84,8 @@ typedef enum eTokenType {
     TOKEN_ERROR,
     TOKEN_EOF
 } TokenType;
+
+static inline bool noxAssigns(TokenType type) { return type >= TOKEN_EQUAL && type <= TOKEN_GREATER_GREATER_EQUAL; }
 
 typedef struct sToken {
     TokenType type;

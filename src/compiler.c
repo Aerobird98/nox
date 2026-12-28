@@ -924,21 +924,15 @@ static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign
         infixRule(compiler, canAssign);
     }
 
-    if (canAssign && !isStoreTarget(compiler) &&
-        (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) != NO_OPERATOR)) {
-        syntaxError(compiler->parser, "Cannot resolve assignment");
+    if (canAssign && !isStoreTarget(compiler) && noxAssigns(compiler->parser->current.type)) {
+        syntaxErrorAtCurrent(compiler->parser, "Cannot resolve assignment");
     }
-}
-
-// Whether the next token assigns: `=` or a compound assignment.
-static bool assignsNext(Parser *parser) {
-    return check(parser, TOKEN_EQUAL) || compoundOpOf(parser->current.type) != NO_OPERATOR;
 }
 
 // A value. An assignment is none: it is a statement of its own.
 static void expression(Compiler *compiler) {
     parsePrecedence(compiler, PREC_OR);
-    if (assignsNext(compiler->parser)) {
+    if (noxAssigns(compiler->parser->current.type)) {
         syntaxErrorAtCurrent(compiler->parser, "Cannot assign inside an expression; '==' compares");
     }
 }
@@ -1163,7 +1157,7 @@ static void checkSelfUse(Compiler *compiler, int slot) {
 
 // Whether what was just parsed is assigned to, in any way.
 static bool isAssigned(Compiler *compiler) {
-    return isStoreTarget(compiler) || assignsNext(compiler->parser);
+    return isStoreTarget(compiler) || noxAssigns(compiler->parser->current.type);
 }
 
 // The instructions that read and write a variable, an index or a field.
@@ -2365,43 +2359,25 @@ static void declareLoopVariables(Compiler *compiler, const LoopVariables *variab
     declareNames(compiler, &variables->names);
 }
 
-// Whether `[name, name] in` comes up. (It is never a condition: a list just
-// made is in no other.)
-static bool bracketsBeforeIn(Parser *parser) {
-    if (!check(parser, TOKEN_LEFT_BRACKET)) {
-        return false;
-    }
-    Lexer lexer = *parser->lexer;
-    TokenType type;
-    do {
-        if (noxLexToken(&lexer).type != TOKEN_IDENTIFIER) {
-            return false;
-        }
-        type = noxLexToken(&lexer).type;
-    } while (type == TOKEN_COMMA);
-    return type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_IN;
-}
-
 // The variables of a loop, read up to the iterable. False, with nothing read,
 // if it is no loop over an iterable: it goes on while a condition holds.
 static bool readLoopVariables(Parser *parser, LoopVariables *variables) {
-    TokenType next = peekToken(parser).type;
-    bool name = check(parser, TOKEN_IDENTIFIER) && (next == TOKEN_IN || next == TOKEN_COMMA);
-    if (!name && !bracketsBeforeIn(parser)) {
+    if (!noxGoesThrough(*parser->lexer, parser->current)) {
         return false;
     }
 
     namesFrom(parser, &variables->names);
     variables->inBrackets = 0;
-    if (name) {
+    bool more = true;
+    if (check(parser, TOKEN_IDENTIFIER)) {
         readName(parser, &variables->names);
-        name = match(parser, TOKEN_COMMA);
+        more = match(parser, TOKEN_COMMA);
     }
-    if (match(parser, TOKEN_LEFT_BRACKET)) {
+    if (more && match(parser, TOKEN_LEFT_BRACKET)) {
         int before = variables->names.count;
         readNamesInBrackets(parser, &variables->names);
         variables->inBrackets = variables->names.count - before;
-    } else if (name) {
+    } else if (more) {
         readName(parser, &variables->names);
     }
     consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
@@ -2520,7 +2496,6 @@ static const ParseRule rules[] = {
     {unary, NULL, PREC_NONE, OP_NOT},                   // TOKEN_BANG
     {unary, inOperator, PREC_COMPARISON, OP_NOT},       // TOKEN_NOT
     {NULL, binary, PREC_EQUALITY, OP_NOT_EQUAL},        // TOKEN_BANG_EQUAL
-    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_EQUAL
     {NULL, binary, PREC_EQUALITY, OP_EQUAL},            // TOKEN_EQUAL_EQUAL
     {NULL, binary, PREC_COMPARISON, OP_GREATER},        // TOKEN_GREATER
     {NULL, binary, PREC_COMPARISON, OP_GREATER_EQUAL},  // TOKEN_GREATER_EQUAL
@@ -2532,23 +2507,24 @@ static const ParseRule rules[] = {
     {NULL, logicalOr, PREC_OR, NO_OPERATOR},            // TOKEN_PIPE_PIPE
     {NULL, binary, PREC_FACTOR, OP_MODULO},             // TOKEN_PERCENT
     {NULL, binary, PREC_POWER, OP_POWER},               // TOKEN_STAR_STAR
+    {NULL, binary, PREC_BIT_XOR, OP_BIT_XOR},           // TOKEN_CARET
+    {NULL, binary, PREC_SHIFT, OP_SHIFT_LEFT},          // TOKEN_LESS_LESS
+    {NULL, binary, PREC_SHIFT, OP_SHIFT_RIGHT},         // TOKEN_GREATER_GREATER
+    {NULL, binary, PREC_FACTOR, OP_INT_DIVIDE},         // TOKEN_BACKSLASH
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_EQUAL
     {NULL, NULL, PREC_NONE, OP_ADD},                    // TOKEN_PLUS_EQUAL
     {NULL, NULL, PREC_NONE, OP_SUBTRACT},               // TOKEN_MINUS_EQUAL
     {NULL, NULL, PREC_NONE, OP_MULTIPLY},               // TOKEN_STAR_EQUAL
     {NULL, NULL, PREC_NONE, OP_DIVIDE},                 // TOKEN_SLASH_EQUAL
     {NULL, NULL, PREC_NONE, OP_MODULO},                 // TOKEN_PERCENT_EQUAL
+    {NULL, NULL, PREC_NONE, OP_INT_DIVIDE},             // TOKEN_BACKSLASH_EQUAL
     {NULL, NULL, PREC_NONE, OP_POWER},                  // TOKEN_STAR_STAR_EQUAL
     {NULL, NULL, PREC_NONE, OP_CONCAT},                 // TOKEN_DOT_DOT_EQUAL
-    {NULL, binary, PREC_BIT_XOR, OP_BIT_XOR},           // TOKEN_CARET
-    {NULL, binary, PREC_SHIFT, OP_SHIFT_LEFT},          // TOKEN_LESS_LESS
-    {NULL, binary, PREC_SHIFT, OP_SHIFT_RIGHT},         // TOKEN_GREATER_GREATER
     {NULL, NULL, PREC_NONE, OP_BIT_AND},                // TOKEN_AMP_EQUAL
     {NULL, NULL, PREC_NONE, OP_BIT_OR},                 // TOKEN_PIPE_EQUAL
     {NULL, NULL, PREC_NONE, OP_BIT_XOR},                // TOKEN_CARET_EQUAL
     {NULL, NULL, PREC_NONE, OP_SHIFT_LEFT},             // TOKEN_LESS_LESS_EQUAL
     {NULL, NULL, PREC_NONE, OP_SHIFT_RIGHT},            // TOKEN_GREATER_GREATER_EQUAL
-    {NULL, binary, PREC_FACTOR, OP_INT_DIVIDE},         // TOKEN_BACKSLASH
-    {NULL, NULL, PREC_NONE, OP_INT_DIVIDE},             // TOKEN_BACKSLASH_EQUAL
     {variableLiteral, NULL, PREC_NONE, NO_OPERATOR},    // TOKEN_IDENTIFIER
     {stringLiteral, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_STRING
     {interpolation, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_INTERPOLATION
@@ -3942,9 +3918,10 @@ static void statementBody(Compiler *compiler) {
     bool bodyStart = compiler->bodyStart;
     compiler->bodyStart = false;
 
-    // A function whose body is one `if` or `match` with values in its
-    // branches returns the value, as with any other single expression.
-    if (bodyStart && (check(compiler->parser, TOKEN_IF) || check(compiler->parser, TOKEN_MATCH)) &&
+    // A function whose body is one `if`, `match` or `for` with values in its
+    // blocks returns the value, as with any other single expression.
+    TokenType word = compiler->parser->current.type;
+    if (bodyStart && (word == TOKEN_IF || word == TOKEN_MATCH || word == TOKEN_FOR) &&
         noxBranchesHoldValues(*compiler->parser->lexer, compiler->parser->current)) {
         exprStmt(compiler, true);
         if (compiler->parser->panic) {

@@ -1,0 +1,47 @@
+// A body that is one `for` with a value in its block returns the list, like
+// any other body of a single expression.
+fun doubled(xs) { for x in xs { x * 2 } }
+print(doubled([1, 2, 3]), doubled([]));  // Expect: [2, 4, 6] []
+
+fun above(xs, least) { for x in xs if x > least { x } }
+print(above([1, 5, 3], 2));  // Expect: [5, 3]
+
+fun sums(cells) { for i, [x, y] in cells { i * 100 + x + y } }
+print(sums([[1, 2], [3, 4]]));  // Expect: [3, 107]
+
+// One in another, in the branch of an `if`, with an `if` in it.
+fun board(w, h) { for y in range(h) { for x in range(w) { x + y } } }
+print(board(3, 2));  // Expect: [[0, 1, 2], [1, 2, 3]]
+fun some(on, xs) { if on { for x in xs { x } } else { nil } }
+print(some(true, range(2)), some(false, range(2)));  // Expect: [0, 1] nil
+var signs = fun(xs) { for x in xs { if x < 0 { "-" } else { "+" } } };
+print(signs([-2, 2]));  // Expect: ["-", "+"]
+
+// It may go on as an expression.
+fun last(xs) { for x in xs { x * 2 }[-1] }
+print(last([1, 2, 3]));  // Expect: 6
+fun twice(xs) { for x in xs { x } .. for x in xs { x } }
+print(twice([1, 2]));  // Expect: [1, 2, 1, 2]
+
+// In a method, and with a value that says something first.
+class Pack {
+  var items;
+  fun names(self) { for item in self.items { item->upper() } }
+}
+print(Pack(["rope", "lamp"])->names());  // Expect: ["ROPE", "LAMP"]
+
+// Statements keep it a loop, also a single one that assigns.
+fun say(xs) { for x in xs { print(x); } }
+print(say(["one"]));
+// Expect: one
+// Expect: nil
+var sum = 0;
+fun add(xs) { for x in xs { sum += x; } }
+print(add([1, 2]), sum);  // Expect: nil 3
+fun nothing(xs) { for x in xs {} }
+print(nothing([1]));  // Expect: nil
+fun count(n) {
+  for n > 0 { n -= 1; }
+  return n;
+}
+print(count(3));  // Expect: 0

@@ -219,13 +219,31 @@ bool noxElseAhead(Lexer lexer) {
     return true;
 }
 
-bool noxBranchesHoldValues(Lexer lexer, Token token) {
-    bool isMatch = token.type == TOKEN_MATCH;
-    token = noxLexToken(&lexer);
-    if (!skipToBlock(&lexer, &token)) {
+bool noxGoesThrough(Lexer lexer, Token token) {
+    TokenType type = token.type;
+    if (type == TOKEN_IDENTIFIER) {
+        type = noxLexToken(&lexer).type;
+        return type == TOKEN_IN || type == TOKEN_COMMA;
+    }
+    if (type != TOKEN_LEFT_BRACKET) {
         return false;
     }
-    if (isMatch) {
+    do {
+        if (noxLexToken(&lexer).type != TOKEN_IDENTIFIER) {
+            return false;
+        }
+        type = noxLexToken(&lexer).type;
+    } while (type == TOKEN_COMMA);
+    return type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_IN;
+}
+
+bool noxBranchesHoldValues(Lexer lexer, Token token) {
+    TokenType word = token.type;
+    token = noxLexToken(&lexer);
+    if ((word == TOKEN_FOR && !noxGoesThrough(lexer, token)) || !skipToBlock(&lexer, &token)) {
+        return false;
+    }
+    if (word == TOKEN_MATCH) {
         // Past the brace of the match, up to the block of its first case.
         token = noxLexToken(&lexer);
         if (token.type == TOKEN_RIGHT_BRACE || !skipToBlock(&lexer, &token)) {
@@ -233,14 +251,13 @@ bool noxBranchesHoldValues(Lexer lexer, Token token) {
         }
     }
 
-    // [token] is the left brace of the first branch.
+    // [token] is the left brace of the first block.
     token = noxLexToken(&lexer);
     switch (token.type) {
         case TOKEN_RIGHT_BRACE:
         case TOKEN_LEFT_BRACE:
         case TOKEN_VAR:
         case TOKEN_DEF:
-        case TOKEN_FOR:
         case TOKEN_TRY:
         case TOKEN_DEFER:
         case TOKEN_CLASS:
@@ -251,6 +268,7 @@ bool noxBranchesHoldValues(Lexer lexer, Token token) {
             return false;
         case TOKEN_IF:
         case TOKEN_MATCH:
+        case TOKEN_FOR:
             return noxBranchesHoldValues(lexer, token);
         case TOKEN_FUN: {
             // `fun name(` declares; `fun (` starts a value, or a statement
@@ -265,9 +283,13 @@ bool noxBranchesHoldValues(Lexer lexer, Token token) {
             break;
     }
 
-    // A statement ends with a semicolon; a value has none of its own.
+    // A statement assigns or ends with a semicolon; a value has neither
+    // outside of brackets of its own.
     Skim ahead = noxSkimFrom(lexer, token, TOKEN_LEFT_BRACE);
     while (noxSkim(&ahead)) {
+        if (ahead.depth == 0 && noxAssigns(ahead.token.type)) {
+            return false;
+        }
         noxSkimOn(&ahead);
     }
     return ahead.depth < 0 && ahead.token.type == TOKEN_RIGHT_BRACE;

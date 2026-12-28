@@ -1,0 +1,4 @@
+// A loop that goes on while a condition holds has no value.
+fun f(n) { for n > 0 { g() } }  // Expect syntax error: Expect semicolon ';' after expression near '}'.
+// Expect syntax error: Unterminated block near end.
+// Expect syntax error: Unterminated block near end.

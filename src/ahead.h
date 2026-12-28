@@ -44,8 +44,13 @@ int noxArgumentsAhead(Token open, Lexer lexer, int *defaults);
 // condition [lexer] is at the start of (`if a { } else if b { }` has none).
 bool noxElseAhead(Lexer lexer);
 
-// Whether the first branch of the `if` or `match` that is [token] holds a
-// value (`{ x * 2 }`) and not statements. Only then can it be a value at
+// Whether a loop goes through something, from the [token] after its `for` on,
+// with [lexer] just past it: `name in`, `name, name in`, `[name, name] in`.
+// If not, it goes on while a condition holds.
+bool noxGoesThrough(Lexer lexer, Token token);
+
+// Whether the first block of the `if`, `match` or `for` that is [token] holds
+// a value (`{ x * 2 }`) and not statements. Only then can it be a value at
 // all, so a function whose whole body it is returns it:
 // `fun (x) { if x < 0 { -x } else { x } }`.
 bool noxBranchesHoldValues(Lexer lexer, Token token);

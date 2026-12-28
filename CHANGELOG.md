@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.114.0 (2026-12-28)
+
+- A function whose body is one `for` with a value in its block returns the list: `fun doubled(xs) { for x in xs { x * 2 } }`.
+
 ## 0.113.0 (2026-12-28)
 
 - `same(a, b)` says whether two values hold the same, all the way down, as `clone` copies them.

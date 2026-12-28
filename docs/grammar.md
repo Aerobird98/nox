@@ -28,8 +28,6 @@ body           -> "{" ( bodyValue | statement* ) "}" ;
 bodyValue      -> expression ;
 ```
 
-A `for` at the start of a body is a loop, so a _body_ _value_ never starts with `for`.
-
 ## Lexical
 
 The lexical grammar is regular and used by the lexer to lex characters into tokens:
