@@ -2038,20 +2038,22 @@ static void emitUnpack(Compiler *compiler, int count) {
 
 /* Compiler -> Conditional expressions */
 
-// The one expression between the braces of a branch.
-static void branchValue(Compiler *compiler) {
+// `value }`: the one expression in the braces of [what], after the left one.
+static void valueInBraces(Compiler *compiler, const char *what) {
     Parser *parser = compiler->parser;
     if (check(parser, TOKEN_RIGHT_BRACE)) {
-        syntaxErrorAtCurrent(parser, "Expect expression: a branch of a conditional expression needs a value");
+        syntaxErrorAtCurrent(parser, "Expect expression: %s needs a value", what);
         return;
     }
     expression(compiler);
     if (check(parser, TOKEN_SEMICOLON)) {
-        syntaxErrorAtCurrent(parser, "A branch of a conditional expression is a single expression without ';'");
+        syntaxErrorAtCurrent(parser, "Expect no semicolon ';': %s is a single expression", what);
         return;
     }
-    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
+    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after expression");
 }
+
+static void branchValue(Compiler *compiler) { valueInBraces(compiler, "a branch of a conditional expression"); }
 
 // After an `else`: whether a block is what follows, just past its brace. If
 // not, it is another statement or expression of the kind that [word] starts,
@@ -2221,16 +2223,37 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
 // The three parts a loop over an iterable is made of, as a statement and
 // as an expression (see forInStmt for the code they add up to).
 
-// `iterable {` after the `in`: the iterable and the place the loop has
-// come to in it, in two hidden locals. Gives the slot of the first.
+// The iterable after the `in` and the place the loop has come to in it, in
+// two hidden locals. Gives the slot of the first.
 static int iterable(Compiler *compiler) {
     expression(compiler);
     addHiddenLocal(compiler);
     int slot = compiler->localCount - 1;
     emitConstant(compiler, NUMBER_VAL(0));
     addHiddenLocal(compiler);
-    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
     return slot;
+}
+
+// `if condition {` after the iterable, or only the brace: an element for
+// which the condition does not hold is passed over. Gives the jump over the
+// body to patch, or -1.
+static int loopFilter(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    if (!match(parser, TOKEN_IF)) {
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+        return -1;
+    }
+    expression(compiler);
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+    return emitJump(compiler, OP_JUMP_IF_FALSE);
+}
+
+// Where the body of a loop ends: closes the scope of its variables.
+static void endLoopBody(Compiler *compiler, int skipJump) {
+    if (skipJump >= 0) {
+        patchJump(compiler, skipJump);
+    }
+    closeScope(compiler);
 }
 
 // The variables of a loop over an iterable: `for value in`, `for key, value
@@ -2309,54 +2332,9 @@ static bool readLoopVariables(Parser *parser, LoopVariables *variables) {
     return true;
 }
 
-// Compiles the body of a for expression, appending its value to the list in
-// [listSlot]. A body that is an `if` may leave out the `else`: an iteration
-// that takes no branch adds nothing, which filters the elements.
-static void collectValue(Compiler *compiler, int listSlot) {
-    Parser *parser = compiler->parser;
-    if (!enterNesting(parser, 1)) {
-        return;
-    }
-
-    if (match(parser, TOKEN_IF)) {
-        expression(compiler);
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
-        int thenJump = emitJump(compiler, OP_JUMP_IF_FALSE);
-        collectValue(compiler, listSlot);
-        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
-
-        if (match(parser, TOKEN_ELSE)) {
-            int elseJump = emitJump(compiler, OP_JUMP);
-            patchJump(compiler, thenJump);
-            if (check(parser, TOKEN_IF)) {
-                collectValue(compiler, listSlot);
-            } else {
-                consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
-                collectValue(compiler, listSlot);
-                consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
-            }
-            patchJump(compiler, elseJump);
-        } else {
-            patchJump(compiler, thenJump);
-        }
-    } else if (check(parser, TOKEN_RIGHT_BRACE)) {
-        syntaxErrorAtCurrent(parser, "Expect expression: the body of a for expression needs a value");
-    } else {
-        emitOp(compiler, OP_GET_LOCAL);
-        emitByte(compiler, (uint8_t)listSlot);
-        expression(compiler);
-        if (check(parser, TOKEN_SEMICOLON)) {
-            syntaxErrorAtCurrent(parser, "The body of a for expression is a single expression without ';'");
-        }
-        emitOp(compiler, OP_LIST_APPEND);
-        emitOp(compiler, OP_POP);
-    }
-
-    leaveNesting(parser, 1);
-}
-
 // `for name in iterable { value }` where an expression is expected: a new
-// list of the body's value in each iteration.
+// list of the body's value in each iteration, or with `if condition` before
+// the brace in those where it holds.
 //
 // The loop needs real local variables, and a local's index is its stack slot.
 // In the middle of an expression there may be temporaries on the stack, and
@@ -2366,10 +2344,11 @@ static void collectValue(Compiler *compiler, int listSlot) {
 //         OP_NEW_LIST              (hidden local: the result)
 //         <iterable>, <0>          (hidden locals)
 //         OP_FOR_ITER exit
-//   body: OP_GET_LOCAL list
+//   body: <condition>, OP_JUMP_IF_FALSE skip
+//         OP_GET_LOCAL list
 //         <value>
 //         OP_LIST_APPEND, OP_POP
-//         <pop loop variables>
+//   skip: <pop loop variables>
 //         OP_FOR_ITER exit
 //         OP_LOOP body
 //   exit: <pop iterable and position>
@@ -2414,9 +2393,13 @@ static void forExpr(Compiler *compiler, bool canAssign) {
 
     int bodyStart = compiler->function->chunk.code.count;
     declareLoopVariables(compiler, &variables);
-    collectValue(compiler, listSlot);
-    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
-    closeScope(compiler);
+    int skipJump = loopFilter(compiler);
+    emitOp(compiler, OP_GET_LOCAL);
+    emitByte(compiler, (uint8_t)listSlot);
+    valueInBraces(compiler, "the body of a for expression");
+    emitOp(compiler, OP_LIST_APPEND);
+    emitOp(compiler, OP_POP);
+    endLoopBody(compiler, skipJump);
 
     int exitJump = emitForIter(compiler, iterableSlot, &variables);
     emitLoop(compiler, bodyStart);
@@ -2837,7 +2820,7 @@ static void addHiddenLocal(Compiler *compiler) {
 }
 
 // for value in iterable { body } else { ... }
-// for key, value in iterable { body } else { ... }
+// for key, value in iterable if condition { body } else { ... }
 //
 // Lists and strings give index and element, maps give key and value in
 // insertion order; with one name, lists and strings give the element and maps
@@ -2857,11 +2840,32 @@ static void addHiddenLocal(Compiler *compiler) {
 //   else: <pop hidden locals>
 //         <else branch>
 //    end:
+//
+// With a condition the loop may go through all without running the body, so
+// for the else branch a third hidden local tells whether it ran:
+//
+//         <iterable>, <0>
+//         OP_FALSE                 (hidden local: the body has run)
+//         OP_FOR_ITER exit
+//   body: <condition>
+//         OP_JUMP_IF_FALSE skip
+//         OP_TRUE, OP_SET_LOCAL
+//         <body>
+//   skip: <pop loop variables>     (continue lands here)
+//         OP_FOR_ITER exit
+//         OP_LOOP body
+//   exit: OP_JUMP_IF_FALSE else    (break lands here)
+//         ...                      (as above)
 static void forInStmt(Compiler *compiler, const LoopVariables *variables) {
     Parser *parser = compiler->parser;
 
     openScope(compiler);
     int iterableSlot = iterable(compiler);
+    bool tellsRun = check(parser, TOKEN_IF) && noxElseAhead(*parser->lexer);
+    if (tellsRun) {
+        emitOp(compiler, OP_FALSE);
+        addHiddenLocal(compiler);
+    }
 
     Loop loop;
     enterLoop(compiler, &loop);
@@ -2870,8 +2874,13 @@ static void forInStmt(Compiler *compiler, const LoopVariables *variables) {
 
     int bodyStart = compiler->function->chunk.code.count;
     declareLoopVariables(compiler, variables);
+    int skipJump = loopFilter(compiler);
+    if (tellsRun) {
+        emitOp(compiler, OP_TRUE);
+        storeValue(compiler, iterableSlot + 2);
+    }
     blockStmt(compiler);
-    closeScope(compiler);
+    endLoopBody(compiler, skipJump);
 
     // continue already popped the loop variables.
     patchJumps(compiler, &loop.continues);
@@ -2884,11 +2893,15 @@ static void forInStmt(Compiler *compiler, const LoopVariables *variables) {
     // empty iterable when there is no else branch.
     bool hasElse = check(parser, TOKEN_ELSE);
     patchJump(compiler, exitJump);
-    if (!hasElse) {
+    if (!hasElse || tellsRun) {
         patchJump(compiler, elseJump);
     }
     patchJumps(compiler, &loop.breaks);
     compiler->loop = loop.enclosing;
+    if (tellsRun) {
+        elseJump = emitJump(compiler, OP_JUMP_IF_FALSE);
+        compiler->localCount--;
+    }
     closeScope(compiler);
 
     if (hasElse) {

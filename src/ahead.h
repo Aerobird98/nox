@@ -39,6 +39,10 @@ bool noxSkimAt(Skim *ahead, TokenType type);
 // to [defaults], if it is given.
 int noxArgumentsAhead(Token open, Lexer lexer, int *defaults);
 
+// Whether an `else` stands at the end of the block that comes up, after the
+// condition [lexer] is at the start of (`if a { } else if b { }` has none).
+bool noxElseAhead(Lexer lexer);
+
 // Whether the first branch of the `if` or `match` that is [token] holds a
 // value (`{ x * 2 }`) and not statements. Only then can it be a value at
 // all, so a function whose whole body it is returns it:

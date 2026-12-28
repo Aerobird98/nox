@@ -63,10 +63,8 @@ primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list
 ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
 matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
 branch         -> "{" expression "}" ;
-forExpr        -> "for" loopNames "in" expression "{" collect "}" ;
-collect        -> collectIf | collectValue ;
-collectValue   -> expression ;
-collectIf      -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collectIf ) )? ;
+forExpr        -> "for" elements branch ;
+elements       -> ( IDENTIFIER "," )? binding "in" Logical_or ( "if" expression )? ;
 list           -> "[" ( expression ( "," expression )* ","? )? "]" ;
 map            -> "[" "=" ( namedEntry ( "," namedEntry )* ","? )? "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 namedEntry     -> IDENTIFIER | mapEntry ;
@@ -89,8 +87,6 @@ Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
 expression     -> "yield" Logical_or? | Logical_or ;
 ```
 
-An `if` at the start of the body of a for expression filters, so a _collect_ _value_ never starts with `if`.
-
 Regular *statement*s produce side effects, but don’t introduce bindings:
 
 ```
@@ -111,9 +107,8 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-forStmt        -> "for" ( expression | loopNames "in" expression )? blockStmt
+forStmt        -> "for" ( expression | elements )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
-loopNames      -> ( IDENTIFIER "," )? binding ;
 importStmt     -> "import" IDENTIFIER ( "." IDENTIFIER )* ( "as" IDENTIFIER )? ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 deferStmt      -> "defer" blockStmt ;

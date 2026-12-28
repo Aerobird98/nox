@@ -134,7 +134,7 @@ for key, value in hero {
 var loud = for item in pack { item->upper() };
 print(loud);
 
-var short = for item in pack { if #item <= 4 { item } };
+var short = for item in pack if #item <= 4 { item };
 print(short);
 ```
 

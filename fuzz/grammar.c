@@ -507,12 +507,10 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         return;
     }
     bool statement = strcmp(name, "exprStmt") == 0 || strcmp(name, "assignStmt") == 0;
-    bool collected = strcmp(name, "collectValue") == 0;
-    if (statement || collected || strcmp(name, "bodyValue") == 0) {
+    if (statement || strcmp(name, "bodyValue") == 0) {
         // As the grammar says in words: statements of these never start
-        // with `if`, `match` or `for`, the value of a body never with `for`
-        // and the value a for expression collects never with `if`. Made
-        // again until they do not.
+        // with `if`, `match` or `for`, and the value of a body never with
+        // `for`. Made again until they do not.
         size_t start = out.length;
         size_t startExtra = extra;
         bool wrap = transforming && statement;
@@ -526,8 +524,8 @@ static void deriveRule(Node *node, int depth, bool lexical) {
             derive(rule->body, depth + 1, lexical);
             const char *first = out.text + made;
             while (*first == ' ' || *first == '\n') first++;
-            bool startsIf = strncmp(first, "if ", 3) == 0;
-            bool wrong = collected ? startsIf : strncmp(first, "for ", 4) == 0 || (statement && (startsIf || strncmp(first, "match ", 6) == 0));
+            bool wrong = strncmp(first, "for ", 4) == 0 ||
+                         (statement && (strncmp(first, "if ", 3) == 0 || strncmp(first, "match ", 6) == 0));
             if (!wrong) {
                 if (wrap) appendExtra("}");
                 return;

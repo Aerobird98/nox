@@ -1,0 +1,5 @@
+var list = [[1], nil];
+for item in list
+    if item[0] > 0 {  // Expect runtime error: Only lists, maps, strings, ranges and errors can be indexed (local 'item' is nil).
+  print(item);        // Expect: [1]
+}

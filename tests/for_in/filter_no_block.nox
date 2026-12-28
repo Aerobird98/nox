@@ -1,0 +1,1 @@
+for x in [1] if x > 0 print(x);  // Expect syntax error: Expect left brace '{' after condition near 'print'.

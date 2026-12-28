@@ -648,7 +648,18 @@ for name, [x, y] in [door = [3, 0], stairs = [7, 5]] {
 }
 ```
 
-A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check or the iterable was empty. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
+An `if` after what the loop goes through is a condition for each element. The body runs only for those it holds for, so the elements it is about stand in the head of the loop instead of a `continue` in its body:
+
+```nox
+for foe in foes if foe.life > 0 {
+  statement;
+}
+for i, foe in foes if i > 0 and foe.near {
+  statement;
+}
+```
+
+A `for` loop may have an `else` clause. It runs only when the loop body never ran: the condition was falsy on the very first check, or there was no element, or none the `if` holds for. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
 
 ```nox
 for condition {
@@ -671,11 +682,11 @@ var areas = for [w, h] in [[2, 3], [4, 5]] { w * h };  // [6, 20]
 var table = for x in range(3) { for y in range(3) { x * y } };
 ```
 
-When the body is an `if` without an `else`, the iterations that take no branch add nothing, so the list is filtered:
+An `if` in the head filters here too, only the elements it holds for add a _value_:
 
 ```nox
-var evens = for n in numbers { if n % 2 == 0 { n } };  // [2, 4]
-var picked = for i in [0, 2, 4] { numbers[i] };        // [1, 3, 5]
+var evens = for n in numbers if n % 2 == 0 { n };  // [2, 4]
+var picked = for i in [0, 2, 4] { numbers[i] };    // [1, 3, 5]
 ```
 
 It goes through all of them: there is no `break`, `continue` or `else` clause here, and a loop that never ran gives an empty list. A `for` at the start of a statement is always a *statement*.

@@ -43,7 +43,7 @@ class World {
     self.frame += 1;
     for entity in self._entities { entity->update(); }
     // Entities that finished leave after the frame, not in the middle.
-    self._entities = for entity in self._entities { if entity->alive() { entity } };
+    self._entities = for entity in self._entities if entity->alive() { entity };
   }
 
   fun count(self) { return #self._entities; }

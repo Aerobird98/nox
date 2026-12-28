@@ -61,7 +61,7 @@ class Pool {
     }
   }
 
-  fun live(self) { return #(for p in self._particles { if p->inUse() { p } }); }
+  fun live(self) { return #(for p in self._particles if p->inUse() { p }); }
 }
 
 var pool = Pool(4);

@@ -1,2 +1,2 @@
-for a, a in [1] {  // Expect syntax error: 'a' is already declared in this scope near '{'.
+for a, a in [1] {  // Expect syntax error: 'a' is already declared in this scope near ']'.
 }

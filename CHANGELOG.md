@@ -5,6 +5,12 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.108.0 (2026-12-28)
+
+- A loop takes a condition in its head: `for foe in foes if foe.life > 0 {` runs the body for the elements it holds for.
+- The `else` of a loop with a condition runs when that held for no element.
+- A `for` expression filters the same way, `for n in list if n > 2 { n }`, no longer with an `if` without `else` in its body.
+
 ## 0.107.0 (2026-12-28)
 
 - Brackets on the left take a list apart everywhere: `var [x, y] = cell;`, `[x, y] = cell;`, `for i, [x, y] in cells` and `fun inside([x, y])`.

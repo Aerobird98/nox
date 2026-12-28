@@ -176,8 +176,8 @@ class Game {
       actor.energy -= turnCost;
 
       // The dead leave the list, and the turn passes to whoever was next.
-      var gone = #(for i, a in self.actors { if i <= current and not a->alive() { a } });
-      self.actors = for a in self.actors { if a->alive() { a } };
+      var gone = #(for i, a in self.actors if i <= current and not a->alive() { a });
+      self.actors = for a in self.actors if a->alive() { a };
       current = (current + 1 - gone) % #self.actors;
     }
   }

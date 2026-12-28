@@ -1,0 +1,1 @@
+for x in [1] if x = 1 {}  // Expect syntax error: Cannot assign inside an expression; '==' compares near '='.

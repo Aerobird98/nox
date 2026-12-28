@@ -1,0 +1,64 @@
+// A condition after the iterable: the body runs for the elements it holds for.
+var foes = [[name = "bat", life = 3], [name = "rat", life = 0], [name = "owl", life = 5]];
+for foe in foes if foe.life > 0 {
+  print(foe.name);
+}
+// Expect: bat
+// Expect: owl
+
+for i, foe in foes if foe.life > 0 and i > 0 {
+  print(i, foe.name);  // Expect: 2 owl
+}
+for name, [x, y] in [door = [3, 0], stairs = [7, 5]] if x < 5 {
+  print(name, x, y);  // Expect: door 3 0
+}
+
+// `continue` and `break` as in any loop.
+fun first(list, wanted) {
+  for x in list if x % 2 == 1 {
+    if x < wanted { continue; }
+    print("odd", x);
+    if x > wanted { break; }
+  }
+}
+first(range(20), 7);
+// Expect: odd 7
+// Expect: odd 9
+
+// The names are new for every element, also for a function in the condition.
+var kept = [];
+fun keep(f) {
+  kept->push(f);
+  return f() > 1;
+}
+for x in [1, 2, 3] if keep(fun() { x * 10 + 1 }) {
+  x += 1;
+}
+print(for f in kept { f() });  // Expect: [21, 31, 41]
+
+// The condition is asked once for every element.
+var asked = 0;
+fun ask(x) {
+  asked += 1;
+  return x > 2;
+}
+for x in [1, 2, 3, 4] if ask(x) {}
+print(asked);  // Expect: 4
+
+// What it goes through may end in a block, or be a condition itself.
+for x in if asked > 9 { [1] } else { [1, 2] } if x > 1 { print(x); }  // Expect: 2
+for x in (for y in range(4) { y }) if x > 2 { print(x); }             // Expect: 3
+var words = [if = [5, 6]];
+for x in words.if if x > 5 { print(x); }  // Expect: 6
+
+// Variables around the loop keep their places.
+fun around(list) {
+  var before = "a";
+  for x in list if x > 1 {
+    var inside = x;
+    before ..= inside;
+  }
+  var after = "z";
+  return before .. after;
+}
+print(around([1, 2, 3]));  // Expect: a23z
