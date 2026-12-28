@@ -957,7 +957,15 @@ static int checksText(NoxVM *vm, int argc) {
     return 0;
 }
 
+static int checksList(NoxVM *vm, int argc) {
+    // A type with no check of its own.
+    (void)argc;
+    CHECK(nox_check_type(vm, 1, NOX_TYPE_LIST) != nox_has_error(vm));
+    return 0;
+}
+
 static const NoxFunction toolFunctions[] = {
+    {"list", checksList, 1, 1},
     {"text", checksText, 1, 1},
     {"span", span, 2, 4},
     {"shout", shout, 1, 1},
@@ -998,6 +1006,11 @@ static void testLibraryHelpers(void) {
     errors[0] = '\0';
     CHECK(nox_eval(vm, "script", "import tool; tool.text(\"abcd\");") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] Bad argument #1 to 'tool.text' (abcd is longer than 3)") != NULL);
+
+    CHECK(nox_eval(vm, "script", "import tool; tool.list([1]);") == NOX_OK);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.list([a = 1]);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Bad argument #1 to 'tool.list' (list expected, got map)") != NULL);
 
     // Insert and remove by position; negative ones count from the end.
     nox_new_list(vm);

@@ -5,6 +5,12 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.118.0 (2026-12-28)
+
+- `list.first(list, fits)` gives the first item that a function holds for, and `list.least` and `list.most` the item for which a function gives the smallest or the greatest value.
+- `math.clamp` gives the low end where there is no room between the two, so a place in an empty list comes out as 0.
+- `nox_check_type` checks that an argument of a C function is of a type, any there is.
+
 ## 0.117.0 (2026-12-28)
 
 - After each key the language server needs a tenth of the time in a large program, since it looks into names only when the editor asks.

@@ -1,0 +1,43 @@
+import list;
+
+// The first that fits.
+var words = ["sun", "moon", "star", "comet", "earth"];
+print(words->first(fun(word) { #word == 4 }), words->first(fun(word) { #word > 9 }));  // Expect: moon nil
+print(words->first(), []->first(), [nil, 1]->first(), [1]->first(nil));                // Expect: sun nil nil 1
+print([false, 0]->first(fun(value) { value == false }));                               // Expect: false
+
+// The least and the most: the first of equals, none that nil is given for.
+print(words->least(fun(word) { #word }), words->most(fun(word) { #word }));                      // Expect: sun comet
+print(words->least(fun(word) { word }), words->most(fun(word) { word }));                        // Expect: comet sun
+print(words->least(fun(word) { if #word > 3 { #word } }));                                       // Expect: moon
+print([]->least(fun(item) { item }), words->most(fun(word) { nil }));                            // Expect: nil nil
+print([3, 1, 2]->most(fun(n) { -n }), list.least([[2, "b"], [1, "a"]], fun(pair) { pair[0] }));  // Expect: 1 [1, "a"]
+
+// What is compared may be of a class that has a `<`.
+class Money {
+  var cents;
+  fun init(self, cents) { self.cents = cents; }
+  fun <(self, other) { self.cents < other.cents }
+}
+var purses = [[of = "ann", has = Money(5)], [of = "bo", has = Money(9)], [of = "cy", has = Money(1)]];
+print(purses->most(fun(purse) { purse.has }).of, purses->least(fun(purse) { purse.has }).of);  // Expect: bo cy
+
+// A function may change the list that it is asked about.
+var shrinking = [1, 2, 3, 4];
+print(shrinking->first(fun(n) {
+  shrinking->remove(0);
+  return n == 3;
+}), shrinking);  // Expect: 3 [3, 4]
+var growing = [1];
+print(growing->most(fun(n) {
+  if n < 5 { growing->push(n + 1); }
+  return n;
+}), #growing);  // Expect: 5 5
+
+// Errors: of the function, of what cannot be compared, of the arguments.
+try { words->first(fun(word) { error("stop") }); } else e { print(e.message); }    // Expect: stop
+try { [1, "a"]->least(fun(item) { item }); } else e { print(e.kind, e.message); }  // Expect: type Cannot compare number with string
+try { [[1], [2]]->most(fun(item) { item }); } else e { print(e.message); }         // Expect: Cannot compare list with list
+try { words->least(); } else e { print(e.message); }                               // Expect: Expect 2 arguments to 'list.least' but got 1
+try { words->first(fun() { true }); } else e { print(e.message); }                 // Expect: Expect 0 arguments but got 1
+try { words->first("sun"); } else e { print(e.message); }                          // Expect: Can only call functions and fibers (got a string)

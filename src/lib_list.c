@@ -146,21 +146,47 @@ static int listCopy(NoxVM *vm, int argc) {
     return 1;
 }
 
-// Compares two items for sort: 1 when a sorts before b, 0 when not, -1 on an
-// error (already reported). With a comparator (at API index 2), calls it.
-static int lessThan(NoxVM *vm, Value a, Value b, bool hasComparator) {
-    if (hasComparator) {
-        nox_push_value(vm, 2);
-        noxLibPushValue(vm, a);
-        noxLibPushValue(vm, b);
-        if (nox_call(vm, 2) != NOX_OK) {
-            return -1;
-        }
-        bool less = nox_to_bool(vm, -1);
-        nox_pop(vm, 1);
-        return less ? 1 : 0;
-    }
+// Calls the function at argument 2 with [item], and leaves what it gives on
+// the stack; false with an error raised where that fails.
+static bool askOf(NoxVM *vm, Value item) {
+    nox_push_value(vm, 2);
+    noxLibPushValue(vm, item);
+    return nox_call(vm, 1) == NOX_OK;
+}
 
+// first(list, fits): the first item that fits(item) holds for, the first of
+// all where `fits` is left out; nil where there is none.
+static int listFirst(NoxVM *vm, int argc) {
+    ObjList *list = noxLibCheckList(vm, 1);
+    if (list == NULL) {
+        return 0;
+    }
+    bool any = argc < 2 || nox_is_nil(vm, 2);
+
+    // The function may change the list as it is asked, so its length is read
+    // each time, and the item it is asked of stays on the stack.
+    for (int i = 0; i < list->items.count; i++) {
+        noxLibPushValue(vm, list->items.values[i]);
+        if (any) {
+            return 1;
+        }
+        if (!askOf(vm, vm->exec.stackTop[-1])) {
+            return 0;
+        }
+        bool fits = nox_to_bool(vm, -1);
+        nox_pop(vm, 1);
+        if (fits) {
+            return 1;
+        }
+        nox_pop(vm, 1);
+    }
+    nox_push_nil(vm);
+    return 1;
+}
+
+// Whether a goes before b by the `<` of the language: 1 or 0, or -1 with an
+// error raised, which says what to write where such items are [sorted].
+static int lessThan(NoxVM *vm, Value a, Value b, bool sorted) {
     if (IS_NUMBER(a) && IS_NUMBER(b)) {
         return AS_NUMBER(a) < AS_NUMBER(b) ? 1 : 0;
     }
@@ -182,13 +208,75 @@ static int lessThan(NoxVM *vm, Value a, Value b, bool hasComparator) {
     noxLibPushValue(vm, a);
     const char *left = noxKindName(vm, -2);
     const char *right = noxKindName(vm, -1);
-    if ((IS_LIST(a) && IS_LIST(b)) || (IS_MAP(a) && IS_MAP(b))) {
+    if (sorted && ((IS_LIST(a) && IS_LIST(b)) || (IS_MAP(a) && IS_MAP(b)))) {
         const char *of = IS_LIST(a) ? "[0]" : ".x";
         nox_error_kind(vm, "type", "Cannot compare %s with %s" NOX_WRITE("list->sort(fun(a, b) { a%s < b%s })"), left, right, of, of);
     } else {
         nox_error_kind(vm, "type", "Cannot compare %s with %s", left, right);
     }
     return -1;
+}
+
+// The item with the least, or the [most], by(item); the first of equals, and
+// nil where there is none. An item that `by` gives nil for is passed over.
+static int extreme(NoxVM *vm, bool most) {
+    ObjList *list = noxLibCheckList(vm, 1);
+    if (list == NULL) {
+        return 0;
+    }
+
+    // The best item so far and what `by` gave for it, over them the next.
+    nox_push_nil(vm);
+    nox_push_nil(vm);
+    for (int i = 0; i < list->items.count; i++) {
+        noxLibPushValue(vm, list->items.values[i]);
+        if (!askOf(vm, vm->exec.stackTop[-1])) {
+            return 0;
+        }
+        Value key = vm->exec.stackTop[-1];
+        Value best = vm->exec.stackTop[-3];
+        int better = !IS_NIL(key);
+        if (better && !IS_NIL(best)) {
+            better = most ? lessThan(vm, best, key, false) : lessThan(vm, key, best, false);
+        }
+        if (better < 0) {
+            return 0;
+        }
+        if (better) {
+            vm->exec.stackTop[-4] = vm->exec.stackTop[-2];
+            vm->exec.stackTop[-3] = key;
+        }
+        nox_pop(vm, 2);
+    }
+    nox_pop(vm, 1);
+    return 1;
+}
+
+// least(list, by), most(list, by): the item with the smallest or the
+// greatest by(item).
+static int listLeast(NoxVM *vm, int argc) {
+    return extreme(vm, false);
+}
+
+static int listMost(NoxVM *vm, int argc) {
+    return extreme(vm, true);
+}
+
+// Whether a goes before b: by the comparator at argument 2, if there is one;
+// 1 or 0, or -1 with an error raised.
+static int goesBefore(NoxVM *vm, Value a, Value b, bool hasComparator) {
+    if (!hasComparator) {
+        return lessThan(vm, a, b, true);
+    }
+    nox_push_value(vm, 2);
+    noxLibPushValue(vm, a);
+    noxLibPushValue(vm, b);
+    if (nox_call(vm, 2) != NOX_OK) {
+        return -1;
+    }
+    bool less = nox_to_bool(vm, -1);
+    nox_pop(vm, 1);
+    return less ? 1 : 0;
 }
 
 // Stable merge sort of [items] using [scratch]; both are lists kept on the
@@ -205,7 +293,7 @@ static bool mergeSort(NoxVM *vm, ObjList *items, ObjList *scratch, int low, int 
     int i = low, j = middle, k = low;
     while (i < middle && j < high) {
         // Take from the right only when it is strictly smaller: stable.
-        int less = lessThan(vm, items->items.values[j], items->items.values[i], hasComparator);
+        int less = goesBefore(vm, items->items.values[j], items->items.values[i], hasComparator);
         if (less < 0) {
             return false;
         }
@@ -289,6 +377,9 @@ static const NoxFunction listFunctions[] = {
     {"remove", listRemove, 2, 2},
     {"reverse", listReverse, 1, 1},
     {"find", listFind, 2, 3},
+    {"first", listFirst, 1, 2},
+    {"least", listLeast, 2, 2},
+    {"most", listMost, 2, 2},
     {"copy", listCopy, 1, 1},
     {"clear", listClear, 1, 1},
     {"sort", listSort, 1, 2},

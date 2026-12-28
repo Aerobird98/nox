@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  117
+#define NOX_VERSION_MINOR  118
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.117.0"
+#define NOX_VERSION_STRING "0.118.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -387,7 +387,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.117.0", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.118.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line
@@ -587,6 +587,9 @@ int nox_opt_integer(NoxVM *vm, int arg, int fallback);
 bool nox_has_error(NoxVM *vm);
 const char *nox_check_string(NoxVM *vm, int arg, size_t *length);
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag);
+/* Whether an argument is of [type], for one that has no check of its own: a
+   list, a map, a function. */
+bool nox_check_type(NoxVM *vm, int arg, NoxType type);
 /* The memory of the userdata at [index] if it is one of type [tag], else
    NULL, without reporting anything: for a native that takes more than one
    kind of value, such as an operator function. */
