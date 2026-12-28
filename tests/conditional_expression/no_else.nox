@@ -1,0 +1,23 @@
+// Without an `else` the value is nil when no branch is taken.
+var x = 5;
+print(if x > 3 { "big" }, if x > 9 { "huge" });                    // Expect: big nil
+print(if x > 9 { "huge" } else if x > 3 { "big" });                // Expect: big
+print(if x > 9 { "huge" } else if x > 6 { "big" });                // Expect: nil
+print(match x { 1, 2 { "few" } 5 { "five" } });                    // Expect: five
+print(match x { 1, 2 { "few" } });                                 // Expect: nil
+print(match { x > 9 { "huge" } } else match { x > 6 { "big" } });  // Expect: nil
+
+// Inside larger expressions, with temporaries below it on the stack.
+print([1, if x > 9 { 2 }, 3], "%(if x < 9 { "in" })", (if x > 9 { 1 }) == nil);  // Expect: [1, nil, 3] in true
+
+// As the body of a function.
+fun half(n) { if n % 2 == 0 { n / 2 } }
+print(half(4), half(5));  // Expect: 2 nil
+fun named(n) { match n { 1 { "one" } } }
+print(named(1), named(2));  // Expect: one nil
+
+// As a condition, before the block of another.
+if if x > 3 { true } { print("held"); }                     // Expect: held
+for y in if x > 3 { [1, 2, 3] } if y > 2 { print(y); }      // Expect: 3
+print(for y in [1, 2, 3] { if y > 2 { y } else { nil } });  // Expect: [nil, nil, 3]
+print(for y in [1, 2, 3] { [if y > 2 { y }] });             // Expect: [[nil], [nil], [3]]

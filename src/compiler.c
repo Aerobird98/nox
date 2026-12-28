@@ -2067,6 +2067,7 @@ static bool elseBlock(Parser *parser, TokenType word) {
 }
 
 // `if condition { value } else { value }` where an expression is expected.
+// Without an else the value is nil when the condition does not hold.
 static void ifExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
@@ -2085,8 +2086,9 @@ static void ifExpr(Compiler *compiler, bool canAssign) {
     // Only one of the two branches leaves its value.
     adjustSlots(compiler, -1);
 
-    consume(parser, TOKEN_ELSE, "Expect 'else': an if expression needs a value on both paths");
-    if (elseBlock(parser, TOKEN_IF)) {
+    if (!match(parser, TOKEN_ELSE)) {
+        emitOp(compiler, OP_NIL);
+    } else if (elseBlock(parser, TOKEN_IF)) {
         branchValue(compiler);
     } else {
         ifExpr(compiler, false);
@@ -2206,8 +2208,9 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
     Jumps ends;
     matchCases(compiler, hasSubject, subject, true, &ends);
 
-    consume(parser, TOKEN_ELSE, "Expect 'else': a match expression needs a value when no case matches");
-    if (elseBlock(parser, TOKEN_MATCH)) {
+    if (!match(parser, TOKEN_ELSE)) {
+        emitOp(compiler, OP_NIL);  // No case matched.
+    } else if (elseBlock(parser, TOKEN_MATCH)) {
         branchValue(compiler);
     } else {
         matchExpr(compiler, false);
@@ -2394,6 +2397,10 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     int bodyStart = compiler->function->chunk.code.count;
     declareLoopVariables(compiler, &variables);
     int skipJump = loopFilter(compiler);
+    if (check(parser, TOKEN_IF) && !noxElseAhead(*parser->lexer)) {
+        // Every other time the value would be nil.
+        syntaxErrorAtCurrent(parser, "Expect 'else': what filters stands in the head, 'for n in list if n > 2 { n }'");
+    }
     emitOp(compiler, OP_GET_LOCAL);
     emitByte(compiler, (uint8_t)listSlot);
     valueInBraces(compiler, "the body of a for expression");

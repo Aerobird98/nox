@@ -60,8 +60,8 @@ The syntactic grammar is context-free and used by the parser to parse the linear
 
 ```
 primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list | map | ifExpr | matchExpr | forExpr | "(" expression ")" ;
-ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
-matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
+ifExpr         -> "if" expression branch ( "else" ( ifExpr | branch ) )? ;
+matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" ( "else" ( matchExpr | branch ) )? ;
 branch         -> "{" expression "}" ;
 forExpr        -> "for" elements branch ;
 elements       -> ( IDENTIFIER "," )? binding "in" Logical_or ( "if" expression )? ;
@@ -86,6 +86,8 @@ Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
 
 expression     -> "yield" Logical_or? | Logical_or ;
 ```
+
+The _value_ a for expression collects never starts with an `if` that has no `else`: what filters stands before the brace.
 
 Regular *statement*s produce side effects, but don’t introduce bindings:
 

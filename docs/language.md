@@ -575,7 +575,7 @@ match {
 
 ### Conditional expressions
 
-Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Since there must always be a _value_, the `else` is required. Only the chosen branch is evaluated:
+Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Only that branch is evaluated:
 
 ```nox
 var size = if count > 10 { "big" } else { "small" };
@@ -586,6 +586,12 @@ var name = match digit {
 } else { "many" };
 
 return if n < 0 { -n } else { n };
+```
+
+Without an `else` the _value_ is `nil` when no branch is chosen, as that of a function that returns nothing:
+
+```nox
+return if place != nil { place.name };
 ```
 
 At the start of a statement the two keywords keep their statement meaning.
@@ -688,6 +694,8 @@ An `if` in the head filters here too, only the elements it holds for add a _valu
 var evens = for n in numbers if n % 2 == 0 { n };  // [2, 4]
 var picked = for i in [0, 2, 4] { numbers[i] };    // [1, 3, 5]
 ```
+
+An `if` _in_ the body picks between two *value*s, so there it needs its `else`.
 
 It goes through all of them: there is no `break`, `continue` or `else` clause here, and a loop that never ran gives an empty list. A `for` at the start of a statement is always a *statement*.
 

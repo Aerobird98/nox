@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.109.0 (2026-12-28)
+
+- Where a value is expected, an `if` or a `match` without `else` gives `nil` when no branch is taken: `return if place != nil { place.name };`.
+
 ## 0.108.0 (2026-12-28)
 
 - A loop takes a condition in its head: `for foe in foes if foe.life > 0 {` runs the body for the elements it holds for.
