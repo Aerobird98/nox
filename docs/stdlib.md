@@ -93,7 +93,7 @@ A built-in module cannot be changed, and asking it for a name it does not have i
 | `sin`, `cos`, `tan`, `asin`, `acos`, `atan(y, x)` | Trigonometry, in radians. |
 | `log(x, base)` | The logarithm. |
 | `min(...)`, `max(...)` | The smallest and largest argument. |
-| `clamp(x, low, high)` | `x`, kept between `low` and `high`. |
+| `clamp(x, low, high)` | `x`, kept between `low` and `high`; `low` where there is no room between them. |
 | `sign(x)` | -1, 0 or 1. |
 | `trunc(x)` | Rounds toward zero. |
 | `random()`, `random(n)`, `random(m, n)` | A number in [0, 1), an integer in [0, n), an integer in [m, n]. |
@@ -129,10 +129,15 @@ Positions start at `0`, negative ones count from the end, and ranges include the
 | `insert(list, position, value)`, `remove(list, position)` | Add and take anywhere. |
 | `reverse(list)` | Reverses it. |
 | `find(list, value, start)` | The position of the first item at or after `start` (0 if left out) that `value` is `==` to, or `nil`. |
+| `first(list, fits)` | The first item that `fits(item)` holds for, or `nil`; the first of all if `fits` is left out. |
+| `least(list, by)`, `most(list, by)` | The item with the smallest or the greatest `by(item)`: `words->most(fun(word) { #word })`. |
 | `copy(list)` | A shallow copy. |
 | `clear(list)` | Empties the list itself, which everyone holding it sees, and returns it. |
 | `sort(list, less)` | A stable sort; without `less`, numbers or strings in ascending order, and objects by the `<` of their class. |
 | `join(list, separator)` | One string of the items, each written as `str` would, with `separator` (nothing if left out) between them: `[1, 2]->join(", ")` is `"1, 2"`. |
+
+Of items that are equal, `least` and `most` give the first.
+They pass over one that `by` gives `nil` for, and give `nil` if none is left.
 
 ### map
 

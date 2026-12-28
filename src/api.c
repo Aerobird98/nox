@@ -833,6 +833,14 @@ void *nox_test_userdata(NoxVM *vm, int index, const char *tag) {
     return AS_USERDATA(*slot)->data;
 }
 
+bool nox_check_type(NoxVM *vm, int arg, NoxType type) {
+    if (nox_type(vm, arg) != type) {
+        noxExpected(vm, arg, nox_type_name(type));
+        return false;
+    }
+    return true;
+}
+
 /* Globals */
 
 NoxType nox_get_module(NoxVM *vm, const char *name) {

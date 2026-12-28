@@ -85,11 +85,16 @@ static int mathTrunc(NoxVM *vm, int argc) {
     return 1;
 }
 
+// clamp(x, low, high): [low] where there is no room between the two, so that
+// a place in a list, clamp(i, 0, #list - 1), is 0 in an empty one.
 static int mathClamp(NoxVM *vm, int argc) {
     double x = nox_check_number(vm, 1);
     double low = nox_check_number(vm, 2);
     double high = nox_check_number(vm, 3);
-    nox_push_number(vm, x < low ? low : (x > high ? high : x));
+    if (x > high) {
+        x = high;
+    }
+    nox_push_number(vm, x < low ? low : x);
     return 1;
 }
 

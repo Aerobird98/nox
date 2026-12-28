@@ -1013,7 +1013,7 @@ The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function w
 - `a != b` is always the opposite of `a == b`. Without a `==` function two objects are equal only if they are the same object. The function is called only with another object: `v == nil` or `v == 5` is `false` without asking it, and an object always equals itself.
 - `a > b` is `b < a`, and `a >= b` is `b <= a`, so here the class of `b` decides.
 - A class with `<` but no `<=` gets it for free: `a <= b` is then `a < b or a == b`.
-- `in`, `list.find` and `list.sort` ask the same functions: `Vec(1, 2) in list` finds an item its `==` calls equal, and a list of objects sorts by their `<` when `sort` is given no function of its own.
+- `in` and the functions of the `list` module ask them too: `Vec(1, 2) in list` finds an item its `==` calls equal, and a list of objects sorts by their `<` when `sort` is given no function of its own.
 - `x += y` and the other compound assignments use the same functions.
 
 Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.
