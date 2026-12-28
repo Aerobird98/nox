@@ -296,6 +296,11 @@ bool noxEnsureStack(VM *vm, int needed);
    leaving its result in place of the callee and arguments. */
 NoxResult noxCall(VM *vm, int argCount);
 
+// Asks the host's loader, which there must be, for the source of a module
+// and leaves it on the stack. False, with nothing pushed, if there is none
+// or the loader failed; its error is then left to raise (errorState).
+bool noxPushSource(VM *vm, const char *name);
+
 // The name of the kind of value at API [index] as `type` gives it to a
 // script: a class, an object and a module are not called maps.
 const char *noxKindName(VM *vm, int index);

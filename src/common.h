@@ -119,6 +119,16 @@ void noxAssertFailed(const char *condition, const char *file, int line);
     #define NOX_UNLIKELY(condition) (condition)
 #endif
 
+// Keeps a function that needs much of the C stack out of the frames of the
+// functions that call it, for where those call each other in a circle.
+#if defined(__GNUC__) || defined(__clang__)
+    #define NOX_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+    #define NOX_NOINLINE __declspec(noinline)
+#else
+    #define NOX_NOINLINE
+#endif
+
 // How deeply nested collections are printed before showing `[...]`.
 #ifndef NOX_MAX_PRINT_DEPTH
     #define NOX_MAX_PRINT_DEPTH 64

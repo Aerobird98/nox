@@ -863,6 +863,26 @@ static bool storeVariable(Adapter *adapter, int reference, const char *name) {
     return false;
 }
 
+// The answer that the value on top of the script's stack is shown in.
+static void answerShown(Adapter *adapter, int request, const char *field) {
+    NoxVM *vm = adapter->channel.vm;
+    nox_new_map(vm);
+    setNumber(vm, "variablesReference", referenceOf(adapter));
+    pushShown(adapter);
+    nox_set_field(vm, -2, field);
+    respond(adapter, request, NULL);
+}
+
+// The answer to a watch expression that cannot be worked out: why is on top
+// of the script's stack.
+static void answerWhyNot(Adapter *adapter, int request) {
+    char why[128];
+    snprintf(why, sizeof(why), "%s", nox_to_string(adapter->script, -1, NULL));
+    nox_pop(adapter->script, 1);
+    nox_push_nil(adapter->channel.vm);
+    respond(adapter, request, why);
+}
+
 // setVariable: a variable shown gets the value of a watch expression
 // typed for it (`12`, `"goblin"`, `hp * 2`).
 static void setVariable(Adapter *adapter, int request, int arguments) {
@@ -875,11 +895,7 @@ static void setVariable(Adapter *adapter, int request, int arguments) {
         nox_push_nil(vm);
         respond(adapter, request, "Not stopped");
     } else if (!nox_debug_watch(adapter->script, level, value)) {
-        char why[128];
-        snprintf(why, sizeof(why), "%s", nox_to_string(adapter->script, -1, NULL));
-        nox_pop(adapter->script, 1);
-        nox_push_nil(vm);
-        respond(adapter, request, why);
+        answerWhyNot(adapter, request);
     } else {
         nox_push_value(adapter->script, -1);  // One to keep, one to show.
         if (!storeVariable(adapter, reference, name)) {
@@ -887,11 +903,7 @@ static void setVariable(Adapter *adapter, int request, int arguments) {
             nox_push_nil(vm);
             respond(adapter, request, "That cannot be set");
         } else {
-            nox_new_map(vm);
-            setNumber(vm, "variablesReference", referenceOf(adapter));
-            pushShown(adapter);
-            nox_set_field(vm, -2, "value");
-            respond(adapter, request, NULL);
+            answerShown(adapter, request, "value");
         }
     }
     free(name);
@@ -924,11 +936,7 @@ static void evaluate(Adapter *adapter, int request, int arguments) {
         nox_push_nil(vm);
         respond(adapter, request, "Not stopped");
     } else if (nox_debug_watch(adapter->script, level, expression)) {
-        nox_new_map(vm);
-        setNumber(vm, "variablesReference", referenceOf(adapter));
-        pushShown(adapter);
-        nox_set_field(vm, -2, "result");
-        respond(adapter, request, NULL);
+        answerShown(adapter, request, "result");
     } else if (repl) {
         // Typed in the console and no expression there: a command of the
         // debugger (where, break 12, help).
@@ -940,11 +948,7 @@ static void evaluate(Adapter *adapter, int request, int arguments) {
         setNumber(vm, "variablesReference", 0);
         respond(adapter, request, NULL);
     } else {
-        char why[128];
-        snprintf(why, sizeof(why), "%s", nox_to_string(adapter->script, -1, NULL));
-        nox_pop(adapter->script, 1);
-        nox_push_nil(vm);
-        respond(adapter, request, why);
+        answerWhyNot(adapter, request);
     }
     free(expression);
     free(context);

@@ -121,8 +121,12 @@ bool noxEnsureStack(VM *vm, int needed) {
     return true;
 }
 
-// Raises the error that a native function or the module loader reported.
+// Raises the error that a native function or the module loader reported. One
+// of a nox_call inside it is raised already, and goes on.
 static void raisePending(VM *vm) {
+    if (vm->errorState == ERROR_RAISED) {
+        return;
+    }
     if (vm->errorHasValue) {
         vm->errorHasValue = false;
         noxRaiseValue(vm, vm->errorValue, vm->errorKind);
@@ -180,13 +184,7 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
 
     if (vm->errorState != ERROR_NONE) {
         vm->yieldPending = false;  // The error comes first.
-    }
-    if (vm->errorState == ERROR_PENDING) {
         raisePending(vm);
-        return false;
-    }
-    if (vm->errorState == ERROR_RAISED) {
-        // A nox_call inside the native failed and was already reported.
         return false;
     }
 
@@ -1885,31 +1883,19 @@ dispatch:
                     goto handleError;
                 }
 
-                // The loader pushes the source in an API window of its own.
-                int base = (int)(vm->exec.stackTop - vm->exec.stack);
-                int savedApiStart = vm->exec.apiStart;
-                vm->exec.apiStart = base;
                 SYNC_IP();  // The loader may run code and report errors.
-                bool found = vm->config.load(vm, name->chars);
-                vm->exec.apiStart = savedApiStart;
-
-                if (vm->errorState == ERROR_PENDING) {
-                    vm->exec.stackTop = vm->exec.stack + base;
-                    raisePending(vm);
+                if (!noxPushSource(vm, name->chars)) {
+                    if (vm->errorState != ERROR_NONE) {
+                        raisePending(vm);
+                    } else {
+                        noxRuntimeError(vm, "import", "Cannot find module '%s'", name->chars);
+                    }
                     goto handleError;
                 }
 
-                Value source = vm->exec.stackTop > vm->exec.stack + base ? vm->exec.stackTop[-1] : NIL_VAL;
-                vm->exec.stackTop = vm->exec.stack + base;
-                if (!found || !IS_STRING(source)) {
-                    SYNC_IP(), noxRuntimeError(vm, "import", "Cannot find module '%s'", name->chars);
-                    goto handleError;
-                }
-
-                // Keep the source alive while compiling, then replace it with
-                // the module's function and closure.
-                PUSH(source);
-                ObjFunction *function = noxCompileModule(vm, name->chars, noxCString(vm, AS_STRING(source)));
+                // The source stays alive while it is compiled; then the
+                // module's function and closure take its place.
+                ObjFunction *function = noxCompileModule(vm, name->chars, noxCString(vm, AS_STRING(vm->exec.stackTop[-1])));
                 if (function == NULL) {
                     DROP();
                     SYNC_IP(), noxRuntimeError(vm, "import", "Cannot compile module '%s'", name->chars);
@@ -2529,6 +2515,23 @@ static NoxResult run(VM *vm, int baseFrame) {
     vm->runBase = outerBase;
     noxStackUnwound(vm);
     return result;
+}
+
+bool noxPushSource(VM *vm, const char *name) {
+    // The loader pushes the source in an API window of its own.
+    int base = (int)(vm->exec.stackTop - vm->exec.stack);
+    int savedApiStart = vm->exec.apiStart;
+    vm->exec.apiStart = base;
+    bool found = vm->config.load(vm, name);
+    vm->exec.apiStart = savedApiStart;
+
+    Value source = vm->exec.stackTop > vm->exec.stack + base ? vm->exec.stackTop[-1] : NIL_VAL;
+    vm->exec.stackTop = vm->exec.stack + base;
+    if (!found || vm->errorState != ERROR_NONE || !IS_STRING(source)) {
+        return false;
+    }
+    noxPush(vm, source);
+    return true;
 }
 
 /* Interpreter */

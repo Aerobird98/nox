@@ -605,37 +605,20 @@ static void freeClasses(VM *vm, Check *check) {
     FREE_ARRAY(vm, ClassInfo, check->classes, check->classCapacity);
 }
 
-// Asks the host's loader for the source of a module, as an import does
-// (OP_IMPORT in vm.c), and leaves it on the stack. False, with nothing
-// pushed, if there is none.
+// Leaves the source of a module on the stack, as an import does. False,
+// with nothing pushed, if there is none.
 static bool pushSource(VM *vm, const char *name) {
     if (vm->config.load == NULL || !noxEnsureStack(vm, 2)) {
         return false;
     }
-
-    int base = (int)(vm->exec.stackTop - vm->exec.stack);
-    int savedApiStart = vm->exec.apiStart;
-    vm->exec.apiStart = base;
-    bool found = vm->config.load(vm, name);
-    vm->exec.apiStart = savedApiStart;
+    bool found = noxPushSource(vm, name);
 
     // An error of the loader means no source; nothing is running that
     // could catch it.
-    if (vm->errorState != ERROR_NONE) {
-        vm->errorState = ERROR_NONE;
-        vm->errorHasValue = false;
-        vm->errorValue = NIL_VAL;
-        found = false;
-    }
-
-    Value source = vm->exec.stackTop > vm->exec.stack + base ? vm->exec.stackTop[-1] : NIL_VAL;
-    vm->exec.stackTop = vm->exec.stack + base;
-    if (!found || !IS_STRING(source)) {
-        return false;
-    }
-
-    *vm->exec.stackTop++ = source;
-    return true;
+    vm->errorState = ERROR_NONE;
+    vm->errorHasValue = false;
+    vm->errorValue = NIL_VAL;
+    return found;
 }
 
 static void compileUnit(VM *vm, int index, const char *source) {

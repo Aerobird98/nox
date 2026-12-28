@@ -48,6 +48,10 @@ typedef struct sParser {
 } Parser;
 
 #define NOX_MAX_NESTING 256
+// A function inside another costs more C stack than an expression does: its
+// compiler state lives there. The functions that hold one are NOX_NOINLINE,
+// or every statement would cost as much.
+#define FUNCTION_NESTING 4
 
 typedef struct sLocal {
     Token identifier;
@@ -703,6 +707,7 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->bodyStart = false;
     compiler->isInit = false;
     compiler->classId = -1;
+    enterNesting(parser, FUNCTION_NESTING);
 
     // Link the compiler in first, so the GC can find the function as soon as
     // it exists, and keep the name alive while the function is allocated.
@@ -838,6 +843,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
     }
 #endif
 
+    leaveNesting(compiler->parser, FUNCTION_NESTING);
     compiler->vm->compiler = compiler->vm->compiler->enclosing;
     return function;
 }
@@ -3155,31 +3161,30 @@ static void restoreParseState(Parser *parser, ParseState *state) {
     parser->previous = state->previous;
 }
 
+// Goes on to the token that ends the target of an assignment the look is
+// in: the comma after it, or the `=`. False if there is none.
+static bool skimTarget(Skim *ahead) {
+    for (; noxSkim(ahead); noxSkimOn(ahead)) {
+        if (noxSkimAt(ahead, TOKEN_COMMA) || noxSkimAt(ahead, TOKEN_EQUAL)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Looks ahead, without consuming anything, for a statement of the form
 // `target, target = ...`. Returns the number of targets (0 if it is some
-// other statement) and for each one where it starts and the token that ends
-// it, plus where the right-hand side starts.
-static int scanMultipleAssignment(Parser *parser, ParseState starts[], const char *ends[], ParseState *values) {
+// other statement) and where the right-hand side starts.
+static int scanMultipleAssignment(Parser *parser, ParseState *values) {
     int count = 0;
-    saveParseState(parser, &starts[0]);
-
     Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_EOF);
-    for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
-        bool assigns = noxSkimAt(&ahead, TOKEN_EQUAL);
-        if (!assigns && !noxSkimAt(&ahead, TOKEN_COMMA)) {
-            continue;
-        }
-        if ((assigns && count == 0) || count == MAX_TARGETS) {
-            return 0;  // An ordinary assignment, or too many targets.
-        }
-        ends[count++] = ahead.token.chars;
-
-        ParseState *next = assigns ? values : &starts[count < MAX_TARGETS ? count : 0];
-        next->previous = ahead.token;
-        next->lexer = ahead.lexer;
-        next->current = noxLexToken(&next->lexer);
-        if (assigns) {
-            return count;
+    for (; skimTarget(&ahead); noxSkimOn(&ahead)) {
+        count++;
+        if (ahead.token.type == TOKEN_EQUAL) {
+            values->previous = ahead.token;
+            values->lexer = ahead.lexer;
+            values->current = noxLexToken(&values->lexer);
+            return count > 1 && count <= MAX_TARGETS ? count : 0;
         }
     }
     return 0;
@@ -3195,11 +3200,12 @@ static int scanMultipleAssignment(Parser *parser, ParseState starts[], const cha
 //         <target 1 = value 1> OP_POP  (the value is read from its slot)
 //         ...
 //         OP_POP x n
-static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState starts[], const char *ends[],
-                                   ParseState *values) {
+static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState *values) {
     Parser *parser = compiler->parser;
     int base = compiler->slotCount;
 
+    ParseState targets;
+    saveParseState(parser, &targets);
     restoreParseState(parser, values);
     assignedValues(compiler, count);
 
@@ -3213,12 +3219,14 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
     // A target inside the target of another multiple assignment keeps
     // within that one's limit too, since it ends before it.
     const char *outerLimit = parser->limit;
+    restoreParseState(parser, &targets);
     for (int i = 0; i < count && !parser->panic; i++) {
-        restoreParseState(parser, &starts[i]);
-        compiler->storeEnd = ends[i];
+        Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_EOF);
+        skimTarget(&ahead);
+        compiler->storeEnd = ahead.token.chars;
         compiler->storeSlot = base + i;
         compiler->stored = false;
-        parser->limit = ends[i];
+        parser->limit = ahead.token.chars;
 
         parsePrecedence(compiler, PREC_ASSIGNMENT);
 
@@ -3229,6 +3237,7 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
             break;
         }
         emitDiscard(compiler);
+        advance(parser);  // The comma, or the `=` after the last one.
     }
 
     // Even after an error: going on from inside a target would compile the
@@ -3238,30 +3247,6 @@ static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState sta
         emitOp(compiler, OP_POP);
     }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-}
-
-// Compiles a parameter list and body, leaving the new closure on the stack.
-// A nested function costs more C stack than a nested expression: its
-// compiler state lives there.
-#define FUNCTION_NESTING 4
-
-static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit);
-
-// Compiles a function from its parameter list on. Returns how many
-// parameters it has, or -1 if it is nested too deep to compile.
-static int functionOfKind(Compiler *compiler, ObjString *identifier, bool isInit) {
-    int arity = -1;
-    if (enterNesting(compiler->parser, FUNCTION_NESTING)) {
-        arity = functionBody(compiler, identifier, isInit);
-    } else {
-        emitOp(compiler, OP_NIL);  // Keeps the slot count right; never run.
-    }
-    leaveNesting(compiler->parser, FUNCTION_NESTING);
-    return arity;
-}
-
-static void function(Compiler *compiler, ObjString *identifier) {
-    functionOfKind(compiler, identifier, false);
 }
 
 // Ends the function [functionCompiler] was compiling and has [compiler],
@@ -3312,7 +3297,9 @@ static void defaultValue(Compiler *compiler, int after) {
     adjustSlots(compiler, -after);
 }
 
-static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) {
+// Compiles a function from its parameter list on, leaving the new closure on
+// the stack. Returns how many parameters it has.
+static NOX_NOINLINE int functionOfKind(Compiler *compiler, ObjString *identifier, bool isInit) {
     Compiler functionCompiler;
     initCompiler(compiler->vm, compiler->parser, &functionCompiler, identifier);
     functionCompiler.isInit = isInit;
@@ -3363,6 +3350,10 @@ static int functionBody(Compiler *compiler, ObjString *identifier, bool isInit) 
     int arity = functionCompiler.function->arity;
     emitClosure(compiler, &functionCompiler);
     return arity;
+}
+
+static void function(Compiler *compiler, ObjString *identifier) {
+    functionOfKind(compiler, identifier, false);
 }
 
 // An anonymous function expression: `fun (params) { body }`.
@@ -3419,7 +3410,7 @@ static bool isConstantField(Parser *parser) {
 // A field whose initial value has to be computed for every object, like
 // `var items = [];`, becomes a function of the class: it takes the new
 // object and assigns the field.
-static void fieldInitializer(Compiler *compiler, Token *name) {
+static NOX_NOINLINE void fieldInitializer(Compiler *compiler, Token *name) {
     VM *vm = compiler->vm;
     Compiler initializer;
     initCompiler(vm, compiler->parser, &initializer, noxCopyString(vm, name->chars, name->length));
@@ -3483,10 +3474,7 @@ static void fieldDeclaration(Compiler *compiler) {
             emitOp(compiler, OP_NIL);
             emitOp(compiler, OP_CLASS_FIELD);
             emitShort(compiler, makeIdentifierConstant(compiler, &name));
-            if (enterNesting(parser, FUNCTION_NESTING)) {
-                fieldInitializer(compiler, &name);
-            }
-            leaveNesting(parser, FUNCTION_NESTING);
+            fieldInitializer(compiler, &name);
         }
     }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after field");
@@ -3604,7 +3592,7 @@ static void classStmt(Compiler *compiler) {
             if (isOperator && function.type == TOKEN_MINUS && arity == 1) {
                 function.chars = NOX_UNARY_MINUS;
                 function.length = (int)strlen(NOX_UNARY_MINUS);
-            } else if (isOperator && arity != 2 && arity >= 0) {
+            } else if (isOperator && arity != 2) {
                 if (function.type == TOKEN_MINUS) {
                     syntaxError(parser, "Operator '-' takes one or two parameters");
                 } else {
@@ -3650,7 +3638,7 @@ static Handler *pushHandler(Compiler *compiler) {
 //          OP_TRY handler
 //          <the rest of the enclosing block>
 //          <see closeDefers>
-static void deferStmt(Compiler *compiler) {
+static NOX_NOINLINE void deferStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     if (compiler->scopeDepth == 0) {
         syntaxError(parser, "Cannot use 'defer' outside of a block");
@@ -3780,14 +3768,11 @@ static void statementBody(Compiler *compiler) {
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         blockStmt(compiler);
     } else {
-        ParseState starts[MAX_TARGETS];
-        ParseState values;
-        const char *ends[MAX_TARGETS];
         // Any expression may start a target: `a`, `f()[0]`, `(x).y`.
-        int targets = scanMultipleAssignment(compiler->parser, starts, ends, &values);
-
+        ParseState values;
+        int targets = scanMultipleAssignment(compiler->parser, &values);
         if (targets > 0) {
-            multipleAssignmentStmt(compiler, targets, starts, ends, &values);
+            multipleAssignmentStmt(compiler, targets, &values);
         } else {
             exprStmt(compiler, bodyStart);
         }

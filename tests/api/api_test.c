@@ -1368,6 +1368,11 @@ static bool memoryLoader(NoxVM *vm, const char *name) {
     if (strcmp(name, "refuse") == 0) {
         return nox_error(vm, "Module 'refuse' is not allowed");
     }
+    if (strcmp(name, "stumble") == 0) {
+        nox_eval(vm, "loader", "error(\"No luck\");");
+        nox_push_string(vm, "return [];");
+        return true;
+    }
     return false;
 }
 
@@ -1412,6 +1417,17 @@ static void testImport(void) {
     // A loader can refuse with an error of its own.
     CHECK(nox_eval(vm, "t", "import refuse;") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Module 'refuse' is not allowed.") != NULL);
+    CHECK(nox_get_top(vm) == 0);
+
+    // An error of a script that the loader ran ends the import, as it ends a
+    // call of a function of the host.
+    output[0] = '\0';
+    errors[0] = '\0';
+    nox_register(vm, "apply", apply);
+    CHECK(nox_eval(vm, "t", "apply(fun(x) { import stumble; print(\"went on\"); }, 1);") == NOX_RUNTIME_ERROR);
+    CHECK(strcmp(output, "") == 0);
+    CHECK(strstr(errors, "No luck") != NULL);
+    CHECK(strstr(errors, "Cannot find module") == NULL);
     CHECK(nox_get_top(vm) == 0);
     nox_free(vm);
 

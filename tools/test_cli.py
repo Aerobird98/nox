@@ -54,6 +54,10 @@ def main():
         ("eval without code", ["-e"], 64, "", "needs the code"),
         ("eval syntax error", ["-e", "print(1 +"], 65, "", "Expect expression"),
         ("eval runtime error", ["-e", 'error("no");'], 70, "", "no"),
+        # Refused in time: the C stack may be no more than 1 MB (Windows).
+        ("blocks nested too deep", ["-e", "{" * 300 + "}" * 300], 65, "", "Too much nesting"),
+        ("functions nested too deep", ["-e", "var f = " + "fun () { return " * 300 + "1" + "; }" * 300 + ";"], 65, "", "Too much nesting"),
+        ("defers nested too deep", ["-e", "{" + "defer {" * 300 + "}" * 301], 65, "", "Too much nesting"),
         ("unknown option", ["--frobnicate"], 64, "", "unknown option '--frobnicate'"),
         ("script without arguments", [script], 0, "[]", ""),
         ("script with arguments", [script, "7", "--eval", "x y"], 7, '["7", "--eval", "x y"]', ""),
