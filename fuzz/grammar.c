@@ -405,6 +405,11 @@ static void appendToken(const char *text) {
     if (strcmp(text, ";") == 0 || strcmp(text, "{") == 0 || strcmp(text, "}") == 0) appendText("\n");
 }
 
+static bool endsWith(const char *end) {
+    size_t length = strlen(end);
+    return out.length >= length && strcmp(out.text + out.length - length, end) == 0;
+}
+
 // Some of these are defined by the prelude, the rest are new.
 static const char *const names[] = {"a", "b", "f", "l", "m", "o", "C", "x", "y", "z", "item"};
 
@@ -481,6 +486,11 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         return;
     }
     if (strcmp(name, "EOF") == 0) {
+        return;
+    }
+    if (strcmp(name, "STRING") == 0 && !lexical && (endsWith(" is") || endsWith(" not"))) {
+        // As the grammar says in words: here only a TYPE is a string.
+        appendToken("C");
         return;
     }
     if (strcmp(name, "STRING") == 0) {

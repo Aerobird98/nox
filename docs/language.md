@@ -435,7 +435,7 @@ If the initializer is omitted, the variable’s _value_ defaults to `nil`.
 var nilVar;
 ```
 
-We can reference already defined variables through their identifier:
+The name of a variable gives its value:
 
 ```nox
 someVar;
@@ -1018,7 +1018,7 @@ The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function w
 
 Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.
 
-`type` gives `"class"` for a class and `"object"` for an object. Plain maps are not affected by any of this: they keep taking any key, give `nil` for a missing one, and work with `->` as before.
+`type` gives `"class"` for a class and `"object"` for an object. Plain maps are not affected by any of this: they keep taking any key, give `nil` for a missing one, and `->` calls the function under a key.
 
 ### Errors
 

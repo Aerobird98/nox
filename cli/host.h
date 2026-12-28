@@ -1,7 +1,7 @@
-/* What the nox command gives scripts: the files of their modules and the
-   libraries. Shared by running them (main.c), the language server (lsp.c)
-   and the debug adapter (dap.c), so a script is checked and debugged with
-   what it runs with. */
+/* What the parts of the nox command share. First what it gives scripts, the
+   files of their modules and the libraries: the language server (lsp.c) and
+   the debug adapter (dap.c) check and debug a script with what it runs with.
+   Then memory that is always there, for lists and texts. */
 
 #ifndef nox_cli_host_h
 #define nox_cli_host_h
@@ -14,8 +14,13 @@
 #define NOX_PATH_MAX 4352  // A folder (4096) and a module name (256).
 
 // Reads a whole file into a string to free, or returns NULL if it cannot be
-// opened. Running out of memory or a failed read ends the program.
+// opened. Running out of memory or a failed read ends the program; for
+// readFile, a file that cannot be opened does too.
 char *tryReadFile(const char *path);
+char *readFile(const char *path);
+bool fileExists(const char *path);
+// Writes a whole file; false, and said on standard error, if it could not.
+bool writeFile(const char *path, const char *text, size_t length);
 
 // Whether standard input has something to read, waiting at most
 // [milliseconds] for it (bytes, not lines: it may still block a while).
@@ -64,5 +69,34 @@ int runSource(NoxVM *vm, const char *name, const char *source);
 
 // Puts the arguments that follow the script into os.args.
 void setArguments(NoxVM *vm, int count, const char *arguments[]);
+
+/* Memory, which the command cannot go on without: running out ends it. */
+
+// As realloc, but never NULL.
+void *reallocate(void *block, size_t size);
+
+// A list that grows, as the library's own (src/common.h): one that is all
+// zeros is empty. ADD gives the address of a new last item, all zeros.
+#define LIST(Type)    \
+    struct {          \
+        int count;    \
+        int capacity; \
+        Type *values; \
+    }
+#define ADD(Type, list)                                                                             \
+    ((list).values = (Type *)growList((list).values, &(list).capacity, (list).count, sizeof(Type)), \
+     &(list).values[(list).count++])
+void *growList(void *values, int *capacity, int count, size_t size);
+
+// Texts to free: the first [length] bytes of [text]; what printf would
+// write; and that added to *[text] (NULL: none yet).
+char *copyText(const char *text, size_t length);
+char *formatText(const char *format, ...);
+void appendText(char **text, const char *format, ...);
+
+// Whether [c] can stand in a name, and how many such bytes [text] starts
+// with.
+bool isNameChar(char c);
+int nameLength(const char *text);
 
 #endif

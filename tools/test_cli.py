@@ -88,6 +88,7 @@ def main():
         ("format, long, stops at what it cannot read", ["--format", broken], 65, "", "broken.nox: line 2: Unterminated string."),
         ("format without script", ["-f"], 64, "", "needs the script"),
         ("script named with a dash", ["--", dashed], 0, "dashed", ""),
+        ("two dashes without script", ["--"], 64, "", "-- needs the script"),
         ("missing script", [os.path.join(folder, "none.nox")], 74, "", "Could not open"),
     ]
 
@@ -117,6 +118,9 @@ def main():
             told, listed = set(re.findall(option, run.stdout)), set(re.findall(option, rows))
             if not told or told != listed:
                 problems.append("help and docs/cli.md differ on %s" % ", ".join(sorted(told ^ listed)))
+            wide = [line for line in run.stdout.split("\n")[1:] if len(line) > 80]
+            if wide:
+                problems.append("wider than a terminal: %r" % wide)
         if name == "profile runs the script":
             # The time of each line, for an editor: the file's lines that ran.
             profile = json.load(open(os.path.join(folder, "nox-profile.json"), encoding="utf-8"))

@@ -1,6 +1,5 @@
 /* nox fmt: Nox source written the one way. */
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -11,15 +10,14 @@
 #define FORMAT_INDENT 2      // Spaces per level.
 #define FORMAT_COMMENT_GAP 2 // Spaces between code and the comment after it.
 
-// A line of the result. Its code and its comment are in Format.text.
+// A line of the result.
 typedef struct {
     int indent;          // Levels.
     int base;            // Levels without those of a statement going on.
-    size_t code;         // Where its code starts in the text,
-    size_t codeLength;   // and how long it is.
-    size_t comment;      // The comment at its end, if commentLength > 0.
-    size_t commentLength;
-    bool blank;          // An empty line.
+    int code;            // Where its code starts in Format.code,
+    int codeLength;      // and how long it is.
+    const char *comment; // The comment at its end, in the source; NULL: none.
+    int commentLength;
     bool multiline;      // Its code goes over more lines (a long string): never lined up.
     bool follows;        // Only a comment, going on with the one at the end of the line before.
 } FormatLine;
@@ -33,12 +31,9 @@ typedef struct {
 typedef struct {
     VM *vm;
     const char *source;
-    char *text;
-    size_t length, capacity;
-    FormatLine *lines;
-    int count, lineCapacity;
-    FormatOpen *open;
-    int depth, openCapacity;
+    TextBuffer code;  // The code of the lines.
+    LIST(FormatLine) lines;
+    LIST(FormatOpen) open;
     bool started;    // A line with something on it is being written.
     Piece last;      // The code piece before, wherever it was;
     Piece beforeLast;  // and the one before that.
@@ -47,33 +42,6 @@ typedef struct {
     int commentColumn;  // Where the comment at the end of the line before was in the source; -1: none.
     const char *newline;  // How the source ends its lines: "\r\n" if the first break between code does (Windows), else "\n"; NULL until one is seen.
 } Format;
-
-static void *formatGrow(Format *format, void *items, int *capacity, size_t size) {
-    *capacity = *capacity < 16 ? 16 : *capacity * 2;
-    return noxRawReallocate(format->vm, items, size * (size_t)*capacity);
-}
-
-static void formatPut(Format *format, const char *chars, size_t length) {
-    if (format->text == NULL || format->length + length + 1 > format->capacity) {
-        format->capacity = (format->length + length + 1) * 2;
-        format->text = (char *)noxRawReallocate(format->vm, format->text, format->capacity);
-        if (format->text == NULL) {
-            format->length = format->capacity = 0;  // Out of memory: the token check fails.
-            return;
-        }
-    }
-    memcpy(format->text + format->length, chars, length);
-    format->length += length;
-    format->text[format->length] = '\0';
-}
-
-static bool isOpener(TokenType type) {
-    return type == TOKEN_LEFT_PAREN || type == TOKEN_LEFT_BRACKET || type == TOKEN_LEFT_BRACE;
-}
-
-static bool isCloser(TokenType type) {
-    return type == TOKEN_RIGHT_PAREN || type == TOKEN_RIGHT_BRACKET || type == TOKEN_RIGHT_BRACE;
-}
 
 // Whether a value can end with it: a minus after it subtracts, and a
 // paren or bracket right after it calls or indexes.
@@ -96,36 +64,45 @@ static bool endsValue(TokenType type) {
 
 /* The lines. */
 
-static bool formatAligns(const FormatLine *line);
+// How many characters wide [length] bytes of UTF-8 are.
+static int formatWidth(const char *chars, int length) {
+    int width = 0;
+    for (int i = 0; i < length; i++) {
+        width += ((unsigned char)chars[i] & 0xC0) != 0x80;
+    }
+    return width;
+}
 
 // The column [at] is in, in characters, in [source].
 static int formatColumn(const char *source, const char *at) {
-    int column = 0;
-    for (const char *c = at; c > source && c[-1] != '\n'; c--) {
-        column += ((unsigned char)c[-1] & 0xC0) != 0x80;
+    const char *start = at;
+    while (start > source && start[-1] != '\n') {
+        start--;
     }
-    return column;
+    return formatWidth(start, (int)(at - start));
+}
+
+// Whether the comment at the end of [line] is lined up with those of the
+// lines around it.
+static bool formatAligns(const FormatLine *line) {
+    return line->comment != NULL && (line->codeLength > 0 || line->follows) && !line->multiline;
 }
 
 static FormatLine *formatCurrent(Format *format) {
-    return &format->lines[format->count - 1];
+    return &format->lines.values[format->lines.count - 1];
 }
 
 static FormatLine *formatAddLine(Format *format) {
-    if (format->count == format->lineCapacity) {
-        format->lines = (FormatLine *)formatGrow(format, format->lines, &format->lineCapacity, sizeof(FormatLine));
-    }
-    FormatLine *line = &format->lines[format->count++];
-    memset(line, 0, sizeof(*line));
-    line->code = format->length;
+    FormatLine *line = ADD(format->vm, FormatLine, format->lines);
+    line->code = format->code.length;
     return line;
 }
 
 // Starts a line at [indent] ([base] without a statement going on), after
 // an empty one if [blank] (never first).
 static void formatStartLine(Format *format, bool blank, int indent, int base) {
-    if (blank && format->count > 0) {
-        formatAddLine(format)->blank = true;
+    if (blank && format->lines.count > 0) {
+        formatAddLine(format);
     }
     FormatLine *line = formatAddLine(format);
     line->indent = indent;
@@ -135,27 +112,28 @@ static void formatStartLine(Format *format, bool blank, int indent, int base) {
 }
 
 // Adds to the code of the current line, after a space if [space].
-static void formatAddCode(Format *format, const char *chars, size_t length, bool space) {
+static void formatAddCode(Format *format, const char *chars, int length, bool space) {
     FormatLine *line = formatCurrent(format);
     if (space && line->codeLength > 0) {
-        formatPut(format, " ", 1);
-        line->codeLength++;
+        noxTextPut(&format->code, " ");
     }
-    formatPut(format, chars, length);
-    line->codeLength += length;
-    if (memchr(chars, '\n', length) != NULL) {
+    noxTextAppend(&format->code, chars, length);
+    line->codeLength = format->code.length - line->code;
+    if (memchr(chars, '\n', (size_t)length) != NULL) {
         line->multiline = true;
     }
+}
+
+// The innermost bracket open, or NULL.
+static const FormatOpen *formatTop(const Format *format) {
+    return format->open.count > 0 ? &format->open.values[format->open.count - 1] : NULL;
 }
 
 // The indent of a new line that starts with a piece of [type], without
 // what a statement going on adds.
 static int formatBase(const Format *format, TokenType type) {
-    const FormatOpen *top = format->depth > 0 ? &format->open[format->depth - 1] : NULL;
-    if (top == NULL) {
-        return 0;
-    }
-    return isCloser(type) ? top->indent : top->indent + 1;
+    const FormatOpen *top = formatTop(format);
+    return top == NULL ? 0 : noxCloses(type) ? top->indent : top->indent + 1;
 }
 
 // What a statement going on over more lines adds to the indent of the
@@ -163,12 +141,12 @@ static int formatBase(const Format *format, TokenType type) {
 // block it may open (a brace on a line of its own opens one). Inside
 // parens and brackets the brackets tell.
 static int formatGoesOn(const Format *format, TokenType type) {
-    const FormatOpen *top = format->depth > 0 ? &format->open[format->depth - 1] : NULL;
+    const FormatOpen *top = formatTop(format);
     bool statements = top == NULL || top->type == TOKEN_LEFT_BRACE;
     TokenType last = format->last.type;
     bool ended = format->last.start == NULL || last == TOKEN_SEMICOLON || last == TOKEN_LEFT_BRACE ||
                  last == TOKEN_RIGHT_BRACE;
-    return statements && !ended && !isCloser(type) && type != TOKEN_LEFT_BRACE ? 2 : 0;
+    return statements && !ended && !noxCloses(type) && type != TOKEN_LEFT_BRACE ? 2 : 0;
 }
 
 // Whether one space goes between the code before and [piece] on a line;
@@ -263,10 +241,11 @@ static bool formatIsUnary(const Format *format, const Piece *piece) {
 // [blank]).
 static void formatPiece(Format *format, const Piece *piece, bool newLine, bool blank, bool spaced) {
     bool glued = false;
+    int length = (int)(piece->end - piece->start);
     if (newLine || !format->started) {
         int base = formatBase(format, piece->type);
         formatStartLine(format, blank, base + formatGoesOn(format, piece->type), base);
-        formatAddCode(format, piece->start, (size_t)(piece->end - piece->start), false);
+        formatAddCode(format, piece->start, length, false);
     } else {
         // Glued to the code before, it must not read as other tokens; nor
         // the piece before that, when those two are glued too.
@@ -274,19 +253,17 @@ static void formatPiece(Format *format, const Piece *piece, bool newLine, bool b
         const Piece *three[] = {&format->beforeLast, &format->last, piece};
         bool space = formatSpace(format, piece, spaced) || formatJoins(pair, 2) ||
                      (format->lastGlued && formatJoins(three, 3));
-        formatAddCode(format, piece->start, (size_t)(piece->end - piece->start), space);
+        formatAddCode(format, piece->start, length, space);
         glued = !space;
     }
-    if (isOpener(piece->type)) {
-        if (format->depth == format->openCapacity) {
-            format->open = (FormatOpen *)formatGrow(format, format->open, &format->openCapacity, sizeof(FormatOpen));
-        }
+    if (noxOpens(piece->type)) {
         // A block a statement opens is as deep as the statement's start.
         const FormatLine *line = formatCurrent(format);
-        int indent = piece->type == TOKEN_LEFT_BRACE ? line->base : line->indent;
-        format->open[format->depth++] = (FormatOpen){piece->type, indent};
-    } else if (isCloser(piece->type) && format->depth > 0) {
-        format->depth--;
+        FormatOpen *open = ADD(format->vm, FormatOpen, format->open);
+        open->type = piece->type;
+        open->indent = piece->type == TOKEN_LEFT_BRACE ? line->base : line->indent;
+    } else if (noxCloses(piece->type) && format->open.count > 0) {
+        format->open.count--;
     }
     format->lastUnary = formatIsUnary(format, piece);
     format->lastGlued = glued;
@@ -316,53 +293,32 @@ static int formatGap(Format *format, const char *from, const char *to, bool *spa
             continue;
         }
         const char *start = c;
-        if (c[1] == '/') {
-            while (c < to && *c != '\n') {
-                c++;
-            }
-        } else {
-            // A block comment; they nest.
-            int nesting = 0;
-            do {
-                if (c[0] == '/' && c[1] == '*') {
-                    nesting++;
-                    c += 2;
-                } else if (c[0] == '*' && c[1] == '/') {
-                    nesting--;
-                    c += 2;
-                } else {
-                    c++;
-                }
-            } while (nesting > 0 && c < to);
-        }
+        Lexer comment;
+        noxInitLexer(&comment, start);
+        noxSkipComment(&comment);
+        c = comment.current;
         const char *end = c;
-        while (end > start && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n')) {
+        while (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r') {
             end--;
         }
-        size_t length = (size_t)(end - start);
+        int length = (int)(end - start);
         int column = formatColumn(format->source, start);
-        FormatLine *line = format->count > 0 ? formatCurrent(format) : NULL;
-        if (breaks == 0 && format->started && start[1] == '/') {
-            // A comment at the end of a line of code.
-            line->comment = format->length;
+        bool ends = breaks == 0 && format->started;  // A line of code.
+        // It goes on with the comment at the end of the line before, below it.
+        bool follows = breaks == 1 && column == format->commentColumn && formatAligns(formatCurrent(format));
+        if (start[1] == '/' && (ends || follows)) {
+            FormatLine *line = ends ? formatCurrent(format) : formatAddLine(format);
+            line->comment = start;
             line->commentLength = length;
-            formatPut(format, start, length);
+            line->follows = follows;
             format->commentColumn = column;
-        } else if (breaks == 1 && start[1] == '/' && column == format->commentColumn && formatAligns(line)) {
-            // It goes on with that comment: lined up with it.
-            line = formatAddLine(format);
-            line->follows = true;
-            line->comment = format->length;
-            line->commentLength = length;
-            formatPut(format, start, length);
-        } else if (breaks == 0 && format->started) {
+        } else if (ends) {
             formatAddCode(format, start, length, true);
             format->last.type = TOKEN_ERROR;  // Code after it gets a space.
             format->lastUnary = false;
         } else {
             // A comment on a line of its own, as deep as a statement there.
-            const FormatOpen *top = format->depth > 0 ? &format->open[format->depth - 1] : NULL;
-            int indent = top != NULL ? top->indent + 1 : 0;
+            int indent = formatBase(format, TOKEN_EOF);
             formatStartLine(format, breaks > 1, indent, indent);
             formatAddCode(format, start, length, false);
         }
@@ -374,74 +330,33 @@ static int formatGap(Format *format, const char *from, const char *to, bool *spa
 
 /* Writing the result. */
 
-// How many characters wide [length] bytes of UTF-8 are.
-static size_t formatWidth(const char *chars, size_t length) {
-    size_t width = 0;
-    for (size_t i = 0; i < length; i++) {
-        width += ((unsigned char)chars[i] & 0xC0) != 0x80;
-    }
-    return width;
-}
-
-static size_t formatCodeWidth(const Format *format, const FormatLine *line) {
-    return (size_t)line->indent * FORMAT_INDENT + formatWidth(format->text + line->code, line->codeLength);
-}
-
-// Whether the comment at the end of [line] is lined up with those of the
-// lines around it.
-static bool formatAligns(const FormatLine *line) {
-    return line != NULL && !line->blank && line->commentLength > 0 && (line->codeLength > 0 || line->follows) &&
-           !line->multiline;
-}
-
-static void formatSpaces(Format *out, size_t count) {
-    static const char spaces[] = "                                ";
-    while (count > 0) {
-        size_t some = count < sizeof(spaces) - 1 ? count : sizeof(spaces) - 1;
-        formatPut(out, spaces, some);
-        count -= some;
-    }
+// How wide the code of [line] is with its indent.
+static int formatCodeWidth(const Format *format, const FormatLine *line) {
+    return line->codeLength == 0 ? 0 : line->indent * FORMAT_INDENT + formatWidth(format->code.chars + line->code, line->codeLength);
 }
 
 // The lines as text, into [out].
-static void formatWrite(const Format *format, Format *out) {
-    int first = 0, last = format->count - 1;
-    while (first <= last && format->lines[first].blank) {
-        first++;
-    }
-    while (last >= first && format->lines[last].blank) {
-        last--;
-    }
-    size_t column = 0;  // Where the comments of the lines lined up start.
-    for (int i = first; i <= last; i++) {
-        const FormatLine *line = &format->lines[i];
-        if (line->blank) {
-            if (!format->lines[i - 1].blank) {
-                formatPut(out, format->newline, strlen(format->newline));
-            }
-            continue;
-        }
-        if (formatAligns(line) && (i == first || !formatAligns(&format->lines[i - 1]))) {
+static void formatWrite(const Format *format, TextBuffer *out) {
+    int column = 0;  // Where the comments of the lines lined up start.
+    for (int i = 0; i < format->lines.count; i++) {
+        const FormatLine *line = &format->lines.values[i];
+        if (formatAligns(line) && (i == 0 || !formatAligns(line - 1))) {
             column = 0;
-            for (int j = i; j <= last && formatAligns(&format->lines[j]); j++) {
-                if (format->lines[j].follows) {
-                    continue;
-                }
-                size_t width = formatCodeWidth(format, &format->lines[j]);
+            for (int j = i; j < format->lines.count && formatAligns(&format->lines.values[j]); j++) {
+                int width = formatCodeWidth(format, &format->lines.values[j]);
                 column = width > column ? width : column;
             }
             column += FORMAT_COMMENT_GAP;
         }
         if (line->codeLength > 0) {
-            formatSpaces(out, (size_t)line->indent * FORMAT_INDENT);
-            formatPut(out, format->text + line->code, line->codeLength);
+            noxTextFormat(out, "%*s", line->indent * FORMAT_INDENT, "");
+            noxTextAppend(out, format->code.chars + line->code, line->codeLength);
         }
-        if (line->commentLength > 0) {
-            size_t width = line->follows ? 0 : formatCodeWidth(format, line);
-            formatSpaces(out, formatAligns(line) ? column - width : FORMAT_COMMENT_GAP);
-            formatPut(out, format->text + line->comment, line->commentLength);
+        if (line->comment != NULL) {
+            noxTextFormat(out, "%*s", formatAligns(line) ? column - formatCodeWidth(format, line) : FORMAT_COMMENT_GAP, "");
+            noxTextAppend(out, line->comment, line->commentLength);
         }
-        formatPut(out, format->newline, strlen(format->newline));
+        noxTextPut(out, format->newline);
     }
 }
 
@@ -466,19 +381,17 @@ static bool formatSameTokens(const char *a, const char *b) {
 }
 
 static void formatFree(Format *format) {
-    noxRawReallocate(format->vm, format->text, 0);
-    noxRawReallocate(format->vm, format->lines, 0);
-    noxRawReallocate(format->vm, format->open, 0);
+    noxTextDrop(&format->code);
+    FREE_LIST(format->vm, FormatLine, format->lines);
+    FREE_LIST(format->vm, FormatOpen, format->open);
 }
 
-static void formatFail(NoxVM *vm, int line, const char *format, ...) {
+// Pushes why there is no result.
+static bool formatFail(NoxVM *vm, int line, const char *why) {
     char message[256];
-    int length = snprintf(message, sizeof(message), "line %d: ", line);
-    va_list args;
-    va_start(args, format);
-    vsnprintf(message + length, sizeof(message) - (size_t)length, format, args);
-    va_end(args);
+    snprintf(message, sizeof(message), "line %d: %s", line, why);
     nox_push_string(vm, message);
+    return false;
 }
 
 // The formatter works on the lexer's tokens, not on a syntax tree, so it
@@ -504,7 +417,9 @@ bool nox_format(NoxVM *vm, const char *source) {
     memset(&format, 0, sizeof(format));
     format.vm = vm;
     format.source = source;
+    format.code = noxTextStart(vm);
     format.commentColumn = -1;
+    format.newline = NULL;
     Lexer lexer;
     noxInitLexer(&lexer, source);
     const char *end = source;
@@ -513,8 +428,7 @@ bool nox_format(NoxVM *vm, const char *source) {
         Token error;
         if (!noxLexPiece(&lexer, &piece, &error)) {
             formatFree(&format);
-            formatFail(vm, error.line, "%.*s", error.length, error.chars);
-            return false;
+            return formatFail(vm, error.line, error.chars);
         }
         bool spaced;
         int breaks = formatGap(&format, end, piece.start, &spaced);
@@ -528,18 +442,16 @@ bool nox_format(NoxVM *vm, const char *source) {
     if (format.newline == NULL) {
         format.newline = "\n";
     }
-    Format out;
-    memset(&out, 0, sizeof(out));
-    out.vm = vm;
+    TextBuffer out = noxTextStart(vm);
     formatWrite(&format, &out);
+    bool room = !format.code.failed && noxTextPush(&out);
     formatFree(&format);
-    const char *result = out.text != NULL ? out.text : "";
-    if (!formatSameTokens(source, result)) {
-        formatFree(&out);
-        formatFail(vm, 1, "the formatter would have changed the code (a bug in it)");
-        return false;
+    if (!room) {
+        return formatFail(vm, 1, "Out of memory");
     }
-    nox_push_lstring(vm, result, out.length);
-    formatFree(&out);
+    if (!formatSameTokens(source, nox_to_string(vm, -1, NULL))) {
+        nox_pop(vm, 1);
+        return formatFail(vm, 1, "the formatter would have changed the code (a bug in it)");
+    }
     return true;
 }

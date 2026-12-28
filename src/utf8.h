@@ -3,6 +3,11 @@
 
 #include <stdint.h>
 
+// What a hexadecimal digit is worth; -1 for any other character.
+static inline int noxHexDigit(char c) {
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
 // Writes the character [code] as UTF-8 into [bytes] (room for 4) and
 // returns how many bytes it takes.
 static inline int noxEncodeUtf8(uint32_t code, char *bytes) {

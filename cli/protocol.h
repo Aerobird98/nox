@@ -34,10 +34,12 @@ char *encodeTop(const Channel *channel);
 // Writes one message: [body] after its header.
 void sendText(const char *body);
 
-// Fields of the map at [index]: a string copied (NULL if none) and a
-// number (-1 if none). The setters set a field of the map on top.
+// Fields of the map at [index]: a string copied (NULL if none), a number
+// (-1 if none) and a boolean ([otherwise] if none). The setters set a field
+// of the map on top.
 char *stringField(NoxVM *vm, int index, const char *key);
 int numberField(NoxVM *vm, int index, const char *key);
+bool boolField(NoxVM *vm, int index, const char *key, bool otherwise);
 // The items of the list field [key] of the map at [index] as text, copied
 // (a NULL-ended array, NULL if none), and how many there are in [count];
 // freeStrings lets them go.
@@ -45,10 +47,9 @@ char **stringsField(NoxVM *vm, int index, const char *key, int *count);
 void freeStrings(char **strings, int count);
 void setString(NoxVM *vm, const char *key, const char *value);
 void setNumber(NoxVM *vm, const char *key, double value);
-
-// Memory, which a server cannot go on without: running out ends it.
-void *grow(void *items, int *capacity, int count, size_t size);
-char *copyText(const char *text, size_t length);
+void setBool(NoxVM *vm, const char *key, bool value);
+// Pushes item [i] of the list on top.
+void pushItem(NoxVM *vm, int i);
 
 // Whether two paths name the same file: slashes either way, and on Windows
 // in any case.

@@ -41,6 +41,7 @@ NAME           -> IDENTIFIER | KEYWORD ;
 
 STRING         -> "\"" ( <any char except "\""> | "%(" expression ( ":" FORMAT )? ")" )* "\"" ;
 FORMAT         -> "-"? DIGIT* ( "." DIGIT+ )? ;
+TYPE           -> "\"" ( "nil" | "bool" | "number" | "string" | "list" | "map" | "range" | "function" | "fiber" | "error" | "userdata" | "class" | "object" | "module" ) "\"" ;
 NUMBER         -> DIGITS ( "." DIGITS )? ( ( "e" | "E" ) ( "+" | "-" )? DIGITS )?
                 | "0" ( "x" | "X" ) HEX ( "_"? HEX )*
                 | "0" ( "b" | "B" ) BIT ( "_"? BIT )* ;
@@ -79,7 +80,7 @@ Bitwise_and    -> shift ( "&" shift )* ;
 Bitwise_xor    -> Bitwise_and ( "^" Bitwise_and )* ;
 Bitwise_or     -> Bitwise_xor ( "|" Bitwise_xor )* ;
 comparison     -> Bitwise_or ( ( ( ">" | ">=" | "<" | "<=" ) Bitwise_or )+
-               | ( "is" "not"? | "not"? "in" ) Bitwise_or )? ;
+               | "is" "not"? ( TYPE | Bitwise_or ) | "not"? "in" Bitwise_or )? ;
 equality       -> comparison ( ( "!=" | "==" ) comparison )? ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
@@ -88,6 +89,8 @@ expression     -> "yield" Logical_or? | Logical_or ;
 ```
 
 The _value_ a for expression collects never starts with an `if` that has no `else`: what filters stands before the brace. And no comparison follows the _value_ of a `not` or `!`: `not (a == b)` and `(not a) == b` say which of the two is meant.
+
+A _string_ right after `is` is always a TYPE, with nothing joined to it.
 
 A _list_ or _map_ written out is no operand of `==` and `!=`, does not stand on the left of `in`, and is not what a `match` compares its subject with: a new one equals no other.
 

@@ -20,7 +20,7 @@ ln -s "$PWD/editors/vscode" ~/.vscode/extensions/nox-language
 On Windows the folder is `%USERPROFILE%\.vscode\extensions`.
 
 The extension starts the language server of the nox command, `nox --lsp`.
-A file is checked with its program: the `main.nox` of its folder when there is one.
+A file is checked with its program: the nearest `main.nox`, in its folder or in one above it.
 
 ### Errors as you type
 

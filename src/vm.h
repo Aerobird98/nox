@@ -138,8 +138,7 @@ struct NoxVM {
     // resolves once; the map has each name with its slot (a number).
     ObjMap *globals;
     ValueArray globalValues;
-    GlobalInfo *globalInfo;  // One for each of globalValues.
-    int globalInfoCapacity;
+    LIST(GlobalInfo) globalInfo;  // One for each of globalValues.
     char indexMessage[80];  // The last "index out of bounds" message.
     int compilations;  // How many compilations have started.
     StringSet strings;
@@ -232,9 +231,7 @@ struct NoxVM {
     uint64_t randomState;  // For math.random.
 
     // By tag; see UserdataType.
-    UserdataType *userdataTypes;
-    int userdataTypeCount;
-    int userdataTypeCapacity;
+    LIST(UserdataType) userdataTypes;
 
     // Given back to the allocator when it runs out of memory, so that the
     // script can be stopped in an orderly way (see memory.c).
@@ -250,9 +247,9 @@ struct NoxVM {
     // The error of the host's last failed call, for nox_get_error.
     Value lastError;
     // nox_set_report: whether uncaught errors are written down, and the
-    // last one (raw memory, owned by the VM).
+    // last one.
     bool reporting;
-    char *report;
+    ObjString *report;
 
     // What the host asks of running scripts, looked at when [poll] counts
     // down to zero (see pollSignals in vm.c).

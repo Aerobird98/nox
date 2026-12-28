@@ -34,15 +34,10 @@ bool noxLibMapRoom(NoxVM *vm, ObjMap *map) {
 }
 
 int noxLibPushText(TextBuffer *text) {
-    ObjString *string = noxTextEnd(text);
     if (text->tooLong) {
         return nox_error_kind(text->vm, "overflow", "Resulting string too large");
     }
-    if (!room(text->vm, string != NULL)) {
-        return 0;
-    }
-    noxPush(text->vm, OBJ_VAL(string));
-    return 1;
+    return room(text->vm, noxTextPush(text)) ? 1 : 0;
 }
 
 ObjString *noxLibCheckString(NoxVM *vm, int arg) {

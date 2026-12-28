@@ -11,60 +11,46 @@
 #include "memory.h"
 #include "vm.h"
 
-// What a bracket still open is: the body of a declaration, a class's body,
-// or anything else.
+// A bracket still open, or, before any, the script.
 typedef struct {
     TokenType type;
-    int symbol;  // The declaration whose body it is, or -1.
-    bool members;  // A class's body: its declarations are told.
+    int symbol;     // The declaration in whose body it is, or -1.
+    bool declares;  // The script or the body of a class: its declarations are told.
 } OutlineOpen;
 
 typedef struct {
     VM *vm;
     const char *source;
-    NoxSymbol *symbols;
-    int count, capacity;
-    OutlineOpen *open;
-    int depth, openCapacity;
+    LIST(NoxSymbol) symbols;
+    LIST(OutlineOpen) open;
 } Outline;
-
-static void *outlineGrow(Outline *outline, void *items, int *capacity, size_t size) {
-    *capacity = *capacity < 16 ? 16 : *capacity * 2;
-    return noxRawReallocate(outline->vm, items, size * (size_t)*capacity);
-}
 
 static int outlineOffset(const Outline *outline, const Piece *piece) {
     return (int)(piece->start - outline->source);
 }
 
+static void outlineEnter(Outline *outline, TokenType type, int symbol, bool declares) {
+    OutlineOpen *open = ADD(outline->vm, OutlineOpen, outline->open);
+    open->type = type;
+    open->symbol = symbol;
+    open->declares = declares;
+}
+
+// The innermost bracket open.
+static const OutlineOpen *outlineTop(const Outline *outline) {
+    return &outline->open.values[outline->open.count - 1];
+}
+
+// Adds a declaration; returns its index.
 static int outlineAdd(Outline *outline, NoxSymbolKind kind, const Piece *keyword, const Piece *name) {
-    if (outline->count == outline->capacity) {
-        outline->symbols = (NoxSymbol *)outlineGrow(outline, outline->symbols, &outline->capacity, sizeof(NoxSymbol));
-        if (outline->symbols == NULL) {
-            outline->count = outline->capacity = 0;
-            return -1;
-        }
-    }
-    const OutlineOpen *top = outline->depth > 0 ? &outline->open[outline->depth - 1] : NULL;
-    NoxSymbol *symbol = &outline->symbols[outline->count];
+    NoxSymbol *symbol = ADD(outline->vm, NoxSymbol, outline->symbols);
     symbol->kind = kind;
     symbol->offset = outlineOffset(outline, name);
     symbol->length = (int)(name->end - name->start);
     symbol->start = outlineOffset(outline, keyword);
     symbol->end = symbol->offset + symbol->length;  // Until its end is found.
-    symbol->parent = top != NULL ? top->symbol : -1;
-    return outline->count++;
-}
-
-static void outlinePush(Outline *outline, TokenType type, int symbol, bool members) {
-    if (outline->depth == outline->openCapacity) {
-        outline->open = (OutlineOpen *)outlineGrow(outline, outline->open, &outline->openCapacity, sizeof(OutlineOpen));
-        if (outline->open == NULL) {
-            outline->depth = outline->openCapacity = 0;
-            return;
-        }
-    }
-    outline->open[outline->depth++] = (OutlineOpen){type, symbol, members};
+    symbol->parent = outlineTop(outline)->symbol;
+    return outline->symbols.count - 1;
 }
 
 // What a declaration being read waits for.
@@ -81,6 +67,7 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
     memset(&outline, 0, sizeof(outline));
     outline.vm = vm;
     outline.source = source;
+    outlineEnter(&outline, TOKEN_EOF, -1, true);
     Lexer lexer;
     noxInitLexer(&lexer, source);
 
@@ -99,9 +86,9 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
         if (piece.type == TOKEN_EOF) {
             break;
         }
-        const OutlineOpen *top = outline.depth > 0 ? &outline.open[outline.depth - 1] : NULL;
-        bool declarations = top == NULL || top->members;  // Where declarations are told.
-        bool members = top != NULL && top->members;
+        const OutlineOpen *top = outlineTop(&outline);
+        int depth = outline.open.count;
+        bool members = top->declares && depth > 1;  // A class's, not the script's.
 
         if (wait == WAIT_NAME) {
             wait = WAIT_NOTHING;
@@ -113,7 +100,7 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
                 wait = WAIT_BODY;
                 continue;
             }
-        } else if (wait == WAIT_NAMES && outline.depth == waitDepth) {
+        } else if (wait == WAIT_NAMES && depth == waitDepth) {
             if (piece.type == TOKEN_IDENTIFIER) {
                 NoxSymbolKind kind = members ? NOX_SYMBOL_FIELD : keyword.type == TOKEN_DEF ? NOX_SYMBOL_CONSTANT : NOX_SYMBOL_VARIABLE;
                 int index = outlineAdd(&outline, kind, &keyword, &piece);
@@ -128,9 +115,9 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
             }
         }
 
-        if (wait == WAIT_END && outline.depth == waitDepth && piece.type == TOKEN_SEMICOLON) {
-            for (int i = first; i >= 0 && i < outline.count; i++) {
-                outline.symbols[i].end = outlineOffset(&outline, &piece) + 1;
+        if (wait == WAIT_END && depth == waitDepth && piece.type == TOKEN_SEMICOLON) {
+            for (int i = first; i >= 0 && i < outline.symbols.count; i++) {
+                outline.symbols.values[i].end = outlineOffset(&outline, &piece) + 1;
             }
             wait = WAIT_NOTHING;
             continue;
@@ -140,9 +127,8 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
             case TOKEN_LEFT_BRACE:
             case TOKEN_LEFT_PAREN:
             case TOKEN_LEFT_BRACKET: {
-                bool body = wait == WAIT_BODY && piece.type == TOKEN_LEFT_BRACE && outline.depth == waitDepth;
-                bool classBody = body && keyword.type == TOKEN_CLASS;
-                outlinePush(&outline, piece.type, body ? first : top != NULL ? top->symbol : -1, classBody);
+                bool body = wait == WAIT_BODY && piece.type == TOKEN_LEFT_BRACE && depth == waitDepth;
+                outlineEnter(&outline, piece.type, body ? first : top->symbol, body && keyword.type == TOKEN_CLASS);
                 if (body) {
                     wait = WAIT_NOTHING;
                 }
@@ -151,35 +137,33 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
             case TOKEN_RIGHT_BRACE:
             case TOKEN_RIGHT_PAREN:
             case TOKEN_RIGHT_BRACKET: {
-                if (outline.depth > 0) {
-                    OutlineOpen *closed = &outline.open[--outline.depth];
-                    bool ends = closed->type == TOKEN_LEFT_BRACE && closed->symbol >= 0 &&
-                                (outline.depth == 0 || outline.open[outline.depth - 1].symbol != closed->symbol);
-                    if (ends) {
-                        outline.symbols[closed->symbol].end = outlineOffset(&outline, &piece) + 1;
+                if (depth > 1) {
+                    outline.open.count--;
+                    if (top->type == TOKEN_LEFT_BRACE && top[-1].symbol != top->symbol) {
+                        outline.symbols.values[top->symbol].end = outlineOffset(&outline, &piece) + 1;
                     }
                 }
                 break;
             }
             case TOKEN_SEMICOLON:
-                if (wait == WAIT_BODY && outline.depth == waitDepth) {
+                if (wait == WAIT_BODY && depth == waitDepth) {
                     wait = WAIT_NOTHING;  // A declaration without a body.
                 }
                 break;
             case TOKEN_FUN:
             case TOKEN_CLASS:
-                if (declarations && wait == WAIT_NOTHING) {
+                if (top->declares && wait == WAIT_NOTHING) {
                     keyword = piece;
                     wait = WAIT_NAME;
-                    waitDepth = outline.depth;
+                    waitDepth = depth;
                 }
                 break;
             case TOKEN_VAR:
             case TOKEN_DEF:
-                if (declarations && wait == WAIT_NOTHING) {
+                if (top->declares && wait == WAIT_NOTHING) {
                     keyword = piece;
                     wait = WAIT_NAMES;
-                    waitDepth = outline.depth;
+                    waitDepth = depth;
                     first = -1;
                 }
                 break;
@@ -188,56 +172,38 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
         }
     }
 
-    for (int i = 0; i < outline.count; i++) {
-        fn(vm, &outline.symbols[i], i, data);
+    for (int i = 0; i < outline.symbols.count; i++) {
+        fn(vm, &outline.symbols.values[i], i, data);
     }
-    noxRawReallocate(vm, outline.symbols, 0);
-    noxRawReallocate(vm, outline.open, 0);
+    FREE_LIST(vm, NoxSymbol, outline.symbols);
+    FREE_LIST(vm, OutlineOpen, outline.open);
     return ok;
 }
 
 bool nox_brackets(NoxVM *vm, const char *source, NoxBracketFn fn, void *data) {
     Lexer lexer;
     noxInitLexer(&lexer, source);
-    int *open = NULL;  // The bytes of the brackets still open.
-    int depth = 0;
-    int capacity = 0;
-    bool ok = true;
-    for (;;) {
-        Piece piece;
-        Token error;
-        if (!noxLexPiece(&lexer, &piece, &error)) {
-            ok = false;
-            break;
-        }
-        int offset = (int)(piece.start - source);
-        if (piece.type == TOKEN_EOF) {
-            break;
-        } else if (piece.type == TOKEN_LEFT_BRACE || piece.type == TOKEN_LEFT_BRACKET || piece.type == TOKEN_LEFT_PAREN) {
-            if (depth == capacity) {
-                int grown = capacity < 16 ? 16 : capacity * 2;
-                int *more = (int *)noxRawReallocate(vm, open, sizeof(int) * (size_t)grown);
-                if (more == NULL) {
-                    ok = false;
-                    break;
-                }
-                open = more;
-                capacity = grown;
+    LIST(Piece) open = {0, 0, NULL};  // The brackets still open.
+    bool ok;
+    Piece piece;
+    Token error;
+    while ((ok = noxLexPiece(&lexer, &piece, &error)) && piece.type != TOKEN_EOF) {
+        if (noxOpens(piece.type)) {
+            *ADD(vm, Piece, open) = piece;
+        } else if (noxCloses(piece.type)) {
+            // It closes the nearest open one of its kind (the token before
+            // it); those opened after that were never closed (the script has
+            // a mistake).
+            int at = open.count - 1;
+            while (at >= 0 && open.values[at].type != piece.type - 1) {
+                at--;
             }
-            open[depth++] = offset;
-        } else if ((piece.type == TOKEN_RIGHT_BRACE || piece.type == TOKEN_RIGHT_BRACKET || piece.type == TOKEN_RIGHT_PAREN) &&
-                   depth > 0) {
-            // A closing bracket closes the nearest open one of its kind; those
-            // opened after it were never closed (the script has a mistake).
-            char opening = source[offset] == '}' ? '{' : source[offset] == ']' ? '[' : '(';
-            int at = depth - 1;
-            while (at >= 0 && source[open[at]] != opening) at--;
             if (at >= 0) {
-                depth = at;
-                fn(vm, open[depth], offset, data);
+                open.count = at;
+                fn(vm, (int)(open.values[at].start - source), (int)(piece.start - source), data);
             }
         }
     }
-    noxRawReallocate(vm, open, 0);
+    FREE_LIST(vm, Piece, open);
     return ok;
 }

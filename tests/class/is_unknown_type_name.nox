@@ -5,3 +5,9 @@ enemy is "object";
 enemy is "lisst";      // Expect syntax error: 'lisst' is not the name of a type near '"lisst"'.
 enemy is not "Enemy";  // Expect syntax error: 'Enemy' is not the name of a type near '"Enemy"'.
 enemy is "";           // Expect syntax error: '' is not the name of a type near '""'.
+
+// Nor is it one put together, or part of another expression.
+enemy is "li" .. "st";     // Expect syntax error: 'li' is not the name of a type near '"li"'.
+enemy is "list" .. "s";    // Expect syntax error: Expect only the name of a type after 'is' near '..'.
+enemy is "string"->len();  // Expect syntax error: Expect only the name of a type after 'is' near '->'.
+(enemy is "string") == true;

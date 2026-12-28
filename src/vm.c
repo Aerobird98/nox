@@ -225,9 +225,7 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
 
     int index = vm->globalValues.count;
     noxPush(vm, OBJ_VAL(name));  // Growing the arrays may collect.
-    ROOM_FOR_ONE(vm, GlobalInfo, vm->globalInfo, index, vm->globalInfoCapacity);
-    memset(&vm->globalInfo[index], 0, sizeof(GlobalInfo));
-    vm->globalInfo[index].name = name;
+    ADD(vm, GlobalInfo, vm->globalInfo)->name = name;
     noxWriteValueArray(vm, &vm->globalValues, UNDEFINED_VAL);
     noxMapSet(vm, vm->globals, OBJ_VAL(name), NUMBER_VAL(index));
     noxPop(vm);
@@ -1026,7 +1024,6 @@ void noxFreeVM(VM *vm) {
     vm->gcStopped = true;
     noxFreeProfile(vm);
     noxFreeDebugger(vm);
-    noxFreeReport(vm);
 #ifdef NOX_GC_TRACE
     noxTraceReport(vm);
 #endif
@@ -1038,8 +1035,8 @@ void noxFreeVM(VM *vm) {
 
     noxFreeExecState(vm, &vm->exec);
 
-    noxFreeValueArray(vm, &vm->globalValues);
-    FREE_ARRAY(vm, GlobalInfo, vm->globalInfo, vm->globalInfoCapacity);
+    FREE_LIST(vm, Value, vm->globalValues);
+    FREE_LIST(vm, GlobalInfo, vm->globalInfo);
     noxFreeStringSet(vm, &vm->strings);
 
     Obj *objects = vm->objects;
@@ -1050,7 +1047,7 @@ void noxFreeVM(VM *vm) {
     }
 
     noxRawReallocate(vm, vm->grayStack, 0);
-    FREE_ARRAY(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCapacity);
+    FREE_LIST(vm, UserdataType, vm->userdataTypes);
     noxFreePools(vm);
     noxReleaseReserve(vm);
 }
@@ -1083,16 +1080,6 @@ static inline uint32_t shiftBits(uint32_t bits, Number count) {
         return 0;
     }
     return count >= 0 ? bits << (int)count : bits >> (int)-count;
-}
-
-// Floored modulo: the result takes the sign of the divisor, and is never
-// -0, so that `-6 % 3` prints 0.
-static inline Number modulo(Number a, Number b) {
-    Number rest = fmod(a, b);
-    if (rest != 0 && (rest < 0) != (b < 0)) {
-        return rest + b;
-    }
-    return rest == 0 ? 0.0 : rest;
 }
 
 // The entry of [key] in a map small enough to have no index, found by
@@ -1536,7 +1523,7 @@ dispatch:
                 BINARY(NUMBER_VAL(a / b), OPERATOR(OPERATOR_DIVIDE, 2, NULL, false), noxNumberOperandsError);
             }
             CASE(OP_MODULO) {
-                BINARY(NUMBER_VAL(modulo(a, b)), NOBODY, noxNumberOperandsError);
+                BINARY(NUMBER_VAL(noxModulo(a, b)), NOBODY, noxNumberOperandsError);
             }
             CASE(OP_INT_DIVIDE) {
                 // Floored, so that a == (a \ b) * b + a % b.
@@ -2479,7 +2466,7 @@ outOfMemory:
 
 undefinedVariable:
     // The slot of the global is what the instruction ends with.
-    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", vm->globalInfo[(ip[-2] << 8) | ip[-1]].name->chars);
+    SYNC_IP(), noxRuntimeError(vm, "name", "Undefined variable '%s'", vm->globalInfo.values[(ip[-2] << 8) | ip[-1]].name->chars);
 
 handleError:
     // A native that called nox_yield "fails" to get here from wherever it
@@ -2758,8 +2745,8 @@ bool nox_get_frame(NoxVM *vm, int level, NoxFrame *out) {
 static LocalInfo *localAt(CallFrame *frame, int index) {
     Chunk *chunk = &frame->closure->function->chunk;
     int offset = frameOffset(frame);
-    for (int i = 0; i < chunk->localCount; i++) {
-        LocalInfo *local = &chunk->locals[i];
+    for (int i = 0; i < chunk->locals.count; i++) {
+        LocalInfo *local = &chunk->locals.values[i];
         if (local->start <= offset && offset < local->end && index-- == 0) {
             return local;
         }

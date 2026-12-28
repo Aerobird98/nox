@@ -147,15 +147,13 @@ static char listed[8192];
 // Compile [source] and list the function called [name] in it ("" for the
 // top level) into [listed]. A syntax error lists as "error".
 static const char *list(const char *source, const char *name, bool operands) {
-    static char raw[8192];
     NoxVM *vm = openVM();
 
     snprintf(listed, sizeof(listed), "error");
     if (nox_load(vm, "unit", source) == NOX_OK) {
         ObjFunction *function = findFunction(AS_CLOSURE(vm->exec.stackTop[-1])->function, name);
         if (function != NULL) {
-            noxListChunk(vm, &function->chunk, raw, sizeof(raw));
-            tidyListing(raw, operands, listed, sizeof(listed));
+            tidyListing(noxListChunk(vm, &function->chunk)->chars, operands, listed, sizeof(listed));
         } else {
             snprintf(listed, sizeof(listed), "no function '%s'", name);
         }
@@ -952,6 +950,7 @@ static void testLexer(void) {
     TOKENS("a // b\nc", "IDENTIFIER(a) IDENTIFIER(c)");
     TOKENS("a /* b */ c", "IDENTIFIER(a) IDENTIFIER(c)");
     TOKENS("a /* b /* c */ d */ e", "IDENTIFIER(a) IDENTIFIER(e)");
+    TOKENS("a /* b /* c */ *//* d /* e */ */ f", "IDENTIFIER(a) IDENTIFIER(f)");
     TOKENS("a /* b", "IDENTIFIER(a) ERROR(Unterminated block comment.)");
     TOKENS("a /* b /* c */", "IDENTIFIER(a) ERROR(Unterminated block comment.)");
     TOKENS("a / b", "IDENTIFIER(a) SLASH IDENTIFIER(b)");
@@ -1113,9 +1112,7 @@ static void testValues(void) {
 
     // An array of values grows as it is written and gives its memory back.
     size_t before = vm->bytesAllocated;
-    ValueArray array;
-    noxInitValueArray(&array);
-    CHECK(array.count == 0 && array.capacity == 0 && array.values == NULL);
+    ValueArray array = {0, 0, NULL};
     for (int i = 0; i < 1000; i++) {
         noxWriteValueArray(vm, &array, NUMBER_VAL(i));
     }
@@ -1123,8 +1120,7 @@ static void testValues(void) {
     CHECK(AS_NUMBER(array.values[0]) == 0 && AS_NUMBER(array.values[999]) == 999);
     CHECK(vm->bytesAllocated >= before + 1000 * sizeof(Value));
     CHECK(noxValueArrayRoom(vm, &array, 1));
-    noxFreeValueArray(vm, &array);
-    CHECK(array.count == 0 && array.capacity == 0 && array.values == NULL);
+    FREE_LIST(vm, Value, array);
     CHECK(vm->bytesAllocated == before);
 
     nox_free(vm);
@@ -1262,7 +1258,7 @@ static void testStringSet(void) {
     bool sound = true;
     for (int i = 0; i < 1000; i++) {
         noxStringSetAdd(vm, &set, keys[i]);
-        sound = set.count == i + 1 && setHas(&set, keys[i / 2]) && set.count <= set.capacity * TABLE_MAX_LOAD && sound;
+        sound = set.count == i + 1 && setHas(&set, keys[i / 2]) && set.count <= set.capacity * HASH_MAX_LOAD && sound;
     }
     CHECK(sound);
     CHECK(set.tombstones == 0 && setSound(&set));
@@ -1982,7 +1978,7 @@ static void testRuns(void) {
     int slot = noxGlobalSlot(vm, str(vm, "counter"));
     CHECK(noxGlobalSlot(vm, str(vm, "counter")) == slot);
     CHECK(slot >= 0 && slot < vm->globalValues.count && IS_CLOSURE(vm->globalValues.values[slot]));
-    CHECK(vm->globalInfo[slot].name == str(vm, "counter"));
+    CHECK(vm->globalInfo.values[slot].name == str(vm, "counter"));
     CHECK(noxGlobalSlot(vm, str(vm, "not declared yet")) != slot);
     CHECK(atRest(vm));
 
@@ -2026,11 +2022,8 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     bool sound = true;
     functionsChecked++;
 
-    // The listing takes some 60 characters an instruction at most.
-    size_t size = (size_t)count * 96 + 256;
-    char *listing = (char *)malloc(size);
+    const char *listing = noxListChunk(vm, chunk)->chars;
     bool *starts = (bool *)calloc((size_t)count + 1, sizeof(bool));
-    noxListChunk(vm, chunk, listing, size);
 
     SOUND(count > 0);
     // The runs of lines: pairs, in order, the first at the start of the code
@@ -2040,7 +2033,6 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
         SOUND(chunk->lines.values[i] > chunk->lines.values[i - 2] && chunk->lines.values[i] < count);
         SOUND(chunk->lines.values[i + 1] != chunk->lines.values[i - 1]);
     }
-    SOUND(strlen(listing) < size - 1);
     SOUND(strstr(listing, "Unknown opcode") == NULL);
     SOUND(function->arity >= 0 && function->maxSlots > function->arity);
 
@@ -2077,7 +2069,6 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     }
 
     free(starts);
-    free(listing);
 
     // Every path through the code finds its values on the stack and stays
     // within maxSlots.

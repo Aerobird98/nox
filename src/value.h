@@ -121,19 +121,13 @@ static inline double noxCheckNumber(Value value, const char *file, int line) {
 }
 #endif
 
-typedef struct sValueArray {
-    int count;
-    int capacity;
-    Value *values;
-} ValueArray;
+typedef LIST(Value) ValueArray;
 
-void noxInitValueArray(ValueArray *array);
 void noxWriteValueArray(VM *vm, ValueArray *array, Value value);
 /* Whether [extra] more values can be written: false when the array would
    have to grow and there is no memory for that. Code that can raise an error
    asks before it writes; may start a collection. */
 bool noxValueArrayRoom(VM *vm, ValueArray *array, int extra);
-void noxFreeValueArray(VM *vm, ValueArray *array);
 
 // Different objects that are still equal: long strings with the same
 // content (short strings are interned, see object.h).

@@ -79,23 +79,24 @@ static void stringSetResize(VM *vm, StringSet *set, int capacity) {
     set->tombstones = 0;
 }
 
+// The capacity of a set that gives back what a burst of temporary strings
+// made it grow to: half, while the strings fill less than an eighth of what a
+// set of that size may hold.
+static int shrunkCapacity(const StringSet *set) {
+    int capacity = set->capacity;
+    while (capacity > LIST_MIN_CAPACITY && set->count + 1 <= capacity * HASH_MAX_LOAD / 8) {
+        capacity /= 2;
+    }
+    return capacity;
+}
+
 void noxStringSetAdd(VM *vm, StringSet *set, ObjString *string) {
     // Tombstones fill the set like strings do. When it is full of them (the
     // collector removes many strings at once), rehashing clears them; the
-    // set grows only if the live strings need the room, and shrinks when
-    // they fill less than an eighth of what a set their size may.
-    if (set->count + set->tombstones + 1 > set->capacity * TABLE_MAX_LOAD) {
-        int capacity = set->capacity;
-        if (set->count + 1 > capacity * TABLE_MAX_LOAD / 2) {
-            capacity = GROW_CAPACITY(capacity);
-        } else {
-            // Mostly tombstones: give back what a burst of temporary
-            // strings made the set grow to.
-            while (capacity > ARRAY_MAX_CAPACITY && set->count + 1 <= capacity * TABLE_MAX_LOAD / 8) {
-                capacity /= 2;
-            }
-        }
-        stringSetResize(vm, set, capacity);
+    // set grows only if the live strings need the room.
+    if (set->count + set->tombstones + 1 > set->capacity * HASH_MAX_LOAD) {
+        bool grows = set->count + 1 > set->capacity * HASH_MAX_LOAD / 2;
+        stringSetResize(vm, set, grows ? GROW_CAPACITY(set->capacity) : shrunkCapacity(set));
     }
 
     uint32_t mask = (uint32_t)set->capacity - 1;
@@ -140,12 +141,7 @@ void noxStringSetRemove(StringSet *set, ObjString *string) {
 }
 
 void noxStringSetShrink(VM *vm, StringSet *set) {
-    // The same measure as in noxStringSetAdd: under an eighth of what a
-    // set this size may hold.
-    int capacity = set->capacity;
-    while (capacity > ARRAY_MAX_CAPACITY && set->count + 1 <= capacity * TABLE_MAX_LOAD / 8) {
-        capacity /= 2;
-    }
+    int capacity = shrunkCapacity(set);
     // Only while an entry is empty: stringSetResize then gives up quietly
     // if it gets no memory. A set full of marks is rehashed by the next
     // string anyway.

@@ -68,11 +68,8 @@ void noxCheckField(VM *vm, const Token *name);
 
 // A class is declared with [name]: gives the number the check knows it by.
 int noxCheckClass(VM *vm, const Token *name);
-// What it inherits from, by [name]: a class of the module [module], or with
-// NOX_CHECK_SAME_SCRIPT the class [variable] is. NOX_CHECK_UNKNOWN when
-// [name], before the dot, is no module. One that is no class is reported.
-#define NOX_CHECK_SAME_SCRIPT (-1)
-#define NOX_CHECK_UNKNOWN     (-2)
+// What it inherits from, by [name]: a class of the module [module], or (-1)
+// the one [variable] is. What is no class is reported.
 void noxCheckParent(VM *vm, int klass, const Token *name, int module, CheckVariable variable);
 // Its function [name] with [arity] parameters, the last [defaults] of which
 // a call may leave out, or for [arity]:

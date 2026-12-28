@@ -207,9 +207,13 @@ static Token string(Lexer *lexer) {
     return makeToken(lexer, TOKEN_STRING);
 }
 
-// Goes past a comment in slashes and stars, which may hold others. False if
-// it does not end.
-static bool skipBlockComment(Lexer *lexer) {
+bool noxSkipComment(Lexer *lexer) {
+    if (peekNext(lexer) == '/') {
+        while (peek(lexer) != '\n' && !isAtEnd(lexer)) {
+            nextChar(lexer);
+        }
+        return true;
+    }
     int open = 0;
     do {
         if (isAtEnd(lexer)) {
@@ -239,12 +243,8 @@ Token noxLexToken(Lexer *lexer) {
         if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
             lexer->line += c == '\n';
             nextChar(lexer);
-        } else if (c == '/' && peekNext(lexer) == '/') {
-            while (peek(lexer) != '\n' && !isAtEnd(lexer)) {
-                nextChar(lexer);
-            }
-        } else if (c == '/' && peekNext(lexer) == '*') {
-            if (!skipBlockComment(lexer)) {
+        } else if (c == '/' && (peekNext(lexer) == '/' || peekNext(lexer) == '*')) {
+            if (!noxSkipComment(lexer)) {
                 return errorToken(lexer, "Unterminated block comment.");
             }
         } else {

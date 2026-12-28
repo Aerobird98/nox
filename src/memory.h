@@ -9,20 +9,19 @@ void *noxReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize);
 #define ALLOCATE(vm, type)                             (type *)noxReallocate(vm, NULL, 0, sizeof(type))
 #define FREE(vm, type, pointer)                        noxReallocate(vm, pointer, sizeof(type), 0)
 #define ALLOCATE_ARRAY(vm, type, count)                (type *)noxReallocate(vm, NULL, 0, sizeof(type) * (count))
-#define GROW_CAPACITY(capacity)                        ((capacity) < ARRAY_MAX_CAPACITY ? ARRAY_MAX_CAPACITY : (capacity) * (ARRAY_GROW_FACTOR))
+#define GROW_CAPACITY(capacity)                        ((capacity) < LIST_MIN_CAPACITY ? LIST_MIN_CAPACITY : (capacity) * (LIST_GROW_FACTOR))
 #define GROW_ARRAY(vm, type, pointer, oldCount, count) (type *)noxReallocate(vm, pointer, sizeof(type) * (oldCount), sizeof(type) * (count))
 #define FREE_ARRAY(vm, type, pointer, oldCount)        noxReallocate(vm, pointer, sizeof(type) * (oldCount), 0)
 
-/* Room for one more item in an array of [count] items, before it is put
-   there. */
-#define ROOM_FOR_ONE(vm, type, items, count, capacity)                 \
-    do {                                                               \
-        if ((count) == (capacity)) {                                   \
-            int grown = GROW_CAPACITY(capacity);                       \
-            (items) = GROW_ARRAY(vm, type, items, capacity, grown);    \
-            (capacity) = grown;                                        \
-        }                                                              \
-    } while (0)
+/* The address of a new last item of a LIST, all zeros. (The next one may
+   move it.) */
+#define ADD(vm, Type, list)                                                                     \
+    ((list).values = (list).count < (list).capacity                                             \
+                         ? (list).values                                                        \
+                         : (Type *)noxGrowList(vm, (list).values, &(list).capacity, sizeof(Type)), \
+     (Type *)memset(&(list).values[(list).count++], 0, sizeof(Type)))
+#define FREE_LIST(vm, Type, list) FREE_ARRAY(vm, Type, (list).values, (list).capacity)
+void *noxGrowList(VM *vm, void *values, int *capacity, size_t size);
 
 /* Allocate through the configured allocator without counting the bytes or
    starting a collection. */

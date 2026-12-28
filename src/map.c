@@ -8,8 +8,6 @@
 #include "vm.h"
 #include "object.h"
 
-#define MAP_MAX_LOAD 0.75
-
 // Maps of up to this many entries have no index: a linear search of a few
 // entries beats hashing, and small maps (records, options) are common.
 #define MAP_SMALL 8
@@ -234,10 +232,10 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
     }
 
     // Every used entry, deleted or not, holds an index slot until a rebuild.
-    if (map->index != NULL && map->entryCount + 1 > map->indexCapacity * MAP_MAX_LOAD) {
+    if (map->index != NULL && map->entryCount + 1 > map->indexCapacity * HASH_MAX_LOAD) {
         // Grow only when live entries need the room; otherwise rebuilding at
         // the same size just drops the deleted entries.
-        int capacity = map->live + 1 > map->indexCapacity * MAP_MAX_LOAD / 2 ? GROW_CAPACITY(map->indexCapacity) : map->indexCapacity;
+        int capacity = map->live + 1 > map->indexCapacity * HASH_MAX_LOAD / 2 ? GROW_CAPACITY(map->indexCapacity) : map->indexCapacity;
         rebuild(vm, map, capacity);
     }
 

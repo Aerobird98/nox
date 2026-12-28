@@ -349,6 +349,7 @@ TextBuffer noxTextStart(VM *vm);
 bool noxTextRoom(TextBuffer *text, uint64_t count);
 static inline void noxTextAppend(TextBuffer *text, const char *chars, int length) {
     if ((size_t)text->length + (size_t)length < (size_t)text->capacity || noxTextRoom(text, (uint64_t)length)) {
+        NOX_ASSERT(text->chars != NULL);
         memcpy(text->chars + text->length, chars, (size_t)length);
         text->length += length;
     }
@@ -356,12 +357,19 @@ static inline void noxTextAppend(TextBuffer *text, const char *chars, int length
 static inline void noxTextPut(TextBuffer *text, const char *chars) {
     noxTextAppend(text, chars, (int)strlen(chars));
 }
+// Appends as printf writes.
+void noxTextFormat(TextBuffer *text, const char *format, ...);
 // Appends the string form of a value, as print shows it.
 void noxTextAppendValue(TextBuffer *text, Value value);
+// Appends these bytes in quotes, with the escapes of a string literal of
+// Nox, or of JSON.
+void noxTextQuote(TextBuffer *text, const char *chars, int length, bool json);
 // Gives the memory back; the text has failed.
 void noxTextDrop(TextBuffer *text);
 // The text as a string, or NULL if it failed.
 ObjString *noxTextEnd(TextBuffer *text);
+// The text pushed as a string; false, and nothing pushed, if it failed.
+bool noxTextPush(TextBuffer *text);
 
 // The string form of a value. NULL when it is too long for a string or for
 // the memory there is.

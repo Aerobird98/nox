@@ -15,14 +15,14 @@ UserdataType *noxFindUserdataType(VM *vm, const char *tag) {
         return NULL;
     }
     // Usually the very same string literal names the type everywhere.
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        if (vm->userdataTypes[i].tag == tag) {
-            return &vm->userdataTypes[i];
+    for (int i = 0; i < vm->userdataTypes.count; i++) {
+        if (vm->userdataTypes.values[i].tag == tag) {
+            return &vm->userdataTypes.values[i];
         }
     }
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        if (strcmp(vm->userdataTypes[i].tag, tag) == 0) {
-            return &vm->userdataTypes[i];
+    for (int i = 0; i < vm->userdataTypes.count; i++) {
+        if (strcmp(vm->userdataTypes.values[i].tag, tag) == 0) {
+            return &vm->userdataTypes.values[i];
         }
     }
     return NULL;
@@ -36,16 +36,10 @@ ObjMap *noxUserdataFields(VM *vm, const char *tag) {
 // The same, adding an empty entry for a new type.
 static UserdataType *userdataType(VM *vm, const char *tag) {
     UserdataType *type = noxFindUserdataType(vm, tag);
-    if (type != NULL) {
-        return type;
+    if (type == NULL) {
+        type = ADD(vm, UserdataType, vm->userdataTypes);
+        type->tag = tag;
     }
-
-    ROOM_FOR_ONE(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCount, vm->userdataTypeCapacity);
-    type = &vm->userdataTypes[vm->userdataTypeCount++];
-    type->tag = tag;
-    type->fields = NULL;
-    type->get = NULL;
-    type->set = NULL;
     return type;
 }
 

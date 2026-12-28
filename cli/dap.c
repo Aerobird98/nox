@@ -18,17 +18,13 @@
 #include "nox.h"
 #include "protocol.h"
 
-#define QUEUE_SIZE 128
-#define CONSOLE_SIZE 16  // Console lines that wait for runConsole.
-#define LINE_SIZE  600  // "break", a module name, a line and its options.
-#define VALUES     100000  // variablesReference from here on: a list or map shown; below: a frame.
-#define MAX_SHOWN  200     // Bytes of a value shown.
-#define MAX_ITEMS  1000    // Items of a list or map shown.
+#define VALUES    100000  // variablesReference from here on: a list or map shown; below: a frame.
+#define MAX_ITEMS 1000    // Items of a list or map shown.
 
 typedef struct {
     char *path;
     int line;
-    char options[280];  // The debugger's: after, every, if and log (see `break`).
+    char *options;  // The debugger's: after, every, if and log (see `break`).
 } Breakpoint;
 
 typedef struct {
@@ -40,36 +36,34 @@ typedef struct {
     char **arguments;
     int argumentCount;
     bool stopOnEntry;
-    bool configured;  // The editor has said configurationDone: the script runs once launched.
-    char *test;       // The test of the program to debug ("test"), or NULL.
-    char **libraries; // Folders of the application's modules written in Nox
-    int libraryCount; // ("libraries"), looked in after the program's.
-    char *console[CONSOLE_SIZE];  // Lines typed in the console while it ran,
-    int consoleCount;             // for runConsole.
+    char *test;        // The test of the program to debug ("test"), or NULL.
+    char **libraries;  // Folders of the application's modules written in Nox
+    int libraryCount;  // ("libraries"), looked in after the program's.
+    // It runs once it was launched and the editor has done its
+    // configuration, in whatever order.
+    bool launched;
+    bool configured;
 
-    Breakpoint *breakpoints;
-    int breakpointCount;
-    int breakpointCapacity;
+    LIST(char *) console;  // Lines typed in the console while it ran, for runConsole.
+    LIST(Breakpoint) breakpoints;
 
     const DapRunner *runner;  // What runs the script.
-    bool running;     // The script runs (or is stopped): it was launched and has not ended.
-    NoxVM *script;    // The VM it runs in, as the debugger last asked from it.
-    char name[256];   // The script's name in its VM.
-    bool stopped;     // The debugger waits for commands.
-    bool started;     // It has stopped once: the first stop is the entry.
-    const char *reason;  // Why it stops next: "step", else "breakpoint".
-    bool echo;        // What the debugger says goes to the editor's console.
-    bool errors;      // It stops at errors no try catches (the editor's filter "uncaught").
+    bool running;             // The script runs (or is stopped): it has not ended.
+    NoxVM *script;            // The VM it runs in, as the debugger last asked from it.
+    char name[256];           // The script's name in its VM.
+    bool stopped;             // The debugger waits for commands.
+    bool started;             // It has stopped once: the first stop is the entry.
+    const char *reason;       // Why it stops next, as the editor is told.
+    bool echo;                // What the debugger says goes to the editor's console.
+    bool errors;              // It stops at errors no try catches (the editor's filter "uncaught").
 
-    char queue[QUEUE_SIZE][LINE_SIZE];
-    int head;
-    int count;
+    LIST(char *) commands;  // For the debugger, in order,
+    int taken;              // so many of them handed to it.
 
-    bool muted;       // What is typed there is still to be read another way: no output.
-
-    bool done;        // The editor said to disconnect.
-    bool pausing;     // The editor asked to pause the running script.
-    bool refresh;     // The breakpoints changed while it ran.
+    bool muted;    // What is typed there is still to be read another way: no output.
+    bool done;     // The editor said to disconnect.
+    bool pausing;  // The editor asked to pause the running script.
+    bool refresh;  // The breakpoints changed while it ran.
     // Step Back: asked (the script runs on to its frame's end without its
     // breakpoints), then taken (runConsole went back; the program stops
     // where it arrives, and its breakpoints are set again there).
@@ -77,41 +71,42 @@ typedef struct {
     bool backing;
 
     // The lists and maps shown while it is stopped, to look into.
-    NoxHandle **values;
-    int valueCount;
-    int valueCapacity;
+    LIST(NoxHandle *) values;
 } Adapter;
 
 /* Messages */
 
+// The message being handled is at the bottom of the channel's stack: the
+// request, and its arguments (nil when there are none).
+enum { REQUEST = 1, ARGUMENTS };
+
 // Sends the message on top of the channel's stack, popped, numbered.
 static void sendTop(Adapter *adapter) {
-    NoxVM *vm = adapter->channel.vm;
-    setNumber(vm, "seq", ++adapter->seq);
+    setNumber(adapter->channel.vm, "seq", ++adapter->seq);
     char *body = encodeTop(&adapter->channel);
     sendText(body);
     free(body);
 }
 
-// Answers the request at [request] with the body on top of the stack
-// (popped; nil for none), or as failed with [error].
-static void respond(Adapter *adapter, int request, const char *error) {
+// Answers the request being handled with the body its handler left on the
+// stack (nothing for none), or says [why] it is refused.
+static void respond(Adapter *adapter, const char *why) {
     NoxVM *vm = adapter->channel.vm;
+    bool body = nox_get_top(vm) > ARGUMENTS;
     nox_new_map(vm);
     setString(vm, "type", "response");
-    nox_get_field(vm, request, "seq");
+    nox_get_field(vm, REQUEST, "seq");
     nox_set_field(vm, -2, "request_seq");
-    nox_get_field(vm, request, "command");
+    nox_get_field(vm, REQUEST, "command");
     nox_set_field(vm, -2, "command");
-    nox_push_bool(vm, error == NULL);
-    nox_set_field(vm, -2, "success");
-    if (error != NULL) {
-        setString(vm, "message", error);
+    setBool(vm, "success", why == NULL);
+    if (why != NULL) {
+        setString(vm, "message", why);
+    } else if (body) {
+        nox_push_value(vm, -2);
+        nox_set_field(vm, -2, "body");
     }
-    nox_push_value(vm, -2);
-    nox_set_field(vm, -2, "body");
     sendTop(adapter);
-    nox_pop(vm, 1);  // The body.
 }
 
 // Sends the event [name] with the body on top of the stack, popped.
@@ -137,22 +132,7 @@ static void sendOutput(Adapter *adapter, const char *category, const char *text)
     sendEvent(adapter, "output");
 }
 
-/* The queue of the debugger's commands
- *
- * The Event Queue pattern: the debugger asks for its next command
- * (readCommand). The requests that move the script, and the breakpoints
- * the editor sends, post command lines to `queue`, which the debugger is
- * handed one at a time. While the queue is empty and the script is
- * stopped, the adapter reads the editor's messages.
- */
-
-static void post(Adapter *adapter, const char *command) {
-    if (adapter->count == QUEUE_SIZE) {
-        return;  // More than the editor could ask at once.
-    }
-    char *line = adapter->queue[(adapter->head + adapter->count++) % QUEUE_SIZE];
-    snprintf(line, LINE_SIZE, "%s", command);
-}
+/* The files of modules */
 
 // The folders modules are found in: the program's (-1), then the
 // application's libraries, as its loader looks.
@@ -160,36 +140,31 @@ static const char *folderAt(const Adapter *adapter, int i) {
     return i < 0 ? moduleFolder() : adapter->libraries[i];
 }
 
-// The module [path] is in [folder], named by `import` with dots, into
-// [out]; false if it is not a .nox file there.
+// The name by which `import` finds the file [path] in [folder], with dots
+// for the folders in it, into [out]; false if it finds it by none.
 static bool moduleIn(const char *folder, const char *path, char *out, size_t size) {
-    char start[NOX_PATH_MAX];
-    size_t length = strlen(folder);
-    // A folder named without its last slash gets one.
-    const char *slash = length > 0 && strchr("/\\", folder[length - 1]) == NULL ? "/" : "";
-    length += strlen(slash);
-    size_t pathLength = strlen(path);
-    if (length >= sizeof(start) || pathLength < length + 5 || strcmp(path + pathLength - 4, ".nox") != 0) {
+    char file[NOX_PATH_MAX];
+    if (!modulePath(folder, "", file, sizeof(file))) {
         return false;
     }
-    snprintf(start, sizeof(start), "%s%s", folder, slash);
-    char head[NOX_PATH_MAX];
-    snprintf(head, sizeof(head), "%.*s", (int)length, path);
-    if (!samePath(head, start)) {
+    int extension = (int)strlen(".nox");
+    int start = (int)strlen(file) - extension;
+    int length = (int)strlen(path) - extension - start;
+    if (length <= 0) {
         return false;
     }
-    snprintf(out, size, "%.*s", (int)(pathLength - length - 4), path + length);
+    snprintf(out, size, "%.*s", length, path + start);
     for (char *c = out; *c != '\0'; c++) {
         if (*c == '/' || *c == '\\') {
             *c = '.';
         }
     }
-    return true;
+    return modulePath(folder, out, file, sizeof(file)) && samePath(file, path);
 }
 
 // The module a file is to the script: the script itself, or a module of
 // its folder or of a library's. False for another file.
-static bool moduleOfPath(Adapter *adapter, const char *path, char *out, size_t size) {
+static bool moduleOfPath(const Adapter *adapter, const char *path, char *out, size_t size) {
     if (adapter->program != NULL && samePath(path, adapter->program)) {
         snprintf(out, size, "%s", adapter->name);
         return true;
@@ -204,18 +179,51 @@ static bool moduleOfPath(Adapter *adapter, const char *path, char *out, size_t s
 
 // The file of [module], found as its loader finds it: the script, else the
 // first folder that has it.
-static bool fileOfModule(Adapter *adapter, const char *module, char *out, size_t size) {
+static bool fileOfModule(const Adapter *adapter, const char *module, char *out, size_t size) {
     if (strcmp(module, adapter->name) == 0) {
         snprintf(out, size, "%s", adapter->program);
         return true;
     }
     for (int i = -1; i < adapter->libraryCount; i++) {
-        if (modulePath(folderAt(adapter, i), module, out, size)) {
-            FILE *file = fopen(out, "rb");
-            if (file != NULL) {
-                fclose(file);
-                return true;
-            }
+        if (modulePath(folderAt(adapter, i), module, out, size) && fileExists(out)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The queue of the debugger's commands
+ *
+ * The Event Queue pattern: the debugger asks for its next command
+ * (readCommand). The requests that move the script, and the breakpoints
+ * the editor sends, post command lines, which the debugger is handed one
+ * at a time. While none waits and the script is stopped, the adapter reads
+ * the editor's messages.
+ */
+
+static void post(Adapter *adapter, const char *command) {
+    *ADD(char *, adapter->commands) = copyText(command, strlen(command));
+}
+
+// Hands the debugger the first command that waits.
+static void takeCommand(Adapter *adapter, char *line, size_t size) {
+    char *command = adapter->commands.values[adapter->taken++];
+    snprintf(line, size, "%s", command);
+    free(command);
+    if (adapter->taken == adapter->commands.count) {
+        adapter->taken = adapter->commands.count = 0;
+    }
+}
+
+// Whether the debugger's command [line], posted here or typed by a person,
+// lets the script go on: by its name or that name's first letter.
+static bool goesOn(const char *line) {
+    static const char *const names[] = {"continue", "next", "step", "out", "quit"};
+    line += strspn(line, " \t");
+    size_t length = strcspn(line, " \t\r\n");
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if ((length == 1 || length == strlen(names[i])) && strncmp(line, names[i], length) == 0) {
+            return true;
         }
     }
     return false;
@@ -224,112 +232,112 @@ static bool fileOfModule(Adapter *adapter, const char *module, char *out, size_t
 // Has the debugger's breakpoints made anew from the editor's.
 static void postBreakpoints(Adapter *adapter) {
     post(adapter, "delete");
-    for (int i = 0; i < adapter->breakpointCount; i++) {
+    for (int i = 0; i < adapter->breakpoints.count; i++) {
+        const Breakpoint *breakpoint = &adapter->breakpoints.values[i];
         char module[256];
-        if (moduleOfPath(adapter, adapter->breakpoints[i].path, module, sizeof(module))) {
-            char command[LINE_SIZE];
-            snprintf(command, sizeof(command), "break %.256s:%d%s", module, adapter->breakpoints[i].line,
-                     adapter->breakpoints[i].options);
+        if (moduleOfPath(adapter, breakpoint->path, module, sizeof(module))) {
+            char *command = formatText("break %s:%d%s", module, breakpoint->line, breakpoint->options);
             post(adapter, command);
+            free(command);
         }
     }
-}
-
-// The script goes on with [command]: continue, next, step or out.
-static void resume(Adapter *adapter, const char *command, const char *reason) {
-    post(adapter, command);
-    adapter->reason = reason;
 }
 
 static void serve(Adapter *adapter);
 
 // The lists and maps shown are let go once the script goes on.
 static void forgetValues(Adapter *adapter) {
-    for (int i = 0; i < adapter->valueCount; i++) {
-        nox_unref(adapter->script, adapter->values[i]);
+    for (int i = 0; i < adapter->values.count; i++) {
+        nox_unref(adapter->script, adapter->values.values[i]);
     }
-    adapter->valueCount = 0;
+    adapter->values.count = 0;
 }
 
-// The debugger's read function: the next command of the queue. With none,
+// The first stop of a VM, at its first line (an application may load the
+// scripts again in a new one): the breakpoints, then on, unless the editor
+// wants to stop at the entry of the first.
+static void enter(Adapter *adapter, NoxVM *vm) {
+    adapter->script = vm;
+    adapter->values.count = 0;  // Those of a VM before are gone with it.
+    // The main script's name is that of the module running there.
+    NoxFrame frame;
+    if (nox_get_frame(vm, 0, &frame) && frame.start == 0) {
+        snprintf(adapter->name, sizeof(adapter->name), "%s", frame.module);
+    }
+    postBreakpoints(adapter);
+    if (adapter->started || !adapter->stopOnEntry) {
+        post(adapter, "continue");
+    } else {
+        adapter->reason = "entry";
+    }
+    adapter->started = true;
+}
+
+// Tells the editor that the script is stopped: at an [error] no try
+// catches, or for another reason (NULL).
+static void tellStopped(Adapter *adapter, const char *error) {
+    NoxVM *vm = adapter->channel.vm;
+    nox_new_map(vm);
+    setString(vm, "reason", error != NULL ? "exception" : adapter->reason);
+    if (error != NULL) {
+        setString(vm, "text", error);
+        setString(vm, "description", error);
+    }
+    setNumber(vm, "threadId", 1);
+    sendEvent(adapter, "stopped");
+}
+
+// The debugger's read function: the next command that waits. With none,
 // the script is stopped: the editor is told, and its messages are read
 // until one posts a command.
 static bool readCommand(NoxVM *vm, char *line, size_t size, void *data) {
     Adapter *adapter = (Adapter *)data;
     adapter->echo = false;
     if (vm != adapter->script) {
-        // The first stop of a VM, at its first line (an application may
-        // load the scripts again in a new one): the breakpoints, then on,
-        // unless the editor wants to stop at the entry of the first. The
-        // main script's name is that of the module running there.
-        adapter->script = vm;
-        adapter->valueCount = 0;  // Those of a VM before are gone with it.
-        NoxFrame frame;
-        if (nox_get_frame(vm, 0, &frame) && frame.start == 0) {
-            snprintf(adapter->name, sizeof(adapter->name), "%s", frame.module);
-        }
-        postBreakpoints(adapter);
-        if (adapter->started || !adapter->stopOnEntry) {
-            resume(adapter, "continue", "breakpoint");
-        } else {
-            adapter->reason = "entry";
-        }
-        adapter->started = true;
+        enter(adapter, vm);
     }
-    // Stopped at an error no try catches: the editor shows it there, or the
-    // script goes on to fail when the editor does not want those stops.
-    const char *error = NULL;
     int top = nox_get_top(vm);
-    if (!adapter->stopped && adapter->count == 0 && nox_get_error(vm) == NOX_TYPE_ERROR) {
-        nox_get_field(vm, -1, "message");
-        error = nox_to_string(vm, -1, NULL);
-        if (!adapter->errors) {
+    if (!adapter->stopped && adapter->commands.count == 0 && !adapter->done) {
+        // At an error no try catches the editor shows it there, or the
+        // script goes on to fail when the editor does not want those stops.
+        const char *error = NULL;
+        if (nox_get_error(vm) == NOX_TYPE_ERROR) {
+            nox_get_field(vm, -1, "message");
+            error = nox_to_string(vm, -1, NULL);
+        }
+        if (error != NULL && !adapter->errors) {
             post(adapter, "continue");
-        }
-    }
-    if (adapter->backing && !adapter->stopped && adapter->count == 0) {
-        // Arrived where Step Back went: the breakpoints again.
-        adapter->backing = false;
-        adapter->refresh = false;
-        adapter->reason = "step";
-        postBreakpoints(adapter);
-    }
-    while (adapter->count == 0) {
-        if (!adapter->stopped) {
+        } else if (adapter->backing) {
+            // Arrived where Step Back went: the breakpoints again.
+            adapter->backing = false;
+            adapter->refresh = false;
+            adapter->reason = "step";
+            postBreakpoints(adapter);
+        } else {
             adapter->stopped = true;
-            NoxVM *channel = adapter->channel.vm;
-            nox_new_map(channel);
-            setString(channel, "reason", error != NULL ? "exception" : adapter->reason);
-            if (error != NULL) {
-                setString(channel, "text", error);
-                setString(channel, "description", error);
-            }
-            setNumber(channel, "threadId", 1);
-            sendEvent(adapter, "stopped");
-        }
-        serve(adapter);
-        if (adapter->done && adapter->count == 0) {
-            forgetValues(adapter);
-            nox_set_top(vm, top);
-            return false;
+            tellStopped(adapter, error);
         }
     }
-    const char *next = adapter->queue[adapter->head];
-    adapter->head = (adapter->head + 1) % QUEUE_SIZE;
-    adapter->count--;
-    if (strcmp(next, "continue") == 0 || strcmp(next, "next") == 0 || strcmp(next, "step") == 0 ||
-        strcmp(next, "out") == 0 || strcmp(next, "quit") == 0) {
+    while (adapter->commands.count == 0 && !adapter->done) {
+        serve(adapter);
+    }
+    nox_set_top(vm, top);  // The error, if it was looked at.
+    bool waits = adapter->commands.count > 0;
+    if (waits) {
+        takeCommand(adapter, line, size);
+    }
+    if (!waits || goesOn(line)) {
         adapter->stopped = false;
+        adapter->reason = waits && strchr("nso", line[strspn(line, " \t")]) != NULL ? "step" : "breakpoint";
         forgetValues(adapter);
     }
-    snprintf(line, size, "%s", next);
-    nox_set_top(vm, top);  // The error, if it was looked at.
-    return true;
+    return waits;
 }
 
 // The debugger asks it every thousand lines or so while the script runs
-// on. Only one thread reads, so the messages that have come are read here, and the script stops for a pause (it waits then), for new
-// breakpoints (it goes on with them) and for the end of the session.
+// on. Only one thread reads, so the messages that have come are read here,
+// and the script stops for a pause (it waits then), for new breakpoints
+// (it goes on with them) and for the end of the session.
 static bool pollEditor(NoxVM *vm, void *data) {
     (void)vm;
     Adapter *adapter = (Adapter *)data;
@@ -391,9 +399,9 @@ static int runOwnScript(const char *program, char **arguments, int count, const 
     (void)print, (void)data;
     char *source = tryReadFile(program);
     if (source == NULL) {
-        char text[NOX_PATH_MAX + 64];
-        snprintf(text, sizeof(text), "Could not open file '%s'.\n", program);
+        char *text = formatText("Could not open file '%s'.\n", program);
         sendOutput((Adapter *)printData, "stderr", text);
+        free(text);
         return 74;  // EX_IOERR, as the command.
     }
     NoxConfig config;
@@ -406,10 +414,8 @@ static int runOwnScript(const char *program, char **arguments, int count, const 
         free(source);
         return 70;
     }
-    running = (Adapter *)printData;
     openLibraries(vm);
     setArguments(vm, count, (const char **)arguments);
-    setModuleDirectory(program);
     char name[256];
     scriptName(program, name, sizeof(name));
     nox_debug_attach(vm, io);
@@ -424,30 +430,24 @@ static const DapRunner ownRunner = {runOwnScript, NULL, NULL, false, NULL};
 // Runs the launched script to its end under the debugger.
 static void runScript(Adapter *adapter) {
     NoxDebugIO io = {readCommand, writeSaid, adapter, pollEditor};
+    const DapRunner *runner = adapter->runner;
     adapter->running = true;
     running = adapter;
     int code;
     if (adapter->test != NULL) {
         // A test: the test runner runs the program and then the test, its
         // lines (ok or FAIL) in the console with what the scripts print.
-        size_t size = strlen(adapter->program) + strlen(adapter->test) + 2;
-        char *path = (char *)malloc(size);
-        if (path == NULL) {
-            code = 70;
-        } else {
-            snprintf(path, size, "%s:%s", adapter->program, adapter->test);
-            TestOutput output = {printScript, writeScript, &io, adapter};
-            const char *paths[] = {path};
-            code = runTests(adapter->runner->tests, &output, paths, 1);
-            free(path);
-        }
+        char *path = formatText("%s:%s", adapter->program, adapter->test);
+        TestOutput output = {printScript, writeScript, &io, adapter};
+        const char *paths[] = {path};
+        code = runTests(runner->tests, &output, paths, 1);
+        free(path);
     } else {
-        code = adapter->runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io, printScript,
-                                    adapter, adapter->runner->data);
+        code = runner->run(adapter->program, adapter->arguments, adapter->argumentCount, &io, printScript, adapter, runner->data);
     }
-    adapter->running = false;
+    adapter->running = adapter->stopped = false;
     adapter->script = NULL;  // Gone, with what it held.
-    adapter->valueCount = 0;
+    adapter->values.count = 0;
     NoxVM *vm = adapter->channel.vm;
     nox_new_map(vm);
     setNumber(vm, "exitCode", code);
@@ -477,27 +477,26 @@ bool runConsole(NoxVM *vm) {
     // A mistake typed in the console is said, not stopped at.
     bool errors = adapter->errors;
     adapter->errors = false;
-    for (int i = 0; i < adapter->consoleCount; i++) {
+    for (int i = 0; i < adapter->console.count; i++) {
         int top = nox_get_top(vm);
         bool echo;
-        if (loadTyped(vm, "console", adapter->console[i], &echo, &adapter->muted) && nox_call(vm, 0) == NOX_OK && echo) {
-            const char *shown = nox_stringify(vm, -1, NULL);
-            sendOutput(adapter, "console", shown != NULL ? shown : "");
+        if (loadTyped(vm, "console", adapter->console.values[i], &echo, &adapter->muted) && nox_call(vm, 0) == NOX_OK && echo) {
+            sendOutput(adapter, "console", nox_stringify(vm, -1, NULL));
             sendOutput(adapter, "console", "\n");
         }
         nox_set_top(vm, top);
-        free(adapter->console[i]);
+        free(adapter->console.values[i]);
     }
-    adapter->consoleCount = 0;
+    adapter->console.count = 0;
     adapter->errors = errors;
     return true;
 }
 
 /* Requests (Command pattern: `requests` names the function of each) */
 
-// [request] and [arguments] are stack indexes of the request and its
-// arguments (nil when there are none). A handler answers it.
-typedef void (*Handler)(Adapter *adapter, int request, int arguments);
+// A handler leaves the body of its answer on top of the channel's stack
+// (nothing for none) and returns NULL, or why it refuses.
+typedef const char *(*Handler)(Adapter *adapter);
 
 // What the adapter can do, as initialize answers.
 static const char *const ABILITIES =
@@ -510,136 +509,112 @@ static const char *const ABILITIES =
     "\"exceptionBreakpointFilters\":[{\"filter\":\"uncaught\",\"label\":\"Uncaught Errors\","
     "\"description\":\"Stop where an error that no try catches is raised\",\"default\":true}]}";
 
-static void initialize(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    NoxVM *vm = adapter->channel.vm;
+static const char *initialize(Adapter *adapter) {
     decodeMessage(&adapter->channel, ABILITIES);
-    nox_push_bool(vm, adapter->runner->back != NULL);
-    nox_set_field(vm, -2, "supportsStepBack");
-    respond(adapter, request, NULL);
-    nox_push_nil(vm);
-    sendEvent(adapter, "initialized");
+    setBool(adapter->channel.vm, "supportsStepBack", adapter->runner->back != NULL);
+    return NULL;
 }
 
-static void launch(Adapter *adapter, int request, int arguments) {
+static const char *launch(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
-    free(adapter->program);
-    adapter->program = nox_is_map(vm, arguments) ? stringField(vm, arguments, "program") : NULL;
-    if (adapter->program == NULL) {
-        nox_push_nil(vm);
-        respond(adapter, request, "Name the script to debug: \"program\" in launch.json.");
-        return;
+    if (adapter->program != NULL) {
+        return "Launched already";
     }
-    adapter->stopOnEntry = nox_get_field(vm, arguments, "stopOnEntry") == NOX_TYPE_BOOL && nox_to_bool(vm, -1);
-    nox_pop(vm, 1);
-    free(adapter->test);
-    adapter->test = stringField(vm, arguments, "test");
-    adapter->arguments = stringsField(vm, arguments, "args", &adapter->argumentCount);
-    adapter->libraries = stringsField(vm, arguments, "libraries", &adapter->libraryCount);
+    adapter->program = stringField(vm, ARGUMENTS, "program");
+    if (adapter->program == NULL) {
+        return "Name the script to debug: \"program\" in launch.json.";
+    }
+    adapter->stopOnEntry = boolField(vm, ARGUMENTS, "stopOnEntry", false);
+    adapter->test = stringField(vm, ARGUMENTS, "test");
+    adapter->arguments = stringsField(vm, ARGUMENTS, "args", &adapter->argumentCount);
+    adapter->libraries = stringsField(vm, ARGUMENTS, "libraries", &adapter->libraryCount);
     setModuleDirectory(adapter->program);
     scriptName(adapter->program, adapter->name, sizeof(adapter->name));
-    nox_push_nil(vm);
-    respond(adapter, request, NULL);
-    // The editor may finish its configuration before it launches (the
-    // initialized event comes before launch).
-    if (adapter->configured && !adapter->running) {
-        runScript(adapter);
-    }
+    adapter->launched = true;
+    return NULL;
+}
+
+static const char *configurationDone(Adapter *adapter) {
+    adapter->configured = true;
+    return NULL;
 }
 
 // The editor's exception filters: "uncaught" stops at errors no try
 // catches.
-static void setExceptionBreakpoints(Adapter *adapter, int request, int arguments) {
-    NoxVM *vm = adapter->channel.vm;
+static const char *setExceptionBreakpoints(Adapter *adapter) {
+    int count;
+    char **filters = stringsField(adapter->channel.vm, ARGUMENTS, "filters", &count);
     adapter->errors = false;
-    if (nox_get_field(vm, arguments, "filters") == NOX_TYPE_LIST) {
-        for (int i = 0; i < nox_len(vm, -1); i++) {
-            nox_push_number(vm, i);
-            nox_get_index(vm, -2);
-            const char *filter = nox_to_string(vm, -1, NULL);
-            adapter->errors = adapter->errors || (filter != NULL && strcmp(filter, "uncaught") == 0);
-            nox_pop(vm, 1);
-        }
+    for (int i = 0; i < count; i++) {
+        adapter->errors = adapter->errors || strcmp(filters[i], "uncaught") == 0;
     }
-    nox_pop(vm, 1);
-    nox_push_nil(vm);
-    respond(adapter, request, NULL);
+    freeStrings(filters, count);
+    return NULL;
 }
 
-// A SourceBreakpoint's condition, hit condition and log message (on top)
-// as the options of the debugger's `break`. A hit condition "N" (or ">= N")
-// stops from the Nth time on, "% N" at every Nth.
-static void readBreakpointOptions(NoxVM *vm, Breakpoint *breakpoint) {
+// The condition, hit condition and log message of the SourceBreakpoint on
+// top as the options of the debugger's `break`, to free. A hit condition
+// "N" (or ">= N") stops from the Nth time on, "% N" at every Nth.
+static char *optionsOf(NoxVM *vm) {
     char *condition = stringField(vm, -1, "condition");
     char *hits = stringField(vm, -1, "hitCondition");
     char *log = stringField(vm, -1, "logMessage");
-    size_t size = sizeof(breakpoint->options);
-    int length = 0;
-    breakpoint->options[0] = '\0';
+    char *options = copyText("", 0);
     const char *count = hits != NULL ? hits + strcspn(hits, "0123456789") : "";
     if (*count != '\0') {
-        bool every = strchr(hits, '%') != NULL;
-        length += snprintf(breakpoint->options, size, " %s %d", every ? "every" : "after", atoi(count));
+        appendText(&options, " %s %d", strchr(hits, '%') != NULL ? "every" : "after", atoi(count));
     }
-    if (condition != NULL && condition[strspn(condition, " \t")] != '\0' && length < (int)size) {
-        length += snprintf(breakpoint->options + length, size - (size_t)length, " if %s", condition);
+    if (condition != NULL && condition[strspn(condition, " \t")] != '\0') {
+        appendText(&options, " if %s", condition);
     }
-    if (log != NULL && log[0] != '\0' && length < (int)size) {
-        snprintf(breakpoint->options + length, size - (size_t)length, " log %s", log);
+    if (log != NULL && log[0] != '\0') {
+        appendText(&options, " log %s", log);
     }
     free(condition);
     free(hits);
     free(log);
+    return options;
 }
 
-static void setBreakpoints(Adapter *adapter, int request, int arguments) {
-    NoxVM *vm = adapter->channel.vm;
-    char *path = NULL;
-    if (nox_get_field(vm, arguments, "source") == NOX_TYPE_MAP) {
-        path = stringField(vm, -1, "path");
+// Lets go of the breakpoints in the file at [path] (NULL: in any).
+static void forgetBreakpoints(Adapter *adapter, const char *path) {
+    int kept = 0;
+    for (int i = 0; i < adapter->breakpoints.count; i++) {
+        Breakpoint breakpoint = adapter->breakpoints.values[i];
+        if (path != NULL && !samePath(breakpoint.path, path)) {
+            adapter->breakpoints.values[kept++] = breakpoint;
+        } else {
+            free(breakpoint.path);
+            free(breakpoint.options);
+        }
     }
+    adapter->breakpoints.count = kept;
+}
+
+// The breakpoints of a file, all of them, in place of those it had.
+static const char *setBreakpoints(Adapter *adapter) {
+    NoxVM *vm = adapter->channel.vm;
+    nox_get_field(vm, ARGUMENTS, "source");
+    char *path = stringField(vm, -1, "path");
     nox_pop(vm, 1);
     if (path == NULL) {
-        nox_push_nil(vm);
-        respond(adapter, request, "No source path");
-        return;
+        return "No source path";
     }
-    // The file's breakpoints are replaced by these.
-    int kept = 0;
-    for (int i = 0; i < adapter->breakpointCount; i++) {
-        if (samePath(adapter->breakpoints[i].path, path)) {
-            free(adapter->breakpoints[i].path);
-        } else {
-            adapter->breakpoints[kept++] = adapter->breakpoints[i];
-        }
-    }
-    adapter->breakpointCount = kept;
-
+    forgetBreakpoints(adapter, path);
     nox_new_map(vm);  // The body.
     nox_new_list(vm);
-    if (nox_get_field(vm, arguments, "breakpoints") == NOX_TYPE_LIST) {
-        int count = (int)nox_len(vm, -1);
-        for (int i = 0; i < count; i++) {
-            nox_push_number(vm, i);
-            nox_get_index(vm, -2);
-            int line = numberField(vm, -1, "line");
-            if (line <= 0) {
-                nox_pop(vm, 1);
-                continue;
-            }
-            adapter->breakpoints = (Breakpoint *)grow(adapter->breakpoints, &adapter->breakpointCapacity,
-                                                      adapter->breakpointCount, sizeof(Breakpoint));
-            Breakpoint *breakpoint = &adapter->breakpoints[adapter->breakpointCount++];
-            breakpoint->path = copyText(path, strlen(path));
-            breakpoint->line = line;
-            readBreakpointOptions(vm, breakpoint);
-            nox_pop(vm, 1);
-            nox_new_map(vm);
-            nox_push_bool(vm, true);
-            nox_set_field(vm, -2, "verified");
-            setNumber(vm, "line", line);
-            nox_append(vm, -3);
-        }
+    nox_get_field(vm, ARGUMENTS, "breakpoints");
+    for (int i = 0; i < nox_len(vm, -1); i++) {
+        pushItem(vm, i);
+        Breakpoint *breakpoint = ADD(Breakpoint, adapter->breakpoints);
+        breakpoint->path = copyText(path, strlen(path));
+        breakpoint->line = numberField(vm, -1, "line");
+        breakpoint->options = optionsOf(vm);
+        nox_pop(vm, 1);
+        nox_new_map(vm);
+        setBool(vm, "verified", true);
+        setNumber(vm, "line", breakpoint->line);
+        nox_append(vm, -3);
     }
     nox_pop(vm, 1);
     nox_set_field(vm, -2, "breakpoints");
@@ -649,21 +624,10 @@ static void setBreakpoints(Adapter *adapter, int request, int arguments) {
     } else if (adapter->running) {
         adapter->refresh = true;  // when the running script is next asked (pollEditor),
     }                             // or at the first stop.
-    respond(adapter, request, NULL);
+    return NULL;
 }
 
-static void configurationDone(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    nox_push_nil(adapter->channel.vm);
-    respond(adapter, request, NULL);
-    adapter->configured = true;
-    if (adapter->program != NULL && !adapter->running) {
-        runScript(adapter);
-    }
-}
-
-static void threads(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
+static const char *threads(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
     nox_new_map(vm);
     nox_new_list(vm);
@@ -672,7 +636,7 @@ static void threads(Adapter *adapter, int request, int arguments) {
     setString(vm, "name", "main");
     nox_append(vm, -2);
     nox_set_field(vm, -2, "threads");
-    respond(adapter, request, NULL);
+    return NULL;
 }
 
 // Pushes the source of the module [module]: its file.
@@ -686,20 +650,14 @@ static void pushSource(Adapter *adapter, const char *module) {
     }
 }
 
-static void stackTrace(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
+static const char *stackTrace(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
     nox_new_map(vm);
     nox_new_list(vm);
     NoxFrame frame;
     int level = 0;
     for (; adapter->script != NULL && nox_get_frame(adapter->script, level, &frame); level++) {
-        char name[300];
-        if (frame.start == 0) {
-            snprintf(name, sizeof(name), "top level of %s", frame.module);
-        } else {
-            snprintf(name, sizeof(name), "%s", frame.function);
-        }
+        char *name = frame.start == 0 ? formatText("top level of %s", frame.module) : formatText("%s", frame.function);
         nox_new_map(vm);
         setNumber(vm, "id", level);
         setString(vm, "name", name);
@@ -708,56 +666,45 @@ static void stackTrace(Adapter *adapter, int request, int arguments) {
         setNumber(vm, "line", frame.line);
         setNumber(vm, "column", 1);
         nox_append(vm, -2);
+        free(name);
     }
     nox_set_field(vm, -2, "stackFrames");
     setNumber(vm, "totalFrames", level);
-    respond(adapter, request, NULL);
+    return NULL;
 }
 
-static void scopes(Adapter *adapter, int request, int arguments) {
+static const char *scopes(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
-    int level = numberField(vm, arguments, "frameId");
+    int level = numberField(vm, ARGUMENTS, "frameId");
     nox_new_map(vm);
     nox_new_list(vm);
     nox_new_map(vm);
     setString(vm, "name", "Locals");
     setNumber(vm, "variablesReference", level + 1);  // 0 means none.
-    nox_push_bool(vm, false);
-    nox_set_field(vm, -2, "expensive");
+    setBool(vm, "expensive", false);
     nox_append(vm, -2);
     nox_set_field(vm, -2, "scopes");
-    respond(adapter, request, NULL);
+    return NULL;
 }
 
-// Pushes a value of the script's, on top of its stack, as text (left there),
-// cut short when long: a list or map is looked into instead.
-static void pushShown(Adapter *adapter) {
-    size_t length = 0;
-    const char *text = nox_stringify(adapter->script, -1, &length);
-    if (length > MAX_SHOWN) {
-        char shown[MAX_SHOWN + 4];
-        memcpy(shown, text, MAX_SHOWN);
-        memcpy(shown + MAX_SHOWN, "...", 4);
-        nox_push_string(adapter->channel.vm, shown);
-    } else {
-        nox_push_lstring(adapter->channel.vm, text, length);
-    }
-    nox_pop(adapter->script, 1);
-}
-
-// The variablesReference of the value on top of the script's stack (left
-// there): a list or map with something in it can be looked into.
-static int referenceOf(Adapter *adapter) {
+// Shows the value on top of the script's stack (popped) in the map on top
+// of the channel's: its text as [field], and the reference by which a list
+// or map with something in it is looked into (0: nothing is).
+static void setShown(Adapter *adapter, const char *field) {
+    NoxVM *vm = adapter->channel.vm;
     NoxVM *script = adapter->script;
-    if ((!nox_is_list(script, -1) && !nox_is_map(script, -1)) || nox_len(script, -1) <= 0) {
-        return 0;
+    size_t length;
+    const char *text = nox_debug_show(script, -1, &length);
+    nox_push_lstring(vm, text, length);
+    nox_set_field(vm, -2, field);
+    nox_pop(script, 1);
+    int reference = 0;
+    if ((nox_is_list(script, -1) || nox_is_map(script, -1)) && nox_len(script, -1) > 0) {
+        *ADD(NoxHandle *, adapter->values) = nox_ref(script, -1);
+        reference = VALUES + adapter->values.count - 1;
     }
-    if (adapter->valueCount == adapter->valueCapacity) {
-        adapter->values = (NoxHandle **)grow(adapter->values, &adapter->valueCapacity, adapter->valueCount,
-                                             sizeof(NoxHandle *));
-    }
-    adapter->values[adapter->valueCount] = nox_ref(script, -1);
-    return VALUES + adapter->valueCount++;
+    setNumber(vm, "variablesReference", reference);
+    nox_pop(script, 1);
 }
 
 // Adds to the list on top of the channel's stack a variable named [name]
@@ -766,252 +713,207 @@ static void addVariable(Adapter *adapter, const char *name) {
     NoxVM *vm = adapter->channel.vm;
     nox_new_map(vm);
     setString(vm, "name", name);
-    setNumber(vm, "variablesReference", referenceOf(adapter));
-    pushShown(adapter);
-    nox_set_field(vm, -2, "value");
+    setShown(adapter, "value");
     nox_append(vm, -2);
-    nox_pop(adapter->script, 1);
 }
 
 // The items of a list or map shown: [index], or the key.
-static void addItems(Adapter *adapter, int value) {
+static void addItems(Adapter *adapter, NoxHandle *value) {
     NoxVM *script = adapter->script;
-    int base = nox_get_top(script);
-    nox_push_ref(script, adapter->values[value]);
-    bool list = nox_is_list(script, -1);
+    int top = nox_get_top(script);
+    nox_push_ref(script, value);
     nox_push_nil(script);
-    for (int count = 0; count < MAX_ITEMS && nox_next(script, -2); count++) {
-        char name[MAX_SHOWN + 4];
-        if (list) {
-            snprintf(name, sizeof(name), "[%d]", (int)nox_to_number(script, -2));
-        } else if (nox_is_string(script, -2)) {
-            snprintf(name, sizeof(name), "%s", nox_to_string(script, -2, NULL));
-        } else {
-            nox_push_value(script, -2);
-            snprintf(name, sizeof(name), "[%s]", nox_stringify(script, -1, NULL));
-            nox_pop(script, 2);
-        }
+    for (int i = 0; i < MAX_ITEMS && nox_next(script, -2); i++) {
+        const char *key = nox_debug_show(script, -2, NULL);
+        char *name = nox_is_string(script, -3) ? formatText("%s", key) : formatText("[%s]", key);
+        nox_pop(script, 1);
         addVariable(adapter, name);  // Pops the item; its key stays for the next.
+        free(name);
     }
-    nox_set_top(script, base);
+    nox_set_top(script, top);
 }
 
-static void variables(Adapter *adapter, int request, int arguments) {
+// The list or map a variablesReference stands for, or NULL.
+static NoxHandle *valueShown(const Adapter *adapter, int reference) {
+    int i = reference - VALUES;
+    return i >= 0 && i < adapter->values.count ? adapter->values.values[i] : NULL;
+}
+
+static const char *variables(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
-    int reference = numberField(vm, arguments, "variablesReference");
+    int reference = numberField(vm, ARGUMENTS, "variablesReference");
+    NoxHandle *value = valueShown(adapter, reference);
     nox_new_map(vm);
     nox_new_list(vm);
-    if (adapter->script != NULL && reference >= VALUES && reference - VALUES < adapter->valueCount) {
-        addItems(adapter, reference - VALUES);
-    }
-    for (int i = 0; adapter->script != NULL && reference > 0 && reference < VALUES; i++) {
-        const char *local = nox_get_local(adapter->script, reference - 1, i);
-        if (local == NULL) {
-            break;
+    if (value != NULL) {
+        addItems(adapter, value);
+    } else if (adapter->script != NULL && reference > 0) {
+        const char *local;
+        for (int i = 0; (local = nox_get_local(adapter->script, reference - 1, i)) != NULL; i++) {
+            addVariable(adapter, local);
         }
-        char name[256];
-        snprintf(name, sizeof(name), "%s", local);  // Its text may go with the value.
-        addVariable(adapter, name);
     }
     nox_set_field(vm, -2, "variables");
-    respond(adapter, request, NULL);
+    return NULL;
 }
 
 // Pops the value on top of the script's stack into variable [name] of what
 // [reference] shows: a function's locals, or a list's or map's items.
 static bool storeVariable(Adapter *adapter, int reference, const char *name) {
     NoxVM *script = adapter->script;
-    if (reference > 0 && reference < VALUES) {
-        for (int i = 0;; i++) {
-            const char *local = nox_get_local(script, reference - 1, i);
-            if (local == NULL) {
-                break;
+    NoxHandle *shown = valueShown(adapter, reference);
+    int value = nox_get_top(script);
+    bool stored = false;
+    if (shown != NULL) {
+        nox_push_ref(script, shown);
+        bool list = nox_is_list(script, -1);
+        if (list == (name[0] == '[')) {  // (A key that is no name cannot be set.)
+            if (list) {
+                nox_push_number(script, atoi(name + 1));
+            } else {
+                nox_push_string(script, name);
             }
+            nox_push_value(script, value);
+            stored = nox_set_index(script, value + 1);
+        }
+    } else {
+        const char *local;
+        for (int i = 0; !stored && (local = nox_get_local(script, reference - 1, i)) != NULL; i++) {
             bool found = strcmp(local, name) == 0;
             nox_pop(script, 1);
             if (found) {
-                return nox_set_local(script, reference - 1, i);
+                nox_push_value(script, value);
+                stored = nox_set_local(script, reference - 1, i);
             }
         }
-    } else if (reference >= VALUES && reference - VALUES < adapter->valueCount) {
-        int base = nox_get_top(script) - 1;
-        nox_push_ref(script, adapter->values[reference - VALUES]);
-        if (nox_is_list(script, -1) && name[0] == '[') {
-            nox_push_number(script, atoi(name + 1));
-        } else if (nox_is_map(script, -1) && name[0] != '[') {
-            nox_push_string(script, name);
-        } else {
-            nox_set_top(script, base);
-            return false;
-        }
-        nox_push_value(script, base + 1);  // The value.
-        bool stored = nox_set_index(script, base + 2);
-        nox_set_top(script, base);
-        return stored;
     }
-    nox_pop(script, 1);
-    return false;
+    nox_set_top(script, value - 1);
+    return stored;
 }
 
-// The answer that the value on top of the script's stack is shown in.
-static void answerShown(Adapter *adapter, int request, const char *field) {
+// Why a watch expression cannot be worked out: from the top of the script's
+// stack (popped), kept on the channel's until it is told.
+static const char *whyNot(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
-    nox_new_map(vm);
-    setNumber(vm, "variablesReference", referenceOf(adapter));
-    pushShown(adapter);
-    nox_set_field(vm, -2, field);
-    respond(adapter, request, NULL);
-}
-
-// The answer to a watch expression that cannot be worked out: why is on top
-// of the script's stack.
-static void answerWhyNot(Adapter *adapter, int request) {
-    char why[128];
-    snprintf(why, sizeof(why), "%s", nox_to_string(adapter->script, -1, NULL));
+    nox_push_string(vm, nox_to_string(adapter->script, -1, NULL));
     nox_pop(adapter->script, 1);
-    nox_push_nil(adapter->channel.vm);
-    respond(adapter, request, why);
+    return nox_to_string(vm, -1, NULL);
 }
 
 // setVariable: a variable shown gets the value of a watch expression
 // typed for it (`12`, `"goblin"`, `hp * 2`).
-static void setVariable(Adapter *adapter, int request, int arguments) {
+static const char *setVariable(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
-    int reference = numberField(vm, arguments, "variablesReference");
-    char *name = stringField(vm, arguments, "name");
-    char *value = stringField(vm, arguments, "value");
+    int reference = numberField(vm, ARGUMENTS, "variablesReference");
+    char *name = stringField(vm, ARGUMENTS, "name");
+    char *value = stringField(vm, ARGUMENTS, "value");
     int level = reference > 0 && reference < VALUES ? reference - 1 : 0;
-    if (name == NULL || value == NULL || adapter->script == NULL || !adapter->stopped) {
-        nox_push_nil(vm);
-        respond(adapter, request, "Not stopped");
+    const char *why = NULL;
+    if (name == NULL || value == NULL || !adapter->stopped) {
+        why = "Not stopped";
     } else if (!nox_debug_watch(adapter->script, level, value)) {
-        answerWhyNot(adapter, request);
+        why = whyNot(adapter);
     } else {
         nox_push_value(adapter->script, -1);  // One to keep, one to show.
-        if (!storeVariable(adapter, reference, name)) {
-            nox_pop(adapter->script, 1);
-            nox_push_nil(vm);
-            respond(adapter, request, "That cannot be set");
+        if (storeVariable(adapter, reference, name)) {
+            nox_new_map(vm);
+            setShown(adapter, "value");
         } else {
-            answerShown(adapter, request, "value");
+            nox_pop(adapter->script, 1);
+            why = "That cannot be set";
         }
     }
     free(name);
     free(value);
+    return why;
 }
 
 // A watch or the pointer resting on a name shows a watch expression
 // (nox_debug_watch: hero.hp, items[2], #list). In the debug console, the
 // same while stopped, its value the answer; a line that is no expression
 // is a command of the debugger (help lists them), its answer shown there.
-static void evaluate(Adapter *adapter, int request, int arguments) {
+static const char *evaluate(Adapter *adapter) {
     NoxVM *vm = adapter->channel.vm;
-    char *expression = stringField(vm, arguments, "expression");
-    char *context = stringField(vm, arguments, "context");
-    int level = numberField(vm, arguments, "frameId");
-    if (level < 0) {
-        level = 0;
-    }
-    bool repl = context != NULL && strcmp(context, "repl") == 0;
-    if (expression != NULL && repl && adapter->running && !adapter->stopped && adapter->runner->console &&
-        adapter->consoleCount < CONSOLE_SIZE) {
-        // Run between two frames by runConsole.
-        adapter->console[adapter->consoleCount++] = expression;
-        expression = NULL;
+    char *expression = stringField(vm, ARGUMENTS, "expression");
+    char *context = stringField(vm, ARGUMENTS, "context");
+    int level = numberField(vm, ARGUMENTS, "frameId");
+    bool typed = context != NULL && strcmp(context, "repl") == 0;
+    bool later = typed && adapter->running && !adapter->stopped && adapter->runner->console;
+    const char *why = NULL;
+    if (expression == NULL || (!adapter->stopped && !later)) {
+        why = "Not stopped";
+    } else if (!later && nox_debug_watch(adapter->script, level < 0 ? 0 : level, expression)) {
+        nox_new_map(vm);
+        setShown(adapter, "result");
+    } else if (typed) {
+        // What it comes to is said once it has run: between two frames
+        // (runConsole), or as a command of the debugger (where, break 12,
+        // help).
+        if (later) {
+            *ADD(char *, adapter->console) = copyText(expression, strlen(expression));
+        } else {
+            nox_pop(adapter->script, 1);  // Why it is no expression.
+            // (An empty line would be the debugger's last command again.)
+            if (expression[strspn(expression, " \t\r\n")] != '\0') {
+                post(adapter, expression);
+                adapter->echo = true;
+            }
+        }
         nox_new_map(vm);
         setString(vm, "result", "");
         setNumber(vm, "variablesReference", 0);
-        respond(adapter, request, NULL);
-    } else if (expression == NULL || adapter->script == NULL || !adapter->stopped) {
-        nox_push_nil(vm);
-        respond(adapter, request, "Not stopped");
-    } else if (nox_debug_watch(adapter->script, level, expression)) {
-        answerShown(adapter, request, "result");
-    } else if (repl) {
-        // Typed in the console and no expression there: a command of the
-        // debugger (where, break 12, help).
-        nox_pop(adapter->script, 1);  // Why it is no expression.
-        post(adapter, expression);
-        adapter->echo = true;
-        nox_new_map(vm);
-        setString(vm, "result", "");
-        setNumber(vm, "variablesReference", 0);
-        respond(adapter, request, NULL);
     } else {
-        answerWhyNot(adapter, request);
+        why = whyNot(adapter);
     }
     free(expression);
     free(context);
+    return why;
 }
 
-static void moveOn(Adapter *adapter, int request, const char *command, const char *reason) {
-    NoxVM *vm = adapter->channel.vm;
+// The script goes on by a command of the debugger.
+static const char *goOn(Adapter *adapter, const char *command) {
     if (adapter->stopped) {
-        resume(adapter, command, reason);
+        post(adapter, command);
     }
-    nox_new_map(vm);
-    nox_push_bool(vm, true);
-    nox_set_field(vm, -2, "allThreadsContinued");
-    respond(adapter, request, NULL);
+    nox_new_map(adapter->channel.vm);
+    setBool(adapter->channel.vm, "allThreadsContinued", true);
+    return NULL;
 }
 
-static void continueRequest(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    moveOn(adapter, request, "continue", "breakpoint");
-}
-
-static void nextRequest(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    moveOn(adapter, request, "next", "step");
-}
-
-static void stepIn(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    moveOn(adapter, request, "step", "step");
-}
-
-static void stepOut(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    moveOn(adapter, request, "out", "step");
-}
+static const char *continueOn(Adapter *adapter) { return goOn(adapter, "continue"); }
+static const char *stepOver(Adapter *adapter) { return goOn(adapter, "next"); }
+static const char *stepIn(Adapter *adapter) { return goOn(adapter, "step"); }
+static const char *stepOut(Adapter *adapter) { return goOn(adapter, "out"); }
 
 // Step Back: the script runs on without its breakpoints to the end of its
 // frame, where runConsole goes back (DapRunner.back).
-static void stepBack(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
+static const char *stepBack(Adapter *adapter) {
     if (adapter->stopped && adapter->runner->back != NULL && adapter->runner->console && adapter->test == NULL) {
         adapter->backAsked = true;
         post(adapter, "delete");
-        resume(adapter, "continue", "step");
+        post(adapter, "continue");
     }
-    nox_push_nil(adapter->channel.vm);
-    respond(adapter, request, NULL);
+    return NULL;
+}
+
+// Stops the running script where it is, the next time it is asked
+// (pollEditor).
+static const char *pause(Adapter *adapter) {
+    adapter->pausing = adapter->running && !adapter->stopped;
+    return NULL;
 }
 
 // Ends the session; a script that is stopped is stopped for good.
-// Stops the running script where it is, the next time it is asked
-// (pollEditor).
-static void pause(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
-    if (adapter->running && !adapter->stopped) {
-        adapter->pausing = true;
-    }
-    nox_push_nil(adapter->channel.vm);
-    respond(adapter, request, NULL);
-}
-
-static void disconnect(Adapter *adapter, int request, int arguments) {
-    (void)arguments;
+static const char *disconnect(Adapter *adapter) {
     if (adapter->stopped) {
         post(adapter, "quit");
     }
     adapter->done = true;
-    nox_push_nil(adapter->channel.vm);
-    respond(adapter, request, NULL);
+    return NULL;
 }
 
-// The Command pattern: each request of the protocol is a row, a name and
-// the function that handles it.
+// Each request of the protocol is a row, a name and the function that
+// handles it.
 static const struct {
     const char *command;
     Handler handle;
@@ -1027,42 +929,39 @@ static const struct {
     {"variables", variables},
     {"evaluate", evaluate},
     {"setVariable", setVariable},
-    {"continue", continueRequest},
-    {"next", nextRequest},
+    {"continue", continueOn},
+    {"next", stepOver},
     {"stepIn", stepIn},
     {"stepOut", stepOut},
     {"stepBack", stepBack},
     {"pause", pause},
     {"disconnect", disconnect},
     {"terminate", disconnect},
-    {NULL, NULL},
 };
 
 /* The loop */
 
-// Handles one message: decoded, then given to the handler of its command.
+// Handles one message: decoded, then given to the handler of its command,
+// and answered.
 static void handle(Adapter *adapter, const char *body) {
     NoxVM *vm = adapter->channel.vm;
-    int base = nox_get_top(vm);
-    if (!decodeMessage(&adapter->channel, body)) {
-        return;
-    }
-    int request = base + 1;
-    char *command = stringField(vm, request, "command");
-    nox_get_field(vm, request, "arguments");
-    int arguments = base + 2;
-    int i = 0;
-    while (command != NULL && requests[i].command != NULL && strcmp(requests[i].command, command) != 0) {
-        i++;
-    }
-    if (command != NULL && requests[i].command != NULL) {
-        requests[i].handle(adapter, request, arguments);
-    } else if (command != NULL) {
-        nox_push_nil(vm);
-        respond(adapter, request, "Not supported");
+    char *command = decodeMessage(&adapter->channel, body) ? stringField(vm, REQUEST, "command") : NULL;
+    if (command != NULL) {
+        nox_get_field(vm, REQUEST, "arguments");
+        const char *why = "Not supported";
+        for (size_t i = 0; i < sizeof(requests) / sizeof(requests[0]); i++) {
+            if (strcmp(requests[i].command, command) == 0) {
+                why = requests[i].handle(adapter);
+            }
+        }
+        respond(adapter, why);
+        if (strcmp(command, "initialize") == 0) {
+            nox_push_nil(vm);
+            sendEvent(adapter, "initialized");  // Now it may set its breakpoints.
+        }
     }
     free(command);
-    nox_set_top(vm, base);
+    nox_set_top(vm, 0);
 }
 
 // Reads and handles one message; at the end of the input, the session is
@@ -1094,20 +993,24 @@ int runDebugAdapter(const DapRunner *runner) {
     openChannel(&adapter.channel, vm);
     while (!adapter.done) {
         serve(&adapter);
+        if (adapter.launched && adapter.configured) {
+            adapter.launched = false;
+            runScript(&adapter);
+        }
     }
     closeChannel(&adapter.channel);
     nox_free(vm);
     free(adapter.program);
     free(adapter.test);
-    for (int i = 0; i < adapter.consoleCount; i++) {
-        free(adapter.console[i]);
-    }
     freeStrings(adapter.arguments, adapter.argumentCount);
     freeStrings(adapter.libraries, adapter.libraryCount);
-    for (int i = 0; i < adapter.breakpointCount; i++) {
-        free(adapter.breakpoints[i].path);
+    freeStrings(adapter.console.values, adapter.console.count);
+    for (int i = adapter.taken; i < adapter.commands.count; i++) {
+        free(adapter.commands.values[i]);
     }
-    free(adapter.breakpoints);
-    free(adapter.values);
+    free(adapter.commands.values);
+    forgetBreakpoints(&adapter, NULL);
+    free(adapter.breakpoints.values);
+    free(adapter.values.values);
     return 0;
 }

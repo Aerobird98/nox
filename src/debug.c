@@ -1,139 +1,131 @@
 #include "debug.h"
 
-// Where a listing goes: to the standard output, or into a buffer when there
-// is one (the unit tests read it there). [used] never passes [size] - 1.
-typedef struct {
-    VM *vm;
-    char *buffer;
-    size_t size;
-    size_t used;
-} Listing;
-
-static void emit(Listing *out, const char *format, ...) {
-    char text[512];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(text, sizeof(text), format, args);
-    va_end(args);
-
-    if (out->buffer == NULL) {
-        fputs(text, stdout);
-        return;
-    }
-    size_t length = strlen(text);
-    if (length > out->size - 1 - out->used) {
-        length = out->size - 1 - out->used;
-    }
-    memcpy(out->buffer + out->used, text, length);
-    out->used += length;
-    out->buffer[out->used] = '\0';
-}
-
 // A number of one byte, with the name of the variable it stands for, if
 // that is known.
-static void emitSlot(Listing *out, int slot, ObjString *name) {
+static void listSlot(TextBuffer *text, int slot, ObjString *name) {
     if (name != NULL) {
-        emit(out, " %4d '%s'", slot, name->chars);
+        noxTextFormat(text, " %4d '%s'", slot, name->chars);
     } else {
-        emit(out, " %4d", slot);
+        noxTextFormat(text, " %4d", slot);
+    }
+}
+
+// A constant, as C sees its text: up to a zero byte in it.
+static void listConstant(TextBuffer *text, Value value) {
+    ObjString *string = noxStringifyValue(text->vm, value);
+    if (string != NULL) {
+        noxPush(text->vm, OBJ_VAL(string));
+        noxTextFormat(text, " '%s'", noxCString(text->vm, string));
+        noxPop(text->vm);
     }
 }
 
 // Each instruction is shown by what follows it in the code (Operands).
-static int disassembleInstruction(Listing *out, Chunk *chunk, int offset) {
-    emit(out, "%04d ", offset);
+static int listInstruction(TextBuffer *text, Chunk *chunk, int offset) {
+    noxTextFormat(text, "%04d ", offset);
     int line = noxChunkLine(chunk, offset);
     if (offset > 0 && line == noxChunkLine(chunk, offset - 1)) {
-        emit(out, "   | ");
+        noxTextPut(text, "   | ");
     } else {
-        emit(out, "%4d ", line);
+        noxTextFormat(text, "%4d ", line);
     }
 
     uint8_t *code = chunk->code.values + offset;
     if (code[0] >= OP_COUNT) {
-        emit(out, "Unknown opcode %d\n", code[0]);
+        noxTextFormat(text, "Unknown opcode %d\n", code[0]);
         return offset + 1;
     }
 
     const OpInfo *info = &noxOpInfo[code[0]];
     int next = noxNextInstruction(chunk, offset);
     int wide = next >= offset + 3 ? (code[1] << 8) | code[2] : 0;
-    emit(out, "%-16s", info->name);
+    noxTextFormat(text, "%-16s", info->name);
     switch (info->operands) {
         case OPERANDS_NONE:
             break;
         case OPERANDS_BYTE:
-            emitSlot(out, code[1], NULL);
+            listSlot(text, code[1], NULL);
             break;
         case OPERANDS_LOCAL:
-            emitSlot(out, code[1], noxLocalName(chunk, code[1], offset));
+            listSlot(text, code[1], noxLocalName(chunk, code[1], offset));
             break;
         case OPERANDS_UPVALUE:
-            emitSlot(out, code[1], noxUpvalueName(chunk, code[1]));
+            listSlot(text, code[1], noxUpvalueName(chunk, code[1]));
             break;
         case OPERANDS_CONSTANT:
         case OPERANDS_CLOSURE:
-            emit(out, " %5d '%s'", wide, noxCString(out->vm, noxStringifyValue(out->vm, chunk->constants.values[wide])));
+            noxTextFormat(text, " %5d", wide);
+            listConstant(text, chunk->constants.values[wide]);
             break;
         case OPERANDS_GLOBAL:
-            emit(out, " %5d '%s'", wide, out->vm->globalInfo[wide].name->chars);
+            noxTextFormat(text, " %5d '%s'", wide, text->vm->globalInfo.values[wide].name->chars);
             break;
         case OPERANDS_JUMP:
         case OPERANDS_LOOP:
-            emit(out, " %4d -> %d", offset, noxJumpTarget(chunk, offset));
+            noxTextFormat(text, " %4d -> %d", offset, noxJumpTarget(chunk, offset));
             break;
         case OPERANDS_ITERATE:
-            emit(out, " %4d %d -> %d", code[1], code[2], noxJumpTarget(chunk, offset));
+            noxTextFormat(text, " %4d %d -> %d", code[1], code[2], noxJumpTarget(chunk, offset));
             break;
         case OPERANDS_FORMAT:
-            emit(out, " %s%s%d", (code[1] & NOX_FORMAT_LEFT) ? "-" : "", (code[1] & NOX_FORMAT_ZERO) ? "0" : "", code[2]);
+            noxTextFormat(text, " %s%s%d", (code[1] & NOX_FORMAT_LEFT) ? "-" : "", (code[1] & NOX_FORMAT_ZERO) ? "0" : "", code[2]);
             if (code[1] & NOX_FORMAT_PRECISION) {
-                emit(out, ".%d", code[3]);
+                noxTextFormat(text, ".%d", code[3]);
             }
             break;
         case OPERANDS_SPREAD:
-            emit(out, " %4d %02x%02x%02x%02x", code[1], code[2], code[3], code[4], code[5]);
+            noxTextFormat(text, " %4d %02x%02x%02x%02x", code[1], code[2], code[3], code[4], code[5]);
             break;
     }
-    emit(out, "\n");
+    noxTextPut(text, "\n");
 
     if (info->operands == OPERANDS_CLOSURE) {
         // Each upvalue it closes over, on a line of its own.
         for (int at = offset + 3; at < next; at += 2) {
             const char *from = chunk->code.values[at] ? "local" : "upvalue";
-            emit(out, "%04d    | %-16s %4d %s\n", at, "", chunk->code.values[at + 1], from);
+            noxTextFormat(text, "%04d    | %-16s %4d %s\n", at, "", chunk->code.values[at + 1], from);
         }
     }
     return next;
 }
 
+// Prints a text and lets it go.
+static void printText(TextBuffer *text) {
+    ObjString *string = noxTextEnd(text);
+    fputs(string != NULL ? string->chars : "", stdout);
+}
+
 int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset) {
-    Listing out = {vm, NULL, 0, 0};
-    return disassembleInstruction(&out, chunk, offset);
+    TextBuffer text = noxTextStart(vm);
+    int next = listInstruction(&text, chunk, offset);
+    printText(&text);
+    return next;
+}
+
+ObjString *noxListChunk(VM *vm, Chunk *chunk) {
+    TextBuffer text = noxTextStart(vm);
+    for (int offset = 0; offset < chunk->code.count;) {
+        offset = listInstruction(&text, chunk, offset);
+    }
+    return noxTextEnd(&text);
 }
 
 void noxDisassembleChunk(VM *vm, Chunk *chunk, const char *identifier) {
     printf("=== %s ===\n", identifier);
-
     for (int offset = 0; offset < chunk->code.count;) {
         offset = noxDisassembleInstruction(vm, chunk, offset);
     }
 }
 
-void noxListChunk(VM *vm, Chunk *chunk, char *buffer, size_t size) {
-    Listing out = {vm, buffer, size, 0};
-    buffer[0] = '\0';
-
-    for (int offset = 0; offset < chunk->code.count;) {
-        offset = disassembleInstruction(&out, chunk, offset);
-    }
-}
-
 void noxPrintStack(VM *vm) {
+    TextBuffer text = noxTextStart(vm);
     for (Value *slot = vm->exec.stack; slot < vm->exec.stackTop; slot++) {
-        printf("[ %s ]", noxCString(vm, noxStringifyValue(vm, *slot)));
+        noxTextPut(&text, "[ ");
+        noxTextAppendValue(&text, *slot);
+        noxTextPut(&text, " ]");
     }
-    printf("\n");
+    noxTextPut(&text, "\n");
+    printText(&text);
 }
 
 #ifdef NOX_ASSERTS

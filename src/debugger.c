@@ -7,13 +7,13 @@
    a function at a time. What it says goes to the host's write function,
    or through nox_print. */
 
-#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "debugger.h"
+#include "fmath.h"
 #include "lexer.h"
 #include "memory.h"
 #include "number.h"
@@ -58,18 +58,44 @@ struct sDebugger {
 // Written on the public API, the hook of nox_set_hook above all, but for
 // its state, which hangs on the VM like the profiler's: the hook is called
 // at every statement and gets nothing but the VM.
-static void say(NoxVM *vm, const char *format, ...) {
-    char text[512];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(text, sizeof(text), format, args);
-    va_end(args);
+static void sayText(NoxVM *vm, const char *text) {
     const NoxDebugIO *io = &vm->debugger->io;
     if (io->write != NULL) {
         io->write(vm, text, io->data);
     } else {
         nox_print(vm, text);
     }
+}
+
+static void say(NoxVM *vm, const char *format, ...) {
+    char text[LINE_SIZE + 256];  // A command, or a value shown, and what is said of it.
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    sayText(vm, text);
+}
+
+const char *nox_debug_show(NoxVM *vm, int index, size_t *length) {
+    enum { MOST = 200 };
+    size_t size;
+    const char *text = nox_stringify(vm, index, &size);
+    if (size > MOST) {
+        char start[MOST + 3];
+        size = MOST;
+        while (size > 0 && ((unsigned char)text[size] & 0xC0) == 0x80) {
+            size--;  // Inside a character.
+        }
+        memcpy(start, text, size);
+        memcpy(start + size, "...", 3);
+        nox_pop(vm, 1);
+        nox_push_lstring(vm, start, size + 3);
+        text = nox_to_string(vm, -1, &size);
+    }
+    if (length != NULL) {
+        *length = size;
+    }
+    return text;
 }
 
 // How many functions are running: those of the running fiber and of the
@@ -337,10 +363,9 @@ static bool watchUnary(Watch *watch, bool live) {
 }
 
 // The binary operators, tightest first; and the levels between them.
-typedef enum { LEVEL_FACTOR, LEVEL_TERM, LEVEL_COMPARISON, LEVEL_AND, LEVEL_OR } WatchLevel;
+typedef enum { LEVEL_FACTOR, LEVEL_TERM, LEVEL_COMPARISON, LEVEL_AND, LEVEL_OR, LEVEL_NONE } WatchLevel;
 
-static WatchLevel levelOf(TokenType type, bool *found) {
-    *found = true;
+static WatchLevel levelOf(TokenType type) {
     switch (type) {
         case TOKEN_STAR: case TOKEN_SLASH: case TOKEN_PERCENT: return LEVEL_FACTOR;
         case TOKEN_PLUS: case TOKEN_MINUS: return LEVEL_TERM;
@@ -348,7 +373,7 @@ static WatchLevel levelOf(TokenType type, bool *found) {
         case TOKEN_GREATER: case TOKEN_GREATER_EQUAL: return LEVEL_COMPARISON;
         case TOKEN_AND: return LEVEL_AND;
         case TOKEN_OR: return LEVEL_OR;
-        default: *found = false; return LEVEL_OR;
+        default: return LEVEL_NONE;
     }
 }
 
@@ -365,7 +390,7 @@ static bool watchApply(Watch *watch, const Token *op) {
     if (!strings && (!nox_is_number(vm, -2) || !nox_is_number(vm, -1))) {
         return watchFail(watch, "Operands of '%.*s' must be numbers.", op);
     }
-    double a = strings ? strcmp(nox_to_string(vm, -2, NULL), nox_to_string(vm, -1, NULL)) : nox_to_number(vm, -2);
+    double a = strings ? noxCompareStrings(AS_STRING(vm->exec.stackTop[-2]), AS_STRING(vm->exec.stackTop[-1])) : nox_to_number(vm, -2);
     double b = strings ? 0 : nox_to_number(vm, -1);
     nox_pop(vm, 2);
     switch (op->type) {
@@ -383,7 +408,7 @@ static bool watchApply(Watch *watch, const Token *op) {
         case TOKEN_MINUS: nox_push_number(vm, a - b); break;
         case TOKEN_STAR: nox_push_number(vm, a * b); break;
         case TOKEN_SLASH: nox_push_number(vm, a / b); break;
-        default: nox_push_number(vm, a - b * floor(a / b)); break;  // Floored, as Nox's %.
+        default: nox_push_number(vm, noxModulo(a, b)); break;
     }
     return true;
 }
@@ -403,9 +428,8 @@ static bool watchBinary(Watch *watch, WatchLevel level, bool live) {
         return false;
     }
     for (;;) {
-        bool found;
         Token op = watch->current;
-        if (levelOf(op.type, &found) != level || !found) {
+        if (levelOf(op.type) != level) {
             return true;
         }
         watchAdvance(watch);
@@ -528,7 +552,7 @@ static bool commandLocals(NoxVM *vm, Debugger *debugger, const char *argument) {
     (void)argument;
     int count = 0;
     for (const char *name; (name = nox_get_local(vm, debugger->level, count)) != NULL; count++) {
-        say(vm, "%s = %s\n", name, nox_stringify(vm, -1, NULL));
+        say(vm, "%s = %s\n", name, nox_debug_show(vm, -1, NULL));
         nox_pop(vm, 2);  // The value and its string form.
     }
     if (count == 0) {
@@ -546,7 +570,9 @@ static bool commandPrint(NoxVM *vm, Debugger *debugger, const char *argument) {
     }
     char error[128];
     if (evaluate(vm, debugger->level, argument, error, sizeof(error))) {
-        say(vm, "%s = %s\n", argument, nox_stringify(vm, -1, NULL));
+        say(vm, "%s = ", argument);
+        sayText(vm, nox_stringify(vm, -1, NULL));  // Asked for by name: all of it.
+        sayText(vm, "\n");
         nox_pop(vm, 2);  // The value and its string form.
     } else {
         say(vm, "%s\n", error);
@@ -555,22 +581,20 @@ static bool commandPrint(NoxVM *vm, Debugger *debugger, const char *argument) {
 }
 
 static void sayBreakpoint(NoxVM *vm, int number, const Breakpoint *breakpoint) {
-    char options[3 * CONDITION_SIZE];
-    int length = 0;
-    options[0] = '\0';
+    say(vm, "%d: %s:%d", number, breakpoint->module, breakpoint->line);
     if (breakpoint->after > 1) {
-        length += snprintf(options + length, sizeof(options) - (size_t)length, " after %d", breakpoint->after);
+        say(vm, " after %d", breakpoint->after);
     }
     if (breakpoint->every > 1) {
-        length += snprintf(options + length, sizeof(options) - (size_t)length, " every %d", breakpoint->every);
+        say(vm, " every %d", breakpoint->every);
     }
     if (breakpoint->condition[0] != '\0') {
-        length += snprintf(options + length, sizeof(options) - (size_t)length, " if %s", breakpoint->condition);
+        say(vm, " if %s", breakpoint->condition);
     }
     if (breakpoint->log[0] != '\0') {
-        snprintf(options + length, sizeof(options) - (size_t)length, " log %s", breakpoint->log);
+        say(vm, " log %s", breakpoint->log);
     }
-    say(vm, "%d: %s:%d%s\n", number, breakpoint->module, breakpoint->line, options);
+    say(vm, "\n");
 }
 
 static void listBreakpoints(NoxVM *vm, Debugger *debugger) {
@@ -646,12 +670,7 @@ static bool commandBreak(NoxVM *vm, Debugger *debugger, const char *argument) {
         colon = *c == ':' ? c : colon;
     }
     if (colon != NULL) {
-        size_t length = (size_t)(colon - argument);
-        if (length >= sizeof(breakpoint.module)) {
-            length = sizeof(breakpoint.module) - 1;
-        }
-        memcpy(breakpoint.module, argument, length);
-        breakpoint.module[length] = '\0';
+        snprintf(breakpoint.module, sizeof(breakpoint.module), "%.*s", (int)(colon - argument), argument);
         breakpoint.line = atoi(colon + 1);
     } else {
         NoxFrame frame;
@@ -782,32 +801,32 @@ static void stop(NoxVM *vm, Debugger *debugger, const char *why) {
 
 // Says a logpoint's text, each `{WATCH}` in it worked out, as the script
 // prints.
-static void sayLog(NoxVM *vm, const char *text) {
-    char out[512];
-    size_t length = 0;
-    while (*text != '\0' && length < sizeof(out) - 2) {  // Room for the newline and the zero.
-        const char *close = *text == '{' ? strchr(text, '}') : NULL;
+static void sayLog(NoxVM *vm, const char *log) {
+    TextBuffer text = noxTextStart(vm);
+    while (*log != '\0') {
+        const char *close = *log == '{' ? strchr(log, '}') : NULL;
         if (close == NULL) {
-            out[length++] = *text++;
+            int plain = 1 + (int)strcspn(log + 1, "{");
+            noxTextAppend(&text, log, plain);
+            log += plain;
             continue;
         }
         char watch[CONDITION_SIZE];
         char error[128];
-        snprintf(watch, sizeof(watch), "%.*s", (int)(close - text - 1), text + 1);
-        const char *shown = error;
+        snprintf(watch, sizeof(watch), "%.*s", (int)(close - log - 1), log + 1);
         if (evaluate(vm, 0, watch, error, sizeof(error))) {
-            shown = nox_stringify(vm, -1, NULL);
+            noxTextAppendValue(&text, vm->exec.stackTop[-1]);
+            nox_pop(vm, 1);
+        } else {
+            noxTextPut(&text, error);
         }
-        length += (size_t)snprintf(out + length, sizeof(out) - length, "%s", shown);
-        length = length < sizeof(out) - 2 ? length : sizeof(out) - 2;
-        if (shown != error) {
-            nox_pop(vm, 2);
-        }
-        text = close + 1;
+        log = close + 1;
     }
-    out[length++] = '\n';
-    out[length] = '\0';
-    nox_print(vm, out);
+    noxTextPut(&text, "\n");
+    if (noxTextPush(&text)) {
+        nox_print(vm, nox_to_string(vm, -1, NULL));
+        nox_pop(vm, 1);
+    }
 }
 
 // Whether the script stops at the breakpoint it came to: its count, its
@@ -962,125 +981,61 @@ void nox_open_debug(NoxVM *vm) {
 
 /* Error reports (nox_set_report). */
 
-// A string that grows in raw memory.
-typedef struct {
-    char *text;
-    size_t length;
-    size_t capacity;
-} ErrorReport;
-
-static void reportAdd(VM *vm, ErrorReport *report, const char *text, size_t length) {
-    if (report->length + length + 1 > report->capacity) {
-        size_t capacity = report->capacity < 256 ? 256 : report->capacity;
-        while (report->length + length + 1 > capacity) {
-            capacity *= 2;
-        }
-        report->text = (char *)noxRawReallocate(vm, report->text, capacity);
-        report->capacity = capacity;
-    }
-    memcpy(report->text + report->length, text, length);
-    report->length += length;
-    report->text[report->length] = '\0';
-}
-
-static void reportText(VM *vm, ErrorReport *report, const char *text) {
-    reportAdd(vm, report, text, strlen(text));
-}
-
-// [text] as a JSON string, cut to [most] bytes (0: whole) without
-// splitting a UTF-8 sequence.
-static void reportQuoted(VM *vm, ErrorReport *report, const char *text, size_t length, size_t most) {
-    bool cut = most > 0 && length > most;
-    if (cut) {
-        length = most;
-        while (length > 0 && ((unsigned char)text[length] & 0xC0) == 0x80) {
-            length--;
-        }
-    }
-    reportAdd(vm, report, "\"", 1);
-    for (size_t i = 0; i < length; i++) {
-        unsigned char c = (unsigned char)text[i];
-        char escaped[8];
-        if (c == '"' || c == '\\') {
-            escaped[0] = '\\';
-            escaped[1] = (char)c;
-            reportAdd(vm, report, escaped, 2);
-        } else if (c < 0x20) {
-            snprintf(escaped, sizeof(escaped), "\\u%04x", c);
-            reportText(vm, report, escaped);
-        } else {
-            reportAdd(vm, report, (const char *)&c, 1);
-        }
-    }
-    if (cut) {
-        reportText(vm, report, "...");
-    }
-    reportAdd(vm, report, "\"", 1);
-}
-
-static void reportField(VM *vm, ErrorReport *report, const char *name) {
+// The field [name] of the error on top, as JSON.
+static void reportField(TextBuffer *text, const char *name) {
+    NoxVM *vm = text->vm;
     if (nox_get_field(vm, -1, name) == NOX_TYPE_NIL) {
-        reportText(vm, report, "null");
+        noxTextPut(text, "null");
         nox_pop(vm, 1);
         return;
     }
     size_t length;
-    const char *text = nox_stringify(vm, -1, &length);
-    reportQuoted(vm, report, text, length, 0);
+    const char *chars = nox_stringify(vm, -1, &length);
+    noxTextQuote(text, chars, (int)length, true);
     nox_pop(vm, 2);
 }
 
-#define REPORT_VALUE_BYTES 200
-
-void noxWriteReport(VM *vm) {
-    ErrorReport report = {NULL, 0, 0};
-    reportText(vm, &report, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": ");
-    nox_get_error(vm);
-    reportField(vm, &report, "kind");
-    reportText(vm, &report, ", \"message\": ");
-    reportField(vm, &report, "message");
-    nox_pop(vm, 1);
-    reportText(vm, &report, ", \"frames\": [");
-    NoxFrame frame;
-    for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
-        char line[32];
-        reportText(vm, &report, level > 0 ? ", {\"function\": " : "{\"function\": ");
-        reportQuoted(vm, &report, frame.function, strlen(frame.function), 0);
-        reportText(vm, &report, ", \"module\": ");
-        reportQuoted(vm, &report, frame.module, strlen(frame.module), 0);
-        snprintf(line, sizeof(line), ", \"line\": %d, \"locals\": {", frame.line);
-        reportText(vm, &report, line);
-        const char *name;
-        for (int index = 0; (name = nox_get_local(vm, level, index)) != NULL; index++) {
-            size_t length;
-            const char *value = nox_stringify(vm, -1, &length);
-            if (index > 0) {
-                reportText(vm, &report, ", ");
-            }
-            reportQuoted(vm, &report, name, strlen(name), 0);
-            reportText(vm, &report, ": ");
-            reportQuoted(vm, &report, value, length, REPORT_VALUE_BYTES);
-            nox_pop(vm, 2);
-        }
-        reportText(vm, &report, "}}");
-    }
-    reportText(vm, &report, "]}");
-    noxFreeReport(vm);
-    vm->report = report.text;
+static void reportName(TextBuffer *text, const char *name) {
+    noxTextQuote(text, name, (int)strlen(name), true);
 }
 
-void noxFreeReport(VM *vm) {
-    noxRawReallocate(vm, vm->report, 0);
-    vm->report = NULL;
+void noxWriteReport(VM *vm) {
+    TextBuffer text = noxTextStart(vm);
+    noxTextPut(&text, "{\"nox\": \"" NOX_VERSION_STRING "\", \"kind\": ");
+    nox_get_error(vm);
+    reportField(&text, "kind");
+    noxTextPut(&text, ", \"message\": ");
+    reportField(&text, "message");
+    nox_pop(vm, 1);
+    noxTextPut(&text, ", \"frames\": [");
+    NoxFrame frame;
+    for (int level = 0; nox_get_frame(vm, level, &frame); level++) {
+        noxTextPut(&text, level > 0 ? ", {\"function\": " : "{\"function\": ");
+        reportName(&text, frame.function);
+        noxTextPut(&text, ", \"module\": ");
+        reportName(&text, frame.module);
+        noxTextFormat(&text, ", \"line\": %d, \"locals\": {", frame.line);
+        const char *name;
+        for (int index = 0; (name = nox_get_local(vm, level, index)) != NULL; index++) {
+            noxTextPut(&text, index > 0 ? ", " : "");
+            reportName(&text, name);
+            noxTextPut(&text, ": ");
+            size_t length;
+            const char *shown = nox_debug_show(vm, -1, &length);
+            noxTextQuote(&text, shown, (int)length, true);
+            nox_pop(vm, 2);
+        }
+        noxTextPut(&text, "}}");
+    }
+    noxTextPut(&text, "]}");
+    vm->report = noxTextEnd(&text);
 }
 
 void nox_set_report(NoxVM *vm, bool on) {
     vm->reporting = on;
-    if (!on) {
-        noxFreeReport(vm);
-    }
+    vm->report = NULL;
 }
 
 const char *nox_error_report(NoxVM *vm) {
-    return vm->report;
+    return vm->report != NULL ? vm->report->chars : NULL;
 }

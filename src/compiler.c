@@ -814,7 +814,7 @@ static void checkUnused(Compiler *compiler, Local *local) {
 static void endLocal(Compiler *compiler, Local *local) {
     Chunk *chunk = &compiler->function->chunk;
     if (local->info >= 0) {
-        chunk->locals[local->info].end = chunk->code.count;
+        chunk->locals.values[local->info].end = chunk->code.count;
     }
     checkUnused(compiler, local);
 }
@@ -1241,17 +1241,17 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         isGlobal = true;
         getOp = OP_GET_GLOBAL;
         setOp = OP_SET_GLOBAL;
-        isConstant = compiler->vm->globalInfo[arg].constant != 0;
+        isConstant = compiler->vm->globalInfo.values[arg].constant != 0;
     }
 
     // An assignment to a constant is caught here, before anything runs.
     if (canAssign && isAssigned(compiler)) {
-        if (isConstant && isGlobal && compiler->vm->globalInfo[arg].constant < 0) {
+        if (isConstant && isGlobal && compiler->vm->globalInfo.values[arg].constant < 0) {
             syntaxError(compiler->parser, "Cannot assign to '%.*s': it is built in", name.length, name.chars);
         } else if (isConstant) {
             syntaxError(compiler->parser, "Cannot assign to '%.*s': it is a constant", name.length, name.chars);
         } else if (isGlobal) {
-            compiler->vm->globalInfo[arg].assigned = true;
+            compiler->vm->globalInfo.values[arg].assigned = true;
         } else if (compiler->vm->check != NULL) {
             noxCheckAssigned(compiler->vm, localNamed(compiler, &name)->function);
         }
@@ -1312,111 +1312,65 @@ static void numberLiteral(Compiler *compiler, bool canAssign) {
     emitConstant(compiler, NUMBER_VAL(number));
 }
 
-static int hexDigit(char c) {
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
-}
-
-static void writeUtf8(VM *vm, ByteArray *buffer, uint32_t point) {
-    char bytes[4];
-    int count = noxEncodeUtf8(point, bytes);
-    for (int i = 0; i < count; i++) {
-        noxWriteByteArray(vm, buffer, (uint8_t)bytes[i]);
-    }
-}
-
 // The text of a string token with its escapes resolved. The token starts with
 // a quote, or with the right paren that ended an interpolation, and ends with
 // a quote, or with the "%(" that starts one.
 static ObjString *stringPart(Compiler *compiler, Token token) {
-    ByteArray buffer;
-    noxInitByteArray(&buffer);
+    VM *vm = compiler->vm;
+    const char *end = token.chars + token.length - (token.type == TOKEN_INTERPOLATION ? 2 : 1);
+    // Nothing takes more bytes than it is written with.
+    char *text = ALLOCATE_ARRAY(vm, char, token.length);
+    int length = 0;
 
-    int end = token.length - (token.type == TOKEN_INTERPOLATION ? 2 : 1);
-
-    for (int i = 1; i < end; i++) {
-        char c = token.chars[i];
-
-        if (c == '\\') {
-            switch (token.chars[++i]) {
-                case '"':
-                    noxWriteByteArray(compiler->vm, &buffer, '"');
-                    break;
-                case '\\':
-                    noxWriteByteArray(compiler->vm, &buffer, '\\');
-                    break;
-                case '%':
-                    noxWriteByteArray(compiler->vm, &buffer, '%');
-                    break;
-                case 'n':
-                    noxWriteByteArray(compiler->vm, &buffer, '\n');
-                    break;
-                case 't':
-                    noxWriteByteArray(compiler->vm, &buffer, '\t');
-                    break;
-                case 'r':
-                    noxWriteByteArray(compiler->vm, &buffer, '\r');
-                    break;
-                case '0':
-                    noxWriteByteArray(compiler->vm, &buffer, '\0');
-                    break;
-                case 'x': {
-                    // \xNN: one byte, two hex digits.
-                    int high = i + 2 < end ? hexDigit(token.chars[i + 1]) : -1;
-                    int low = i + 2 < end ? hexDigit(token.chars[i + 2]) : -1;
-                    if (high < 0 || low < 0) {
-                        syntaxError(compiler->parser, "Expect two hex digits after '\\x'");
-                        break;
-                    }
-                    noxWriteByteArray(compiler->vm, &buffer, (uint8_t)(high * 16 + low));
-                    i += 2;
+    for (const char *c = token.chars + 1; c < end; c++) {
+        if (*c != '\\') {
+            text[length++] = *c;
+            continue;
+        }
+        switch (*++c) {
+            case '"':
+            case '\\':
+            case '%': text[length++] = *c; break;
+            case 'n': text[length++] = '\n'; break;
+            case 't': text[length++] = '\t'; break;
+            case 'r': text[length++] = '\r'; break;
+            case '0': text[length++] = '\0'; break;
+            case 'x': {
+                // \xNN: one byte, two hex digits.
+                int high = noxHexDigit(c[1]);
+                int low = high < 0 ? -1 : noxHexDigit(c[2]);
+                if (low < 0) {
+                    syntaxError(compiler->parser, "Expect two hex digits after '\\x'");
                     break;
                 }
-                case 'u': {
-                    // \u{N...}: a Unicode code point, written out as UTF-8.
-                    int at = i + 1;
-                    uint32_t point = 0;
-                    int digits = 0;
-                    if (at < end && token.chars[at] == '{') {
-                        at++;
-                        while (at < end && hexDigit(token.chars[at]) >= 0 && digits < 7) {
-                            point = point * 16 + (uint32_t)hexDigit(token.chars[at]);
-                            at++;
-                            digits++;
-                        }
-                    }
-                    if (digits == 0 || digits > 6 || at >= end || token.chars[at] != '}') {
-                        syntaxError(compiler->parser, "Expect a code point in braces after '\\u'" NOX_WRITE("\\u{1F600}"));
-                        break;
-                    }
-                    if (point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF)) {
-                        syntaxError(compiler->parser, "Invalid Unicode code point");
-                        break;
-                    }
-                    writeUtf8(compiler->vm, &buffer, point);
-                    i = at;
-                    break;
-                }
-                default:
-                    syntaxError(compiler->parser, "Unexpected escape character");
-                    break;
+                text[length++] = (char)(high * 16 + low);
+                c += 2;
+                break;
             }
-        } else {
-            noxWriteByteArray(compiler->vm, &buffer, c);
+            case 'u': {
+                // \u{N...}: a Unicode code point, written out as UTF-8.
+                const char *at = c + 2;
+                uint32_t point = 0;
+                int digits = 0;
+                for (; c[1] == '{' && noxHexDigit(*at) >= 0 && digits < 7; at++, digits++) {
+                    point = point * 16 + (uint32_t)noxHexDigit(*at);
+                }
+                if (digits == 0 || digits > 6 || *at != '}') {
+                    syntaxError(compiler->parser, "Expect a code point in braces after '\\u'" NOX_WRITE("\\u{1F600}"));
+                } else if (point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF)) {
+                    syntaxError(compiler->parser, "Invalid Unicode code point");
+                } else {
+                    length += noxEncodeUtf8(point, text + length);
+                    c = at;
+                }
+                break;
+            }
+            default: syntaxError(compiler->parser, "Unexpected escape character"); break;
         }
     }
 
-    ObjString *string = noxCopyString(compiler->vm, (char *)buffer.values, buffer.count);
-    noxFreeByteArray(compiler->vm, &buffer);
-
+    ObjString *string = noxCopyString(vm, text, length);
+    FREE_ARRAY(vm, char, text, token.length);
     return string;
 }
 
@@ -1732,6 +1686,9 @@ static void isOperator(Compiler *compiler, bool canAssign) {
         }
         emitOp(compiler, OP_IS_KIND);
         emitByte(compiler, (uint8_t)kind);
+        if (getRule(parser->current.type)->precedence > PREC_COMPARISON) {
+            syntaxErrorAtCurrent(parser, "Expect only the name of a type after 'is'");
+        }
     } else {
         parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
         emitOp(compiler, OP_IS);
@@ -3024,19 +2981,19 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         VM *vm = compiler->vm;
         // A constant cannot be declared again, by this script or once it has
         // its value. (One whose script never ran can.)
-        if (vm->globalInfo[slot].constant != 0 &&
-            (vm->globalInfo[slot].constant == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
-            if (vm->globalInfo[slot].constant < 0) {
+        if (vm->globalInfo.values[slot].constant != 0 &&
+            (vm->globalInfo.values[slot].constant == vm->compilations || !IS_UNDEFINED(vm->globalValues.values[slot]))) {
+            if (vm->globalInfo.values[slot].constant < 0) {
                 syntaxError(compiler->parser, "'%.*s' is built in and cannot be declared again", identifier->length, identifier->chars);
             } else {
                 syntaxError(compiler->parser, "'%.*s' is a constant and cannot be declared again", identifier->length, identifier->chars);
             }
-        } else if (vm->globalInfo[slot].declared == vm->compilations) {
+        } else if (vm->globalInfo.values[slot].declared == vm->compilations) {
             // Twice in one script is a mistake; a later script (or a line
             // typed into the REPL) may declare the name again.
             syntaxError(compiler->parser, "'%.*s' is already declared in this script", identifier->length, identifier->chars);
         }
-        vm->globalInfo[slot].declared = vm->compilations;
+        vm->globalInfo.values[slot].declared = vm->compilations;
         if (vm->check != NULL) {
             noxCheckGlobalDeclared(vm, slot, identifier);
         }
@@ -3073,10 +3030,10 @@ static void fixVariable(Compiler *compiler, uint16_t slot, Token *name) {
     if (compiler->scopeDepth > 0) {
         compiler->locals[compiler->localCount - 1].isConstant = true;
     } else if (!parser->panic) {
-        if (vm->globalInfo[slot].assigned) {
+        if (vm->globalInfo.values[slot].assigned) {
             syntaxError(parser, "Cannot make '%.*s' a constant: it is assigned to elsewhere", name->length, name->chars);
         }
-        vm->globalInfo[slot].constant = vm->compilations;
+        vm->globalInfo.values[slot].constant = vm->compilations;
     }
 }
 
@@ -3125,14 +3082,14 @@ static void importStmt(Compiler *compiler) {
     if (compiler->scopeDepth == 0) {
         uint16_t slot = globalSlot(compiler, &name);
         VM *vm = compiler->vm;
-        if (vm->globalInfo[slot].imported && vm->globalInfo[slot].constant != vm->compilations) {
-            vm->globalInfo[slot].constant = 0;
+        if (vm->globalInfo.values[slot].imported && vm->globalInfo.values[slot].constant != vm->compilations) {
+            vm->globalInfo.values[slot].constant = 0;
         }
     }
     uint16_t global = declareVariable(compiler, &name);
     fixVariable(compiler, global, &name);  // The module, for as long as the name is there.
     if (compiler->scopeDepth == 0) {
-        compiler->vm->globalInfo[global].imported = true;
+        compiler->vm->globalInfo.values[global].imported = true;
     }
     if (compiler->vm->check != NULL && !parser->hadError) {
         Token whole = first;
@@ -3703,24 +3660,19 @@ static bool namesParent(Parser *parser) {
 }
 
 // For a check: what the class [id] inherits from, a class of the same
-// script or module.Name (namesParent). A name before the dot that is not
-// a module is told as NOX_CHECK_UNKNOWN, with that name.
+// script or module.Name (namesParent).
 static void checkParent(Compiler *compiler, int id) {
     Parser *parser = compiler->parser;
-    Token first = parser->current;
+    Token name = parser->current;
+    CheckVariable variable = variableNamed(compiler, &name);
+    int module = -1;
     Lexer lexer = *parser->lexer;
-    if (noxLexToken(&lexer).type != TOKEN_DOT) {
-        noxCheckParent(compiler->vm, id, &first, NOX_CHECK_SAME_SCRIPT, variableNamed(compiler, &first));
-        return;
+    if (noxLexToken(&lexer).type == TOKEN_DOT) {
+        module = *importOf(compiler, &name, variable.slot);
+        variable.slot = variable.function = -1;  // A class of no module's is none to inherit from.
+        name = noxLexToken(&lexer);
     }
-    Token member = noxLexToken(&lexer);
-    CheckVariable none = {-1, -1};
-    int import = *importOf(compiler, &first, variableNamed(compiler, &first).slot);
-    if (import >= 0) {
-        noxCheckParent(compiler->vm, id, &member, import, none);
-    } else {
-        noxCheckParent(compiler->vm, id, &first, NOX_CHECK_UNKNOWN, none);
-    }
+    noxCheckParent(compiler->vm, id, &name, module, variable);
 }
 
 // class Name is Parent { var field = value; fun method(self) { } }

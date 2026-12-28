@@ -6,7 +6,6 @@
    time, sampled). It reads the clock last thing before handing back to the
    script, so its own time is left out. */
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -229,35 +228,6 @@ void noxProfileLine(VM *vm, const char *module, int line) {
 
 /* The report. */
 
-// The text being written, grown as needed.
-typedef struct {
-    VM *vm;
-    char *chars;
-    size_t length;
-    size_t capacity;
-} Report;
-
-static void add(Report *text, const char *format, ...) {
-    char buffer[512];
-    va_list args;
-    va_start(args, format);
-    int length = vsnprintf(buffer, sizeof(buffer), format, args);
-    va_end(args);
-    if (length < 0) {
-        return;
-    }
-    if ((size_t)length >= sizeof(buffer)) {
-        length = (int)sizeof(buffer) - 1;
-    }
-    if (text->length + (size_t)length + 1 > text->capacity) {
-        size_t capacity = (text->capacity + (size_t)length + 1) * 2;
-        text->chars = (char *)noxRawReallocate(text->vm, text->chars, capacity);
-        text->capacity = capacity;
-    }
-    memcpy(text->chars + text->length, buffer, (size_t)length + 1);
-    text->length += (size_t)length;
-}
-
 static int bySelf(const void *a, const void *b) {
     double x = (*(Site *const *)a)->self;
     double y = (*(Site *const *)b)->self;
@@ -323,44 +293,27 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data) {
 
     // LCOV's tracefile: per file its lines and how often each ran, and
     // how many there are (LF) and ran (LH).
-    Report text = {vm, NULL, 0, 0};
+    TextBuffer text = noxTextStart(vm);
     for (int i = 0; i < count;) {
         const char *module = lines[i]->module;
-        add(&text, "SF:%s\n", fileName(vm, module, fileOf, data));
+        noxTextFormat(&text, "SF:%s\n", fileName(vm, module, fileOf, data));
         int found = 0, hit = 0;
         for (; i < count && strcmp(lines[i]->module, module) == 0; i++) {
-            add(&text, "DA:%d,%ld\n", lines[i]->line, lines[i]->calls);
+            noxTextFormat(&text, "DA:%d,%ld\n", lines[i]->line, lines[i]->calls);
             found++;
             hit += lines[i]->calls > 0;
         }
-        add(&text, "LH:%d\nLF:%d\nend_of_record\n", hit, found);
+        noxTextFormat(&text, "LH:%d\nLF:%d\nend_of_record\n", hit, found);
     }
-    nox_push_lstring(vm, text.chars != NULL ? text.chars : "", text.length);
-    noxRawReallocate(vm, text.chars, 0);
     noxRawReallocate(vm, lines, 0);
-    return true;
-}
-
-// [text] as a JSON string.
-static void addJsonString(Report *text, const char *chars) {
-    add(text, "\"");
-    for (const unsigned char *c = (const unsigned char *)chars; *c != '\0'; c++) {
-        if (*c == '"' || *c == '\\') {
-            add(text, "\\%c", *c);
-        } else if (*c < 0x20) {
-            add(text, "\\u%04x", *c);
-        } else {
-            add(text, "%c", *c);
-        }
-    }
-    add(text, "\"");
+    return noxTextPush(&text);
 }
 
 // [seconds] as JSON writes a number, whatever the locale.
-static void addSeconds(Report *text, double seconds) {
+static void addSeconds(TextBuffer *text, double seconds) {
     char number[64];
     noxFormatDouble(number, sizeof(number), 'f', 6, seconds);
-    add(text, "%s", number);
+    noxTextPut(text, number);
 }
 
 bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data) {
@@ -370,27 +323,26 @@ bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data) {
     }
     int count;
     Site **lines = linesOf(vm, profile, &count);
-    Report text = {vm, NULL, 0, 0};
-    add(&text, "{\"seconds\": ");
+    TextBuffer text = noxTextStart(vm);
+    noxTextPut(&text, "{\"seconds\": ");
     addSeconds(&text, profile->spent);
-    add(&text, ", \"files\": {");
+    noxTextPut(&text, ", \"files\": {");
     for (int i = 0; i < count;) {
         const char *module = lines[i]->module;
-        add(&text, i > 0 ? ",\n  " : "\n  ");
-        addJsonString(&text, fileName(vm, module, fileOf, data));
-        add(&text, ": [");
+        noxTextPut(&text, i > 0 ? ",\n  " : "\n  ");
+        const char *file = fileName(vm, module, fileOf, data);
+        noxTextQuote(&text, file, (int)strlen(file), true);
+        noxTextPut(&text, ": [");
         for (int first = i; i < count && strcmp(lines[i]->module, module) == 0; i++) {
-            add(&text, "%s[%d, %ld, ", i > first ? ", " : "", lines[i]->line, lines[i]->calls);
+            noxTextFormat(&text, "%s[%d, %ld, ", i > first ? ", " : "", lines[i]->line, lines[i]->calls);
             addSeconds(&text, lines[i]->self);
-            add(&text, "]");
+            noxTextPut(&text, "]");
         }
-        add(&text, "]");
+        noxTextPut(&text, "]");
     }
-    add(&text, "\n}}\n");
-    nox_push_lstring(vm, text.chars, text.length);
-    noxRawReallocate(vm, text.chars, 0);
+    noxTextPut(&text, "\n}}\n");
     noxRawReallocate(vm, lines, 0);
-    return true;
+    return noxTextPush(&text);
 }
 
 bool nox_profile_stop(NoxVM *vm, int rows) {
@@ -404,36 +356,34 @@ bool nox_profile_stop(NoxVM *vm, int rows) {
         rows = DEFAULT_ROWS;
     }
 
-    Report text = {vm, NULL, 0, 0};
+    TextBuffer text = noxTextStart(vm);
     Site **sorted = (Site **)noxRawReallocate(vm, NULL, sizeof(Site *) * (size_t)(profile->count + 1));
     double whole = profile->spent;
-    add(&text, "Profile: %.3f s in the script, the profiler's own time left out.\n", whole);
-    add(&text, "Total is the time the function was running or waiting on a call.\n\n");
+    noxTextFormat(&text, "Profile: %.3f s in the script, the profiler's own time left out.\n", whole);
+    noxTextPut(&text, "Total is the time the function was running or waiting on a call.\n\n");
 
-    add(&text, " self %%  total %%       calls  function\n");
+    noxTextPut(&text, " self %  total %       calls  function\n");
     int count = ranked(profile, true, sorted, rows);
     for (int i = 0; i < count; i++) {
         Site *site = sorted[i];
-        add(&text, "%7.1f %8.1f %11ld  ", percent(site->self, whole), percent(site->total, whole), site->calls);
+        noxTextFormat(&text, "%7.1f %8.1f %11ld  ", percent(site->self, whole), percent(site->total, whole), site->calls);
         if (site->line == 0) {
-            add(&text, "top level of %s\n", site->module);
+            noxTextFormat(&text, "top level of %s\n", site->module);
         } else {
-            add(&text, "%s (%s:%d)\n", site->function, site->module, site->line);
+            noxTextFormat(&text, "%s (%s:%d)\n", site->function, site->module, site->line);
         }
     }
 
-    add(&text, "\n self %%        runs  line\n");
+    noxTextPut(&text, "\n self %        runs  line\n");
     count = ranked(profile, false, sorted, rows);
     for (int i = 0; i < count; i++) {
         Site *site = sorted[i];
-        add(&text, "%7.1f %11ld  %s:%d\n", percent(site->self, whole), site->calls, site->module, site->line);
+        noxTextFormat(&text, "%7.1f %11ld  %s:%d\n", percent(site->self, whole), site->calls, site->module, site->line);
     }
 
-    nox_push_lstring(vm, text.chars, text.length);
-    noxRawReallocate(vm, text.chars, 0);
     noxRawReallocate(vm, sorted, 0);
     noxFreeProfile(vm);
-    return true;
+    return noxTextPush(&text);
 }
 
 void noxFreeProfile(VM *vm) {

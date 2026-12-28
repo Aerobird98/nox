@@ -202,6 +202,36 @@ def main():
            place(helpers_uri, 0, 4, 9))
     expect("a module of a library is no missing module", editor.diagnostics.get(uses_uri, []) == [])
 
+    # What a module that is only named gives has names nobody knows: a call
+    # of one is no finding.
+    grid_uri = uri(os.path.join(folder, "grid.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": grid_uri, "languageId": "nox", "version": 1,
+                                                            "text": "import screen;\nvar tiles = screen.put(1, 2, 3);\ntiles->cells();\nprint((tiles).x);\n"}})
+    expect("what an application's module gives is not judged", result("textDocument/hover", at(grid_uri, 2, 1)) is not None and
+           grid_uri not in editor.diagnostics)
+    expect("after the name of no module comes nothing", result("textDocument/completion", at(grid_uri, 3, 14)) == [])
+
+    # A file in a folder of the program, opened alone: the main.nox above it
+    # is its program, whose folder its imports start from. So they do for a
+    # file no script imports.
+    for name, text in (("main.nox", "import core.items;\nprint(items.count());\n"),
+                       ("core/items.nox", "import core.names;\nfun count() { return #names.ALL; }\nreturn [= count];\n"),
+                       ("core/names.nox", "def ALL = [1, 2];\nreturn [= ALL];\n"),
+                       ("core/lone.nox", "import core.names;\nimport nothing;\nprint(names.ALL, nothing);\n")):
+        files["game/" + name] = text
+        os.makedirs(os.path.dirname(os.path.join(folder, "game", name)), exist_ok=True)
+        with open(os.path.join(folder, "game", name), "w", encoding="utf-8") as file:
+            file.write(text)
+    items_uri, all_uri, lone_uri = (uri(os.path.join(folder, "game", "core", n)) for n in ("items.nox", "names.nox", "lone.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": items_uri, "languageId": "nox", "version": 1,
+                                                            "text": files["game/core/items.nox"]}})
+    expect("the program of a file in a folder is above it", result("textDocument/definition", at(items_uri, 1, 29)) ==
+           place(all_uri, 0, 4, 7) and items_uri not in editor.diagnostics)
+    editor.notify("textDocument/didOpen", {"textDocument": {"uri": lone_uri, "languageId": "nox", "version": 1,
+                                                            "text": files["game/core/lone.nox"]}}, until=(lone_uri,))
+    expect("so it is for one no script imports", [d["message"] for d in editor.diagnostics[lone_uri]] ==
+           ["Cannot find module 'nothing'."])
+
     # Highlights: the uses of a name in this document, its declaration written.
     expect("a name's uses are highlighted", result("textDocument/documentHighlight", at(names_uri, 2, 3)) == [
         {"range": place(names_uri, line, start, start + 5)["range"], "kind": kind}
@@ -386,8 +416,8 @@ def main():
 
     for name in files:
         os.remove(os.path.join(folder, name))
-    os.rmdir(os.path.join(folder, "lib"))
-    os.rmdir(folder)
+    for name in ("lib", os.path.join("game", "core"), "game", ""):
+        os.rmdir(os.path.join(folder, name))
     if failed:
         print("Language server tests: %d failed" % len(failed))
         return 1

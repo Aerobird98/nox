@@ -6,7 +6,6 @@
 
 #include "test.h"
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,14 +13,25 @@
 #include "host.h"
 #include "nox.h"
 
-// Says a line of the runner's own where the output goes.
-static void say(const TestOutput *output, const char *format, ...) {
-    char text[1024];
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(text, sizeof(text), format, arguments);
-    va_end(arguments);
-    output->say(text, output->data);
+// A run of the tests: what it runs with, and how it went.
+typedef struct {
+    const TestRunner *runner;
+    const TestOutput *output;
+    int passed;
+    int failed;
+    int status;  // What it ends with: what the first thing to go wrong gives.
+} Run;
+
+static void endWith(Run *run, int status) {
+    if (run->status == 0) {
+        run->status = status;
+    }
+}
+
+// Says a line of the runner's own, which it frees, where the output goes.
+static void say(const Run *run, char *line) {
+    run->output->say(line, run->output->data);
+    free(line);
 }
 
 static void sayOut(const char *text, void *data) {
@@ -30,55 +40,71 @@ static void sayOut(const char *text, void *data) {
     fflush(stdout);  // Before what a script prints next.
 }
 
-// The error of the test that runs, kept by keepError.
+// The error of the script or test that runs, kept by keepError.
 static struct {
     bool keeping;
-    char text[4096];
-    size_t length;
+    char *text;
 } failure;
 
 static void keepError(NoxVM *vm, NoxErrorType type, const char *chunk, int line, const char *message) {
     (void)vm;
     char text[1024];
     nox_format_error(text, sizeof(text), type, chunk, line, message);
-    if (!failure.keeping) {
+    if (failure.keeping) {
+        appendText(&failure.text, "%s", text);
+    } else {
         fputs(text, stderr);
-        return;
     }
-    size_t length = strlen(text);
-    if (length > sizeof(failure.text) - 1 - failure.length) {
-        length = sizeof(failure.text) - 1 - failure.length;
+}
+
+static void startKeeping(void) {
+    free(failure.text);
+    failure.text = copyText("", 0);
+    failure.keeping = true;
+}
+
+// The line of the script [name] where the kept error was raised: the
+// innermost line of the trace that is in it, or [otherwise].
+static int failedLine(const char *name, int otherwise) {
+    char *quoted = formatText("'%s'\n", name);
+    size_t size = strlen(quoted);
+    int found = otherwise;
+    for (const char *line = failure.text, *end; (end = strchr(line, '\n')) != NULL; line = end + 1) {
+        int number;
+        if (sscanf(line, "line %d", &number) == 1 && (size_t)(end + 1 - line) >= size && strncmp(end + 1 - size, quoted, size) == 0) {
+            found = number;
+            break;
+        }
     }
-    memcpy(failure.text + failure.length, text, length);
-    failure.length += length;
-    failure.text[failure.length] = '\0';
+    free(quoted);
+    return found;
+}
+
+// Says that the script [name] of [file], or a [test] of it (NULL: the
+// script itself), failed, and the kept error under it, indented.
+static void tellFailure(Run *run, const char *file, const char *name, int line, const char *test) {
+    say(run, formatText("FAIL %s:%d%s%s\n", file, failedLine(name, line), test != NULL ? " " : "", test != NULL ? test : ""));
+    for (const char *text = failure.text; *text != '\0';) {
+        int length = (int)strcspn(text, "\n");
+        say(run, formatText("    %.*s\n", length, text));
+        text += length + (text[length] == '\n');
+    }
+    run->failed++;
 }
 
 // The tests of a file: the top-level functions named test..., in order.
 typedef struct {
     const char *source;
-    NoxSymbol *tests;
-    int count;
-    int capacity;
+    LIST(NoxSymbol) functions;
 } Tests;
 
 static void collectTest(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
     (void)vm, (void)index;
     Tests *tests = (Tests *)data;
-    if (symbol->kind != NOX_SYMBOL_FUNCTION || symbol->parent != -1 || symbol->length < 4 ||
-        strncmp(tests->source + symbol->offset, "test", 4) != 0) {
-        return;
+    if (symbol->kind == NOX_SYMBOL_FUNCTION && symbol->parent == -1 && symbol->length >= 4 &&
+        strncmp(tests->source + symbol->offset, "test", 4) == 0) {
+        *ADD(NoxSymbol, tests->functions) = *symbol;
     }
-    if (tests->count == tests->capacity) {
-        int grown = tests->capacity < 8 ? 8 : tests->capacity * 2;
-        NoxSymbol *more = (NoxSymbol *)realloc(tests->tests, sizeof(NoxSymbol) * (size_t)grown);
-        if (more == NULL) {
-            return;
-        }
-        tests->tests = more;
-        tests->capacity = grown;
-    }
-    tests->tests[tests->count++] = *symbol;
 }
 
 static int lineAt(const char *source, int offset) {
@@ -89,59 +115,76 @@ static int lineAt(const char *source, int offset) {
     return line;
 }
 
-// The line of the script [name] where the kept error was raised: the
-// innermost line of the trace that is in it, or [otherwise].
-static int failedLine(const char *name, int otherwise) {
-    char quoted[300];
-    snprintf(quoted, sizeof(quoted), "'%s'", name);
-    size_t quotedLength = strlen(quoted);
-    for (const char *line = failure.text; *line != '\0';) {
-        size_t length = strcspn(line, "\n");
-        int number;
-        if (sscanf(line, "line %d", &number) == 1 && length >= quotedLength &&
-            strncmp(line + length - quotedLength, quoted, quotedLength) == 0) {
-            return number;
-        }
-        line += length + (line[length] == '\n');
-    }
-    return otherwise;
-}
-
-// Says the kept error under a failure, each line indented.
-static void sayFailure(const TestOutput *output) {
-    for (const char *line = failure.text; *line != '\0';) {
-        size_t length = strcspn(line, "\n");
-        say(output, "    %.*s\n", (int)length, line);
-        line += length + (line[length] == '\n');
-    }
-}
-
-static void startKeeping(void) {
-    failure.keeping = true;
-    failure.length = 0;
-    failure.text[0] = '\0';
-}
-
-// Splits FILE:NAME into the file and the name of the one test to run.
-static const char *splitName(const char *path, char *file, size_t size) {
-    const char *colon = strrchr(path, ':');
-    const char *only = NULL;
-    if (colon != NULL && colon[1] != '\0' && colon != path) {
-        only = colon + 1;
-        for (const char *c = only; *c != '\0'; c++) {
-            if (!(*c == '_' || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9'))) {
-                only = NULL;  // A drive, as in C:\tests.
-                break;
+// Calls the tests of the script [name] of [file], which has run in [vm]:
+// all, or [only] one.
+static void callTests(Run *run, NoxVM *vm, const char *file, const char *name, const char *source, const char *only) {
+    Tests tests = {source, {0, 0, NULL}};
+    nox_outline(vm, source, collectTest, &tests);
+    bool found = false;
+    for (int i = 0; i < tests.functions.count; i++) {
+        const NoxSymbol *symbol = &tests.functions.values[i];
+        char *test = copyText(source + symbol->offset, (size_t)symbol->length);
+        if (only == NULL || strcmp(only, test) == 0) {
+            int line = lineAt(source, symbol->offset);
+            found = true;
+            startKeeping();
+            nox_get_global(vm, test);
+            NoxResult result = nox_call(vm, 0);
+            failure.keeping = false;
+            nox_set_top(vm, 0);
+            if (result == NOX_OK) {
+                say(run, formatText("ok   %s:%d %s\n", file, line, test));
+                run->passed++;
+            } else {
+                tellFailure(run, file, name, line, test);
+                endWith(run, 70);  // EX_SOFTWARE
             }
         }
+        free(test);
     }
-    size_t length = only != NULL ? (size_t)(colon - path) : strlen(path);
-    if (length >= size) {
-        length = size - 1;
+    if (only != NULL && !found) {
+        say(run, formatText("FAIL %s: no test %s\n", file, only));
+        run->failed++;
+        endWith(run, 70);
     }
-    memcpy(file, path, length);
-    file[length] = '\0';
-    return only;
+    free(tests.functions.values);
+}
+
+// Runs the script of [file] and its tests: all, or [only] one.
+static void testFile(Run *run, const char *file, const char *only) {
+    char *source = tryReadFile(file);
+    if (source == NULL) {
+        fprintf(stderr, "Could not open file '%s'.\n", file);
+        endWith(run, 74);  // EX_IOERR
+        return;
+    }
+    NoxVM *vm = run->runner->open(file, run->output->write, keepError, run->runner->data);
+    if (vm == NULL) {
+        fprintf(stderr, "Not enough memory to create the VM.\n");
+        endWith(run, 70);
+        free(source);
+        return;
+    }
+    if (run->output->debug != NULL) {
+        nox_debug_attach(vm, run->output->debug);
+    }
+    char name[256];
+    scriptName(file, name, sizeof(name));
+    startKeeping();
+    NoxResult result = nox_load(vm, name, source);
+    if (result == NOX_OK) {
+        result = nox_call(vm, 0);
+    }
+    failure.keeping = false;
+    nox_set_top(vm, 0);
+    if (result == NOX_OK) {
+        callTests(run, vm, file, name, source, only);
+    } else {
+        tellFailure(run, file, name, 1, NULL);
+        endWith(run, result == NOX_SYNTAX_ERROR ? 65 : 70);  // EX_DATAERR
+    }
+    run->runner->close(vm, run->runner->data);
+    free(source);
 }
 
 // The nox command's VMs: the libraries, and modules beside the file.
@@ -168,93 +211,21 @@ static void closeVM(NoxVM *vm, void *data) {
     nox_free(vm);
 }
 
-// Runs the tests of one file; counts them in [passed] and [failed].
-static int testFile(const TestRunner *runner, const TestOutput *output, const char *path, int *passed, int *failed) {
-    char file[NOX_PATH_MAX];
-    const char *only = splitName(path, file, sizeof(file));
-    char *source = tryReadFile(file);
-    if (source == NULL) {
-        fprintf(stderr, "Could not open file '%s'.\n", file);
-        return 74;  // EX_IOERR
-    }
-    NoxVM *vm = runner->open(file, output->write, keepError, runner->data);
-    if (vm == NULL) {
-        free(source);
-        fprintf(stderr, "Not enough memory to create the VM.\n");
-        return 70;  // EX_SOFTWARE
-    }
-    if (output->debug != NULL) {
-        nox_debug_attach(vm, output->debug);
-    }
-    char name[256];
-    scriptName(file, name, sizeof(name));
-
-    int status = 0;
-    startKeeping();
-    NoxResult result = nox_load(vm, name, source);
-    if (result == NOX_OK) {
-        result = nox_call(vm, 0);
-    }
-    failure.keeping = false;
-    if (result != NOX_OK) {
-        say(output, "FAIL %s:%d\n", file, failedLine(name, 1));
-        sayFailure(output);
-        (*failed)++;
-        status = result == NOX_SYNTAX_ERROR ? 65 : 70;
-    } else {
-        nox_set_top(vm, 0);
-        Tests tests = {source, NULL, 0, 0};
-        nox_outline(vm, source, collectTest, &tests);
-        bool found = false;
-        for (int i = 0; i < tests.count; i++) {
-            const NoxSymbol *test = &tests.tests[i];
-            char testName[256];
-            snprintf(testName, sizeof(testName), "%.*s", test->length, source + test->offset);
-            if (only != NULL && strcmp(only, testName) != 0) {
-                continue;
-            }
-            found = true;
-            int line = lineAt(source, test->offset);
-            startKeeping();
-            nox_get_global(vm, testName);
-            result = nox_call(vm, 0);
-            failure.keeping = false;
-            nox_set_top(vm, 0);
-            if (result == NOX_OK) {
-                say(output, "ok   %s:%d %s\n", file, line, testName);
-                (*passed)++;
-            } else {
-                say(output, "FAIL %s:%d %s\n", file, failedLine(name, line), testName);
-                sayFailure(output);
-                (*failed)++;
-                status = 70;  // EX_SOFTWARE
-            }
-        }
-        if (only != NULL && !found) {
-            say(output, "FAIL %s: no test %s\n", file, only);
-            (*failed)++;
-            status = 70;
-        }
-        free(tests.tests);
-    }
-    runner->close(vm, runner->data);
-    free(source);
-    return status;
-}
-
 int runTests(const TestRunner *runner, const TestOutput *output, const char *const *paths, int count) {
     static const TestRunner own = {openVM, closeVM, NULL};
     static const TestOutput standard = {sayOut, NULL, NULL, NULL};
-    if (output == NULL) {
-        output = &standard;
-    }
-    int status = 0, passed = 0, failed = 0;
+    Run run = {runner != NULL ? runner : &own, output != NULL ? output : &standard, 0, 0, 0};
     for (int i = 0; i < count; i++) {
-        int fileStatus = testFile(runner != NULL ? runner : &own, output, paths[i], &passed, &failed);
-        if (status == 0) {
-            status = fileStatus;
-        }
+        // FILE, or FILE:NAME for one test. (What follows the colon of
+        // C:\tests is no name.)
+        const char *colon = strrchr(paths[i], ':');
+        bool named = colon != NULL && colon != paths[i] && colon[1] != '\0' && colon[1 + nameLength(colon + 1)] == '\0';
+        char *file = copyText(paths[i], named ? (size_t)(colon - paths[i]) : strlen(paths[i]));
+        testFile(&run, file, named ? colon + 1 : NULL);
+        free(file);
     }
-    say(output, "%d passed, %d failed\n", passed, failed);
-    return status;
+    say(&run, formatText("%d passed, %d failed\n", run.passed, run.failed));
+    free(failure.text);
+    failure.text = NULL;
+    return run.status;
 }

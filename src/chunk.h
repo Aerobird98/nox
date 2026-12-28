@@ -141,18 +141,6 @@ typedef struct sOpInfo {
 
 extern const OpInfo noxOpInfo[OP_COUNT];
 
-typedef struct sByteArray {
-    int count;
-    int capacity;
-    uint8_t *values;
-} ByteArray;
-
-typedef struct sIntArray {
-    int count;
-    int capacity;
-    int *values;
-} IntArray;
-
 // Debug information: the name of a local variable, the stack slot it lives
 // in and the range of instructions [start, end) over which it does. Slots are
 // reused, so the offset of an instruction picks the variable.
@@ -164,28 +152,18 @@ typedef struct sLocalInfo {
 } LocalInfo;
 
 typedef struct sChunk {
-    ByteArray code;
+    LIST(uint8_t) code;
     // The source line of each byte of the code, as runs: pairs of the offset
     // a run starts at and its line, in the order of the code. Read it with
     // noxChunkLine.
-    IntArray lines;
+    LIST(int) lines;
     ValueArray constants;
 
     // Debug information. It sits beside the code and is only read when
     // reporting an error or printing the bytecode.
-    LocalInfo *locals;
-    int localCount;
-    int localCapacity;
+    LIST(LocalInfo) locals;
     ValueArray upvalueNames;  // The name of each upvalue, by its index.
 } Chunk;
-
-void noxInitByteArray(ByteArray *array);
-void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value);
-void noxFreeByteArray(VM *vm, ByteArray *array);
-
-void noxInitIntArray(IntArray *array);
-void noxWriteIntArray(VM *vm, IntArray *array, int value);
-void noxFreeIntArray(VM *vm, IntArray *array);
 
 void noxInitChunk(Chunk *chunk);
 void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line);

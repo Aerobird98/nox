@@ -391,7 +391,7 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
             if (!valuesIdentical(vm->globalValues.values[slot], value)) {
                 return false;
             }
-            snprintf(out, size, "global '%s'", vm->globalInfo[slot].name->chars);
+            snprintf(out, size, "global '%s'", vm->globalInfo.values[slot].name->chars);
             return true;
         }
         case OP_GET_FIELD: {

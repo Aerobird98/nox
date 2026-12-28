@@ -4,10 +4,13 @@
 #include "common.h"
 #include "vm.h"
 
+// Print an instruction (and return where the next one starts), or a whole
+// chunk, with a title.
 int noxDisassembleInstruction(VM *vm, Chunk *chunk, int offset);
 void noxDisassembleChunk(VM *vm, Chunk *chunk, const char *identifier);
-// Like noxDisassembleChunk without the title, into [buffer] (cut to fit).
-void noxListChunk(VM *vm, Chunk *chunk, char *buffer, size_t size);
+// The chunk as noxDisassembleChunk prints it, without the title: NULL if
+// there is no memory for it.
+ObjString *noxListChunk(VM *vm, Chunk *chunk);
 void noxPrintStack(VM *vm);
 // Follows every path through the function's code and checks that each
 // instruction finds the values it takes on the stack, that paths that meet

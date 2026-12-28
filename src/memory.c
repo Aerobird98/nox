@@ -436,6 +436,13 @@ void *noxTryReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
     return reallocate(vm, pointer, oldSize, newSize, true);
 }
 
+void *noxGrowList(VM *vm, void *values, int *capacity, size_t size) {
+    int grown = GROW_CAPACITY(*capacity);
+    values = noxReallocate(vm, values, size * (size_t)*capacity, size * (size_t)grown);
+    *capacity = grown;
+    return values;
+}
+
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
     void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
     if (result == NULL && newSize > 0) {
@@ -668,8 +675,8 @@ static void blackenObject(VM *vm, Obj *object) {
             noxMarkObject(vm, (Obj *)function->module);
             markArray(vm, &function->chunk.constants);
             markArray(vm, &function->chunk.upvalueNames);
-            for (int i = 0; i < function->chunk.localCount; i++) {
-                noxMarkObject(vm, (Obj *)function->chunk.locals[i].name);
+            for (int i = 0; i < function->chunk.locals.count; i++) {
+                noxMarkObject(vm, (Obj *)function->chunk.locals.values[i].name);
             }
             break;
         }
@@ -883,14 +890,15 @@ static void markRoots(VM *vm, bool start) {
         noxMarkValue(vm, handle->value);
     }
 
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].fields);
-        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].get);
-        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].set);
+    for (int i = 0; i < vm->userdataTypes.count; i++) {
+        noxMarkObject(vm, (Obj *)vm->userdataTypes.values[i].fields);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes.values[i].get);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes.values[i].set);
     }
 
     noxMarkValue(vm, vm->errorValue);
     noxMarkValue(vm, vm->lastError);
+    noxMarkObject(vm, (Obj *)vm->report);
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
         noxMarkValue(vm, vm->errorRoots[i]);
     }

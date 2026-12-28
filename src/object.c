@@ -458,6 +458,59 @@ ObjString *noxTextEnd(TextBuffer *text) {
     return allocateString(text->vm, chars, text->length);
 }
 
+bool noxTextPush(TextBuffer *text) {
+    ObjString *string = noxTextEnd(text);
+    if (string != NULL) {
+        noxPush(text->vm, OBJ_VAL(string));
+    }
+    return string != NULL;
+}
+
+void noxTextFormat(TextBuffer *text, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    if (length > 0 && noxTextRoom(text, (uint64_t)length)) {
+        va_start(args, format);
+        vsnprintf(text->chars + text->length, (size_t)length + 1, format, args);
+        va_end(args);
+        text->length += length;
+    }
+}
+
+void noxTextQuote(TextBuffer *text, const char *chars, int length, bool json) {
+    noxTextPut(text, "\"");
+    int start = 0;  // Of the plain bytes, which go in one piece.
+    for (int i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)chars[i];
+        char escape[8] = {'\\', 0};
+        switch (c) {
+            case '"':
+            case '\\': escape[1] = (char)c; break;
+            case '\n': escape[1] = 'n'; break;
+            case '\r': escape[1] = 'r'; break;
+            case '\t': escape[1] = 't'; break;
+            default:
+                if (c == '%' && !json && i + 1 < length && chars[i + 1] == '(') {
+                    escape[1] = '%';  // It would start an interpolation.
+                } else if (c == '\0' && !json) {
+                    escape[1] = '0';
+                } else if (c < 0x20 || (c == 0x7f && !json)) {
+                    snprintf(escape, sizeof(escape), json ? "\\u%04x" : "\\x%02x", c);
+                } else {
+                    continue;
+                }
+                break;
+        }
+        noxTextAppend(text, chars + start, i - start);
+        noxTextPut(text, escape);
+        start = i + 1;
+    }
+    noxTextAppend(text, chars + start, length - start);
+    noxTextPut(text, "\"");
+}
+
 /* Stringify */
 
 typedef struct {
@@ -576,49 +629,6 @@ static int formatNumber(char *out, size_t size, double number) {
     return noxFormatDouble(out, size, 'g', 14, number);
 }
 
-// Appends a string the way a script would have to write it: in quotes,
-// with the escapes of a string literal. Runs of plain bytes go in one piece.
-static void putQuoted(Printer *printer, ObjString *string) {
-    static const char hex[] = "0123456789abcdef";
-    const char *chars = string->chars;
-    int start = 0;
-    noxTextAppend(printer->text, "\"", 1);
-    for (int i = 0; i < string->length; i++) {
-        unsigned char c = (unsigned char)chars[i];
-        char escape[4] = {'\\', 0, 0, 0};
-        int length = 2;
-        switch (c) {
-            case '"':  escape[1] = '"'; break;
-            case '\\': escape[1] = '\\'; break;
-            case '\n': escape[1] = 'n'; break;
-            case '\t': escape[1] = 't'; break;
-            case '\r': escape[1] = 'r'; break;
-            case '\0': escape[1] = '0'; break;
-            case '%':
-                // Only where it would start an interpolation.
-                if (i + 1 >= string->length || chars[i + 1] != '(') {
-                    continue;
-                }
-                escape[1] = '%';
-                break;
-            default:
-                if (c >= 0x20 && c != 0x7f) {
-                    continue;
-                }
-                escape[1] = 'x';
-                escape[2] = hex[c >> 4];
-                escape[3] = hex[c & 15];
-                length = 4;
-                break;
-        }
-        noxTextAppend(printer->text, chars + start, i - start);
-        noxTextAppend(printer->text, escape, length);
-        start = i + 1;
-    }
-    noxTextAppend(printer->text, chars + start, string->length - start);
-    noxTextAppend(printer->text, "\"", 1);
-}
-
 static void putFunction(Printer *printer, ObjString *identifier) {
     noxTextPut(printer->text, "<fun ");
     noxTextAppend(printer->text, identifier->chars, identifier->length);
@@ -650,7 +660,7 @@ static void stringifyInto(Printer *printer, Value value, bool quoteStrings) {
         case OBJ_STRING: {
             ObjString *string = AS_STRING(value);
             if (quoteStrings) {
-                putQuoted(printer, string);
+                noxTextQuote(printer->text, string->chars, string->length, false);
             } else {
                 noxTextAppend(printer->text, string->chars, string->length);
             }
@@ -765,7 +775,7 @@ ObjUserdata *noxNewUserdata(VM *vm, size_t size, const char *tag, NoxFinalizer f
 
 ObjList *noxNewList(VM *vm) {
     ObjList *list = ALLOCATE_OBJ(vm, ObjList, OBJ_LIST);
-    noxInitValueArray(&list->items);
+    memset(&list->items, 0, sizeof(list->items));
     list->scanned = 0;
     return list;
 }
@@ -839,7 +849,7 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     klass->path = name;
     klass->fields = NULL;
     klass->init = NULL;
-    noxInitValueArray(&klass->initializers);
+    memset(&klass->initializers, 0, sizeof(klass->initializers));
     klass->requiredCount = 0;
 
     noxPush(vm, OBJ_VAL(klass));
@@ -981,14 +991,14 @@ void noxFreeObject(VM *vm, Obj *object) {
             break;
         }
         case OBJ_LIST: {
-            noxFreeValueArray(vm, &((ObjList *)object)->items);
+            FREE_LIST(vm, Value, ((ObjList *)object)->items);
             FREE(vm, ObjList, object);
             break;
         }
         case OBJ_MAP: {
             noxFreeMapEntries(vm, (ObjMap *)object);
             if (((ObjMap *)object)->kind == MAP_CLASS) {
-                noxFreeValueArray(vm, &((ObjClass *)object)->initializers);
+                FREE_LIST(vm, Value, ((ObjClass *)object)->initializers);
                 FREE(vm, ObjClass, object);
             } else {
                 FREE(vm, ObjMap, object);

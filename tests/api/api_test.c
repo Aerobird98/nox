@@ -1536,15 +1536,18 @@ static void testCheck(void) {
                      "class Odd is shapes.Nothing {}\n"                                  // 15
                      "var zoo = [Base = Circle];\n"                                      // 16
                      "class Wild is zoo.Base {}\n"                                       // 17
+                     "class Low is zoo {}\n"                                             // 18
                      "print(Circle(1)->area(), Ring(1)->inner(), Free(1)->f(), Circle.zero());\n"));
     CHECK(strstr(errors, "[warning main:4] Circle has no field or method 'rr'.") != NULL);
     CHECK(strstr(errors, "[warning main:5] Circle has no field or method 'round'.") != NULL);
     CHECK(strstr(errors, "[warning main:10] Ring has no field or method 'gone'.") != NULL);
     CHECK(strstr(errors, "'x'") == NULL && strstr(errors, "'no'") == NULL && strstr(errors, "'qq'") == NULL);
     CHECK(strstr(errors, "'anything'") == NULL && strstr(errors, "'size'") == NULL);
-    CHECK(strstr(errors, "[warning main:12] Free inherits from 'Nobody', but the script declares no class of that name.") != NULL);
-    CHECK(strstr(errors, "[warning main:15] Odd inherits from 'Nothing', but module 'shapes' has no class of that name.") != NULL);
-    CHECK(strstr(errors, "[warning main:17] Wild inherits from a member of 'zoo', which is not a module.") != NULL);
+    CHECK(strstr(errors, "[warning main:12] Undefined variable 'Nobody'.") != NULL);
+    CHECK(strstr(errors, "[warning main:15] Module 'shapes' has no 'Nothing'.") != NULL);
+    CHECK(strstr(errors, "Free") == NULL && strstr(errors, "Odd") == NULL);  // Each told once.
+    CHECK(strstr(errors, "[warning main:17] Wild can only inherit from a class of its script or of a module.") != NULL);
+    CHECK(strstr(errors, "[warning main:18] Low can only inherit from a class of its script or of a module.") != NULL);
     nox_free(vm);
 
     // value->name(...): a name nothing of the program goes by is told.
@@ -2479,6 +2482,18 @@ static void testDebugger(void) {
     CHECK(nox_eval(vm, "p", "var i = 0;\nfor i < 100000 { i = i + 1; }\n") == NOX_OK);
     CHECK(strstr(output, "Paused at top level of p, line 2\n") != NULL);
     CHECK(reads == 3);
+
+    // A value as it is shown in a line: short, and cut between characters.
+    char text[1 + 2 * 100 + 1] = "x";
+    for (int i = 0; i < 100; i++) {
+        memcpy(text + 1 + 2 * i, "\xC3\xA9", 3);
+    }
+    size_t length;
+    nox_push_string(vm, text + 1);  // 200 bytes.
+    CHECK(strcmp(nox_debug_show(vm, -1, &length), text + 1) == 0 && length == 200);
+    nox_push_string(vm, text);
+    CHECK(strcmp(nox_debug_show(vm, -1, &length) + 197, "\xC3\xA9...") == 0 && length == 202);
+    nox_pop(vm, 4);
 
     // Detached, debug.break() does nothing and the profiler may run.
     CHECK(nox_debug_attach(vm, NULL));

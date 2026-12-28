@@ -31,36 +31,6 @@ static void putBreak(TextBuffer *text, int indent, int depth) {
     }
 }
 
-static void putString(TextBuffer *text, const char *chars, size_t length) {
-    noxTextPut(text, "\"");
-    size_t start = 0;
-    for (size_t i = 0; i < length; i++) {
-        unsigned char c = (unsigned char)chars[i];
-        const char *escape = NULL;
-        char code[8];
-        switch (c) {
-            case '"':  escape = "\\\""; break;
-            case '\\': escape = "\\\\"; break;
-            case '\n': escape = "\\n"; break;
-            case '\r': escape = "\\r"; break;
-            case '\t': escape = "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    sprintf(code, "\\u%04x", c);
-                    escape = code;
-                }
-                break;
-        }
-        if (escape != NULL) {
-            noxTextAppend(text, chars + start, (int)(i - start));
-            noxTextPut(text, escape);
-            start = i + 1;
-        }
-    }
-    noxTextAppend(text, chars + start, (int)(length - start));
-    noxTextPut(text, "\"");
-}
-
 // A number with as few digits as read back to the same number.
 static void putNumber(TextBuffer *text, double number) {
     char digits[40];
@@ -97,7 +67,7 @@ static bool encodeValue(TextBuffer *text, int indent, int depth) {
         case NOX_TYPE_STRING: {
             size_t length;
             const char *chars = nox_to_string(vm, -1, &length);
-            putString(text, chars, length);
+            noxTextQuote(text, chars, (int)length, true);
             return true;
         }
         case NOX_TYPE_LIST:
@@ -133,7 +103,7 @@ static bool encodeValue(TextBuffer *text, int indent, int depth) {
                 nox_error_kind(vm, "json", "Cannot encode a map with a %s for a key: the keys of JSON are strings", nox_type_name(nox_type(vm, -2)));
                 return false;
             }
-            putString(text, key, length);
+            noxTextQuote(text, key, (int)length, true);
             noxTextPut(text, indent > 0 ? ": " : ":");
         }
         if (!encodeValue(text, indent, depth + 1)) {
@@ -200,8 +170,7 @@ static int readHex(Reader *reader, size_t at) {
     }
     int value = 0;
     for (int i = 0; i < 4; i++) {
-        char c = reader->chars[at + (size_t)i];
-        int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        int digit = noxHexDigit(reader->chars[at + (size_t)i]);
         if (digit < 0) {
             return -1;
         }

@@ -5,6 +5,18 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.117.0 (2026-12-28)
+
+- After each key the language server needs a tenth of the time in a large program, since it looks into names only when the editor asks.
+- A file in a folder of a program is checked with the `main.nox` above it, so its imports are found however it was opened.
+- A call of what an application's module gives is no longer told as unknown when the editor knows that module by its name only.
+- The editor colors a function in a variable and a class of another module as what they are.
+- `n`, `s`, `o` and `c` typed in an editor's console move the script for the editor too; before, it went on showing the line that was left.
+- In the debugger `print name` shows the whole value and a logpoint its whole line; a value beside others is cut at a whole character.
+- `nox_debug_show` gives a value in string form as a debugger shows it, 200 bytes at most.
+- Nothing joins the name of a type after `is`: `x is "list" .. "s"` is an error.
+- A class that inherits from what is not there is told as one mistake.
+
 ## 0.116.1 (2026-12-28)
 
 - Two nested block comments right after each other are read; before, the second was an error.

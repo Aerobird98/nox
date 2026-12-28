@@ -2,6 +2,8 @@
 
 #include "protocol.h"
 
+#include "host.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,33 +13,6 @@
     #include <fcntl.h>
     #include <io.h>
 #endif
-
-static void outOfMemory(void) {
-    fprintf(stderr, "nox: out of memory\n");
-    exit(70);
-}
-
-void *grow(void *items, int *capacity, int count, size_t size) {
-    if (count < *capacity) {
-        return items;
-    }
-    *capacity = *capacity < 8 ? 8 : *capacity * 2;
-    void *grown = realloc(items, (size_t)*capacity * size);
-    if (grown == NULL) {
-        outOfMemory();
-    }
-    return grown;
-}
-
-char *copyText(const char *text, size_t length) {
-    char *copy = (char *)malloc(length + 1);
-    if (copy == NULL) {
-        outOfMemory();
-    }
-    memcpy(copy, text, length);
-    copy[length] = '\0';
-    return copy;
-}
 
 bool samePath(const char *a, const char *b) {
     for (; *a != '\0' && *b != '\0'; a++, b++) {
@@ -99,8 +74,8 @@ char *readMessage(void) {
             length = strtol(line + 15, NULL, 10);
         }
     }
-    char *body = (char *)malloc((size_t)length + 1);
-    if (body == NULL || fread(body, 1, (size_t)length, stdin) != (size_t)length) {
+    char *body = (char *)reallocate(NULL, (size_t)length + 1);
+    if (fread(body, 1, (size_t)length, stdin) != (size_t)length) {
         free(body);
         return NULL;
     }
@@ -164,19 +139,16 @@ char **stringsField(NoxVM *vm, int index, const char *key, int *count) {
     *count = 0;
     char **strings = NULL;
     if (nox_get_field(vm, index, key) == NOX_TYPE_LIST) {
-        int length = (int)nox_len(vm, -1);
-        strings = (char **)calloc((size_t)length + 1, sizeof(char *));
-        if (strings == NULL) {
-            outOfMemory();
-        }
+        int length = nox_len(vm, -1);
+        strings = (char **)reallocate(NULL, ((size_t)length + 1) * sizeof(char *));
         for (int i = 0; i < length; i++) {
-            nox_push_number(vm, i);
-            nox_get_index(vm, -2);
+            pushItem(vm, i);
             size_t size = 0;
             const char *text = nox_stringify(vm, -1, &size);
             strings[(*count)++] = copyText(text, size);
             nox_pop(vm, 2);  // The item and its text.
         }
+        strings[length] = NULL;
     }
     nox_pop(vm, 1);
     return strings;
@@ -195,6 +167,12 @@ int numberField(NoxVM *vm, int index, const char *key) {
     return number;
 }
 
+bool boolField(NoxVM *vm, int index, const char *key, bool otherwise) {
+    bool value = nox_get_field(vm, index, key) == NOX_TYPE_BOOL ? nox_to_bool(vm, -1) : otherwise;
+    nox_pop(vm, 1);
+    return value;
+}
+
 void setString(NoxVM *vm, const char *key, const char *value) {
     nox_push_string(vm, value);
     nox_set_field(vm, -2, key);
@@ -203,4 +181,14 @@ void setString(NoxVM *vm, const char *key, const char *value) {
 void setNumber(NoxVM *vm, const char *key, double value) {
     nox_push_number(vm, value);
     nox_set_field(vm, -2, key);
+}
+
+void setBool(NoxVM *vm, const char *key, bool value) {
+    nox_push_bool(vm, value);
+    nox_set_field(vm, -2, key);
+}
+
+void pushItem(NoxVM *vm, int i) {
+    nox_push_number(vm, i);
+    nox_get_index(vm, -2);
 }

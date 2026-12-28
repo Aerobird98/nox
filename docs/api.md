@@ -312,6 +312,7 @@ Only scripts compiled in debug mode report events; the others run exactly as the
 | `bool nox_profile_start(NoxVM *vm)` | Turns debug mode on and measures where the time of the scripts loaded after it goes; false if it already runs. |
 | `bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io)` | Turns debug mode on and attaches the debugger, which talks through `io`; `NULL` detaches it. |
 | `bool nox_debug_watch(NoxVM *vm, int level, const char *expression)` | Pushes the value of a watch expression in function `level`; false, with the reason pushed, when it cannot be worked out. |
+| `const char *nox_debug_show(NoxVM *vm, int index, size_t *length)` | As `nox_stringify`, but of a long text only the first 200 bytes and `...`: a value shown in a line. |
 | `bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data)` | Pushes the coverage of the profile so far in LCOV's tracefile format; false if none runs. |
 | `bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data)` | Pushes the time of every line of the profile so far as JSON, for an editor; false if none runs. |
 | `bool nox_profile_stop(NoxVM *vm, int rows)` | Ends the profile, puts debug mode back and pushes the report of the `rows` costliest functions and lines (20 for 0). |

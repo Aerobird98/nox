@@ -879,7 +879,7 @@ void nox_set_constant(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     int slot = noxGlobalSlot(vm, identifier);
     // No compilation has this number, so no script counts as its owner.
-    vm->globalInfo[slot].constant = -1;
+    vm->globalInfo.values[slot].constant = -1;
 }
 
 void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {
