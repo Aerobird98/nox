@@ -15,8 +15,7 @@ def read(path):
 
 
 def keywords():
-    tokens = re.search(r"static TokenType identifierType\(.*?\n}\n", read("src/lexer.c"), re.S).group()
-    return {name.lower() for name in re.findall(r"TOKEN_(\w+)", tokens)} - {"identifier"}
+    return set(re.findall(r'\bWORD\("(\w+)"', read("src/lexer.c")))
 
 
 def library():

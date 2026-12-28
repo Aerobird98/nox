@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.116.1 (2026-12-28)
+
+- Two nested block comments right after each other are read; before, the second was an error.
+- `nox -c` checks a large program with a seventh less work.
+
 ## 0.116.0 (2026-12-28)
 
 - A name after a dot or an arrow is looked for first where it was the last time, so the scripts of a large game take 7% less time.

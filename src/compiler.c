@@ -65,10 +65,12 @@ typedef struct sLocal {
     int info;  // Its entry in the chunk's debug information, or -1.
     bool isConstant;  // Declared with `def`: cannot be assigned to.
     // For nox_check: whether anything uses it, whether it is worth saying
-    // if nothing does, and which module an import bound it to (or -1).
+    // if nothing does, which module an import bound it to and which function
+    // or class it was declared as (or -1).
     bool isUsed;
     bool isReported;
     int import;
+    int function;
     int name;  // For nox_check_names: its declaration, or -1.
 } Local;
 
@@ -707,8 +709,7 @@ static Local *newLocal(Compiler *compiler, int depth) {
     memset(local, 0, sizeof(*local));
     local->depth = depth;
     local->info = -1;
-    local->import = -1;
-    local->name = -1;
+    local->import = local->function = local->name = -1;
     return local;
 }
 
@@ -786,24 +787,13 @@ static void closeDefers(Compiler *compiler, int depth, bool reachable) {
     }
 }
 
-// Where a token is, for a check.
-static CheckPlace placeOf(Parser *parser, Token *token) {
-    CheckPlace place;
-    place.line = token->line;
-    bool inSource = token->type != TOKEN_ERROR && token->chars >= parser->source && token->chars + token->length <= parser->sourceEnd;
-    place.offset = inSource ? (int)(token->chars - parser->source) : -1;
-    place.length = inSource ? token->length : 0;
-    return place;
-}
-
-// The text from the token [first] to the last one read, for a check.
-static CheckPlace placeFrom(Parser *parser, Token *first) {
-    CheckPlace place = placeOf(parser, first);
-    CheckPlace last = placeOf(parser, &parser->previous);
-    if (place.offset >= 0 && last.offset >= place.offset) {
-        place.length = last.offset + last.length - place.offset;
+// The text from the token [first] to the last one read as one token, for a
+// check.
+static Token textFrom(const Parser *parser, Token first) {
+    if (parser->previous.type != TOKEN_ERROR && parser->previous.chars > first.chars) {
+        first.length = (int)(parser->previous.chars - first.chars) + parser->previous.length;
     }
-    return place;
+    return first;
 }
 
 // Tells a check that a variable goes out of scope here, and about it if
@@ -813,17 +803,11 @@ static void checkUnused(Compiler *compiler, Local *local) {
     if (compiler->vm->check == NULL) {
         return;
     }
-    Parser *parser = compiler->parser;
-    // Its scope ends after what was just read (a brace), or at the end.
-    Token *last = &parser->previous;
-    bool inSource = last->chars >= parser->source && last->chars + last->length <= parser->sourceEnd;
-    noxCheckScopeEnd(compiler->vm, local->name,
-                     (int)((inSource ? last->chars + last->length : parser->sourceEnd) - parser->source));
-    if (local->isUsed || !local->isReported || compiler->parser->hadError ||
-        local->identifier.chars[0] == '_') {
-        return;
+    const Token *name = &local->identifier;
+    noxCheckScopeEnd(compiler->vm, local->name, &compiler->parser->previous);
+    if (!local->isUsed && local->isReported && !compiler->parser->hadError && name->chars[0] != '_') {
+        noxCheckWarn(compiler->vm, name, "'%.*s' is never used.", name->length, name->chars);
     }
-    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, placeOf(compiler->parser, &local->identifier), "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
 }
 
 // The code after this is out of the scope of [local].
@@ -884,11 +868,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
 }
 
 static bool identifiersEqual(Token *a, Token *b) {
-    if (a->length != b->length) {
-        return false;
-    }
-
-    return memcmp(a->chars, b->chars, a->length) == 0;
+    return a->length == b->length && a->chars[0] == b->chars[0] && memcmp(a->chars, b->chars, (size_t)a->length) == 0;
 }
 
 static void openScope(Compiler *compiler) {
@@ -976,8 +956,7 @@ static void group(Compiler *compiler, bool canAssign) {
 static void nameLocal(Compiler *compiler, Local *local, Token identifier) {
     local->identifier = identifier;
     if (compiler->vm->check != NULL) {
-        CheckPlace place = placeOf(compiler->parser, &identifier);
-        local->name = noxCheckName(compiler->vm, place, place);  // A declaration stands for itself.
+        local->name = noxCheckName(compiler->vm, &identifier, &identifier);  // A declaration stands for itself.
     }
 }
 
@@ -1130,19 +1109,25 @@ static int *importOf(Compiler *compiler, Token *name, int global) {
     return global >= 0 ? noxCheckGlobalImport(compiler->vm, global) : NULL;
 }
 
+// For a check: the variable [name].
+static CheckVariable variableNamed(Compiler *compiler, Token *name) {
+    const Local *local = localNamed(compiler, name);
+    CheckVariable variable = {local == NULL ? globalSlot(compiler, name) : -1, local == NULL ? -1 : local->function};
+    return variable;
+}
+
 // Tells a check what the use of the variable [name] that is being compiled
-// says: `name.field` of a module is a field the module should have.
+// says: `name(...)` is a call with so many arguments, and `name.field` of a
+// module is a field the module should have.
 static void checkUse(Compiler *compiler, Token *name, int global, bool assigned) {
     Parser *parser = compiler->parser;
-    CheckPlace place = placeOf(parser, name);
     if (global >= 0) {
-        noxCheckGlobalUse(compiler->vm, global, place);
-        noxCheckGlobalName(compiler->vm, global, place);
+        noxCheckGlobalUse(compiler->vm, global, name);
     } else {
-        Local *local = localNamed(compiler, name);
-        if (local != NULL) {
-            noxCheckName(compiler->vm, place, placeOf(parser, &local->identifier));
-        }
+        noxCheckName(compiler->vm, name, &localNamed(compiler, name)->identifier);
+    }
+    if (check(parser, TOKEN_LEFT_PAREN)) {
+        noxCheckCall(compiler->vm, name, variableNamed(compiler, name), noxArgumentsAhead(parser->current, *parser->lexer, NULL));
     }
 
     int *import = importOf(compiler, name, global);
@@ -1161,8 +1146,7 @@ static void checkUse(Compiler *compiler, Token *name, int global, bool assigned)
     Token field = noxLexToken(&lexer);
     Token after = noxLexToken(&lexer);
     if (field.type == TOKEN_IDENTIFIER || isKeyword(field)) {
-        noxCheckMember(compiler->vm, *import, field.chars, field.length, placeOf(parser, &field), after.type == TOKEN_EQUAL,
-                       noxArgumentsAhead(after, lexer, NULL));
+        noxCheckMember(compiler->vm, *import, &field, after.type == TOKEN_EQUAL, noxArgumentsAhead(after, lexer, NULL));
     }
 }
 
@@ -1181,7 +1165,7 @@ static void checkSelfUse(Compiler *compiler, int slot) {
         // (The bracket is read before the lexer past it is handed on.)
         Token open = noxLexToken(&lexer);
         int args = check(parser, TOKEN_ARROW) ? noxArgumentsAhead(open, lexer, NULL) : -1;
-        noxCheckSelf(compiler->vm, compiler->classId, field.chars, field.length, placeOf(parser, &field), args < 0 ? -1 : args + 1);
+        noxCheckSelf(compiler->vm, compiler->classId, &field, args < 0 ? -1 : args + 1);
     }
 }
 
@@ -1269,17 +1253,8 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         } else if (isGlobal) {
             compiler->vm->globalInfo[arg].assigned = true;
         } else if (compiler->vm->check != NULL) {
-            Local *local = localNamed(compiler, &name);
-            if (local != NULL) {
-                noxCheckLocalAssigned(compiler->vm, placeOf(compiler->parser, &local->identifier).offset);
-            }
+            noxCheckAssigned(compiler->vm, localNamed(compiler, &name)->function);
         }
-    }
-    if (compiler->vm->check != NULL && check(compiler->parser, TOKEN_LEFT_PAREN)) {
-        Local *local = isGlobal ? NULL : localNamed(compiler, &name);
-        noxCheckCall(compiler->vm, name.chars, name.length, placeOf(compiler->parser, &name), isGlobal ? arg : -1,
-                     local != NULL ? placeOf(compiler->parser, &local->identifier).offset : -1,
-                     noxArgumentsAhead(compiler->parser->current, *compiler->parser->lexer, NULL));
     }
     if (compiler->vm->check != NULL) {
         checkUse(compiler, &name, isGlobal ? arg : -1,
@@ -1624,7 +1599,7 @@ static void method(Compiler *compiler, bool canAssign) {
     }
     uint16_t name = makeName(compiler);
     if (compiler->vm->check != NULL) {
-        noxCheckArrow(compiler->vm, parser->previous.chars, parser->previous.length, placeOf(parser, &parser->previous));
+        noxCheckArrow(compiler->vm, &parser->previous);
     }
     // Outside the classes a private name is looked at before it is called.
     bool guarded = parser->classDepth == 0 && parser->previous.chars[0] == '_';
@@ -1838,14 +1813,14 @@ static void logicalOr(Compiler *compiler, bool canAssign) {
 // Pushes an identifier's name as a string constant (a map key or field name).
 static void identifierKey(Compiler *compiler) {
     if (compiler->vm->check != NULL) {
-        noxCheckField(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length);
+        noxCheckField(compiler->vm, &compiler->parser->previous);
     }
     emitConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, compiler->parser->previous.chars, compiler->parser->previous.length)));
 }
 
 // Whether a token is a reserved word: `if`, `in`, `not`, ...
 static bool isKeyword(Token token) {
-    return (token.type >= TOKEN_AND && token.type <= TOKEN_YIELD) || token.type == TOKEN_NOT;
+    return token.type >= TOKEN_AND && token.type <= TOKEN_YIELD;
 }
 
 // Whether the map key coming up is a keyword used as a name, as in
@@ -1881,7 +1856,7 @@ static void mapEntry(Compiler *compiler, bool byName) {
     if (byName && isName && !check(parser, TOKEN_EQUAL)) {
         variableLiteral(compiler, false);
         if (compiler->vm->check != NULL) {
-            noxCheckAlone(compiler->vm, placeOf(parser, &parser->previous));
+            noxCheckAlone(compiler->vm, &parser->previous);
         }
     } else {
         consume(parser, TOKEN_EQUAL, "Expect '=' after map key");
@@ -2011,7 +1986,7 @@ static void dot(Compiler *compiler, bool canAssign) {
     }
     Parser *parser = compiler->parser;
     if (compiler->vm->check != NULL && canAssign && (isStoreTarget(compiler) || check(parser, TOKEN_EQUAL))) {
-        noxCheckField(compiler->vm, parser->previous.chars, parser->previous.length);
+        noxCheckField(compiler->vm, &parser->previous);
     }
     if (parser->previous.chars[0] == '_' && parser->classDepth == 0) {
         // The general instructions, which can refuse a private name.
@@ -2511,7 +2486,6 @@ static const ParseRule rules[] = {
     {NULL, binary, PREC_FACTOR, OP_DIVIDE},             // TOKEN_SLASH
     {NULL, binary, PREC_FACTOR, OP_MULTIPLY},           // TOKEN_STAR
     {unary, NULL, PREC_NONE, OP_NOT},                   // TOKEN_BANG
-    {unary, inOperator, PREC_COMPARISON, OP_NOT},       // TOKEN_NOT
     {NULL, binary, PREC_EQUALITY, OP_NOT_EQUAL},        // TOKEN_BANG_EQUAL
     {NULL, binary, PREC_EQUALITY, OP_EQUAL},            // TOKEN_EQUAL_EQUAL
     {NULL, binary, PREC_COMPARISON, OP_GREATER},        // TOKEN_GREATER
@@ -2547,6 +2521,7 @@ static const ParseRule rules[] = {
     {interpolation, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_INTERPOLATION
     {numberLiteral, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_NUMBER
     {NULL, logicalAnd, PREC_AND, NO_OPERATOR},          // TOKEN_AND
+    {unary, inOperator, PREC_COMPARISON, OP_NOT},       // TOKEN_NOT
     {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_ELSE
     {wordLiteral, NULL, PREC_NONE, OP_FALSE},           // TOKEN_FALSE
     {forExpr, NULL, PREC_NONE, NO_OPERATOR},            // TOKEN_FOR
@@ -2578,16 +2553,16 @@ static const ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
-// Tells a check about an expression at [place] whose value is dropped, when
+// Tells a check about the expression [text] whose value is dropped, when
 // it does nothing else: it does not end in a call or a yield, `x * 2;` or
 // `a == b;`.
-static void checkDropped(Compiler *compiler, CheckPlace place) {
+static void checkDropped(Compiler *compiler, const Token *text) {
     OpCode last = (OpCode)compiler->function->chunk.code.values[compiler->lastOp];
     bool acts = last == OP_CALL || last == OP_CALL_SPREAD || last == OP_YIELD;
     if (compiler->vm->check == NULL || compiler->parser->hadError || acts) {
         return;
     }
-    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "This value is never used.");
+    noxCheckWarn(compiler->vm, text, "This value is never used.");
 }
 
 // An assignment, which leaves nothing on the stack, or an expression, whose
@@ -2609,10 +2584,10 @@ static void exprStmt(Compiler *compiler, bool bodyStart) {
         emitReturnOp(compiler);
         return;
     }
-    CheckPlace place = placeFrom(parser, &first);
+    Token text = textFrom(parser, first);
     consume(parser, TOKEN_SEMICOLON, hasValue ? "Expect semicolon ';' after expression" : "Expect semicolon ';' after assignment");
     if (hasValue) {
-        checkDropped(compiler, place);
+        checkDropped(compiler, &text);
         emitOp(compiler, OP_POP);
     }
 }
@@ -2641,8 +2616,8 @@ static void statements(Compiler *compiler, TokenType end) {
         }
     }
     if (leaving.type != TOKEN_EOF && !parser->hadError) {
-        noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, placeFrom(parser, &unreachable), "Unreachable code after '%.*s'.", leaving.length,
-                     leaving.chars);
+        unreachable = textFrom(parser, unreachable);
+        noxCheckWarn(compiler->vm, &unreachable, "Unreachable code after '%.*s'.", leaving.length, leaving.chars);
     }
 }
 
@@ -2665,7 +2640,7 @@ static void checkReturn(Compiler *compiler) {
     Token token = compiler->parser->current;
     // A return inside a block is one of several ways the module may end.
     if (compiler->scopeDepth != 1 || token.type != TOKEN_LEFT_BRACKET) {
-        noxCheckReturn(vm, token.type == TOKEN_SEMICOLON && compiler->scopeDepth == 1, placeOf(compiler->parser, &compiler->parser->previous));
+        noxCheckReturn(vm, token.type == TOKEN_SEMICOLON && compiler->scopeDepth == 1, &compiler->parser->previous);
         return;
     }
 
@@ -2689,7 +2664,8 @@ static void checkReturn(Compiler *compiler) {
         Token value = alone ? key : noxLexToken(&after);
         TokenType next = alone ? token.type : noxLexToken(&after).type;
         bool named = value.type == TOKEN_IDENTIFIER && (next == TOKEN_COMMA || next == TOKEN_RIGHT_BRACKET);
-        noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key), named ? value.chars : NULL, value.length, alone);
+        CheckVariable none = {-1, -1};
+        noxCheckExport(vm, &key, named ? variableNamed(compiler, &value) : none, alone);
 
         if (!alone) {
             // Past the value, to the comma or the bracket that ends it.
@@ -2709,7 +2685,7 @@ static void checkReturn(Compiler *compiler) {
 
     // Anything after the map makes the value something else: `[...].x`.
     known = known && token.type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_SEMICOLON;
-    noxCheckReturn(vm, known, placeOf(compiler->parser, &compiler->parser->previous));
+    noxCheckReturn(vm, known, &compiler->parser->previous);
 }
 
 // What an `else` just read goes on with: a block, or another statement of the
@@ -3062,8 +3038,7 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         }
         vm->globalInfo[slot].declared = vm->compilations;
         if (vm->check != NULL) {
-            noxCheckGlobalDeclaration(vm, slot);
-            noxCheckGlobalDeclared(vm, slot, placeOf(compiler->parser, identifier));
+            noxCheckGlobalDeclared(vm, slot, identifier);
         }
         return slot;
     }
@@ -3162,14 +3137,14 @@ static void importStmt(Compiler *compiler) {
     if (compiler->vm->check != NULL && !parser->hadError) {
         Token whole = first;
         whole.length = (int)(last.chars + last.length - first.chars);
-        int unit = noxCheckImport(compiler->vm, path, length, placeOf(parser, &whole), compiler->enclosing == NULL,
-                                  compiler->scopeDepth == 0 ? global : -1);
-        *importOf(compiler, &name, compiler->scopeDepth == 0 ? global : -1) = unit;
+        int slot = compiler->scopeDepth == 0 ? global : -1;
+        int unit = noxCheckImport(compiler->vm, path, length, &whole, compiler->enclosing == NULL, slot);
+        *importOf(compiler, &name, slot) = unit;
         // Without `as` the variable has the module's name: renaming it
         // would rename what is imported.
-        noxCheckBinds(compiler->vm, placeOf(parser, &name), unit, !renamed);
+        noxCheckBinds(compiler->vm, &name, unit, !renamed);
         if (renamed) {
-            noxCheckModuleName(compiler->vm, placeOf(parser, &whole), unit);
+            noxCheckModuleName(compiler->vm, &whole, unit);
         }
         reportIfUnused(compiler);
     }
@@ -3569,12 +3544,15 @@ static void funLiteral(Compiler *compiler, bool canAssign) {
     function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
 }
 
-// Tells a check what is called by [name], just declared as [global]: the
-// class [klass], or a function (-1) with [arity] parameters, the last
+// Tells a check what was just declared, as [global] or as the last local:
+// the class [klass], or a function (-1) with [arity] parameters, the last
 // [defaults] of which a call may leave out.
-static void checkCallable(Compiler *compiler, Token *name, uint16_t global, int klass, int arity, int defaults) {
-    noxCheckFunction(compiler->vm, name->chars, name->length, placeOf(compiler->parser, name).offset, compiler->scopeDepth == 0 ? global : -1,
-                     compiler->enclosing == NULL && compiler->scopeDepth <= 1, klass, arity, defaults);
+static void checkCallable(Compiler *compiler, uint16_t global, int klass, int arity, int defaults) {
+    bool isGlobal = compiler->scopeDepth == 0;
+    int function = noxCheckFunction(compiler->vm, isGlobal ? global : -1, klass, arity, defaults);
+    if (!isGlobal) {
+        compiler->locals[compiler->localCount - 1].function = function;
+    }
 }
 
 // `fun name(...) { ... }`. A `fun` without a name after it starts an
@@ -3588,7 +3566,7 @@ static void funStmt(Compiler *compiler) {
     if (compiler->vm->check != NULL) {
         int defaults;
         int arity = noxArgumentsAhead(parser->current, *parser->lexer, &defaults);
-        checkCallable(compiler, &name, global, -1, arity, defaults);
+        checkCallable(compiler, global, -1, arity, defaults);
     }
     initializeVariable(compiler);
 
@@ -3663,7 +3641,7 @@ static void fieldDeclaration(Compiler *compiler) {
         count++;
         bool required = count > 1 || !check(parser, TOKEN_EQUAL);
         if (parser->checkClass >= 0) {
-            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, required ? NOX_CHECK_REQUIRED : NOX_CHECK_FIELD, 0);
+            noxCheckClassMember(compiler->vm, parser->checkClass, &name, required ? NOX_CHECK_REQUIRED : NOX_CHECK_FIELD, 0);
         }
         if (required) {
             emitOp(compiler, OP_CLASS_REQUIRED);
@@ -3732,16 +3710,16 @@ static void checkParent(Compiler *compiler, int id) {
     Token first = parser->current;
     Lexer lexer = *parser->lexer;
     if (noxLexToken(&lexer).type != TOKEN_DOT) {
-        noxCheckParent(compiler->vm, id, NOX_CHECK_SAME_SCRIPT, first.chars, first.length, placeOf(parser, &first));
+        noxCheckParent(compiler->vm, id, &first, NOX_CHECK_SAME_SCRIPT, variableNamed(compiler, &first));
         return;
     }
     Token member = noxLexToken(&lexer);
-    int global = localNamed(compiler, &first) == NULL ? globalSlot(compiler, &first) : -1;
-    int *import = importOf(compiler, &first, global);
-    if (import != NULL && *import >= 0) {
-        noxCheckParent(compiler->vm, id, *import, member.chars, member.length, placeOf(parser, &member));
+    CheckVariable none = {-1, -1};
+    int import = *importOf(compiler, &first, variableNamed(compiler, &first).slot);
+    if (import >= 0) {
+        noxCheckParent(compiler->vm, id, &member, import, none);
     } else {
-        noxCheckParent(compiler->vm, id, NOX_CHECK_UNKNOWN, first.chars, first.length, placeOf(parser, &first));
+        noxCheckParent(compiler->vm, id, &first, NOX_CHECK_UNKNOWN, none);
     }
 }
 
@@ -3762,8 +3740,8 @@ static void classStmt(Compiler *compiler) {
     int savedClass = parser->checkClass;
     parser->checkClass = -1;
     if (compiler->vm->check != NULL) {
-        parser->checkClass = noxCheckClass(compiler->vm, name.chars, name.length, placeOf(parser, &name));
-        checkCallable(compiler, &name, global, parser->checkClass, 0, 0);
+        parser->checkClass = noxCheckClass(compiler->vm, &name);
+        checkCallable(compiler, global, parser->checkClass, 0, 0);
     }
 
     // What it inherits from cannot name the class (it is not there yet:
@@ -3798,7 +3776,7 @@ static void classStmt(Compiler *compiler) {
             if (parser->checkClass >= 0) {
                 int defaults;
                 int arity = noxArgumentsAhead(parser->current, *parser->lexer, &defaults);
-                noxCheckClassMember(compiler->vm, parser->checkClass, function.chars, function.length, arity, defaults);
+                noxCheckClassMember(compiler->vm, parser->checkClass, &function, arity, defaults);
                 parser->methodClass = parser->checkClass;
             }
             int arity = functionOfKind(compiler, noxCopyString(compiler->vm, function.chars, function.length), isInit);

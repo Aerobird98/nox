@@ -1051,7 +1051,6 @@ void noxFreeVM(VM *vm) {
 
     noxRawReallocate(vm, vm->grayStack, 0);
     FREE_ARRAY(vm, UserdataType, vm->userdataTypes, vm->userdataTypeCapacity);
-    noxCheckFree(vm);
     noxFreePools(vm);
     noxReleaseReserve(vm);
 }

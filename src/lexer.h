@@ -23,7 +23,6 @@ typedef enum eTokenType {
     TOKEN_SLASH,
     TOKEN_STAR,
     TOKEN_BANG,
-    TOKEN_NOT,
     TOKEN_BANG_EQUAL,
     TOKEN_EQUAL_EQUAL,
     TOKEN_GREATER,
@@ -59,7 +58,9 @@ typedef enum eTokenType {
     TOKEN_STRING,
     TOKEN_INTERPOLATION,
     TOKEN_NUMBER,
+    // The words of the language.
     TOKEN_AND,
+    TOKEN_NOT,
     TOKEN_ELSE,
     TOKEN_FALSE,
     TOKEN_FOR,
