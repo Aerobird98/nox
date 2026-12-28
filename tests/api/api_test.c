@@ -245,7 +245,7 @@ static void testOutputAndErrors(void) {
     CHECK(strcmp(output, "3\n") == 0);
 
     CHECK(nox_eval(vm, "script", "var;") == NOX_SYNTAX_ERROR);
-    CHECK(strstr(errors, "[syntax script:1] Expect identifier near ';'.") != NULL);
+    CHECK(strstr(errors, "[syntax script:1] Expect name near ';'.") != NULL);
 
     errors[0] = '\0';
     CHECK(nox_eval(vm, "script", "fun f() { return -nil; }\nf();") == NOX_RUNTIME_ERROR);
@@ -497,24 +497,30 @@ static void testUserdata(void) {
     CHECK(nox_eval(vm, "script", "print(q->length()); try { q->x(); } else e { print(e.message); } try { q->z(); } else e { print(e.message); }") == NOX_OK);
     CHECK(strcmp(output, "125\nCan only call functions and fibers (got a number)\nA point has no field 'z'\n") == 0);
 
-    // The shared fields can have a parent: what a type does not have
-    // itself comes from there, before the getter is asked.
+    // The host reads the shared fields only.
+    nox_get_global(vm, "q");
+    CHECK(nox_get_field(vm, -1, "length") == NOX_TYPE_FUNCTION);
+    CHECK(nox_get_field(vm, -2, "x") == NOX_TYPE_NIL);
+    CHECK(nox_get_class(vm, -3) == NOX_TYPE_NIL);
+    nox_pop(vm, 4);
+
+    // A place that calls a function of points, of objects and of maps in turn,
+    // and of points once more after they have other fields.
     nox_new_map(vm);
     nox_push_string(vm, "shape");
     nox_set_field(vm, -2, "family");
-    nox_get_global(vm, "q");
-    CHECK(nox_get_field(vm, -1, "length") == NOX_TYPE_FUNCTION);
-    nox_pop(vm, 2);
-    nox_new_map(vm);
     nox_push_cfunction(vm, pointLength, "length");
     nox_set_field(vm, -2, "length");
-    nox_push_value(vm, -2);
-    CHECK(nox_set_parent(vm, -2));
-    CHECK(nox_set_userdata_fields(vm, "Point"));
-    nox_pop(vm, 1);
     output[0] = '\0';
-    CHECK(nox_eval(vm, "script", "print(q.family, q->length(), q.x);") == NOX_OK);
-    CHECK(strcmp(output, "shape 125 5\n") == 0);
+    CHECK(nox_eval(vm, "script",
+                   "class Line { var a = 1; fun other(self) { 0 } fun length(self) { self.a } }\n"
+                   "fun lengths() { for shape in [q, Line(), [size = 9, length = fun(self) { self.size }], q] { shape->length() } }\n"
+                   "print(lengths());") == NOX_OK);
+    CHECK(strcmp(output, "[125, 1, 9, 125]\n") == 0);
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(lengths(), q.family, q.x);") == NOX_OK);
+    CHECK(strcmp(output, "[125, 1, 9, 125] shape 5\n") == 0);
 
     // Each point has its own, and they survive the collector moving on.
     output[0] = '\0';
@@ -534,9 +540,6 @@ static void testUserdata(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "var a = Point(1, 2); var b = Point(10, 20); try { a + b; } else e { print(e.kind, e.message); } print(a == b, a != b, a == a);") == NOX_OK);
     CHECK(strcmp(output, "type Point has no operator '+'\nfalse true true\n") == 0);
-    nox_get_global(vm, "q");
-    nox_get_parent(vm, -1);
-    nox_pop(vm, 2);
     nox_new_map(vm);
     nox_push_cfunction(vm, pointLength, "length");
     nox_set_field(vm, -2, "length");
@@ -613,109 +616,6 @@ static int sumList(NoxVM *vm, int argc) {
     return 1;
 }
 
-// inherit(map, parent): makes [parent] the parent of [map], returns [map].
-static int inherit(NoxVM *vm, int argc) {
-    (void)argc;
-    nox_push_value(vm, 2);
-    if (!nox_set_parent(vm, 1)) {
-        return nox_error(vm, "Cannot inherit");
-    }
-    nox_push_value(vm, 1);
-    return 1;
-}
-
-// parent(map): the parent of [map] or nil.
-static int parentOf(NoxVM *vm, int argc) {
-    (void)argc;
-    nox_get_parent(vm, 1);
-    return 1;
-}
-
-static void testParents(void) {
-    NoxVM *vm = newTestVM();
-    nox_register(vm, "inherit", inherit);
-    nox_register(vm, "parent", parentOf);
-
-    // Reads go on to the parent; writes stay in the map itself.
-    output[0] = '\0';
-    CHECK(nox_eval(vm, "script",
-                   "var Enemy = [hp = 10, hit = fun(self, n) { self.hp -= n; return self; }];\n"
-                   "var e = inherit([x = 3], Enemy);\n"
-                   "e->hit(4);\n"
-                   "print(e.hp, Enemy.hp, e.x, e[\"hit\"] == Enemy.hit, e.missing);\n"
-                   "print(parent(e) == Enemy, parent(Enemy));") == NOX_OK);
-    CHECK(strcmp(output, "6 10 3 true nil\ntrue nil\n") == 0);
-
-    // Length, iteration and printing see own keys only.
-    output[0] = '\0';
-    CHECK(nox_eval(vm, "script",
-                   "var names = for name, value in e { name };\n"
-                   "print(#e, names, e);") == NOX_OK);
-    CHECK(strcmp(output, "2 [\"x\", \"hp\"] [\"x\" = 3, \"hp\" = 6]\n") == 0);
-
-    // Removing an own key lets the parent's value show again, and a change
-    // of the parent is seen by every child right away.
-    output[0] = '\0';
-    CHECK(nox_eval(vm, "script",
-                   "e.hp = nil; print(e.hp, #e);\n"
-                   "Enemy.roar = fun(self) { return \"roar \" .. self.x; };\n"
-                   "print(e->roar());") == NOX_OK);
-    CHECK(strcmp(output, "10 1\nroar 3\n") == 0);
-
-    // A chain: the nearest one wins, and a missing method is still named.
-    output[0] = '\0';
-    CHECK(nox_eval(vm, "script",
-                   "var Boss = inherit([hp = 100, roar = fun(self) { return \"ROAR\"; }], Enemy);\n"
-                   "var b = inherit([x = 0], Boss);\n"
-                   "print(b.hp, b->roar(), b->hit(1).hp, Boss.hp, parent(parent(b)) == Enemy);\n"
-                   "try { b->fly(); } else error { print(error.message); }") == NOX_OK);
-    CHECK(strcmp(output, "100 ROAR 99 100 true\nCan only call functions and fibers (method 'fly' is nil)\n") == 0);
-
-    // No cycles, no endless chains, and nil takes the parent away.
-    output[0] = '\0';
-    CHECK(nox_eval(vm, "script",
-                   "try { inherit(Enemy, b); } else error { print(error.message); }\n"
-                   "try { inherit(Enemy, Enemy); } else error { print(error.message); }\n"
-                   "var chain = [depth = 0];\n"
-                   "var count = 0;\n"
-                   "try { for { chain = inherit([=], chain); count += 1; } } else error { print(count, chain.depth); }\n"
-                   "inherit(b, nil); print(b.hp, parent(b));") == NOX_OK);
-    CHECK(strcmp(output, "Cannot inherit\nCannot inherit\n63 0\n99 nil\n") == 0);
-
-    // Parents are kept alive by their children alone, through collections
-    // that run while the chain is being built.
-    output[0] = '\0';
-    CHECK(nox_eval(vm, "script",
-                   "fun make(n) { var top = [level = 0]; for i in range(1, n) { top = inherit([level = i], top); } return inherit([=], top); }\n"
-                   "var kept = for i in range(200) { make(40) };\n"
-                   "var junk = for i in range(20000) { [i] }; junk = nil;\n"
-                   "var sum = 0; for item in kept { sum += item.level + parent(parent(item)).level; }\n"
-                   "print(sum);") == NOX_OK);
-    nox_gc_collect(vm);
-    CHECK(strcmp(output, "15400\n") == 0);
-
-    // The host's own reads follow the chain too.
-    nox_get_global(vm, "e");
-    CHECK(nox_get_field(vm, -1, "hit") == NOX_TYPE_FUNCTION);
-    CHECK(nox_get_parent(vm, -2) == NOX_TYPE_MAP);
-    CHECK(nox_get_field(vm, -1, "hp") == NOX_TYPE_NUMBER);
-    nox_pop(vm, 4);
-
-    // Only maps have parents.
-    nox_push_number(vm, 1);
-    nox_new_map(vm);
-    CHECK(!nox_set_parent(vm, -2));
-    CHECK(nox_get_top(vm) == 1);
-    CHECK(nox_get_parent(vm, -1) == NOX_TYPE_NIL);
-    nox_new_map(vm);
-    nox_push_number(vm, 2);
-    CHECK(!nox_set_parent(vm, -2));
-    nox_pop(vm, 3);
-    CHECK(nox_get_top(vm) == 0);
-
-    nox_free(vm);
-}
-
 static void testClasses(void) {
     NoxVM *vm = newTestVM();
 
@@ -745,10 +645,11 @@ static void testClasses(void) {
     CHECK(nox_set_field(vm, -2, "hp"));
     nox_push_number(vm, 3);
     CHECK(!nox_set_field(vm, -2, "speed"));
-    nox_new_map(vm);
-    CHECK(!nox_set_parent(vm, -2));
     CHECK(nox_get_field(vm, -1, "speed") == NOX_TYPE_NIL);
-    nox_pop(vm, 1);
+    CHECK(nox_get_class(vm, -2) == NOX_TYPE_MAP);
+    CHECK(nox_get_field(vm, -1, "hit") == NOX_TYPE_FUNCTION);
+    CHECK(nox_get_class(vm, -2) == NOX_TYPE_NIL);  // (A class is no object.)
+    nox_pop(vm, 4);
     nox_set_global(vm, "made");
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "print(made, made is Enemy, made->hit(1));") == NOX_OK);
@@ -1043,7 +944,21 @@ static int span(NoxVM *vm, int argc) {
     return 1;
 }
 
+static int checksText(NoxVM *vm, int argc) {
+    // A string argument that is not there is NULL, of no length.
+    (void)argc;
+    size_t length = 7;
+    const char *text = nox_check_string(vm, 1, &length);
+    CHECK((text == NULL) == nox_has_error(vm));
+    CHECK(text != NULL ? length == strlen(text) : length == 0);
+    if (length > 3) {
+        return nox_error_argument(vm, 1, "%s is longer than %d", text, 3);
+    }
+    return 0;
+}
+
 static const NoxFunction toolFunctions[] = {
+    {"text", checksText, 1, 1},
     {"span", span, 2, 4},
     {"shout", shout, 1, 1},
     {NULL, NULL, 0, 0},
@@ -1076,6 +991,13 @@ static void testLibraryHelpers(void) {
     CHECK(nox_eval(vm, "script", "import tool; tool.span(0);") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Expect 2 to 4 arguments to 'tool.span' but got 1") != NULL);
     CHECK(!nox_has_error(vm));
+    CHECK(nox_eval(vm, "script", "import tool; tool.text(\"abc\");") == NOX_OK);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.text([1]);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Bad argument #1 to 'tool.text' (string expected, got list)") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.text(\"abcd\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Bad argument #1 to 'tool.text' (abcd is longer than 3)") != NULL);
 
     // Insert and remove by position; negative ones count from the end.
     nox_new_list(vm);
@@ -1578,7 +1500,7 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
     CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
-    CHECK(strstr(errors, "[warning main:14] This value is never used: without its ';' the function returns it.") != NULL);
+    CHECK(strstr(errors, "[warning main:14] This value is never used.") != NULL);
     CHECK(strstr(errors, "[warning main:15] This value is never used.") != NULL);
     CHECK(strstr(errors, "[warning main:16] This value is never used.") != NULL);
     CHECK(strstr(errors, "[warning main:17]") == NULL);  // A call has its reasons.
@@ -1614,15 +1536,18 @@ static void testCheck(void) {
                      "class Odd is shapes.Nothing {}\n"                                  // 15
                      "var zoo = [Base = Circle];\n"                                      // 16
                      "class Wild is zoo.Base {}\n"                                       // 17
+                     "class Low is zoo {}\n"                                             // 18
                      "print(Circle(1)->area(), Ring(1)->inner(), Free(1)->f(), Circle.zero());\n"));
     CHECK(strstr(errors, "[warning main:4] Circle has no field or method 'rr'.") != NULL);
     CHECK(strstr(errors, "[warning main:5] Circle has no field or method 'round'.") != NULL);
     CHECK(strstr(errors, "[warning main:10] Ring has no field or method 'gone'.") != NULL);
     CHECK(strstr(errors, "'x'") == NULL && strstr(errors, "'no'") == NULL && strstr(errors, "'qq'") == NULL);
     CHECK(strstr(errors, "'anything'") == NULL && strstr(errors, "'size'") == NULL);
-    CHECK(strstr(errors, "[warning main:12] Free inherits from 'Nobody', but the script declares no class of that name.") != NULL);
-    CHECK(strstr(errors, "[warning main:15] Odd inherits from 'Nothing', but module 'shapes' has no class of that name.") != NULL);
-    CHECK(strstr(errors, "[warning main:17] Wild inherits from a member of 'zoo', which is not a module.") != NULL);
+    CHECK(strstr(errors, "[warning main:12] Undefined variable 'Nobody'.") != NULL);
+    CHECK(strstr(errors, "[warning main:15] Module 'shapes' has no 'Nothing'.") != NULL);
+    CHECK(strstr(errors, "Free") == NULL && strstr(errors, "Odd") == NULL);  // Each told once.
+    CHECK(strstr(errors, "[warning main:17] Wild can only inherit from a class of its script or of a module.") != NULL);
+    CHECK(strstr(errors, "[warning main:18] Low can only inherit from a class of its script or of a module.") != NULL);
     nox_free(vm);
 
     // value->name(...): a name nothing of the program goes by is told.
@@ -1780,7 +1705,7 @@ static void testCheck(void) {
     // A module gives out a map written out, so that its names are known.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main", "import loose;\nprint(loose.a);\n"));
-    CHECK(strstr(errors, "[warning loose:2] A module gives out what it has with one 'return [name = value, ...];' at its end.") != NULL);
+    CHECK(strstr(errors, "[warning loose:2] A module gives out what it has with one map at its end; write 'return [= a, b];'.") != NULL);
     nox_free(vm);
 
     // The globals a host defines, and a script's own, are known.
@@ -2558,6 +2483,18 @@ static void testDebugger(void) {
     CHECK(strstr(output, "Paused at top level of p, line 2\n") != NULL);
     CHECK(reads == 3);
 
+    // A value as it is shown in a line: short, and cut between characters.
+    char text[1 + 2 * 100 + 1] = "x";
+    for (int i = 0; i < 100; i++) {
+        memcpy(text + 1 + 2 * i, "\xC3\xA9", 3);
+    }
+    size_t length;
+    nox_push_string(vm, text + 1);  // 200 bytes.
+    CHECK(strcmp(nox_debug_show(vm, -1, &length), text + 1) == 0 && length == 200);
+    nox_push_string(vm, text);
+    CHECK(strcmp(nox_debug_show(vm, -1, &length) + 197, "\xC3\xA9...") == 0 && length == 202);
+    nox_pop(vm, 4);
+
     // Detached, debug.break() does nothing and the profiler may run.
     CHECK(nox_debug_attach(vm, NULL));
     CHECK(nox_eval(vm, "e", "import debug; debug.break(); print(debug.trace());") == NOX_OK);
@@ -3148,6 +3085,14 @@ static void testHostProtection(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "t", "var s = \"0123456789abcdef0123456789abcdef0123456789abcdef\";\ntry { for { s ..= s; } } else e { print(e.kind, e.message); }") == NOX_OK);
     CHECK(strcmp(output, "memory Out of memory\n") == 0);
+    // So is a text that would go on for ever: a list that holds another
+    // twice, which holds another twice, and so on.
+    nox_open_json(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "import json;\nvar a = [1];\nfor i in range(60) { a = [a, a]; }\n"
+                   "for f in [fun() { return \"%(a)\"; }, fun() { json.encode(a); }] { try { f(); } else e { print(e.kind); } }") == NOX_OK);
+    CHECK(strcmp(output, "memory\nmemory\n") == 0);
     CHECK(nox_eval(vm, "t", "fun hog() { var all = nil; for { try { all = [all, 1, 2]; } else { } } }\ntry { hog(); } else { }") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] Out of memory: the heap limit was reached.") != NULL);
     CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);
@@ -3281,7 +3226,6 @@ int main(void) {
     testStackAndGlobals();
     testHandles();
     testUserdata();
-    testParents();
     testClasses();
     testTypeMethods();
     testOperators();

@@ -81,6 +81,7 @@ One C function can be pushed many times with different values.
 
 `nox_check_number`, `nox_check_integer`, `nox_check_string` and `nox_check_userdata` give an argument or report what was expected instead.
 `nox_opt_number` and `nox_opt_integer` take a fallback for an argument left out.
+`nox_error_argument` reports in the same words what else is wrong with one: `Bad argument #2 to 'map.pick' (no such key)`.
 The error is raised when the function returns.
 `nox_has_error` tells it earlier if the function would rather stop.
 

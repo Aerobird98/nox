@@ -16,7 +16,7 @@ Internal names are prefixed with `nox`, public ones with `nox_`.
 | `src/lib_std.c`, `src/lib_clone.c`, `src/lib_same.c` | The functions every script has, `clone` and `same` among them. |
 | `src/lib_<name>.c` | One file per built-in module; `lib_math.c` has its functions in `fmath.c`. |
 | `cli/` | The `nox` executable, built only on top of `nox.h`. |
-| `cli/main.c`, `cli/line.c` | What runs scripts and the REPL; the line editor of the REPL. |
+| `cli/main.c`, `cli/repl.c`, `cli/line.c` | What runs scripts; the REPL, and its line editor. |
 | `examples/embed.c` | An embedding example (`make example`). |
 | `examples/tutorial/` | The scripts of [the tutorial](tutorial.md), which `tools/tutorial.py` holds the page to. |
 | `examples/patterns/` | Programs after Robert Nystrom's *Game Programming Patterns*, and the turn loop of his roguelike Hauberk. |

@@ -10,15 +10,16 @@ try { error("x"); } else e { print(e is "error", e is "map"); }                 
 // An object, a class and a module are not maps here, as for `type`.
 print(enemy is "map", Enemy is "map", math is "map", 1 is "string", nil is "bool");  // Expect: false false false false false
 
-// With `not`, in a condition, and with the name in a variable.
-var kind = "list";
-print(5 is not "nil", nil is not "nil", [] is kind, [] is not kind);      // Expect: true false true false
+// With `not`, and in a condition.
+print(5 is not "nil", nil is not "nil");                                  // Expect: true false
 if enemy is "object" and enemy is Enemy { print("both"); }                // Expect: both
 print(for x in [1, "a", nil, []] if x is "number" or x is "list" { x });  // Expect: [1, []]
 
-// A name `type` never gives is a mistake, the name of a class included.
-try { 1 is "lisst"; } else e { print(e.kind, e.message); }  // Expect: type 'lisst' is not the name of a type
-try { enemy is "Enemy"; } else e { print(e.message); }      // Expect: 'Enemy' is not the name of a type
-try { 1 is ""; } else e { print(e.message); }               // Expect: '' is not the name of a type
-try { 1 is "list\0x"; } else e { print(e.kind); }           // Expect: type
-try { 1 is 5; } else e { print(e.message); }                // Expect: The right side of 'is' must be a class or the name of a type (got a number)
+// Inside a string, where a quote may end the string.
+print("%(enemy is "object") %(1 is "nil"), and \"on\"");  // Expect: true false, and "on"
+
+// Nothing else stands for a type: a name in a variable is compared.
+var kind = "list";
+print(type([]) == kind);                          // Expect: true
+try { [] is kind; } else e { print(e.message); }  // Expect: The right side of 'is' must be a class or a type's name in quotes (global 'kind' is a string)
+try { 1 is 5; } else e { print(e.message); }      // Expect: The right side of 'is' must be a class or a type's name in quotes (got a number)

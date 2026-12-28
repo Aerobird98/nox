@@ -3,19 +3,10 @@
 #include "memory.h"
 #include "vm.h"
 
-void noxInitValueArray(ValueArray *array) {
-    array->values = NULL;
-    array->capacity = 0;
-    array->count = 0;
-}
-
 void noxWriteValueArray(VM *vm, ValueArray *array, Value value) {
-    ROOM_FOR_ONE(vm, Value, array->values, array->count, array->capacity);
-
+    *ADD(vm, Value, *array) = value;
     // The array may belong to an object the collector has already looked at.
     noxBarrier(vm, value);
-    array->values[array->count] = value;
-    array->count++;
 }
 
 bool noxValueArrayRoom(VM *vm, ValueArray *array, int extra) {
@@ -29,9 +20,4 @@ bool noxValueArrayRoom(VM *vm, ValueArray *array, int extra) {
         capacity = GROW_CAPACITY(capacity);
     }
     return capacity <= INT32_MAX && noxCanAllocate(vm, (size_t)capacity * sizeof(Value));
-}
-
-void noxFreeValueArray(VM *vm, ValueArray *array) {
-    FREE_ARRAY(vm, Value, array->values, array->capacity);
-    noxInitValueArray(array);
 }

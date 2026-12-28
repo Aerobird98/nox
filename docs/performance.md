@@ -30,8 +30,8 @@ LuaJIT loses list and string even with the JIT on.
 
 Classes are where Wren is hardest to match.
 Its fields are numbered slots, and its methods are found by a number the compiler worked out.
-A Nox object is a map whose parent is its class.
-Nox makes up for it by having each `object->name(...)` and `object.name` remember the class it saw last and what it found there.
+A Nox object is a map, and so is its class.
+Nox makes up for it by having each `object->name(...)` and `object.name` remember the place where it found the name last.
 
 These are small programs, and the numbers move with the machine and the compiler: read them as an order of magnitude.
 To measure on your own machine:

@@ -23,7 +23,7 @@
 #include "memory.h"
 #include "object.h"
 #include "profile.h"
-#include "table.h"
+#include "stringset.h"
 #include "vm.h"
 
 static int failures = 0;
@@ -147,15 +147,13 @@ static char listed[8192];
 // Compile [source] and list the function called [name] in it ("" for the
 // top level) into [listed]. A syntax error lists as "error".
 static const char *list(const char *source, const char *name, bool operands) {
-    static char raw[8192];
     NoxVM *vm = openVM();
 
     snprintf(listed, sizeof(listed), "error");
     if (nox_load(vm, "unit", source) == NOX_OK) {
         ObjFunction *function = findFunction(AS_CLOSURE(vm->exec.stackTop[-1])->function, name);
         if (function != NULL) {
-            noxListChunk(vm, &function->chunk, raw, sizeof(raw));
-            tidyListing(raw, operands, listed, sizeof(listed));
+            tidyListing(noxListChunk(vm, &function->chunk)->chars, operands, listed, sizeof(listed));
         } else {
             snprintf(listed, sizeof(listed), "no function '%s'", name);
         }
@@ -613,12 +611,12 @@ static void testBytecode(void) {
             "0001 DEFINE_GLOBAL 0 'm'; "
             "0004 GET_GLOBAL 0 'm'; "
             "0007 GET_FIELD 0 'f'; "
-            "0010 CONSTANT 3 '1'; "
+            "0010 CONSTANT 2 '1'; "
             "0013 CALL 1; "
             "0015 POP; "
             "0016 GET_GLOBAL 0 'm'; "
-            "0019 METHOD 4 'f'; "
-            "0022 CONSTANT 7 '1'; "
+            "0019 METHOD 3 'f'; "
+            "0022 CONSTANT 5 '1'; "
             "0025 CALL 2; "
             "0027 POP; "
             "0028 NIL; "
@@ -636,7 +634,7 @@ static void testBytecode(void) {
             "0020 GET_GLOBAL 0 'l'; "
             "0023 METHOD 1 'push'; "
             "0026 GET_GLOBAL 0 'l'; "
-            "0029 CONSTANT 4 '2'; "
+            "0029 CONSTANT 3 '2'; "
             "0032 CALL_SPREAD 3 00000002; "
             "0038 POP; "
             "0039 NIL; "
@@ -787,11 +785,11 @@ static void testBytecode(void) {
             "0022 RETURN");
     LISTING_IN("class A { var x = 1; var _p; fun init(self) { self.x = 2; self._p = 3; } }", "init",
             "0000 GET_LOCAL 1 'self'; "
-            "0002 CONSTANT 3 '2'; "
+            "0002 CONSTANT 2 '2'; "
             "0005 SET_FIELD 0 'x'; "
             "0008 GET_LOCAL 1 'self'; "
-            "0010 CONSTANT 7 '3'; "
-            "0013 SET_FIELD 4 '_p'; "
+            "0010 CONSTANT 5 '3'; "
+            "0013 SET_FIELD 3 '_p'; "
             "0016 GET_LOCAL 1 'self'; "
             "0018 RETURN");
 
@@ -808,12 +806,12 @@ static void testBytecode(void) {
 static const char *const tokenNames[] = {
     "LEFT_PAREN", "RIGHT_PAREN", "LEFT_BRACE", "RIGHT_BRACE", "LEFT_BRACKET", "RIGHT_BRACKET",
     "COMMA", "DOT", "DOT_DOT", "HASHTAG", "MINUS", "PLUS", "SEMICOLON", "COLON", "ARROW", "TILDE",
-    "SLASH", "STAR", "BANG", "NOT", "BANG_EQUAL", "EQUAL_EQUAL", "GREATER", "GREATER_EQUAL", "LESS",
+    "SLASH", "STAR", "BANG", "BANG_EQUAL", "EQUAL_EQUAL", "GREATER", "GREATER_EQUAL", "LESS",
     "LESS_EQUAL", "AMP", "AMP_AMP", "PIPE", "PIPE_PIPE", "PERCENT", "STAR_STAR", "CARET",
     "LESS_LESS", "GREATER_GREATER", "BACKSLASH", "EQUAL", "PLUS_EQUAL", "MINUS_EQUAL", "STAR_EQUAL",
     "SLASH_EQUAL", "PERCENT_EQUAL", "BACKSLASH_EQUAL", "STAR_STAR_EQUAL", "DOT_DOT_EQUAL",
     "AMP_EQUAL", "PIPE_EQUAL", "CARET_EQUAL", "LESS_LESS_EQUAL", "GREATER_GREATER_EQUAL",
-    "IDENTIFIER", "STRING", "INTERPOLATION", "NUMBER", "AND", "ELSE", "FALSE", "FOR", "FUN", "IF",
+    "IDENTIFIER", "STRING", "INTERPOLATION", "NUMBER", "AND", "NOT", "ELSE", "FALSE", "FOR", "FUN", "IF",
     "NIL", "OR", "RETURN", "TRUE", "VAR", "DEF", "BREAK", "CONTINUE", "MATCH", "IN", "TRY", "DEFER",
     "IMPORT", "CLASS", "IS", "YIELD", "ERROR", "EOF"
 };
@@ -952,6 +950,7 @@ static void testLexer(void) {
     TOKENS("a // b\nc", "IDENTIFIER(a) IDENTIFIER(c)");
     TOKENS("a /* b */ c", "IDENTIFIER(a) IDENTIFIER(c)");
     TOKENS("a /* b /* c */ d */ e", "IDENTIFIER(a) IDENTIFIER(e)");
+    TOKENS("a /* b /* c */ *//* d /* e */ */ f", "IDENTIFIER(a) IDENTIFIER(f)");
     TOKENS("a /* b", "IDENTIFIER(a) ERROR(Unterminated block comment.)");
     TOKENS("a /* b /* c */", "IDENTIFIER(a) ERROR(Unterminated block comment.)");
     TOKENS("a / b", "IDENTIFIER(a) SLASH IDENTIFIER(b)");
@@ -1113,9 +1112,7 @@ static void testValues(void) {
 
     // An array of values grows as it is written and gives its memory back.
     size_t before = vm->bytesAllocated;
-    ValueArray array;
-    noxInitValueArray(&array);
-    CHECK(array.count == 0 && array.capacity == 0 && array.values == NULL);
+    ValueArray array = {0, 0, NULL};
     for (int i = 0; i < 1000; i++) {
         noxWriteValueArray(vm, &array, NUMBER_VAL(i));
     }
@@ -1123,8 +1120,7 @@ static void testValues(void) {
     CHECK(AS_NUMBER(array.values[0]) == 0 && AS_NUMBER(array.values[999]) == 999);
     CHECK(vm->bytesAllocated >= before + 1000 * sizeof(Value));
     CHECK(noxValueArrayRoom(vm, &array, 1));
-    noxFreeValueArray(vm, &array);
-    CHECK(array.count == 0 && array.capacity == 0 && array.values == NULL);
+    FREE_LIST(vm, Value, array);
     CHECK(vm->bytesAllocated == before);
 
     nox_free(vm);
@@ -1262,7 +1258,7 @@ static void testStringSet(void) {
     bool sound = true;
     for (int i = 0; i < 1000; i++) {
         noxStringSetAdd(vm, &set, keys[i]);
-        sound = set.count == i + 1 && setHas(&set, keys[i / 2]) && set.count <= set.capacity * TABLE_MAX_LOAD && sound;
+        sound = set.count == i + 1 && setHas(&set, keys[i / 2]) && set.count <= set.capacity * HASH_MAX_LOAD && sound;
     }
     CHECK(sound);
     CHECK(set.tombstones == 0 && setSound(&set));
@@ -1380,99 +1376,6 @@ static void testStringSet(void) {
     nox_free(vm);
 }
 
-static void testTable(void) {
-    NoxVM *vm = openQuietVM();
-    size_t before = vm->bytesAllocated;
-    Table table;
-    Value value = NIL_VAL;
-    noxInitTable(&table);
-
-    // Empty.
-    ObjString *a = str(vm, "a");
-    size_t strings = vm->bytesAllocated - before;
-    CHECK(table.count == 0 && table.capacity == 0);
-    CHECK(!noxTableGet(&table, a, &value));
-    CHECK(!noxTableDel(&table, a));
-
-    // Set says whether the key is new; setting again replaces the value.
-    CHECK(noxTableSet(vm, &table, a, NUMBER_VAL(1)));
-    CHECK(noxTableGet(&table, a, &value) && AS_NUMBER(value) == 1);
-    CHECK(!noxTableSet(vm, &table, a, NUMBER_VAL(2)));
-    CHECK(noxTableGet(&table, a, &value) && AS_NUMBER(value) == 2);
-    CHECK(table.count == 1);
-    // A nil value is a value: the key is there.
-    CHECK(!noxTableSet(vm, &table, a, NIL_VAL));
-    CHECK(noxTableGet(&table, a, &value) && IS_NIL(value));
-    CHECK(noxTableDel(&table, a) && !noxTableDel(&table, a));
-    CHECK(!noxTableGet(&table, a, &value));
-    noxFreeTable(vm, &table);
-    CHECK(vm->bytesAllocated == before + strings);
-
-    // Many keys: all found, through every growth.
-    ObjString *keys[1000];
-    for (int i = 0; i < 1000; i++) {
-        keys[i] = numbered(vm, "key", i);
-    }
-    ObjString *missing = str(vm, "key1000");
-    strings = vm->bytesAllocated - before;
-    bool sound = true;
-    for (int i = 0; i < 1000; i++) {
-        sound = noxTableSet(vm, &table, keys[i], NUMBER_VAL(i)) && sound;
-        sound = isPowerOfTwo(table.capacity) && table.count <= table.capacity * TABLE_MAX_LOAD && sound;
-        // What went in before is still there.
-        sound = noxTableGet(&table, keys[i / 2], &value) && AS_NUMBER(value) == i / 2 && sound;
-    }
-    CHECK(sound);
-    CHECK(table.count == 1000);
-    sound = true;
-    for (int i = 0; i < 1000; i++) {
-        sound = noxTableGet(&table, keys[i], &value) && AS_NUMBER(value) == i && sound;
-    }
-    CHECK(sound);
-    CHECK(!noxTableGet(&table, missing, &value));
-
-    // Deleting leaves the others findable (a deleted slot must not end a
-    // search), and its slot is used again.
-    int capacity = table.capacity;
-    sound = true;
-    for (int i = 0; i < 1000; i += 2) {
-        sound = noxTableDel(&table, keys[i]) && sound;
-    }
-    for (int i = 0; i < 1000; i++) {
-        bool found = noxTableGet(&table, keys[i], &value);
-        sound = found == (i % 2 == 1) && (!found || AS_NUMBER(value) == i) && sound;
-    }
-    CHECK(sound);
-    int count = table.count;
-    sound = true;
-    for (int i = 0; i < 1000; i += 2) {
-        sound = noxTableSet(vm, &table, keys[i], NUMBER_VAL(-i)) && sound;
-    }
-    CHECK(sound);
-    CHECK(table.count == count && table.capacity == capacity);
-    sound = true;
-    for (int i = 0; i < 1000; i++) {
-        sound = noxTableGet(&table, keys[i], &value) && AS_NUMBER(value) == (i % 2 == 1 ? i : -i) && sound;
-    }
-    CHECK(sound);
-    noxFreeTable(vm, &table);
-    CHECK(table.count == 0 && table.capacity == 0 && table.fields == NULL);
-    CHECK(vm->bytesAllocated == before + strings);
-
-    // A table whose keys come and go does not grow for the ones gone.
-    for (int round = 0; round < 20; round++) {
-        for (int i = 0; i < 1000; i++) {
-            noxTableSet(vm, &table, keys[i], NUMBER_VAL(i));
-            noxTableDel(&table, keys[i]);
-        }
-    }
-    CHECK(table.capacity <= 16);
-    CHECK(!noxTableGet(&table, keys[0], &value));
-    noxFreeTable(vm, &table);
-
-    nox_free(vm);
-}
-
 // The keys of [map] in order, as numbers, into [keys]; how many.
 static int mapKeys(ObjMap *map, double *keys, int max) {
     int position = 0;
@@ -1584,7 +1487,7 @@ static void testMap(void) {
     CHECK(noxMapReplace(vm, map, NUMBER_VAL(3), NIL_VAL));
     CHECK(noxMapGet(map, NUMBER_VAL(3), &value) && IS_NIL(value) && map->live == 5);
     CHECK(!noxMapReplace(vm, map, NUMBER_VAL(9), NUMBER_VAL(9)) && map->live == 5);
-    noxMapAdd(vm, map, NUMBER_VAL(9), NIL_VAL);
+    noxMapPut(vm, map, NUMBER_VAL(9), NIL_VAL);
     CHECK(noxMapGet(map, NUMBER_VAL(9), &value) && IS_NIL(value) && map->live == 6);
 
     // Many keys: all found through every growth, in order, and after half
@@ -1646,7 +1549,7 @@ static void testMap(void) {
     // Copying the entries of a map keeps their order and their nil values.
     ObjMap *from = noxNewMap(vm);
     for (int i = 0; i < 20; i++) {
-        noxMapAdd(vm, from, NUMBER_VAL(i), i % 2 == 0 ? NIL_VAL : NUMBER_VAL(i));
+        noxMapPut(vm, from, NUMBER_VAL(i), i % 2 == 0 ? NIL_VAL : NUMBER_VAL(i));
     }
     ObjMap *to = noxNewMap(vm);
     noxMapCopyEntries(vm, to, from);
@@ -1656,76 +1559,24 @@ static void testMap(void) {
     noxMapSet(vm, to, NUMBER_VAL(19), NUMBER_VAL(0));
     CHECK(noxMapGet(from, NUMBER_VAL(19), &value) && AS_NUMBER(value) == 19);
 
-    // Parents: a lookup goes on to them, a get does not; the nearest wins.
-    ObjMap *child = noxNewMap(vm);
-    ObjMap *parent = noxNewMap(vm);
-    ObjMap *grandparent = noxNewMap(vm);
-    noxMapSet(vm, grandparent, NUMBER_VAL(1), NUMBER_VAL(100));
-    noxMapSet(vm, grandparent, NUMBER_VAL(2), NUMBER_VAL(200));
-    noxMapSet(vm, parent, NUMBER_VAL(2), NUMBER_VAL(20));
-    CHECK(noxMapSetParent(vm, child, parent) && noxMapSetParent(vm, parent, grandparent));
-    CHECK(child->parent == parent && parent->parent == grandparent);
-    CHECK(noxMapLookup(child, NUMBER_VAL(1), &value) && AS_NUMBER(value) == 100);
-    CHECK(noxMapLookup(child, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 20);
-    CHECK(!noxMapLookup(child, NUMBER_VAL(3), &value));
-    CHECK(!noxMapGet(child, NUMBER_VAL(1), &value));
-    noxMapSet(vm, child, NUMBER_VAL(2), NUMBER_VAL(2));
-    CHECK(noxMapLookup(child, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 2);
-    CHECK(noxMapGet(parent, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 20);
+    // An entry removed from the first leaves its place empty in the copy too.
+    noxMapDelete(from, NUMBER_VAL(3));
+    ObjMap *holed = noxNewMap(vm);
+    noxMapCopyEntries(vm, holed, from);
+    CHECK(holed->live == 19 && holed->entryCount == 20 && !noxMapGet(holed, NUMBER_VAL(3), &value));
+    CHECK(noxMapFindPosition(holed, NUMBER_VAL(19)) == 19);
+    noxMapSet(vm, holed, NUMBER_VAL(3), NUMBER_VAL(33));
+    CHECK(noxMapGet(holed, NUMBER_VAL(3), &value) && AS_NUMBER(value) == 33 && !noxMapGet(from, NUMBER_VAL(3), &value));
 
-    // No cycles, however long; a refused parent changes nothing.
-    CHECK(!noxMapSetParent(vm, child, child) && child->parent == parent);
-    CHECK(!noxMapSetParent(vm, parent, child) && parent->parent == grandparent);
-    CHECK(!noxMapSetParent(vm, grandparent, child) && grandparent->parent == NULL);
-    CHECK(noxMapSetParent(vm, child, NULL) && child->parent == NULL);
-    CHECK(!noxMapLookup(child, NUMBER_VAL(1), &value));
-    CHECK(noxMapSetParent(vm, grandparent, child));
-
-    // A map can get a parent whose chain, with the map itself, is
-    // NOX_MAX_PARENTS long and no longer.
-    ObjMap *chain[NOX_MAX_PARENTS + 1];
-    sound = true;
-    for (int i = 0; i <= NOX_MAX_PARENTS; i++) {
-        chain[i] = noxNewMap(vm);
-    }
-    noxMapSet(vm, chain[1], NUMBER_VAL(1), NUMBER_VAL(1));
-    for (int i = 2; i <= NOX_MAX_PARENTS; i++) {
-        sound = noxMapSetParent(vm, chain[i], chain[i - 1]) && sound;
-    }
-    CHECK(sound);
-    CHECK(noxMapLookup(chain[NOX_MAX_PARENTS], NUMBER_VAL(1), &value) && AS_NUMBER(value) == 1);
-    CHECK(!noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS]) && chain[0]->parent == NULL);
-    CHECK(noxMapSetParent(vm, chain[0], chain[NOX_MAX_PARENTS - 1]));
-
-    // The same built from the other end, a new map on top each time, and
-    // from the middle: two chains that are each short enough do not join
-    // into one that is too long.
-    sound = true;
-    for (int i = 0; i <= NOX_MAX_PARENTS; i++) {
-        chain[i] = noxNewMap(vm);
-    }
-    for (int i = 1; i < NOX_MAX_PARENTS; i++) {
-        sound = noxMapSetParent(vm, chain[i - 1], chain[i]) && sound;
-    }
-    CHECK(sound);
-    CHECK(!noxMapSetParent(vm, chain[NOX_MAX_PARENTS - 1], chain[NOX_MAX_PARENTS]));
-    CHECK(chain[NOX_MAX_PARENTS - 1]->parent == NULL);
-    ObjMap *upper[40];
-    ObjMap *lower[40];
-    sound = true;
-    for (int i = 0; i < 40; i++) {
-        upper[i] = noxNewMap(vm);
-        lower[i] = noxNewMap(vm);
-        if (i > 0) {
-            sound = noxMapSetParent(vm, upper[i - 1], upper[i]) && noxMapSetParent(vm, lower[i - 1], lower[i]) && sound;
-        }
-    }
-    CHECK(sound);
-    CHECK(!noxMapSetParent(vm, lower[39], upper[0]) && lower[39]->parent == NULL);
-    CHECK(!noxMapSetParent(vm, lower[39], upper[15]) && lower[39]->parent == NULL);
-    CHECK(noxMapSetParent(vm, lower[39], upper[16]) && lower[39]->parent == upper[16]);
-    // A short chain goes under any map of a long one that it fits under.
-    CHECK(noxMapSetParent(vm, noxNewMap(vm), upper[0]));
+    // A lookup goes on from an object to its class, a get does not.
+    ObjClass *klass = noxNewClass(vm, str(vm, "Klass"));
+    noxMapSet(vm, &klass->map, NUMBER_VAL(1), NUMBER_VAL(10));
+    noxMapSet(vm, &klass->map, NUMBER_VAL(2), NUMBER_VAL(20));
+    noxMapPut(vm, klass->fields, NUMBER_VAL(2), NUMBER_VAL(2));
+    ObjMap *object = noxNewObject(vm, klass);
+    CHECK(noxMapLookup(object, NUMBER_VAL(1), &value) && AS_NUMBER(value) == 10);
+    CHECK(noxMapLookup(object, NUMBER_VAL(2), &value) && AS_NUMBER(value) == 2);
+    CHECK(!noxMapLookup(object, NUMBER_VAL(3), &value) && !noxMapGet(object, NUMBER_VAL(1), &value));
 
     nox_free(vm);
 }
@@ -1831,7 +1682,7 @@ static void testCollector(void) {
     CHECK(countObjects(vm) == objects && heapBytes(vm) == bytes);
 
     // What the stack refers to stays, with everything it refers to in
-    // turn: through a list, a map (key and value), a parent, a closure.
+    // turn: through a list, a map (key and value), an object, a closure.
     ObjList *list = noxNewList(vm);
     push(vm, OBJ_VAL(list));
     ObjMap *map = noxNewMap(vm);
@@ -1839,10 +1690,11 @@ static void testCollector(void) {
     ObjString *key = str(vm, "a key only the map has");
     ObjString *held = str(vm, LONG_TEXT " and held");
     noxMapSet(vm, map, OBJ_VAL(key), OBJ_VAL(held));
-    ObjMap *parent = noxNewMap(vm);
-    noxMapSetParent(vm, map, parent);
-    ObjString *inherited = str(vm, "inherited");
-    noxMapSet(vm, parent, NUMBER_VAL(1), OBJ_VAL(inherited));
+    ObjClass *klass = noxNewClass(vm, str(vm, "Klass"));
+    ObjString *shared = str(vm, "shared");
+    noxMapSet(vm, &klass->map, NUMBER_VAL(1), OBJ_VAL(shared));
+    ObjMap *object = noxNewObject(vm, klass);
+    noxWriteValueArray(vm, &list->items, OBJ_VAL(object));
     ObjFunction *function = noxNewFunction(vm, str(vm, "kept"));
     ObjClosure *closure = noxNewClosure(vm, function);
     noxWriteValueArray(vm, &list->items, OBJ_VAL(closure));
@@ -1852,14 +1704,14 @@ static void testCollector(void) {
     noxCollectGarbage(vm);
     noxCollectGarbage(vm);
     CHECK(isAlive(vm, list) && isAlive(vm, map) && isAlive(vm, key) && isAlive(vm, held));
-    CHECK(isAlive(vm, parent) && isAlive(vm, inherited) && isAlive(vm, closure) && isAlive(vm, function));
+    CHECK(isAlive(vm, object) && isAlive(vm, klass) && isAlive(vm, shared) && isAlive(vm, closure) && isAlive(vm, function));
     CHECK(isAlive(vm, function->identifier) && isAlive(vm, AS_OBJ(function->chunk.constants.values[0])));
     CHECK(!isAlive(vm, loose));
-    CHECK(list->items.count == 2 && AS_MAP(list->items.values[0]) == map);
+    CHECK(list->items.count == 3 && AS_MAP(list->items.values[0]) == map);
     CHECK(noxMapGet(map, OBJ_VAL(str(vm, "a key only the map has")), &value) && AS_STRING(value) == held);
     CHECK(memcmp(held->chars, LONG_TEXT " and held", (size_t)held->length) == 0);
-    CHECK(noxMapLookup(map, NUMBER_VAL(1), &value) && AS_STRING(value) == inherited);
-    CHECK(str(vm, "inherited") == inherited);
+    CHECK(noxMapLookup(object, NUMBER_VAL(1), &value) && AS_STRING(value) == shared);
+    CHECK(str(vm, "shared") == shared);
     CHECK(strcmp(function->identifier->chars, "kept") == 0);
 
     // Once the stack lets go, all of it is freed.
@@ -2126,7 +1978,7 @@ static void testRuns(void) {
     int slot = noxGlobalSlot(vm, str(vm, "counter"));
     CHECK(noxGlobalSlot(vm, str(vm, "counter")) == slot);
     CHECK(slot >= 0 && slot < vm->globalValues.count && IS_CLOSURE(vm->globalValues.values[slot]));
-    CHECK(vm->globalInfo[slot].name == str(vm, "counter"));
+    CHECK(vm->globalInfo.values[slot].name == str(vm, "counter"));
     CHECK(noxGlobalSlot(vm, str(vm, "not declared yet")) != slot);
     CHECK(atRest(vm));
 
@@ -2170,11 +2022,8 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     bool sound = true;
     functionsChecked++;
 
-    // The listing takes some 60 characters an instruction at most.
-    size_t size = (size_t)count * 96 + 256;
-    char *listing = (char *)malloc(size);
+    const char *listing = noxListChunk(vm, chunk)->chars;
     bool *starts = (bool *)calloc((size_t)count + 1, sizeof(bool));
-    noxListChunk(vm, chunk, listing, size);
 
     SOUND(count > 0);
     // The runs of lines: pairs, in order, the first at the start of the code
@@ -2184,7 +2033,6 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
         SOUND(chunk->lines.values[i] > chunk->lines.values[i - 2] && chunk->lines.values[i] < count);
         SOUND(chunk->lines.values[i + 1] != chunk->lines.values[i - 1]);
     }
-    SOUND(strlen(listing) < size - 1);
     SOUND(strstr(listing, "Unknown opcode") == NULL);
     SOUND(function->arity >= 0 && function->maxSlots > function->arity);
 
@@ -2221,7 +2069,6 @@ static bool checkFunction(NoxVM *vm, const char *path, ObjFunction *function) {
     }
 
     free(starts);
-    free(listing);
 
     // Every path through the code finds its values on the stack and stays
     // within maxSlots.
@@ -2361,7 +2208,6 @@ int main(int argc, char **argv) {
     testValues();
     testStrings();
     testStringSet();
-    testTable();
     testMap();
     testCollector();
     testRuns();

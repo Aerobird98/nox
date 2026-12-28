@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Checks that every list of the words of the language is whole: the
-keywords of src/lexer.c and the functions and modules of docs/stdlib.md,
-which the editors color, the prompt completes and the documents name.
+keywords of src/lexer.c, the types of src/object.c and the functions and
+modules of docs/stdlib.md, which the editors color, the prompt completes and
+the documents name.
 
 Usage: tools/check_words.py
 """
@@ -15,8 +16,11 @@ def read(path):
 
 
 def keywords():
-    tokens = re.search(r"static TokenType identifierType\(.*?\n}\n", read("src/lexer.c"), re.S).group()
-    return {name.lower() for name in re.findall(r"TOKEN_(\w+)", tokens)} - {"identifier"}
+    return set(re.findall(r'\bWORD\("(\w+)"', read("src/lexer.c")))
+
+
+def types():
+    return set(re.findall(r'(\w+)"', re.search(r"\bkinds\[\w*\] = {(.*?)}", read("src/object.c"), re.S).group(1)))
 
 
 def library():
@@ -33,9 +37,12 @@ def main():
     # Where a list is, how its lines look, and what has to be on them.
     lists = [
         ("docs/language.md", r"\n## Keywords\n.*?```\n(.*?)```", words),
-        ("cli/main.c", r"\bkeywords\[\] = {(.*?)}", words),
-        ("cli/main.c", r"\bbaseNames\[\] = {(.*?)}", functions),
-        ("cli/main.c", r"\bmoduleNames\[\] = {(.*?)}", modules),
+        ("docs/language.md", r"`is` asks what kind (.*?)\n", types()),
+        ("docs/grammar.md", r"\nKEYWORD +->(.*?);", words),
+        ("docs/grammar.md", r"\nTYPE +->(.*?);", types()),
+        ("cli/repl.c", r"\bkeywords\[\] = {(.*?)}", words),
+        ("cli/repl.c", r"\bbaseNames\[\] = {(.*?)}", functions),
+        ("cli/repl.c", r"\bmoduleNames\[\] = {(.*?)}", modules),
         ("editors/nano/nox.nanorc", r"\ncolor \w+ (.*?)(?=\n)", everything),
         ("editors/vim/syntax/nox.vim", r"\nsyn keyword \w+ (.*?)(?=\n)", everything),
         ("editors/vscode/syntaxes/nox.tmLanguage.json", r'"match": "(.*?)"\n', everything),

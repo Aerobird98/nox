@@ -12,6 +12,8 @@
     #include <sys/select.h>
     #include <unistd.h>
 #endif
+#include <ctype.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,25 +50,14 @@ char *tryReadFile(const char *path) {
 
     // Read in pieces and grow: the size of a pipe or a device cannot be
     // asked for in advance.
-    size_t capacity = 4096;
+    size_t capacity = 0;
     size_t length = 0;
-    char *buffer = (char *)malloc(capacity);
-    while (buffer != NULL) {
+    char *buffer = NULL;
+    do {
+        capacity = capacity == 0 ? 4096 : capacity * 2;
+        buffer = (char *)reallocate(buffer, capacity);
         length += fread(buffer + length, sizeof(char), capacity - length - 1, file);
-        if (length < capacity - 1) {
-            break;
-        }
-        capacity *= 2;
-        char *grown = (char *)realloc(buffer, capacity);
-        if (grown == NULL) {
-            free(buffer);
-        }
-        buffer = grown;
-    }
-    if (buffer == NULL) {
-        fprintf(stderr, "Not enough memory to read file '%s'.\n", path);
-        exit(74);  // EX_IOERR
-    }
+    } while (length == capacity - 1);
     if (ferror(file)) {
         fprintf(stderr, "Could not read file '%s'.\n", path);
         exit(74);  // EX_IOERR
@@ -76,6 +67,35 @@ char *tryReadFile(const char *path) {
 
     fclose(file);
     return buffer;
+}
+
+char *readFile(const char *path) {
+    char *text = tryReadFile(path);
+    if (text == NULL) {
+        fprintf(stderr, "Could not open file '%s'.\n", path);
+        exit(74);  // EX_IOERR
+    }
+    return text;
+}
+
+bool fileExists(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file != NULL) {
+        fclose(file);
+    }
+    return file != NULL;
+}
+
+bool writeFile(const char *path, const char *text, size_t length) {
+    FILE *file = fopen(path, "wb");
+    bool written = file != NULL && fwrite(text, 1, length, file) == length;
+    if (file != NULL) {
+        written = fclose(file) == 0 && written;
+    }
+    if (!written) {
+        fprintf(stderr, "Could not write %s.\n", path);
+    }
+    return written;
 }
 
 void folderOf(const char *path, char *out, size_t size) {
@@ -173,28 +193,18 @@ bool loadModule(NoxVM *vm, const char *name) {
     return true;
 }
 
-// What the command ends with after the script [source] has run: the
-// script's own answer if it returned a number from its top level (`return
-// 3;`), otherwise 0, or the code of the kind of failure.
 bool loadTyped(NoxVM *vm, const char *name, const char *text, bool *echo, bool *trying) {
     static const char *const READINGS[] = {"return %s\n;", "%s\n;", "%s"};
     enum { READINGS_COUNT = sizeof(READINGS) / sizeof(READINGS[0]) };
-    size_t size = strlen(text) + sizeof("return \n;");
-    char *source = (char *)malloc(size);
-    if (source == NULL) {
-        fprintf(stderr, "Not enough memory to read the input.\n");
-        exit(74);  // EX_IOERR
-    }
-
     bool loaded = false;
     for (int i = 0; i < READINGS_COUNT && !loaded; i++) {
-        snprintf(source, size, READINGS[i], text);
         *echo = i == 0;
         *trying = i < READINGS_COUNT - 1;
+        char *source = formatText(READINGS[i], text);
         loaded = nox_load(vm, name, source) == NOX_OK;
+        free(source);
     }
     *trying = false;
-    free(source);
     return loaded;
 }
 
@@ -220,7 +230,6 @@ int runSource(NoxVM *vm, const char *name, const char *source) {
     return code;
 }
 
-// Puts what follows the script on the command line into os.args.
 void setArguments(NoxVM *vm, int count, const char *arguments[]) {
     nox_get_module(vm, "os");
     nox_get_field(vm, -1, "args");
@@ -229,4 +238,72 @@ void setArguments(NoxVM *vm, int count, const char *arguments[]) {
         nox_append(vm, -2);
     }
     nox_pop(vm, 2);
+}
+
+/* Memory */
+
+void *reallocate(void *block, size_t size) {
+    void *result = realloc(block, size);
+    if (result == NULL && size > 0) {
+        fprintf(stderr, "nox: out of memory\n");
+        exit(70);
+    }
+    return result;
+}
+
+void *growList(void *values, int *capacity, int count, size_t size) {
+    if (count == *capacity) {
+        *capacity = count < 8 ? 8 : count * 2;
+        values = reallocate(values, (size_t)*capacity * size);
+    }
+    memset((char *)values + (size_t)count * size, 0, size);
+    return values;
+}
+
+char *copyText(const char *text, size_t length) {
+    char *copy = (char *)reallocate(NULL, length + 1);
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+    return copy;
+}
+
+// The arguments come twice, to measure the text and to write it: a list of
+// them can be read only once, and C++98 cannot copy it.
+static void appendFormat(char **text, const char *format, va_list measured, va_list written) {
+    size_t had = *text != NULL ? strlen(*text) : 0;
+    size_t size = (size_t)vsnprintf(NULL, 0, format, measured) + 1;
+    *text = (char *)reallocate(*text, had + size);
+    vsnprintf(*text + had, size, format, written);
+}
+
+void appendText(char **text, const char *format, ...) {
+    va_list measured, written;
+    va_start(measured, format);
+    va_start(written, format);
+    appendFormat(text, format, measured, written);
+    va_end(written);
+    va_end(measured);
+}
+
+char *formatText(const char *format, ...) {
+    char *text = NULL;
+    va_list measured, written;
+    va_start(measured, format);
+    va_start(written, format);
+    appendFormat(&text, format, measured, written);
+    va_end(written);
+    va_end(measured);
+    return text;
+}
+
+bool isNameChar(char c) {
+    return isalnum((unsigned char)c) || c == '_';
+}
+
+int nameLength(const char *text) {
+    int length = 0;
+    while (isNameChar(text[length])) {
+        length++;
+    }
+    return length;
 }

@@ -69,11 +69,7 @@ static bool failsTheSame(const char *source, void *data) {
 }
 
 int reduceFile(const char *path, const char *const *arguments, int count) {
-    char *source = tryReadFile(path);
-    if (source == NULL) {
-        fprintf(stderr, "Could not open file '%s'.\n", path);
-        return 74;  // EX_IOERR
-    }
+    char *source = readFile(path);
     char name[256];
     scriptName(path, name, sizeof(name));
     setModuleDirectory(path);
@@ -99,28 +95,19 @@ int reduceFile(const char *path, const char *const *arguments, int count) {
         fprintf(stderr, "%s fails only now and then: it cannot be reduced.\n", path);
         status = 1;
     } else {
-        // Formatted, where that still fails the same.
-        size_t length;
-        const char *reduced = nox_to_string(vm, -1, &length);
-        if (nox_format(vm, reduced)) {
-            const char *formatted = nox_to_string(vm, -1, NULL);
-            if (failsTheSame(formatted, &reduction)) {
-                reduced = nox_to_string(vm, -1, &length);
-            }
+        const char *reduced = nox_to_string(vm, -1, NULL);
+        if (nox_format(vm, reduced) && failsTheSame(nox_to_string(vm, -1, NULL), &reduction)) {
+            reduced = nox_to_string(vm, -1, NULL);  // Formatted, where that still fails the same.
         }
-        char out[NOX_PATH_MAX];
-        size_t stem = strlen(path) >= 4 && strcmp(path + strlen(path) - 4, ".nox") == 0 ? strlen(path) - 4 : strlen(path);
-        snprintf(out, sizeof(out), "%.*s.reduced.nox", (int)stem, path);
-        FILE *file = fopen(out, "wb");
-        if (file == NULL || fwrite(reduced, 1, length, file) != length) {
-            fprintf(stderr, "Could not write %s.\n", out);
-            status = 74;
+        size_t length = strlen(path);
+        size_t stem = length >= 4 && strcmp(path + length - 4, ".nox") == 0 ? length - 4 : length;
+        char *out = formatText("%.*s.reduced.nox", (int)stem, path);
+        if (writeFile(out, reduced, strlen(reduced))) {
+            fprintf(stderr, "%ld tries: %zu of %zu bytes left, written to %s.\n", reduction.tries, strlen(reduced), strlen(source), out);
         } else {
-            fprintf(stderr, "%ld tries: %zu of %zu bytes left, written to %s.\n", reduction.tries, length, strlen(source), out);
+            status = 74;  // EX_IOERR
         }
-        if (file != NULL) {
-            fclose(file);
-        }
+        free(out);
     }
     nox_free(vm);
     free(source);

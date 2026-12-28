@@ -291,37 +291,6 @@ void noxStopScript(VM *vm, const char *kind, const char *message) {
 
 /* What an error says */
 
-// How an error message refers to a value: "nil", "a string", "a list".
-const char *noxDescribeType(Value value) {
-    if (IS_NUMBER(value)) {
-        return "a number";
-    }
-    if (IS_BOOL(value)) {
-        return "a bool";
-    }
-    if (!IS_OBJ(value)) {
-        return "nil";
-    }
-    switch (OBJ_TYPE(value)) {
-        case OBJ_STRING:
-            return "a string";
-        case OBJ_USERDATA:
-            return "a userdata";
-        case OBJ_LIST:
-            return "a list";
-        case OBJ_MAP:
-            return AS_MAP(value)->kind == MAP_CLASS ? "a class" : AS_MAP(value)->kind == MAP_OBJECT ? "an object" : AS_MAP(value)->kind == MAP_MODULE ? "a module" : "a map";
-        case OBJ_FIBER:
-            return "a fiber";
-        case OBJ_RANGE:
-            return "a range";
-        case OBJ_ERROR:
-            return "an error";
-        default:
-            return "a function";
-    }
-}
-
 // Whether two values are the very same one: the same object, not just equal.
 static bool valuesIdentical(Value a, Value b) {
     if (IS_OBJ(a) && IS_OBJ(b)) {
@@ -422,7 +391,7 @@ static bool describeOrigin(VM *vm, Value value, int depth, char *out, size_t siz
             if (!valuesIdentical(vm->globalValues.values[slot], value)) {
                 return false;
             }
-            snprintf(out, size, "global '%s'", vm->globalInfo[slot].name->chars);
+            snprintf(out, size, "global '%s'", vm->globalInfo.values[slot].name->chars);
             return true;
         }
         case OP_GET_FIELD: {
@@ -469,10 +438,8 @@ void noxOperandError(VM *vm, const char *message, Value value, int depth, const 
     }
 }
 
-// What the operators say: `+` to a string too, the likely slip of
-// `"a" + "b"`.
+// What the operators say.
 static const char numbersMessage[] = "Operands must be numbers";
-static const char addStringMessage[] = "Operands must be numbers, '..' joins strings";
 static const char orderMessage[] = "Operands must be two numbers or two strings";
 
 // The error of a binary operator whose right operand is on top of the stack
@@ -499,17 +466,13 @@ void noxNumberConstError(VM *vm) {
     constError(vm, numbersMessage);
 }
 
-// The error of `+`: as numberOperandsError, but a string with a string or
-// a number is told what joins them.
+// The error of `+`: that of the others, but for two strings.
 void noxAddOperandsError(VM *vm) {
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    bool text = (IS_STRING(left) || IS_STRING(right)) && (IS_STRING(left) || IS_NUMBER(left)) && (IS_STRING(right) || IS_NUMBER(right));
-    binaryError(vm, text ? addStringMessage : numbersMessage, !IS_NUMBER(left));
-}
-
-void noxAddConstError(VM *vm) {
-    constError(vm, IS_STRING(vm->exec.stackTop[-1]) ? addStringMessage : numbersMessage);
+    if (IS_STRING(vm->exec.stackTop[-2]) && IS_STRING(vm->exec.stackTop[-1])) {
+        noxRuntimeError(vm, "type", "Operands must be numbers, not strings" NOX_WRITE("a .. b"));
+        return;
+    }
+    noxNumberOperandsError(vm);
 }
 
 // The error of an operator that takes two numbers or two strings. Of a
@@ -562,10 +525,11 @@ const char *noxArity(ArityText *text, int min, int max) {
 // The name a module was registered under. Only for error messages: it
 // looks through every module.
 const char *noxModuleName(VM *vm, ObjMap *map) {
-    for (int i = 0; i < vm->modules.capacity; i++) {
-        Field *field = &vm->modules.fields[i];
-        if (field->key != NULL && IS_MAP(field->value) && AS_MAP(field->value) == map) {
-            return field->key->chars;
+    int position = 0;
+    Value name, module;
+    while (noxMapNext(vm->modules, &position, &name, &module)) {
+        if (IS_MAP(module) && AS_MAP(module) == map) {
+            return AS_STRING(name)->chars;
         }
     }
     return "?";

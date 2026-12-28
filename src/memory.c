@@ -5,7 +5,7 @@
 
 #include "compiler.h"
 #include "object.h"
-#include "table.h"
+#include "stringset.h"
 #include "vm.h"
 
 #ifdef DEBUG
@@ -436,6 +436,13 @@ void *noxTryReallocate(VM *vm, void *pointer, size_t oldSize, size_t newSize) {
     return reallocate(vm, pointer, oldSize, newSize, true);
 }
 
+void *noxGrowList(VM *vm, void *values, int *capacity, size_t size) {
+    int grown = GROW_CAPACITY(*capacity);
+    values = noxReallocate(vm, values, size * (size_t)*capacity, size * (size_t)grown);
+    *capacity = grown;
+    return values;
+}
+
 void *noxRawReallocate(VM *vm, void *pointer, size_t newSize) {
     void *result = vm->config.reallocate(pointer, newSize, vm->config.userData);
     if (result == NULL && newSize > 0) {
@@ -588,15 +595,6 @@ static void markArray(VM *vm, ValueArray *array) {
     vm->gcWork += (size_t)array->count * sizeof(Value);
 }
 
-static void markTable(VM *vm, Table *table) {
-    for (int i = 0; i < table->capacity; i++) {
-        Field *field = &table->fields[i];
-        noxMarkObject(vm, (Obj *)field->key);
-        noxMarkValue(vm, field->value);
-    }
-    vm->gcWork += (size_t)table->capacity * sizeof(Field);
-}
-
 // What a stack keeps alive: the values on it, the functions running on it
 // and the variables captured while they are still there.
 static void markSlots(VM *vm, const Value *slots, int count) {
@@ -677,8 +675,8 @@ static void blackenObject(VM *vm, Obj *object) {
             noxMarkObject(vm, (Obj *)function->module);
             markArray(vm, &function->chunk.constants);
             markArray(vm, &function->chunk.upvalueNames);
-            for (int i = 0; i < function->chunk.localCount; i++) {
-                noxMarkObject(vm, (Obj *)function->chunk.locals[i].name);
+            for (int i = 0; i < function->chunk.locals.count; i++) {
+                noxMarkObject(vm, (Obj *)function->chunk.locals.values[i].name);
             }
             break;
         }
@@ -892,21 +890,23 @@ static void markRoots(VM *vm, bool start) {
         noxMarkValue(vm, handle->value);
     }
 
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].fields);
-        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].get);
-        noxMarkObject(vm, (Obj *)vm->userdataTypes[i].set);
+    for (int i = 0; i < vm->userdataTypes.count; i++) {
+        noxMarkObject(vm, (Obj *)vm->userdataTypes.values[i].fields);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes.values[i].get);
+        noxMarkObject(vm, (Obj *)vm->userdataTypes.values[i].set);
     }
 
     noxMarkValue(vm, vm->errorValue);
     noxMarkValue(vm, vm->lastError);
+    noxMarkObject(vm, (Obj *)vm->report);
     for (int i = 0; i < NOX_ERROR_ROOTS; i++) {
         noxMarkValue(vm, vm->errorRoots[i]);
     }
-    markTable(vm, &vm->globals);
+    noxMarkObject(vm, (Obj *)vm->globals);
     markArray(vm, &vm->globalValues);
-    markTable(vm, &vm->modules);
-    markTable(vm, &vm->classes);
+    noxMarkObject(vm, (Obj *)vm->modules);
+    noxMarkObject(vm, (Obj *)vm->classes);
+    noxMarkObject(vm, (Obj *)vm->checkNames);
     for (int i = 0; i < NOX_TYPE_METHODS; i++) {
         noxMarkObject(vm, (Obj *)vm->typeMethods[i]);
     }
@@ -1022,7 +1022,7 @@ static bool finishMarking(VM *vm, size_t budget) {
 #endif
 
     // From here on the unmarked objects are the old white: dead. Interned
-    // strings among them leave the string table as they are freed, and one
+    // strings among them leave the string set as they are freed, and one
     // that is asked for again before that is revived (noxResurrect).
     vm->gcWhite = OTHER_WHITE(vm);
     vm->sweepCursor = &vm->objects;

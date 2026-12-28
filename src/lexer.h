@@ -4,6 +4,7 @@
 #include "common.h"
 
 typedef enum eTokenType {
+    // The brackets, each before the one that closes it.
     TOKEN_LEFT_PAREN,
     TOKEN_RIGHT_PAREN,
     TOKEN_LEFT_BRACE,
@@ -23,7 +24,6 @@ typedef enum eTokenType {
     TOKEN_SLASH,
     TOKEN_STAR,
     TOKEN_BANG,
-    TOKEN_NOT,
     TOKEN_BANG_EQUAL,
     TOKEN_EQUAL_EQUAL,
     TOKEN_GREATER,
@@ -59,7 +59,9 @@ typedef enum eTokenType {
     TOKEN_STRING,
     TOKEN_INTERPOLATION,
     TOKEN_NUMBER,
+    // The words of the language.
     TOKEN_AND,
+    TOKEN_NOT,
     TOKEN_ELSE,
     TOKEN_FALSE,
     TOKEN_FOR,
@@ -85,6 +87,12 @@ typedef enum eTokenType {
     TOKEN_EOF
 } TokenType;
 
+static inline bool noxOpens(TokenType type) {
+    return type == TOKEN_LEFT_PAREN || type == TOKEN_LEFT_BRACE || type == TOKEN_LEFT_BRACKET;
+}
+static inline bool noxCloses(TokenType type) {
+    return type == TOKEN_RIGHT_PAREN || type == TOKEN_RIGHT_BRACE || type == TOKEN_RIGHT_BRACKET;
+}
 static inline bool noxAssigns(TokenType type) { return type >= TOKEN_EQUAL && type <= TOKEN_GREATER_GREATER_EQUAL; }
 
 typedef struct sToken {
@@ -110,6 +118,9 @@ typedef struct sLexer {
 
 void noxInitLexer(Lexer *lexer, const char *source);
 Token noxLexToken(Lexer *lexer);
+// Goes past the comment that starts where the lexer is: one in slashes and
+// stars may hold others. False if it does not end.
+bool noxSkipComment(Lexer *lexer);
 
 // A token, or a whole string with the interpolations in it, for tools that
 // read the source as it is written (the formatter, the outline): a string

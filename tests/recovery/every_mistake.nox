@@ -19,4 +19,4 @@ fun greet(name) {
 
   var lamps = for i in range(3) { Lamp(); };  // Expect syntax error: line 20 in 'every_mistake': Expect no semicolon ';': the body of a for expression is a single expression near ';'.
   print(#lamps);
-  var = 5;  // Expect syntax error: line 22 in 'every_mistake': Expect identifier near '='.
+  var = 5;  // Expect syntax error: line 22 in 'every_mistake': Expect name near '='.

@@ -78,8 +78,7 @@
     X(OP_METHOD_GUARDED, 1, CONSTANT)                                                         \
     /* `x.name` and `x.name = value` with the name as an operand: OP_CONSTANT                 \
        and OP_GET_INDEX or OP_SET_INDEX in one. Like OP_METHOD, they remember                 \
-       in the two constants after the name where an object of the last class                  \
-       seen keeps the field. */                                                               \
+       in the constant after the name where the last map had it. */                           \
     X(OP_GET_FIELD, 0, CONSTANT)                                                              \
     X(OP_SET_FIELD, -2, CONSTANT)                                                             \
     X(OP_CLASS, 1, CONSTANT)                                                                  \
@@ -90,6 +89,7 @@
     X(OP_CLASS_INITIALIZER, -1, NONE)                                                         \
     X(OP_FIELDS_END, 0, NONE)                                                                 \
     X(OP_IS, -1, NONE)                                                                        \
+    X(OP_IS_KIND, 0, BYTE)                  /* `x is "list"`: see noxKindOf. */               \
     X(OP_IN, -1, NONE)                                                                        \
     X(OP_CLOSURE, 1, CLOSURE)                                                                 \
     X(OP_RETURN, -1, NONE)                                                                    \
@@ -103,9 +103,9 @@
     X(OP_GREATER_EQUAL_CONST, 0, CONSTANT)                                                    \
     X(OP_JUMP_IF_FALSE, -1, JUMP)           /* Pops the condition; jumps if it was falsey. */ \
     X(OP_JUMP_IF_GIVEN, -1, JUMP)           /* Pops an argument; jumps if it was given. */       \
+    X(OP_RAISE, -1, NONE)                                                                     \
     /* Only under nox_set_debug: the event (NOX_HOOK_...) that happens here. Kept             \
        last: put among the others it cost method calls four instructions each. */             \
-    X(OP_RAISE, -1, NONE)                                                                     \
     X(OP_HOOK, 0, BYTE)
 
 typedef enum eOpCode {
@@ -141,18 +141,6 @@ typedef struct sOpInfo {
 
 extern const OpInfo noxOpInfo[OP_COUNT];
 
-typedef struct sByteArray {
-    int count;
-    int capacity;
-    uint8_t *values;
-} ByteArray;
-
-typedef struct sIntArray {
-    int count;
-    int capacity;
-    int *values;
-} IntArray;
-
 // Debug information: the name of a local variable, the stack slot it lives
 // in and the range of instructions [start, end) over which it does. Slots are
 // reused, so the offset of an instruction picks the variable.
@@ -164,28 +152,18 @@ typedef struct sLocalInfo {
 } LocalInfo;
 
 typedef struct sChunk {
-    ByteArray code;
+    LIST(uint8_t) code;
     // The source line of each byte of the code, as runs: pairs of the offset
     // a run starts at and its line, in the order of the code. Read it with
     // noxChunkLine.
-    IntArray lines;
+    LIST(int) lines;
     ValueArray constants;
 
     // Debug information. It sits beside the code and is only read when
     // reporting an error or printing the bytecode.
-    LocalInfo *locals;
-    int localCount;
-    int localCapacity;
+    LIST(LocalInfo) locals;
     ValueArray upvalueNames;  // The name of each upvalue, by its index.
 } Chunk;
-
-void noxInitByteArray(ByteArray *array);
-void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value);
-void noxFreeByteArray(VM *vm, ByteArray *array);
-
-void noxInitIntArray(IntArray *array);
-void noxWriteIntArray(VM *vm, IntArray *array, int value);
-void noxFreeIntArray(VM *vm, IntArray *array);
 
 void noxInitChunk(Chunk *chunk);
 void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line);

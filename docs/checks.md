@@ -170,7 +170,7 @@ A survivor needs a test, or is a change that does not matter (an equivalent muta
 
 The tool only reports and never fails on the score.
 CI runs 300 mutants weekly and shows the report in the run's summary.
-`python3 tools/mutate.py src/table.c` mutates only the files given.
+`python3 tools/mutate.py src/map.c` mutates only the files given.
 
 Look at the survivors of the weekly run in the code you touch.
 

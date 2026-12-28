@@ -1,2 +1,2 @@
 def [w, h] = [80, 24];
-[w, h] = [1, 2];  // Expect syntax error: Cannot assign to constant 'w' near 'w'.
+[w, h] = [1, 2];  // Expect syntax error: Cannot assign to 'w': it is a constant near 'w'.

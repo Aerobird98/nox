@@ -435,7 +435,7 @@ If the initializer is omitted, the variable’s _value_ defaults to `nil`.
 var nilVar;
 ```
 
-We can reference already defined variables through their identifier:
+The name of a variable gives its value:
 
 ```nox
 someVar;
@@ -450,7 +450,7 @@ someVar = "value";
 An assignment is a *statement*, it has no _value_. So a `=` typed instead of `==` is a syntax error wherever a _value_ is expected:
 
 ```nox
-if someVar = "value" {}  // Syntax error: Cannot assign inside an expression; '==' compares.
+if someVar = "value" {}  // Syntax error: Cannot assign inside an expression.
 ```
 
 Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
@@ -475,7 +475,7 @@ A `def` *statement* declares a **constant**: a variable that must be given a _va
 
 ```nox
 def maxSpeed = 120;
-maxSpeed = 130;  // Error: Cannot assign to constant 'maxSpeed'.
+maxSpeed = 130;  // Error: Cannot assign to 'maxSpeed': it is a constant.
 
 def colors = ["red"];
 colors[0] = "green";  // Fine: the list changes, the constant still names it.
@@ -957,7 +957,7 @@ enemy is Boss;      // false
 enemy is not Boss;  // true: the opposite, as `not in` is of `in`.
 ```
 
-With a string on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
+With a name in quotes on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
 
 ```nox
 5 is "number";      // true
@@ -966,7 +966,7 @@ boss is "object";   // true, and boss is "map" is false
 name is not "nil";  // true if there is a name
 ```
 
-Any other string is an error and not a quiet `false`, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself.
+Any other name is an error before the program runs, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself. A name that is in a variable is compared: `type(value) == name`.
 
 **Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.
 
@@ -1018,7 +1018,7 @@ The list is closed: `+`, `-`, `*`, `/`, the `-` of one operand (a `-` function w
 
 Everything else (`%`, `**`, `\`, `..`, the bitwise operators, calling, indexing, the way an object is printed) keeps its one meaning, and plain maps have no operators however their keys are named. The functions are ordinary members of the class: `Vec["+"](a, b)` calls one directly, which is how a class reaches the operator it replaced in its parent.
 
-`type` gives `"class"` for a class and `"object"` for an object. Plain maps are not affected by any of this: they keep taking any key, give `nil` for a missing one, and work with `->` as before.
+`type` gives `"class"` for a class and `"object"` for an object. Plain maps are not affected by any of this: they keep taking any key, give `nil` for a missing one, and `->` calls the function under a key.
 
 ### Errors
 

@@ -149,20 +149,20 @@ typedef struct sObjList {
     int scanned;
 } ObjList;
 
-// A hash table from any value but nil and NaN to any value but nil. Entries
-// are kept in insertion order in a dense array; the hash index maps a key to
-// its position there.
 // What a map is to a script. A class and an object made from one are maps
-// with a parent, with rules of their own on top: an object has exactly the
-// fields its class declares, and a class cannot be changed once declared.
+// with rules of their own on top: an object has exactly the fields its class
+// declares, and a class cannot be changed once declared.
 typedef enum {
     MAP_PLAIN,
-    MAP_CLASS,   // An ObjClass; its entries are its functions.
-    MAP_OBJECT,  // Its parent is its class; its entries are its fields.
+    MAP_CLASS,   // An ObjClass; its entries are its functions, inherited ones too.
+    MAP_OBJECT,  // Its entries are its fields; its functions are those of its class.
     MAP_MODULE,  // A registered module: a map nothing can be added to,
                  // changed in or read a missing key from.
 } MapKind;
 
+// A hash table from any value but nil and NaN to any value but nil. Entries
+// are kept in insertion order in a dense array; the hash index maps a key to
+// its position there.
 struct sObjMap {
     Obj obj;
     MapEntry *entries;  // Deleted entries keep a nil key until compacted.
@@ -171,22 +171,17 @@ struct sObjMap {
     int live;           // Entries, which is what `#` reports.
     int scanned;        // Entries the collector has marked so far (as in ObjList).
     int kind;           // A MapKind.
-    // The longest chain of maps that has had this one at its top through
-    // noxMapSetParent, itself included (see NOX_MAX_PARENTS).
-    int height;
-    // Where a read goes on when this map does not have the key; may be
-    // NULL. Never part of a cycle (see noxMapSetParent).
-    struct sObjMap *parent;
-    int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
     int indexCapacity;  // Always zero or a power of two.
+    int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
+    struct sObjMap *parent;  // The class of an object, what a class inherits from, or NULL.
     MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.
 };
 
 // How many fields an object can have, inherited ones included.
 #define NOX_MAX_FIELDS 255
 
-// What a `class` declaration makes: a map of the class's functions, whose
-// parent is the class it inherits from, with what it takes to make objects.
+// What a `class` declaration makes: a map of the class's functions with what it
+// takes to make objects.
 // An object starts as a copy of [fields] (every field of the class and of
 // its ancestors, in order, with nil or its constant initial value); then the
 // [initializers] run on it, oldest ancestor's first, to give the fields
@@ -291,6 +286,15 @@ static inline Obj *noxCheckObjType(Value value, ObjType type, const char *file, 
 #define AS_RANGE(value)    ((ObjRange *)AS_OBJ_OF(value, OBJ_RANGE))
 #define AS_ERROR(value)    ((ObjError *)AS_OBJ_OF(value, OBJ_ERROR))
 
+// What kind of value it is to a script, as a number: a NoxType, or one of
+// those after them for a map that is a class, an object or a module.
+int noxKindOf(Value value);
+// The name of a kind, as `type` gives it; the kind with a name, or -1.
+const char *noxNameOfKind(int kind);
+int noxFindKind(const char *name, int length);
+// How a message refers to a value: "nil", "a string", "an object".
+const char *noxDescribeType(Value value);
+
 // A string with a copy of [chars], interned if it is short: for names.
 ObjString *noxCopyString(VM *vm, const char *chars, int length);
 // A string with a copy of [chars] that is not interned: for what a program
@@ -307,6 +311,8 @@ uint32_t noxHashChars(const char *chars, int length);
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
 size_t noxConcatSize(ObjString *a, ObjString *b);
 int noxCompareStrings(ObjString *a, ObjString *b);
+// The position of the first [part] in [whole] at or after [start], or -1.
+int noxFindInString(const ObjString *whole, const ObjString *part, int start);
 ObjString *noxConcatShort(VM *vm, Value a, Value b);
 const char *noxCString(VM *vm, ObjString *string);
 
@@ -323,8 +329,50 @@ static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
     return a == b ||
            (!(a->interned && b->interned) && a->length == b->length && memcmp(a->chars, b->chars, (size_t)a->length) == 0);
 }
-/* The string form of a value, as print shows it. NULL when it is too long
-   for a string or for the memory there is. */
+
+// Text put together piece by piece, for a string of whatever length comes of
+// it. Start with noxTextStart; end with noxTextEnd or noxTextDrop. It grows
+// through the collector: what the pieces come from must be reachable.
+typedef struct {
+    VM *vm;
+    char *chars;
+    int length;
+    int capacity;
+    // It did not fit in a string or in the memory there is. What follows is
+    // dropped and there is no string.
+    bool failed;
+    bool tooLong;  // Not in a string, whatever the memory.
+} TextBuffer;
+
+TextBuffer noxTextStart(VM *vm);
+// Room for [count] more bytes after the last one; false if there is none.
+bool noxTextRoom(TextBuffer *text, uint64_t count);
+static inline void noxTextAppend(TextBuffer *text, const char *chars, int length) {
+    if ((size_t)text->length + (size_t)length < (size_t)text->capacity || noxTextRoom(text, (uint64_t)length)) {
+        NOX_ASSERT(text->chars != NULL);
+        memcpy(text->chars + text->length, chars, (size_t)length);
+        text->length += length;
+    }
+}
+static inline void noxTextPut(TextBuffer *text, const char *chars) {
+    noxTextAppend(text, chars, (int)strlen(chars));
+}
+// Appends as printf writes.
+void noxTextFormat(TextBuffer *text, const char *format, ...);
+// Appends the string form of a value, as print shows it.
+void noxTextAppendValue(TextBuffer *text, Value value);
+// Appends these bytes in quotes, with the escapes of a string literal of
+// Nox, or of JSON.
+void noxTextQuote(TextBuffer *text, const char *chars, int length, bool json);
+// Gives the memory back; the text has failed.
+void noxTextDrop(TextBuffer *text);
+// The text as a string, or NULL if it failed.
+ObjString *noxTextEnd(TextBuffer *text);
+// The text pushed as a string; false, and nothing pushed, if it failed.
+bool noxTextPush(TextBuffer *text);
+
+// The string form of a value. NULL when it is too long for a string or for
+// the memory there is.
 ObjString *noxStringifyValue(VM *vm, Value value);
 
 // The format of an interpolated value, "%(value:-08.3)": what OP_FORMAT

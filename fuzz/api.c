@@ -331,7 +331,7 @@ enum {
     CALL_NESTED,
     CALL_CLOSURE,
     CALL_FIBER,
-    CALL_PARENT,
+    CALL_CLASS,
     CALL_USERDATA,
     CALL_ERROR,
     CALL_COUNT
@@ -557,9 +557,10 @@ static void runCalls(NoxVM *vm, Model *model, int depth, int budget) {
                 int index = pickIndex(model);
                 Slot *from = slotAt(model, index);
                 size_t length = 0;
-                const char *text = nox_stringify(vm, index, &length);
-                CHECK(text != NULL && strlen(text) <= length);
-                if (from != NULL && from->type == NOX_TYPE_STRING) {
+                bool shown = nextBelow(2) == 0;
+                const char *text = shown ? nox_debug_show(vm, index, &length) : nox_stringify(vm, index, &length);
+                CHECK(text != NULL && strlen(text) <= length && (!shown || length <= 203));
+                if (from != NULL && from->type == NOX_TYPE_STRING && (!shown || from->length <= 200)) {
                     CHECK(length == from->length && memcmp(text, from->chars, length) == 0);
                 }
                 modelPushActual(vm, model);
@@ -694,17 +695,10 @@ static void runCalls(NoxVM *vm, Model *model, int depth, int budget) {
                 }
                 break;
             }
-            case CALL_PARENT: {
-                int index = pickIndex(model);
-                if (nextBelow(2) == 0 && model->count > 0) {
-                    nox_set_parent(vm, index);
-                    modelPop(model, 1);
-                } else {
-                    nox_get_parent(vm, index);
-                    modelPushActual(vm, model);
-                }
+            case CALL_CLASS:
+                nox_get_class(vm, pickIndex(model));
+                modelPushActual(vm, model);
                 break;
-            }
             case CALL_USERDATA: {
                 uint32_t *data = (uint32_t *)nox_new_userdata(vm, 4 + (size_t)nextBelow(60), "fuzz", finalize);
                 if (data == NULL) break;

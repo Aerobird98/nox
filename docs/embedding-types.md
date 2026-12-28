@@ -3,24 +3,13 @@
 For whoever embeds Nox: how an application gives scripts objects and types of its own.
 [Embedding Nox](embedding.md) is the page to read first, and [The C API](api.md) lists every name.
 
-## Parents
-
-`nox_set_parent` gives a map a parent.
-Reading a key the map does not have goes on to the parent, and to the parent of that.
-Assignments always go to the map itself, and `#`, iteration and printing only see its own keys.
-
-Many objects can share their functions this way: `enemy->hit(1)` finds `hit` in the parent and passes `enemy`.
-`nox_get_parent` reads it back.
-A parent cannot be its own ancestor, and a chain is at most 64 long, however it is put together.
-Scripts do not set parents themselves: they declare classes, which are built on this.
-
 ## Classes and objects
 
 To the host a class and an object of one are maps (`NOX_TYPE_MAP`).
 Calling a class with `nox_call` makes an object.
 `nox_get_field` reads its fields and the functions of its class.
 `nox_set_field` assigns a field the class declares and refuses any other.
-Neither takes a new parent.
+`nox_get_class` gives the class of an object.
 
 ## Methods of built-in types
 
@@ -38,7 +27,6 @@ A host that registers its own module under one of the names gives that type its 
 `nox_set_userdata_fields` gives every userdata of a tag a map to read from, so a type’s functions travel with its values.
 Once the map holds `move`, a script writes `sprite->move(1, 0)`, short for `sprite.move(sprite, 1, 0)`, instead of calling a global `sprite_move`.
 The map is shared by the type, and scripts can’t assign to it through a userdata.
-It can have a parent of its own, which is how one userdata type inherits from another.
 
 ### Fields of a value
 

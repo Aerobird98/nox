@@ -15,6 +15,5 @@ void noxFreeDebugger(VM *vm);
 // nox_set_report says; called where it is raised, before the functions
 // unwind, on a stack window of its own.
 void noxWriteReport(VM *vm);
-void noxFreeReport(VM *vm);
 
 #endif

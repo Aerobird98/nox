@@ -9,11 +9,11 @@ print([1, 2] in [x]);
 print([1, 2] not in [x]);
 print(match x { 3, [=] { 1 } } else { 2 });
 match x { [1, 2] {} }
-// Expect syntax error: line 4 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near ']'.
-// Expect syntax error: line 5 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near '!='.
-// Expect syntax error: line 6 in 'new_beside_equals': A new map equals no other; 'same(a, b)' compares what two hold near ']'.
-// Expect syntax error: line 7 in 'new_beside_equals': A new map equals no other; 'same(a, b)' compares what two hold near '=='.
-// Expect syntax error: line 8 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near 'in'.
-// Expect syntax error: line 9 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near 'not'.
-// Expect syntax error: line 10 in 'new_beside_equals': A new map equals no other; 'same(a, b)' compares what two hold near ']'.
-// Expect syntax error: line 11 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near ']'.
+// Expect syntax error: line 4 in 'new_beside_equals': A new list equals no other near ']'; write 'same(a, b)'.
+// Expect syntax error: line 5 in 'new_beside_equals': A new list equals no other near '!='; write 'same(a, b)'.
+// Expect syntax error: line 6 in 'new_beside_equals': A new map equals no other near ']'; write 'same(a, b)'.
+// Expect syntax error: line 7 in 'new_beside_equals': A new map equals no other near '=='; write 'same(a, b)'.
+// Expect syntax error: line 8 in 'new_beside_equals': A new list equals no other near 'in'; write 'same(a, b)'.
+// Expect syntax error: line 9 in 'new_beside_equals': A new list equals no other near 'not'; write 'same(a, b)'.
+// Expect syntax error: line 10 in 'new_beside_equals': A new map equals no other near ']'; write 'same(a, b)'.
+// Expect syntax error: line 11 in 'new_beside_equals': A new list equals no other near ']'; write 'same(a, b)'.

@@ -46,8 +46,16 @@ typedef struct NoxVM VM;
     #define NOX_MAX_TRY (1 << 16)
 #endif
 
-#define ARRAY_MAX_CAPACITY 8
-#define ARRAY_GROW_FACTOR  2
+// A list of items of one type, which grows as they are added (see ADD in
+// memory.h). One that is all zeros is empty.
+#define LIST(Type)    \
+    struct {          \
+        int count;    \
+        int capacity; \
+        Type *values; \
+    }
+#define LIST_MIN_CAPACITY 8
+#define LIST_GROW_FACTOR  2
 
 // The most bytes a string may hold. Lengths are ints, so a longer result
 // (from `..` or the string library) is an error instead of an overflow.
@@ -133,7 +141,8 @@ void noxAssertFailed(const char *condition, const char *file, int line);
 #ifndef NOX_MAX_PRINT_DEPTH
     #define NOX_MAX_PRINT_DEPTH 64
 #endif
-#define TABLE_MAX_LOAD 0.75
+// How full a hash table (map.c, stringset.c) may get.
+#define HASH_MAX_LOAD 0.75
 
 // The longest dotted name `import` takes: "folder.folder.name".
 #define NOX_MAX_MODULE_NAME 255

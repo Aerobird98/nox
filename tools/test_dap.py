@@ -220,8 +220,8 @@ def main():
     check("disconnect while stopped ends", editor.process.wait(timeout=10) == 0)
 
     # Lists and maps are looked into, item by item.
-    open(main_path, "w").write('import debug;\nfun f() {\n  var items = [1, [2, 3]];\n'
-                               '  var o = [a = 1, e = [=]];\n  debug.break();\n}\nf();\n')
+    open(main_path, "w", encoding="utf-8").write('import debug;\nimport string;\nfun f() {\n  var items = [1, [2, 3]];\n'
+                               '  var o = [a = 1, e = [=]];\n  var text = string.rep("\u00e9", 150);\n  debug.break();\n  print(#items);\n}\nf();\n')
     editor = Editor(nox)
     editor.request("initialize", dict(adapterID="nox"))
     editor.request("launch", dict(program=main_path))
@@ -239,6 +239,15 @@ def main():
           [("a", False), ("e", False)])
     hovered = editor.request("evaluate", dict(expression="items", frameId=0, context="hover"))["body"]
     check("a hovered list can be looked into", hovered["variablesReference"] > 0)
+    # A command typed in the console by its first letter moves the script,
+    # and the editor is told where it stops; an empty line does nothing.
+    editor.request("evaluate", dict(expression="", frameId=0, context="repl"))
+    check("an empty line is no command", editor.request("evaluate", dict(expression="#items", frameId=0, context="repl"))["body"]["result"] == "2")
+    editor.request("evaluate", dict(expression="n", frameId=0, context="repl"))
+    check("a step typed is told", editor.until("stopped")["body"]["reason"] == "step")
+    long = {v["name"]: v["value"] for v in editor.request("variables", dict(variablesReference=scope["variablesReference"]))["body"]["variables"]}
+    check("a long value is cut between characters", long.get("text") == "\u00e9" * 100 + "...")
+    hovered = editor.request("evaluate", dict(expression="items", frameId=0, context="hover"))["body"]
     answer = editor.request("setVariable", dict(variablesReference=scope["variablesReference"], name="items", value="#items + 40"))
     check("a local is set", answer["success"] and answer["body"]["value"] == "42")
     check("a list's item is set", editor.request("setVariable", dict(

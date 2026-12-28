@@ -2,8 +2,7 @@
    libraries nox_open_libs opens: a host gives its scripts the file system
    by calling nox_open_io. Written on the public API, like a module an
    application adds, except for reading: the public API has no way to
-   build a long string piece by piece that minds the memory limits, so
-   read() fills a buffer of the VM's own and hands it over as the string. */
+   build a long string piece by piece that minds the memory limits. */
 
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
     #define _POSIX_C_SOURCE 200112L  // For strerror_r, under -std=c99.
@@ -24,7 +23,7 @@ static const char *checkPath(NoxVM *vm, int arg) {
         return NULL;
     }
     if (strlen(path) != length) {
-        nox_error_kind(vm, "value", "A path cannot contain a zero byte");
+        nox_error_argument(vm, arg, "a zero byte in the path");
         return NULL;
     }
     return path;
@@ -51,69 +50,32 @@ static int ioError(NoxVM *vm, const char *what, const char *path) {
     return nox_error_kind(vm, "io", "Cannot %s '%s': %s", what, path, message);
 }
 
-// Pushes everything in the file at [path] as a string. False, with an
+// Pushes everything in the file at [path] as a string: 1, or 0 with an
 // error reported, if that cannot be done.
-static bool pushContents(NoxVM *vm, const char *path) {
+static int pushContents(NoxVM *vm, const char *path) {
     errno = 0;
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
-        ioError(vm, "open", path);
-        return false;
+        return ioError(vm, "open", path);
     }
-
     // Not by asking for the size first: a pipe or a device has none.
-    size_t capacity = 0;
-    size_t length = 0;
-    char *chars = NULL;
-    for (;;) {
-        if (length + 1 >= capacity) {
-            size_t grown = capacity == 0 ? 4096 : capacity * 2;
-            if (grown > (size_t)NOX_MAX_STRING + 1) {
-                grown = (size_t)NOX_MAX_STRING + 1;
-            }
-            if (grown == capacity) {
-                FREE_ARRAY(vm, char, chars, capacity);
-                fclose(file);
-                nox_error_kind(vm, "overflow", "File too large for a string: '%s'", path);
-                return false;
-            }
-            if (!noxLibRoom(vm, grown)) {
-                FREE_ARRAY(vm, char, chars, capacity);
-                fclose(file);
-                return false;
-            }
-            chars = GROW_ARRAY(vm, char, chars, capacity, grown);
-            capacity = grown;
-        }
-        size_t count = fread(chars + length, 1, capacity - 1 - length, file);
-        length += count;
-        // A short read is the end of the file or an error: nothing more.
-        if (feof(file) || ferror(file)) {
-            break;
-        }
+    TextBuffer text = noxTextStart(vm);
+    while (!feof(file) && !ferror(file) && noxTextRoom(&text, BUFSIZ)) {
+        text.length += (int)fread(text.chars + text.length, 1, (size_t)(text.capacity - text.length - 1), file);
     }
-
-    bool failed = ferror(file) != 0;
-    if (failed) {
+    if (ferror(file)) {
         ioError(vm, "read", path);
+        noxTextDrop(&text);
     }
     fclose(file);
-    if (failed) {
-        FREE_ARRAY(vm, char, chars, capacity);
-        return false;
-    }
-
-    chars = GROW_ARRAY(vm, char, chars, capacity, length + 1);
-    chars[length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, (int)length)));
-    return true;
+    return noxLibPushText(&text);
 }
 
 // read(path) is the whole file as a string, byte for byte.
 static int ioRead(NoxVM *vm, int argc) {
     (void)argc;
     const char *path = checkPath(vm, 1);
-    return path != NULL && pushContents(vm, path) ? 1 : 0;
+    return path != NULL ? pushContents(vm, path) : 0;
 }
 
 // lines(path) is the file as a list of its lines, without the line ends
@@ -121,7 +83,7 @@ static int ioRead(NoxVM *vm, int argc) {
 static int ioLines(NoxVM *vm, int argc) {
     (void)argc;
     const char *path = checkPath(vm, 1);
-    if (path == NULL || !pushContents(vm, path)) {
+    if (path == NULL || pushContents(vm, path) == 0) {
         return 0;
     }
     size_t length = 0;
@@ -138,7 +100,7 @@ static int ioLines(NoxVM *vm, int argc) {
         size_t end = i > start && chars[i - 1] == '\r' ? i - 1 : i;
         nox_push_lstring(vm, chars + start, end - start);
         if (!nox_append(vm, -2)) {
-            return nox_error_kind(vm, "memory", "Out of memory");
+            return 0;
         }
         start = i + 1;
     }

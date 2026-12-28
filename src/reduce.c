@@ -18,50 +18,42 @@ typedef struct {
     VM *vm;
     NoxReduceFn fails;
     void *data;
-    ReduceSpan *spans;
-    int count;
-    int capacity;
-    char *text;  // The source made of the spans that are in.
-    size_t textCapacity;
+    char *source;  // What is being reduced,
+    LIST(ReduceSpan) spans;  // its pieces,
+    char *text;    // and what those that are in make (reduceJoin).
 } Reducer;
 
 static void reduceAddSpan(Reducer *reducer, const char *start, const char *end) {
-    if (reducer->count == reducer->capacity) {
-        int capacity = reducer->capacity < 64 ? 64 : reducer->capacity * 2;
-        reducer->spans = (ReduceSpan *)noxRawReallocate(reducer->vm, reducer->spans, sizeof(ReduceSpan) * (size_t)capacity);
-        reducer->capacity = capacity;
-    }
-    reducer->spans[reducer->count++] = (ReduceSpan){start, end, true, false};
+    ReduceSpan *span = ADD(reducer->vm, ReduceSpan, reducer->spans);
+    span->start = start;
+    span->end = end;
+    span->in = true;
 }
 
-// The source of the spans that are in, into reducer->text.
-static const char *reduceJoin(Reducer *reducer) {
-    size_t length = 0;
-    for (int i = 0; i < reducer->count; i++) {
-        if (reducer->spans[i].in) {
-            length += (size_t)(reducer->spans[i].end - reducer->spans[i].start);
-        }
-    }
-    if (reducer->text == NULL || length + 1 > reducer->textCapacity) {
-        reducer->text = (char *)noxRawReallocate(reducer->vm, reducer->text, length + 1);
-        reducer->textCapacity = length + 1;
-    }
+// Puts the pieces that are in together.
+static void reduceJoin(Reducer *reducer) {
     char *out = reducer->text;
-    for (int i = 0; i < reducer->count; i++) {
-        if (reducer->spans[i].in) {
-            size_t size = (size_t)(reducer->spans[i].end - reducer->spans[i].start);
-            memcpy(out, reducer->spans[i].start, size);
-            out += size;
+    for (int i = 0; i < reducer->spans.count; i++) {
+        const ReduceSpan *span = &reducer->spans.values[i];
+        if (span->in) {
+            memcpy(out, span->start, (size_t)(span->end - span->start));
+            out += span->end - span->start;
         }
     }
     *out = '\0';
-    return reducer->text;
 }
 
-// Splits [source] into lines (each with its line end) or into tokens
+// Whether what is in still fails as before.
+static bool reduceFails(Reducer *reducer) {
+    reduceJoin(reducer);
+    return reducer->fails(reducer->text, reducer->data);
+}
+
+// Splits the source into lines (each with its line end) or into tokens
 // (each with the space before it, the rest of the source a last piece).
-static bool reduceSplit(Reducer *reducer, const char *source, bool tokens) {
-    reducer->count = 0;
+static bool reduceSplit(Reducer *reducer, bool tokens) {
+    const char *source = reducer->source;
+    reducer->spans.count = 0;
     if (!tokens) {
         for (const char *start = source; *start != '\0';) {
             const char *end = strchr(start, '\n');
@@ -96,22 +88,23 @@ static bool reduceSplit(Reducer *reducer, const char *source, bool tokens) {
 // still fails without them; [*last] is where they end. True if it took
 // them, false also when none is left.
 static bool reduceTryOut(Reducer *reducer, int first, int pieces, int size, int *last) {
+    ReduceSpan *spans = reducer->spans.values;
     int inside = 0;
     for (*last = first; *last < pieces && inside < size; (*last)++) {
-        inside += reducer->spans[*last].in;
+        inside += spans[*last].in;
     }
     if (inside < size) {
         return false;
     }
     for (int i = first; i < *last; i++) {
-        reducer->spans[i].out = reducer->spans[i].in;  // Taken out now.
-        reducer->spans[i].in = false;
+        spans[i].out = spans[i].in;  // Taken out now.
+        spans[i].in = false;
     }
-    if (reducer->fails(reduceJoin(reducer), reducer->data)) {
+    if (reduceFails(reducer)) {
         return true;
     }
     for (int i = first; i < *last; i++) {
-        reducer->spans[i].in = reducer->spans[i].out;
+        spans[i].in = spans[i].out;
     }
     return false;
 }
@@ -125,25 +118,26 @@ static int reduceBracketOf(const ReduceSpan *span) {
 // Takes a pair of brackets out, keeping what is between them, wherever the
 // source still fails without them: (nobody) is nobody.
 static bool reduceUnwrap(Reducer *reducer, int pieces) {
+    ReduceSpan *spans = reducer->spans.values;
     bool took = false;
     for (int open = 0; open < pieces; open++) {
-        if (!reducer->spans[open].in || reduceBracketOf(&reducer->spans[open]) != 1) {
+        if (!spans[open].in || reduceBracketOf(&spans[open]) != 1) {
             continue;
         }
         int depth = 0, close = open;
         for (; close < pieces; close++) {
-            if (reducer->spans[close].in && (depth += reduceBracketOf(&reducer->spans[close])) == 0) {
+            if (spans[close].in && (depth += reduceBracketOf(&spans[close])) == 0) {
                 break;
             }
         }
         if (close == pieces) {
             continue;
         }
-        reducer->spans[open].in = reducer->spans[close].in = false;
-        if (reducer->fails(reduceJoin(reducer), reducer->data)) {
+        spans[open].in = spans[close].in = false;
+        if (reduceFails(reducer)) {
             took = true;
         } else {
-            reducer->spans[open].in = reducer->spans[close].in = true;
+            spans[open].in = spans[close].in = true;
         }
     }
     return took;
@@ -154,13 +148,12 @@ static bool reduceUnwrap(Reducer *reducer, int pieces) {
 // its value.
 #define REDUCE_WINDOW 4
 
-// Takes out what it can of the pieces of [source]; true if it took any.
-// The reduced source is then in reducer->text.
-static bool reducePass(Reducer *reducer, const char *source, bool tokens) {
-    if (!reduceSplit(reducer, source, tokens)) {
+// Takes out what it can of the pieces of the source; true if it took any.
+static bool reducePass(Reducer *reducer, bool tokens) {
+    if (!reduceSplit(reducer, tokens)) {
         return false;
     }
-    int pieces = tokens ? reducer->count - 1 : reducer->count;  // Not the rest after the last token.
+    int pieces = tokens ? reducer->spans.count - 1 : reducer->spans.count;  // Not the rest after the last token.
     bool took = false;
     int last;
     for (int size = pieces / 2 > 0 ? pieces / 2 : 1;; size = size / 2 > 0 ? size / 2 : 1) {
@@ -178,7 +171,7 @@ static bool reducePass(Reducer *reducer, const char *source, bool tokens) {
     }
     for (int size = REDUCE_WINDOW; size >= 2; size--) {
         for (int first = 0; first < pieces; first++) {
-            if (reducer->spans[first].in) {
+            if (reducer->spans.values[first].in) {
                 took |= reduceTryOut(reducer, first, pieces, size, &last);
             }
         }
@@ -186,7 +179,11 @@ static bool reducePass(Reducer *reducer, const char *source, bool tokens) {
     if (tokens) {
         took |= reduceUnwrap(reducer, pieces);
     }
+    // What is left is the source from now on.
     reduceJoin(reducer);
+    char *left = reducer->text;
+    reducer->text = reducer->source;
+    reducer->source = left;
     return took;
 }
 
@@ -197,8 +194,8 @@ static bool reducePass(Reducer *reducer, const char *source, bool tokens) {
 // chunk stays out when the host's test says the source without it still
 // fails as before; then windows of a few pieces at every piece, and pairs
 // of brackets around what they hold. The two kinds take turns until
-// neither takes anything more out. A token goes with the space and comments before it, so what is
-// left keeps the source's own spacing.
+// neither takes anything more out. A token goes with the space and comments
+// before it, so what is left keeps the source's own spacing.
 bool nox_reduce(NoxVM *vm, const char *source, NoxReduceFn fails, void *data) {
     if (!fails(source, data)) {
         return false;
@@ -208,25 +205,19 @@ bool nox_reduce(NoxVM *vm, const char *source, NoxReduceFn fails, void *data) {
     reducer.vm = vm;
     reducer.fails = fails;
     reducer.data = data;
+    size_t size = strlen(source) + 1;
+    reducer.source = (char *)noxRawReallocate(vm, NULL, size);
+    reducer.text = (char *)noxRawReallocate(vm, NULL, size);
+    memcpy(reducer.source, source, size);
 
-    // The source being reduced, a copy the pieces point into.
-    size_t length = strlen(source);
-    char *current = (char *)noxRawReallocate(vm, NULL, length + 1);
-    memcpy(current, source, length + 1);
-    for (bool tokens = false, idle = false;; tokens = !tokens) {
-        bool took = reducePass(&reducer, current, tokens);
-        if (took) {
-            length = strlen(reducer.text);
-            current = (char *)noxRawReallocate(vm, current, length + 1);
-            memcpy(current, reducer.text, length + 1);
-        } else if (idle) {
-            break;  // Neither lines nor tokens.
-        }
-        idle = !took;
+    // Lines and tokens, until neither takes anything out.
+    bool tokens = false;
+    for (int idle = 0; idle < 2; tokens = !tokens) {
+        idle = reducePass(&reducer, tokens) ? 0 : idle + 1;
     }
-    nox_push_lstring(vm, current, length);
-    noxRawReallocate(vm, current, 0);
+    nox_push_string(vm, reducer.source);
+    noxRawReallocate(vm, reducer.source, 0);
     noxRawReallocate(vm, reducer.text, 0);
-    noxRawReallocate(vm, reducer.spans, 0);
+    FREE_LIST(vm, ReduceSpan, reducer.spans);
     return true;
 }

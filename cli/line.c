@@ -33,25 +33,6 @@
 #define HISTORY_MAX  NOX_REPL_HISTORY
 #define INDENT_WIDTH NOX_REPL_INDENT
 
-static void restoreTerminal(void);
-
-static void *grow(void *block, size_t size) {
-    block = realloc(block, size);
-    if (block == NULL) {
-        restoreTerminal();
-        fprintf(stderr, "Not enough memory to read the input.\n");
-        exit(74);  // EX_IOERR
-    }
-    return block;
-}
-
-static char *copyText(const char *text, size_t length) {
-    char *copy = (char *)grow(NULL, length + 1);
-    memcpy(copy, text, length);
-    copy[length] = '\0';
-    return copy;
-}
-
 /* The operating system */
 
 #ifdef _WIN32
@@ -440,22 +421,12 @@ static int readKey(void) {
 
 // What is written to the terminal is put together first and written in one
 // piece, so a redraw does not flicker.
-typedef struct {
-    char *bytes;
-    size_t length;
-    size_t capacity;
-} Output;
+typedef LIST(char) Output;
 
 static void outputBytes(Output *output, const char *bytes, size_t length) {
-    if (length == 0) {
-        return;  // Nothing to copy, and maybe no buffer yet to copy it to.
+    for (size_t i = 0; i < length; i++) {
+        *ADD(char, *output) = bytes[i];
     }
-    if (output->length + length > output->capacity) {
-        output->capacity = (output->length + length) * 2 + 256;
-        output->bytes = (char *)grow(output->bytes, output->capacity);
-    }
-    memcpy(output->bytes + output->length, bytes, length);
-    output->length += length;
 }
 
 static void outputText(Output *output, const char *text) {
@@ -472,11 +443,8 @@ static void outputFormat(Output *output, const char *format, ...) {
 }
 
 static void outputFlush(Output *output) {
-    writeTerminal(output->bytes, output->length);
-    free(output->bytes);
-    output->bytes = NULL;
-    output->length = 0;
-    output->capacity = 0;
+    writeTerminal(output->values, (size_t)output->count);
+    free(output->values);
 }
 
 const char *lineStyleCode(LineStyle style) {
@@ -539,46 +507,25 @@ void lineHistoryLoad(const char *path) {
         return;
     }
 
-    char *entry = NULL;
-    size_t length = 0;
-    size_t capacity = 0;
+    LIST(char) entry = {0, 0, NULL};
     int lines = 0;
-    for (;;) {
-        int c = fgetc(file);
-        if (c == EOF || c == '\n') {
-            if (length > 0) {
-                historyKeep(copyText(entry, length));
+    for (int c = 0; c != EOF;) {
+        c = fgetc(file);
+        bool escaped = c == '\\';
+        if (escaped) {
+            c = fgetc(file);
+        }
+        if (c == EOF || (c == '\n' && !escaped)) {
+            if (entry.count > 0) {
+                historyKeep(copyText(entry.values, (size_t)entry.count));
                 lines++;
             }
-            length = 0;
-            if (c == EOF) {
-                break;
-            }
-            continue;
+            entry.count = 0;
+        } else if (escaped || c >= 32) {  // (Else nothing the editor could show.)
+            *ADD(char, entry) = escaped && c == 'n' ? '\n' : (char)c;
         }
-        if (c == '\\') {
-            c = fgetc(file);
-            if (c == EOF) {
-                // A backslash at the very end: the last entry ends there.
-                if (length > 0) {
-                    historyKeep(copyText(entry, length));
-                    lines++;
-                }
-                break;
-            }
-            if (c == 'n') {
-                c = '\n';
-            }
-        } else if (c < 32) {
-            continue;  // Nothing the editor could show.
-        }
-        if (length + 1 > capacity) {
-            capacity = capacity * 2 + 256;
-            entry = (char *)grow(entry, capacity);
-        }
-        entry[length++] = (char)c;
     }
-    free(entry);
+    free(entry.values);
     fclose(file);
 
     // The file is only ever added to; cut it back once it has grown to
@@ -623,22 +570,16 @@ void lineHistoryAdd(const char *text) {
 /* Completions */
 
 struct LineCompletions {
-    char **words;
-    size_t count;
-    size_t capacity;
+    LIST(char *) words;
 };
 
 void lineAddCompletion(LineCompletions *completions, const char *word) {
-    for (size_t i = 0; i < completions->count; i++) {
-        if (strcmp(completions->words[i], word) == 0) {
+    for (int i = 0; i < completions->words.count; i++) {
+        if (strcmp(completions->words.values[i], word) == 0) {
             return;
         }
     }
-    if (completions->count == completions->capacity) {
-        completions->capacity = completions->capacity * 2 + 16;
-        completions->words = (char **)grow(completions->words, completions->capacity * sizeof(char *));
-    }
-    completions->words[completions->count++] = copyText(word, strlen(word));
+    *ADD(char *, completions->words) = copyText(word, strlen(word));
 }
 
 static int compareWords(const void *a, const void *b) {
@@ -671,7 +612,7 @@ static bool isWordChar(char c) {
 static void insertBytes(Editor *editor, const char *bytes, size_t length) {
     if (editor->length + length + 1 > editor->capacity) {
         editor->capacity = (editor->length + length + 1) * 2;
-        editor->text = (char *)grow(editor->text, editor->capacity);
+        editor->text = (char *)reallocate(editor->text, editor->capacity);
     }
     memmove(editor->text + editor->position + length, editor->text + editor->position, editor->length - editor->position + 1);
     memcpy(editor->text + editor->position, bytes, length);
@@ -748,16 +689,20 @@ static size_t lineEnd(const Editor *editor, size_t position) {
     return position;
 }
 
+// The columns [length] bytes of [text] take.
+static int columnsOf(const char *text, size_t length) {
+    int columns = 0;
+    for (size_t i = 0; i < length; i++) {
+        columns += !isContinuation(text[i]);
+    }
+    return columns;
+}
+
 // Moves the cursor from its line to the one that starts at [start], keeping
 // its column if that line is long enough.
 static void moveToLine(Editor *editor, size_t start) {
-    size_t column = 0;
-    for (size_t i = lineStart(editor, editor->position); i < editor->position; i++) {
-        if (!isContinuation(editor->text[i])) {
-            column++;
-        }
-    }
-
+    size_t from = lineStart(editor, editor->position);
+    int column = columnsOf(editor->text + from, editor->position - from);
     size_t position = start;
     size_t end = lineEnd(editor, start);
     while (column > 0 && position < end) {
@@ -765,16 +710,6 @@ static void moveToLine(Editor *editor, size_t start) {
         column--;
     }
     editor->position = position;
-}
-
-static size_t promptWidth(const char *prompt) {
-    size_t width = 0;
-    for (; *prompt != '\0'; prompt++) {
-        if (!isContinuation(*prompt)) {
-            width++;
-        }
-    }
-    return width;
 }
 
 static void outputPrompt(Output *output, const Editor *editor, const char *prompt) {
@@ -794,20 +729,8 @@ static void forgetDrawing(Editor *editor) {
 
 static void rememberDrawing(Editor *editor) {
     forgetDrawing(editor);
-    editor->drawn = (char *)grow(NULL, editor->length + 1);
-    memcpy(editor->drawn, editor->text, editor->length + 1);
+    editor->drawn = copyText(editor->text, editor->length);
     editor->drawnPosition = editor->position;
-}
-
-// The columns [length] bytes of [text] take.
-static int columnsOf(const char *text, size_t length) {
-    int columns = 0;
-    for (size_t i = 0; i < length; i++) {
-        if (!isContinuation(text[i])) {
-            columns++;
-        }
-    }
-    return columns;
 }
 
 // Whether [text] is drawn in one colour on the prompt's row, with room left.
@@ -822,7 +745,7 @@ static bool isOneRow(const Editor *editor, const char *text, int width) {
             return false;
         }
     }
-    return (int)promptWidth(config->prompt) + columnsOf(text, length) < width;
+    return columnsOf(config->prompt, strlen(config->prompt)) + columnsOf(text, length) < width;
 }
 
 static void outputMove(Output *output, int from, int to) {
@@ -851,7 +774,7 @@ static bool refreshRow(Editor *editor, int width) {
         same--;
     }
 
-    Output output = {NULL, 0, 0};
+    Output output = {0, 0, NULL};
     int column = columnsOf(editor->drawn, editor->drawnPosition);
     if (editor->drawn[same] != '\0' || editor->text[same] != '\0') {
         int from = columnsOf(editor->text, same);
@@ -874,7 +797,7 @@ static bool refreshRow(Editor *editor, int width) {
 // editor itself, so that it always knows which row the cursor is on.
 static void refresh(Editor *editor) {
     const LineConfig *config = editor->config;
-    Output output = {NULL, 0, 0};
+    Output output = {0, 0, NULL};
 
     int width = terminalWidth();
     if (width < 20) {
@@ -892,13 +815,13 @@ static void refresh(Editor *editor) {
 
     unsigned char *styles = NULL;
     if (config->colors && config->highlight != NULL && editor->length > 0) {
-        styles = (unsigned char *)grow(NULL, editor->length);
+        styles = (unsigned char *)reallocate(NULL, editor->length);
         memset(styles, LINE_STYLE_PLAIN, editor->length);
         config->highlight(editor->text, editor->length, styles, config->data);
     }
 
     int row = 0;
-    int column = (int)promptWidth(config->prompt);
+    int column = columnsOf(config->prompt, strlen(config->prompt));
     int cursorRow = 0;
     int cursorColumn = 0;
     int style = LINE_STYLE_PLAIN;
@@ -930,7 +853,7 @@ static void refresh(Editor *editor) {
                 outputText(&output, lineStyleCode((LineStyle)style));
             }
             row++;
-            column = (int)promptWidth(config->continuation);
+            column = columnsOf(config->continuation, strlen(config->continuation));
             continue;
         }
 
@@ -971,7 +894,7 @@ static void refresh(Editor *editor) {
 static void leaveDrawing(Editor *editor, const char *last) {
     editor->position = editor->length;
     refresh(editor);
-    Output output = {NULL, 0, 0};
+    Output output = {0, 0, NULL};
     outputText(&output, last);
     outputText(&output, "\r\n");
     outputFlush(&output);
@@ -1037,16 +960,18 @@ static void insertIndent(Editor *editor) {
 // adds nothing.
 static void complete(Editor *editor) {
     const LineConfig *config = editor->config;
-    LineCompletions completions = {NULL, 0, 0};
+    LineCompletions completions = {{0, 0, NULL}};
     size_t wordStart = editor->position;
     config->complete(editor->text, editor->position, &wordStart, &completions, config->data);
+    char **words = completions.words.values;
+    int count = completions.words.count;
 
-    if (completions.count > 0 && wordStart <= editor->position) {
-        qsort(completions.words, completions.count, sizeof(char *), compareWords);
+    if (count > 0 && wordStart <= editor->position) {
+        qsort(words, (size_t)count, sizeof(char *), compareWords);
 
         // Sorted, so what the first and the last have in common, all have.
-        const char *first = completions.words[0];
-        const char *last = completions.words[completions.count - 1];
+        const char *first = words[0];
+        const char *last = words[count - 1];
         size_t common = 0;
         while (first[common] != '\0' && first[common] == last[common]) {
             common++;
@@ -1056,16 +981,16 @@ static void complete(Editor *editor) {
         if (common > typed) {
             deleteRange(editor, wordStart, editor->position);
             insertBytes(editor, first, common);
-        } else if (completions.count > 1) {
+        } else if (count > 1) {
             size_t position = editor->position;
             leaveDrawing(editor, "");
             editor->position = position;
 
-            Output output = {NULL, 0, 0};
+            Output output = {0, 0, NULL};
             size_t width = (size_t)terminalWidth();
             size_t column = 0;
-            for (size_t i = 0; i < completions.count; i++) {
-                size_t length = strlen(completions.words[i]);
+            for (int i = 0; i < count; i++) {
+                size_t length = strlen(words[i]);
                 if (column > 0 && column + length + 2 > width) {
                     outputText(&output, "\r\n");
                     column = 0;
@@ -1074,7 +999,7 @@ static void complete(Editor *editor) {
                     outputText(&output, "  ");
                     column += 2;
                 }
-                outputText(&output, completions.words[i]);
+                outputText(&output, words[i]);
                 column += length;
             }
             outputText(&output, "\r\n");
@@ -1082,10 +1007,10 @@ static void complete(Editor *editor) {
         }
     }
 
-    for (size_t i = 0; i < completions.count; i++) {
-        free(completions.words[i]);
+    for (int i = 0; i < count; i++) {
+        free(words[i]);
     }
-    free(completions.words);
+    free(words);
 }
 
 // Replaces the input with the history entry at [index], or with what was
@@ -1204,7 +1129,7 @@ char *lineRead(const LineConfig *config) {
     Editor editor;
     editor.config = config;
     editor.capacity = 256;
-    editor.text = (char *)grow(NULL, editor.capacity);
+    editor.text = (char *)reallocate(NULL, editor.capacity);
     editor.text[0] = '\0';
     editor.length = 0;
     editor.position = 0;
@@ -1300,7 +1225,7 @@ char *lineRead(const LineConfig *config) {
                 break;
 
             case KEY_CTRL_L: {
-                Output output = {NULL, 0, 0};
+                Output output = {0, 0, NULL};
                 outputText(&output, "\x1b[H\x1b[2J");
                 outputFlush(&output);
                 editor.cursorRow = 0;

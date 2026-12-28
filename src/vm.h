@@ -5,7 +5,7 @@
 #include "compiler.h"
 #include "nox.h"
 #include "object.h"
-#include "table.h"
+#include "stringset.h"
 #include "value.h"
 
 // How many slots a native function may push without calling nox_check_stack.
@@ -108,7 +108,7 @@ typedef struct {
 
 // What is known of a global variable beside its value.
 typedef struct {
-    ObjString *name;  // Kept alive by the table of globals.
+    ObjString *name;  // Kept alive by the map of globals.
     int constant;     // 0, or for a constant the compilation that declared it with `def` or `import`; -1: built in.
     int declared;     // The compilation that last declared it.
     bool assigned;    // Some compiled code assigns to it.
@@ -120,12 +120,10 @@ struct NoxVM {
 
     Compiler *compiler;
     struct sCheck *check;  // What nox_check is finding out, while it does.
-    // The names the scripts checked so far give a value under: the
-    // members of their classes, the keys of their maps, the fields they
-    // assign to (noxCheckField). In order once a check has reported.
-    struct sCheckName *checkFields;
-    int checkFieldCount;
-    int checkFieldCapacity;
+    // The names in the scripts checked so far, and whether each has a value
+    // given under it: as a member of a class, a key of a map or a field that
+    // is assigned to (noxCheckField). NULL before the first check.
+    ObjMap *checkNames;
     // What nox_profile_start is measuring, while it does: here, not behind
     // the public API, because its hook runs at every statement.
     struct sProfile *profile;
@@ -137,16 +135,15 @@ struct NoxVM {
     ExecState exec;
 
     // Globals live in an array, indexed by slot numbers that the compiler
-    // resolves once; the table maps each name to its slot (a number).
-    Table globals;
+    // resolves once; the map has each name with its slot (a number).
+    ObjMap *globals;
     ValueArray globalValues;
-    GlobalInfo *globalInfo;  // One for each of globalValues.
-    int globalInfoCapacity;
+    LIST(GlobalInfo) globalInfo;  // One for each of globalValues.
     char indexMessage[80];  // The last "index out of bounds" message.
     int compilations;  // How many compilations have started.
     StringSet strings;
-    Table modules;  // Imported modules: name -> the value the module returned.
-    Table classes;  // Each class by its path ("module.Name"): the last one declared.
+    ObjMap *modules;  // Imported modules: name -> the value the module returned.
+    ObjMap *classes;  // Each class by its path ("module.Name"): the last one declared.
 
     // Where `value->name(...)` finds `name` for a value that is not an
     // object: the registered modules called string, list, map and math
@@ -234,9 +231,7 @@ struct NoxVM {
     uint64_t randomState;  // For math.random.
 
     // By tag; see UserdataType.
-    UserdataType *userdataTypes;
-    int userdataTypeCount;
-    int userdataTypeCapacity;
+    LIST(UserdataType) userdataTypes;
 
     // Given back to the allocator when it runs out of memory, so that the
     // script can be stopped in an orderly way (see memory.c).
@@ -252,9 +247,9 @@ struct NoxVM {
     // The error of the host's last failed call, for nox_get_error.
     Value lastError;
     // nox_set_report: whether uncaught errors are written down, and the
-    // last one (raw memory, owned by the VM).
+    // last one.
     bool reporting;
-    char *report;
+    ObjString *report;
 
     // What the host asks of running scripts, looked at when [poll] counts
     // down to zero (see pollSignals in vm.c).
@@ -304,6 +299,8 @@ bool noxPushSource(VM *vm, const char *name);
 // The name of the kind of value at API [index] as `type` gives it to a
 // script: a class, an object and a module are not called maps.
 const char *noxKindName(VM *vm, int index);
+// Reports that argument [arg] of the running native is not [expected]; 0.
+int noxExpected(VM *vm, int arg, const char *expected);
 
 // Whether [a] equals [b] the way `==` says, asking the type of [a] when it
 // has operators: 1 for yes, 0 for no, -1 after an error. This may run
@@ -324,9 +321,9 @@ int noxLessValues(VM *vm, Value a, Value b);
 // equals (see noxEqualValues), -1 if there is none, -2 after an error.
 int noxFindInList(VM *vm, ObjList *list, Value value, int start);
 
+int noxGlobalSlot(VM *vm, ObjString *name);
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.
-int noxGlobalSlot(VM *vm, ObjString *name);
 ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure);
 void noxFreeExecState(VM *vm, ExecState *state);
 

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  114
-#define NOX_VERSION_PATCH  1
-#define NOX_VERSION_STRING "0.114.1"
+#define NOX_VERSION_MINOR  117
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.117.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -387,11 +387,11 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.114.1", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.117.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line
- * with its value in string form (cut to 200 bytes). nox_error_report gives
+ * with its value as nox_debug_show gives it. nox_error_report gives
  * the report of the last such error, or NULL when there was none since
  * reporting was turned on; it stays valid until the next one. What a host
  * keeps of a failure (a crash report, a proof) can hold it, so the values
@@ -473,18 +473,9 @@ bool nox_set_arity(NoxVM *vm, int index, int min, int max);
 /* Push a new userdata of [size] bytes and return its memory. [tag] names the
    type (compared with strcmp by nox_check_userdata) and must outlive it. */
 void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer finalizer);
-/* Pops a map (or nil) and makes it the parent of the map at [index]: a
-   read of a key that map does not have goes on to its parent, and to the
-   parent of that. Assignments always go to the map itself, and its length
-   and iteration only see its own keys. This is how many objects share
-   their functions: `enemy->hit(1)` finds `hit` in the parent and passes
-   `enemy`. The map given to nox_set_userdata_fields can have a parent too,
-   so a userdata type can inherit from another. False, and nothing changes,
-   if either value is of the wrong type, if the parent would be its own
-   ancestor, or if the chain would be longer than 64. */
-bool nox_set_parent(NoxVM *vm, int index);
-/* Pushes the parent of the map at [index], or nil. */
-NoxType nox_get_parent(NoxVM *vm, int index);
+/* Pushes the class of the object at [index], or nil if the value is no
+   object. A class holds its functions, those it inherits too. */
+NoxType nox_get_class(NoxVM *vm, int index);
 /* Pop a map and make it the fields of every userdata tagged [tag], those
    that exist already too: `sprite.name` and `sprite[key]` read from the map
    and give nil for a key it does not have. Usually it holds the functions
@@ -553,12 +544,13 @@ NoxType nox_get_field(NoxVM *vm, int index, const char *name);
 /* Pop a value and store it as container[name]. */
 bool nox_set_field(NoxVM *vm, int index, const char *name);
 /* Pop a value and append it to a list. False if it is not a list, or there
-   is no memory for it to grow. */
+   is no memory for it to grow: a native function that asked then raises an
+   error of kind "memory" when it returns, and has nothing to add. */
 bool nox_append(NoxVM *vm, int index);
 /* Pop a value and put it into a list at [position], moving what was there
    and after it one place on. A negative position counts from the end and
    the length itself appends. False, with the value still popped, for a
-   position outside the list or a value that is not a list. */
+   position outside the list, and as nox_append is. */
 bool nox_insert(NoxVM *vm, int index, int position);
 /* Take the item at [position] out of a list and push it; the items after
    it move one place back. Pushes nil and returns false if there is no such
@@ -582,7 +574,7 @@ bool nox_new_fiber(NoxVM *vm, int index);
 bool nox_fiber_done(NoxVM *vm, int index); /* Finished: returned or failed. */
 
 /* Argument checks for native functions: on a mismatch they report an error
-   (raised when the native returns) and return a zero value. */
+   (raised when the native returns) and return a zero value: 0 or NULL. */
 double nox_check_number(NoxVM *vm, int arg);
 /* A number without a fraction that fits an int; 0 on a mismatch. */
 int nox_check_integer(NoxVM *vm, int arg);
@@ -606,8 +598,13 @@ void *nox_test_userdata(NoxVM *vm, int index, const char *tag);
 int nox_error(NoxVM *vm, const char *format, ...);
 /* Like nox_error, with the error's [kind]: a short, stable word such as "io"
    that scripts branch on instead of the message text. The kinds the VM and
-   the standard library use are listed in the README. */
+   the standard library use are listed in docs/language.md. */
 int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...);
+/* Like nox_error, for an argument the native cannot use, as the checks above
+   say it: nox_error_argument(vm, 2, "%s has no such key", name) reports "Bad
+   argument #2 to 'map.pick' (ages has no such key)", of the kind
+   "argument". */
+int nox_error_argument(NoxVM *vm, int arg, const char *format, ...);
 /* Like nox_error, but raises the value on top of the stack (popped). An
    error value (one a script caught and passed along) is raised again as it
    is, keeping its kind and trace. Anything else becomes the `value` of a new
@@ -713,7 +710,7 @@ size_t nox_where(NoxVM *vm, char *out, size_t size);
  * nox_profile_stop ends it, puts debug mode back as it was and pushes the
  * report: a string with the [rows] functions and lines where the most time
  * went (20 when [rows] is 0 or less). Returns false and pushes nothing if
- * no profile runs.
+ * no profile runs or there is no memory for the report, as the two below.
  */
 bool nox_profile_start(NoxVM *vm);
 bool nox_profile_stop(NoxVM *vm, int rows);
@@ -723,8 +720,7 @@ bool nox_profile_stop(NoxVM *vm, int rows);
  * every line of the scripts loaded since nox_profile_start that can run,
  * with how often it ran; never is 0. A file is named by what [fileOf]
  * returns for the module (the script's or module's name, as errors name
- * it), or by the module itself when it is NULL or returns NULL. Returns
- * false and pushes nothing if no profile runs.
+ * it), or by the module itself when it is NULL or returns NULL.
  */
 typedef const char *(*NoxFileFn)(NoxVM *vm, const char *module, void *data);
 bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data);
@@ -733,8 +729,7 @@ bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data);
  * for an editor to show beside the lines: pushes JSON text,
  * {"seconds": S, "files": {FILE: [[LINE, RUNS, SECONDS], ...], ...}}, S
  * being all the time spent in the scripts and SECONDS a line's own, the
- * files named as by nox_profile_coverage. Returns false and pushes nothing
- * if no profile runs.
+ * files named as by nox_profile_coverage.
  */
 bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data);
 
@@ -773,6 +768,10 @@ bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io);
  * %`, comparisons, `and` and `or`. Nothing is called, so a hook may use it.
  * False when it cannot be worked out, with the reason pushed instead. */
 bool nox_debug_watch(NoxVM *vm, int level, const char *expression);
+
+/* As nox_stringify, but of a long text only the first 200 bytes (up to a
+ * whole character) and "...": a value as a debugger shows it, in a line. */
+const char *nox_debug_show(NoxVM *vm, int index, size_t *length);
 
 /* The garbage collector. It runs by itself, a little at a time as the script
    allocates, so the program never stops for a whole collection. A host with

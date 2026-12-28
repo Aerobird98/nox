@@ -3,14 +3,13 @@
 // The compiler already knows nearly all of it as it goes. A check has it
 // compile the script and then every module the script imports, and
 // collects what the compiler tells it (check.h). What needs the whole
-// program is reported at the end. Everything here is plain C data, not
-// objects of the VM, so nothing of it has to be kept from the collector.
+// program is reported at the end. Everything here is plain C data that the
+// collector knows nothing of; the strings in it are kept alive by the map
+// of names (vm->checkNames).
 
 #include "check.h"
 
-#include <limits.h>
 #include <stdarg.h>
-#include <stdlib.h>
 
 #include "compiler.h"
 #include "error.h"
@@ -19,598 +18,955 @@
 #include "object.h"
 #include "vm.h"
 
-typedef enum eUnitState {
+/* What is kept */
+
+// Where something is: which script or module, and the stretch of its source
+// (at -1 when it has no text there).
+typedef struct {
+    int unit;
+    int line;
+    int offset;
+    int length;
+} Place;
+
+// A function declared with `fun`, or a class.
+typedef struct {
+    int klass;     // The class; -1: a function.
+    int arity;
+    int defaults;  // How many of its last parameters a call may leave out.
+    bool assigned;  // It is a local variable that is given something else, too.
+} Callable;
+
+// A call of a variable.
+typedef struct {
+    ObjString *name;
+    Place place;
+    CheckVariable variable;
+    int args;
+} Call;
+
+// `value->name(...)`.
+typedef struct {
+    ObjString *name;
+    Place place;
+} Arrow;
+
+// A key of the map a module returns, and the variable that is its value.
+typedef struct {
+    ObjString *name;
+    Place place;
+    CheckVariable value;
+    bool alone;  // The key and the value are one name, `[= area]`.
+} Export;
+
+// A field of a module that a script reads or assigns to.
+typedef struct {
+    int module;
+    ObjString *field;
+    Place place;
+    bool isWrite;
+    int args;  // A call with so many arguments; -1: not a call.
+} Member;
+
+typedef struct {
+    int slot;
+    Place place;
+} GlobalUse;
+
+typedef struct {
+    int module;
+    int slot;  // The global variable it binds; -1: a local.
+    Place place;
+} Import;
+
+typedef enum {
     UNIT_WAITING,  // Imported by something; not compiled yet.
     UNIT_COMPILED,
     UNIT_FAILED,   // Has syntax errors, or its source is not to be had.
     UNIT_BUILT_IN  // Registered with the VM: its value is there to ask.
 } UnitState;
 
-typedef struct sCheckName Name;
+// A script of the program: the one being checked, or a module.
+typedef struct {
+    ObjString *name;
+    UnitState state;
+    Place imported;  // Where it was first.
 
-// A field of a module that a script reads or assigns to.
-typedef struct sMember {
-    int unit;  // The module.
-    Name field;
-    CheckPlace place;
-    bool isWrite;
-    int args;  // A call with so many arguments; -1: not a call.
-} Member;
+    // The keys of the map it returns, if that is what it does, and where
+    // a return made them unknown.
+    LIST(Export) exports;
+    bool exportsKnown;
+    int returns;
+    Place unknownReturn;
 
-typedef struct sGlobalUse {
-    int slot;
-    CheckPlace place;
-} GlobalUse;
+    LIST(Member) members;
+    LIST(GlobalUse) globals;  // The first use of each.
+    LIST(Import) imports;     // Those it runs as soon as it runs.
+    int visit;                // For finding circles: 0 not seen, 1 on the path, 2 done.
+} Unit;
 
-// A key of the map a module returns, and where it is written.
-typedef struct sExport {
-    Name name;
-    CheckPlace place;
-    Name value;  // The variable it gives out, if its value is one alone.
-    bool named;
-    bool alone;  // The key and the value are one name, `[= area]`.
-} Export;
+// A field of a class (NOX_CHECK_FIELD, NOX_CHECK_REQUIRED), or a function
+// and how many parameters it takes.
+typedef struct {
+    ObjString *name;
+    int arity;
+    int defaults;
+} ClassMember;
 
-typedef enum eNameKind {
+// `self.name` in a function of a class.
+typedef struct {
+    ObjString *name;
+    Place place;
+    int args;  // A call of it with self and so many more; -1: not a call.
+} SelfUse;
+
+// A class of the program, what it inherits from, what it has, and what
+// its functions ask of self.
+typedef struct {
+    ObjString *name;
+    int unit;
+    ObjString *parent;  // NULL: it inherits from nothing.
+    Place parentPlace;
+    int parentModule;   // The one it comes from; -1: parentVariable is it.
+    CheckVariable parentVariable;
+    LIST(ClassMember) members;
+    LIST(SelfUse) uses;
+} ClassInfo;
+
+// What is known of a global variable.
+typedef struct {
+    int module;        // The one an import bound it to, or -1.
+    int declarations;  // How many times it is declared,
+    Place declared;    // where it was last,
+    int function;      // and as which function or class, or -1.
+    int usedBy;        // The last script or module that uses it, or -1.
+} GlobalFacts;
+
+typedef enum {
     NAME_LOCAL,   // A variable declared in the same script.
     NAME_GLOBAL,  // A global variable, declared where the program says.
     NAME_MODULE   // A module.
 } NameKind;
 
-// `self.name` in a method of a class.
-typedef struct sSelfUse {
-    Name name;
-    CheckPlace place;
-    int args;  // A call of it with self and so many more; -1: not a call.
-} SelfUse;
-
-// A field of a class (NOX_CHECK_FIELD, NOX_CHECK_REQUIRED), or a function
-// and how many parameters it takes.
-typedef struct sClassMember {
-    Name name;
-    int arity;
-    int defaults;  // How many of its last parameters a call may leave out.
-} ClassMember;
-
-// A class of the program, what it inherits from, what it has, and what
-// its methods ask of self.
-typedef struct sClassInfo {
-    int unit;
-    Name name;
-    CheckPlace declared;
-    bool inherits;
-    int parentUnit;  // A unit, NOX_CHECK_SAME_SCRIPT or NOX_CHECK_UNKNOWN.
-    Name parent;
-    CheckPlace parentPlace;
-    ClassMember *members;
-    int memberCount;
-    int memberCapacity;
-    SelfUse *uses;
-    int useCount;
-    int useCapacity;
-} ClassInfo;
-
 // A name for nox_check_names (the members of each unit are names too).
-typedef struct sNameUse {
+typedef struct {
     NameKind kind;
+    Place place;
+    Place declared;  // NAME_LOCAL.
+    int target;      // NAME_GLOBAL: the slot; NAME_MODULE: the module.
+    int module;      // What an import binds it to, or -1.
     int scopeEnd;
-    int unit;
-    CheckPlace place;
-    CheckPlace declared;  // NAME_LOCAL.
-    int target;           // NAME_GLOBAL: the slot; NAME_MODULE: the unit.
-    int module;           // The unit an import binds it to, or -1.
     bool fixed;
     bool alone;
 } NameUse;
 
-// A function declared with `fun`, or a class.
-typedef struct sFunctionInfo {
-    int unit;
-    int offset;  // Of its name.
-    int slot;    // Its global variable; -1: a local one.
-    bool top;    // At the top level of its script or module.
-    Name name;
-    int klass;   // The class; -1: a function.
-    int arity;
-    int defaults;  // How many of its last parameters a call may leave out.
-} FunctionInfo;
-
-// A call of a variable by its name.
-typedef struct sCallInfo {
-    int unit;
-    CheckPlace place;
-    int slot;      // A global variable, or -1:
-    int declared;  // the local declared at this byte of the script.
-    int args;
-    Name name;
-} CallInfo;
-
-// A call with an arrow, `value->name(...)`.
-typedef struct sArrowCall {
-    int unit;
-    Name name;
-    CheckPlace place;
-} ArrowCall;
-
-// A local variable that is assigned to, by where it is declared.
-typedef struct sLocalPlace {
-    int unit;
-    int offset;
-} LocalPlace;
-
-// Where a global variable is declared.
-typedef struct sGlobalDeclaration {
-    int unit;  // -1: nowhere yet.
-    CheckPlace place;
-} GlobalDeclaration;
-
-typedef struct sImport {
-    int unit;
-    CheckPlace place;
-    int global;  // The slot of the global variable it binds; -1: a local.
-} Import;
-
-// A script of the program: the one being checked, or a module.
-typedef struct sUnit {
-    Name name;
-    UnitState state;
-    CheckPlace imported;  // Where it was first imported, and by which unit.
-    int importer;
-
-    // The keys of the map it returns, if that is what it does, and where
-    // a return made them unknown.
-    bool exportsKnown;
-    int returns;
-    CheckPlace unknownReturn;
-    Export *exports;
-    int exportCount;
-    int exportCapacity;
-
-    Member *members;
-    int memberCount;
-    int memberCapacity;
-
-    GlobalUse *globals;
-    int globalCount;
-    int globalCapacity;
-
-    // The modules it imports as soon as it runs.
-    Import *imports;
-    int importCount;
-    int importCapacity;
-
-    int visit;  // For finding circles: 0 not seen, 1 on the path, 2 done.
-} Unit;
-
 struct sCheck {
     int findings;
-    int firstCompilation;  // What this check compiled has this number or a later one.
-    int current;           // The unit being compiled.
+    int current;  // The unit being compiled, and its source.
+    const char *source;
+    const char *sourceEnd;
+    int selfName;  // Where the last name after `self` that was told is.
 
-    Unit *units;
-    int unitCount;
-    int unitCapacity;
+    LIST(Unit) units;
+    LIST(ClassInfo) classes;
+    LIST(Callable) functions;
+    LIST(Call) calls;
+    LIST(Arrow) arrows;
+    GlobalFacts *globals;  // By slot.
+    int globalCount;
 
-    ClassInfo *classes;
-    int classCount;
-    int classCapacity;
-
-    FunctionInfo *functions;
-    int functionCount;
-    int functionCapacity;
-    CallInfo *calls;
-    int callCount;
-    int callCapacity;
-    ArrowCall *arrows;
-    int arrowCount;
-    int arrowCapacity;
-    LocalPlace *assigned;
-    int assignedCount;
-    int assignedCapacity;
-    int *declarations;  // How many times each global is declared.
-    int declarationCount;
-
-    // Which module an import bound each global variable to, or -1.
-    int *globalImports;
-    int globalImportCount;
-
-    // For nox_check_names: whom to tell, and what (see the end).
-    NoxNameFn nameFn;
+    NoxNameFn nameFn;  // Whom to tell the names, if someone asked.
     void *nameData;
-    NameUse *names;
-    int nameCount;
-    int nameCapacity;
-    GlobalDeclaration *globalDeclarations;
-    int globalDeclarationCount;
+    LIST(NameUse) names;
 };
 
-static Name copyName(VM *vm, const char *chars, int length) {
-    Name name;
-    name.chars = ALLOCATE_ARRAY(vm, char, length + 1);
-    memcpy(name.chars, chars, (size_t)length);
-    name.chars[length] = '\0';
-    name.length = length;
-    return name;
+static Unit *currentUnit(VM *vm) {
+    return &vm->check->units.values[vm->check->current];
 }
 
-static void freeName(VM *vm, Name *name) {
-    FREE_ARRAY(vm, char, name->chars, name->length + 1);
+static Place placeOf(VM *vm, const Token *token) {
+    const Check *check = vm->check;
+    Place place = {check->current, token->line, -1, 0};
+    if (token->type != TOKEN_ERROR && token->chars >= check->source && token->chars + token->length <= check->sourceEnd) {
+        place.offset = (int)(token->chars - check->source);
+        place.length = token->length;
+    }
+    return place;
 }
 
-static bool nameIs(Name *name, const char *chars, int length) {
-    return name->length == length && memcmp(name->chars, chars, (size_t)length) == 0;
+// The string with these bytes: the same one every time, so that two names
+// are compared by their addresses. The VM keeps it, and whether a value is
+// [given] under it, past the end of the check: a script checked after the
+// program's main one (a test of a part of it) is held to the whole program's
+// names.
+static ObjString *keep(VM *vm, const char *chars, int length, bool given) {
+    Value key = OBJ_VAL(noxCopyString(vm, chars, length));
+    int position = noxMapFindPosition(vm->checkNames, key);
+    if (position < 0) {
+        noxPush(vm, key);  // The map grows.
+        noxMapSet(vm, vm->checkNames, key, BOOL_VAL(given));
+        noxPop(vm);
+        position = noxMapFindPosition(vm->checkNames, key);
+    }
+    MapEntry *entry = &vm->checkNames->entries[position];
+    if (given) {
+        entry->value = BOOL_VAL(true);
+    }
+    return AS_STRING(entry->key);
 }
 
-void noxCheckWarn(VM *vm, int unit, CheckPlace place, const char *format, ...) {
-    char buffer[512];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(buffer, sizeof(buffer), format, args);
-    va_end(args);
+static ObjString *nameOf(VM *vm, const Token *token) {
+    return keep(vm, token->chars, token->length, false);
+}
 
+static GlobalFacts *factsOf(VM *vm, int slot) {
     Check *check = vm->check;
-    check->findings++;
+    if (slot >= check->globalCount) {
+        int count = vm->globalValues.count > check->globalCount * 2 ? vm->globalValues.count : check->globalCount * 2;
+        check->globals = GROW_ARRAY(vm, GlobalFacts, check->globals, check->globalCount, count);
+        for (int i = check->globalCount; i < count; i++) {
+            memset(&check->globals[i], 0, sizeof(GlobalFacts));
+            check->globals[i].module = check->globals[i].function = check->globals[i].usedBy = -1;
+        }
+        check->globalCount = count;
+    }
+    return &check->globals[slot];
+}
+
+// Whether nothing, of the program or its host, declares the global variable
+// in [slot] (-1: there is none).
+static bool isUndefined(VM *vm, int slot) {
+    return slot >= 0 && IS_UNDEFINED(vm->globalValues.values[slot]) && factsOf(vm, slot)->declarations == 0;
+}
+
+static void warnV(VM *vm, Place place, const char *format, va_list args) {
+    char buffer[512];
+    vsnprintf(buffer, sizeof(buffer), format, args);
+
+    vm->check->findings++;
     // nox_error_span tells the callback where.
     vm->errorOffset = place.offset;
     vm->errorLength = place.length;
-    const char *name = check->units[unit == NOX_CHECK_SAME_SCRIPT ? check->current : unit].name.chars;
-    vm->config.error(vm, NOX_ERROR_WARNING, name, place.line, buffer);
+    vm->config.error(vm, NOX_ERROR_WARNING, vm->check->units.values[place.unit].name->chars, place.line, buffer);
     vm->errorOffset = -1;
     vm->errorLength = 0;
 }
 
-static int addUnit(VM *vm, const char *name, int length, UnitState state) {
+static void warn(VM *vm, Place place, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    warnV(vm, place, format, args);
+    va_end(args);
+}
+
+void noxCheckWarn(VM *vm, const Token *where, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    warnV(vm, placeOf(vm, where), format, args);
+    va_end(args);
+}
+
+/* Imports, and what a module gives out */
+
+static Unit *addUnit(VM *vm, const char *name, int length) {
+    ObjString *kept = keep(vm, name, length, false);
+    Unit *unit = ADD(vm, Unit, vm->check->units);
+    unit->name = kept;
+    return unit;
+}
+
+int noxCheckImport(VM *vm, const char *path, int length, const Token *where, bool topLevel, int slot) {
     Check *check = vm->check;
-    ROOM_FOR_ONE(vm, Unit, check->units, check->unitCount, check->unitCapacity);
-
-    Unit *unit = &check->units[check->unitCount];
-    memset(unit, 0, sizeof(Unit));
-    unit->name = copyName(vm, name, length);
-    unit->state = state;
-    unit->importer = -1;
-    return check->unitCount++;
-}
-
-// What the host registered as the module [unit]; NULL if that is no map.
-static ObjMap *builtInModule(VM *vm, const Unit *unit) {
-    Value module;
-    bool found = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module);
-    return found && IS_MAP(module) ? AS_MAP(module) : NULL;
-}
-
-// The value [module] has under [name].
-static bool findMember(VM *vm, ObjMap *module, const Name *name, Value *value) {
-    return module != NULL && noxMapLookup(module, OBJ_VAL(noxCopyString(vm, name->chars, name->length)), value);
-}
-
-int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel, int global) {
-    Check *check = vm->check;
-    int found = -1;
+    ObjString *name = keep(vm, path, length, false);
     // The script being checked is the first unit, and no module: it cannot
     // be imported, whatever its name.
-    for (int i = 1; i < check->unitCount && found < 0; i++) {
-        if (nameIs(&check->units[i].name, path, length)) {
-            found = i;
-        }
+    int module = 1;
+    while (module < check->units.count && check->units.values[module].name != name) {
+        module++;
     }
-
-    if (found < 0) {
+    if (module == check->units.count) {
         Value value;
-        bool builtIn = noxTableGet(&vm->modules, noxCopyString(vm, path, length), &value);
-        found = addUnit(vm, path, length, builtIn ? UNIT_BUILT_IN : UNIT_WAITING);
-        check->units[found].imported = place;
-        check->units[found].importer = check->current;
+        Unit *unit = addUnit(vm, path, length);
+        unit->state = noxMapGet(vm->modules, OBJ_VAL(name), &value) ? UNIT_BUILT_IN : UNIT_WAITING;
+        unit->imported = placeOf(vm, where);
     }
 
     if (topLevel) {
-        Unit *unit = &check->units[check->current];
-        ROOM_FOR_ONE(vm, Import, unit->imports, unit->importCount, unit->importCapacity);
-        unit->imports[unit->importCount].unit = found;
-        unit->imports[unit->importCount].place = place;
-        unit->imports[unit->importCount].global = global;
-        unit->importCount++;
+        Import *import = ADD(vm, Import, currentUnit(vm)->imports);
+        import->module = module;
+        import->slot = slot;
+        import->place = placeOf(vm, where);
     }
-
-    return found;
+    return module;
 }
 
 int *noxCheckGlobalImport(VM *vm, int slot) {
-    Check *check = vm->check;
-    if (slot >= check->globalImportCount) {
-        int count = slot + 1 > check->globalImportCount * 2 ? slot + 1 : check->globalImportCount * 2;
-        check->globalImports = GROW_ARRAY(vm, int, check->globalImports, check->globalImportCount, count);
-        for (int i = check->globalImportCount; i < count; i++) {
-            check->globalImports[i] = -1;
-        }
-        check->globalImportCount = count;
-    }
-    return &check->globalImports[slot];
+    return &factsOf(vm, slot)->module;
 }
 
-void noxCheckMember(VM *vm, int target, const char *field, int length, CheckPlace place, bool isWrite, int args) {
-    Unit *unit = &vm->check->units[vm->check->current];
-
-    // An expression may be compiled more than once (the targets of an
-    // assignment to several are): told once is enough.
-    if (unit->memberCount > 0) {
-        Member *last = &unit->members[unit->memberCount - 1];
-        if (last->unit == target && last->place.offset == place.offset && last->isWrite == isWrite && nameIs(&last->field, field, length)) {
-            return;
-        }
-    }
-
-    ROOM_FOR_ONE(vm, Member, unit->members, unit->memberCount, unit->memberCapacity);
-    Member *member = &unit->members[unit->memberCount++];
-    member->unit = target;
-    member->field = copyName(vm, field, length);
-    member->place = place;
+void noxCheckMember(VM *vm, int module, const Token *field, bool isWrite, int args) {
+    ObjString *name = nameOf(vm, field);
+    Member *member = ADD(vm, Member, currentUnit(vm)->members);
+    member->module = module;
+    member->field = name;
+    member->place = placeOf(vm, field);
     member->isWrite = isWrite;
-    member->args = isWrite ? -1 : args;
-}
-
-void noxCheckGlobalUse(VM *vm, int slot, CheckPlace place) {
-    Unit *unit = &vm->check->units[vm->check->current];
-
-    // The first use of a name in a script is where it is reported.
-    for (int i = 0; i < unit->globalCount; i++) {
-        if (unit->globals[i].slot == slot) {
-            return;
-        }
-    }
-
-    ROOM_FOR_ONE(vm, GlobalUse, unit->globals, unit->globalCount, unit->globalCapacity);
-    unit->globals[unit->globalCount].slot = slot;
-    unit->globals[unit->globalCount].place = place;
-    unit->globalCount++;
+    member->args = args;
 }
 
 bool noxCheckIsModule(VM *vm) {
     return vm->check->current > 0;
 }
 
-void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength, bool alone) {
-    Unit *unit = &vm->check->units[vm->check->current];
-    ROOM_FOR_ONE(vm, Export, unit->exports, unit->exportCount, unit->exportCapacity);
-    Export *key = &unit->exports[unit->exportCount++];
-    key->name = copyName(vm, name, length);
-    key->place = place;
-    key->named = value != NULL;
-    key->alone = alone;
-    if (key->named) {
-        key->value = copyName(vm, value, valueLength);
-    }
+void noxCheckExport(VM *vm, const Token *key, CheckVariable value, bool alone) {
+    ObjString *name = nameOf(vm, key);
+    Export *given = ADD(vm, Export, currentUnit(vm)->exports);
+    given->name = name;
+    given->place = placeOf(vm, key);
+    given->value = value;
+    given->alone = alone;
 }
 
-void noxCheckReturn(VM *vm, bool known, CheckPlace place) {
-    Unit *unit = &vm->check->units[vm->check->current];
+void noxCheckReturn(VM *vm, bool known, const Token *where) {
+    Unit *unit = currentUnit(vm);
     if (unit->exportsKnown || unit->returns == 0) {
-        unit->unknownReturn = place;
+        unit->unknownReturn = placeOf(vm, where);
     }
     unit->exportsKnown = known && unit->returns == 0;
     unit->returns++;
 }
 
-/* Classes */
-
-int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place) {
-    Check *check = vm->check;
-    ROOM_FOR_ONE(vm, ClassInfo, check->classes, check->classCount, check->classCapacity);
-    ClassInfo *info = &check->classes[check->classCount];
-    memset(info, 0, sizeof(ClassInfo));
-    info->unit = check->current;
-    info->name = copyName(vm, name, length);
-    info->declared = place;
-    return check->classCount++;
-}
-
-void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place) {
-    ClassInfo *info = &vm->check->classes[id];
-    info->inherits = true;
-    info->parentUnit = unit;
-    info->parent = copyName(vm, name, length);
-    info->parentPlace = place;
-}
-
-void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity, int defaults) {
-    ClassInfo *info = &vm->check->classes[id];
-    ROOM_FOR_ONE(vm, ClassMember, info->members, info->memberCount, info->memberCapacity);
-    info->members[info->memberCount].name = copyName(vm, name, length);
-    info->members[info->memberCount].defaults = defaults;
-    info->members[info->memberCount++].arity = arity;
-    noxCheckField(vm, name, length);
-}
-
-void noxCheckSelf(VM *vm, int id, const char *name, int length, CheckPlace place, int args) {
-    ClassInfo *info = &vm->check->classes[id];
-    // An expression compiled twice (a target of an assignment to several)
-    // is told once.
-    if (info->useCount > 0 && info->uses[info->useCount - 1].place.offset == place.offset) {
-        return;
-    }
-    ROOM_FOR_ONE(vm, SelfUse, info->uses, info->useCount, info->useCapacity);
-    info->uses[info->useCount].name = copyName(vm, name, length);
-    info->uses[info->useCount].place = place;
-    info->uses[info->useCount].args = args;
-    info->useCount++;
-}
-
-// The class [name] of [unit] declared last before byte [before], or if
-// none is, the first after it (a function can name a class declared
-// below it); -1 if there is none. What a module gives out is its last.
-static int findCheckedClass(Check *check, int unit, Name *name, int before) {
-    int found = -1;
-    for (int i = 0; i < check->classCount; i++) {
-        ClassInfo *info = &check->classes[i];
-        if (info->unit == unit && nameIs(&info->name, name->chars, name->length) &&
-            (found < 0 || info->declared.offset < before)) {
-            found = i;
+// The key [name] of the map [unit] returns, or NULL.
+static Export *findExport(const Unit *unit, const ObjString *name) {
+    for (int i = 0; i < unit->exports.count; i++) {
+        if (unit->exports.values[i].name == name) {
+            return &unit->exports.values[i];
         }
     }
-    return found;
+    return NULL;
 }
 
-// How the check finds what a class inherits from.
+// What the host registered as the module [unit]; NULL if that is no map.
+static ObjMap *builtInModule(VM *vm, const Unit *unit) {
+    Value module;
+    return noxMapGet(vm->modules, OBJ_VAL(unit->name), &module) && IS_MAP(module) ? AS_MAP(module) : NULL;
+}
+
+// The value the module [unit] of the host has under [name], if any.
+static bool builtInMember(VM *vm, const Unit *unit, ObjString *name, Value *value) {
+    ObjMap *module = builtInModule(vm, unit);
+    return module != NULL && noxMapGet(module, OBJ_VAL(name), value);
+}
+
+/* Functions and their calls */
+
+int noxCheckFunction(VM *vm, int slot, int klass, int arity, int defaults) {
+    Check *check = vm->check;
+    Callable *function = ADD(vm, Callable, check->functions);
+    function->klass = klass;
+    function->arity = arity;
+    function->defaults = defaults;
+    if (slot >= 0) {
+        factsOf(vm, slot)->function = check->functions.count - 1;
+    }
+    return check->functions.count - 1;
+}
+
+void noxCheckAssigned(VM *vm, int function) {
+    if (function >= 0) {
+        vm->check->functions.values[function].assigned = true;
+    }
+}
+
+void noxCheckCall(VM *vm, const Token *name, CheckVariable variable, int args) {
+    ObjString *kept = nameOf(vm, name);
+    Call *call = ADD(vm, Call, vm->check->calls);
+    call->name = kept;
+    call->place = placeOf(vm, name);
+    call->variable = variable;
+    call->args = args;
+}
+
+void noxCheckArrow(VM *vm, const Token *name) {
+    Place place = placeOf(vm, name);
+    if (place.offset == vm->check->selfName) {
+        return;  // `self->name(...)`: noxCheckSelf has its say.
+    }
+    ObjString *kept = nameOf(vm, name);
+    Arrow *arrow = ADD(vm, Arrow, vm->check->arrows);
+    arrow->name = kept;
+    arrow->place = place;
+}
+
+void noxCheckField(VM *vm, const Token *name) {
+    keep(vm, name->chars, name->length, true);
+}
+
+// The function or class a variable was declared as; NULL for any other.
+static const Callable *declaredAs(VM *vm, CheckVariable variable) {
+    int function = variable.slot >= 0 ? factsOf(vm, variable.slot)->function : variable.function;
+    return function >= 0 ? &vm->check->functions.values[function] : NULL;
+}
+
+// Whether the variable that was declared as [function] may be something else
+// by the time it is used.
+static bool mayDiffer(VM *vm, CheckVariable variable, const Callable *function) {
+    return function->assigned ||
+           (variable.slot >= 0 && (vm->globalInfo.values[variable.slot].assigned || factsOf(vm, variable.slot)->declarations != 1));
+}
+
+/* Classes */
+
+int noxCheckClass(VM *vm, const Token *name) {
+    Check *check = vm->check;
+    ObjString *kept = nameOf(vm, name);
+    ClassInfo *info = ADD(vm, ClassInfo, check->classes);
+    info->name = kept;
+    info->unit = check->current;
+    return check->classes.count - 1;
+}
+
+void noxCheckParent(VM *vm, int klass, const Token *name, int module, CheckVariable variable) {
+    ClassInfo *info = &vm->check->classes.values[klass];
+    info->parent = nameOf(vm, name);
+    info->parentPlace = placeOf(vm, name);
+    info->parentModule = module;
+    info->parentVariable = variable;
+}
+
+void noxCheckClassMember(VM *vm, int klass, const Token *name, int arity, int defaults) {
+    ObjString *kept = keep(vm, name->chars, name->length, true);
+    ClassMember *member = ADD(vm, ClassMember, vm->check->classes.values[klass].members);
+    member->name = kept;
+    member->arity = arity;
+    member->defaults = defaults;
+}
+
+void noxCheckSelf(VM *vm, int klass, const Token *name, int args) {
+    ObjString *kept = nameOf(vm, name);
+    SelfUse *use = ADD(vm, SelfUse, vm->check->classes.values[klass].uses);
+    use->name = kept;
+    use->place = placeOf(vm, name);
+    use->args = args;
+    vm->check->selfName = use->place.offset;
+}
+
+// What a class inherits from, as far as a check can tell.
 typedef enum {
-    PARENT_NONE,      // It inherits from nothing.
+    PARENT_NONE,      // Nothing.
     PARENT_CHECKED,   // A class of a script the check compiled.
     PARENT_BUILT_IN,  // A class of a module registered with the VM.
-    PARENT_MISSING,   // No class by that name: reported.
-    PARENT_UNSEEN     // Of a script that failed to compile: reported there.
+    PARENT_NO_CLASS,  // Something else, which is reported.
+    PARENT_UNKNOWN    // Of a script that failed to compile, say, or a name
+                      // of nothing, which is reported as any such name is.
 } ParentKind;
 
-static ParentKind parentOf(VM *vm, ClassInfo *info, int *checked, ObjClass **builtIn) {
-    Check *check = vm->check;
-    if (!info->inherits) {
-        return PARENT_NONE;
+typedef struct {
+    ParentKind kind;
+    int checked;        // PARENT_CHECKED: its number.
+    ObjClass *builtIn;  // PARENT_BUILT_IN. (Kept by its module.)
+} Parent;
+
+static Parent parentOf(VM *vm, int klass) {
+    const Check *check = vm->check;
+    const ClassInfo *info = &check->classes.values[klass];
+    Parent parent = {PARENT_NONE, -1, NULL};
+    if (info->parent == NULL) {
+        return parent;
     }
-    if (info->parentUnit == NOX_CHECK_UNKNOWN) {
-        return PARENT_MISSING;
+    parent.kind = PARENT_NO_CLASS;
+    CheckVariable variable = info->parentVariable;
+    if (info->parentModule >= 0) {
+        const Unit *module = &check->units.values[info->parentModule];
+        const Export *key = module->exportsKnown ? findExport(module, info->parent) : NULL;
+        Value value = NIL_VAL;
+        bool builtIn = builtInMember(vm, module, info->parent, &value);
+        if (IS_CLASS(value)) {
+            parent.kind = PARENT_BUILT_IN;
+            parent.builtIn = AS_CLASS(value);
+        } else if (key != NULL) {
+            variable = key->value;
+        } else if (!builtIn) {
+            parent.kind = PARENT_UNKNOWN;
+        }
+    } else if (isUndefined(vm, variable.slot)) {
+        parent.kind = PARENT_UNKNOWN;
     }
-    bool same = info->parentUnit == NOX_CHECK_SAME_SCRIPT;
-    Unit *unit = &check->units[same ? info->unit : info->parentUnit];
-    if (unit->state == UNIT_COMPILED) {
-        *checked = findCheckedClass(check, same ? info->unit : info->parentUnit, &info->parent,
-                                    same ? info->declared.offset : INT_MAX);
-        return *checked >= 0 ? PARENT_CHECKED : PARENT_MISSING;
+    const Callable *declared = parent.kind == PARENT_NO_CLASS ? declaredAs(vm, variable) : NULL;
+    if (declared != NULL && declared->klass >= 0) {
+        parent.kind = mayDiffer(vm, variable, declared) ? PARENT_UNKNOWN : PARENT_CHECKED;
+        parent.checked = declared->klass;
     }
-    if (unit->state != UNIT_BUILT_IN) {
-        return PARENT_UNSEEN;
-    }
-    Value value;
-    if (!findMember(vm, builtInModule(vm, unit), &info->parent, &value) || !IS_CLASS(value)) {
-        return PARENT_MISSING;
-    }
-    *builtIn = AS_CLASS(value);  // Kept by the module.
-    return PARENT_BUILT_IN;
+    return parent;
 }
 
-// How many arguments a function or class takes: [min] and [max] (-1: any
-// number); false for a value that is neither or not known.
-static bool arityOf(Value value, int *min, int *max) {
+// How many classes up a check looks: one may inherit from itself, by way of
+// others.
+#define MAX_ANCESTORS 64
+
+/* How many arguments a call takes */
+
+// From [min] to [max], or any number from [min] on (-1). [min] is -1 for
+// what is not called, or is not known.
+typedef struct {
+    int min;
+    int max;
+} Arity;
+
+static const Arity notKnown = {-1, -1};
+
+static Arity arityOf(Value value) {
+    Arity arity = notKnown;
     if (IS_CLOSURE(value)) {
-        *max = AS_CLOSURE(value)->function->arity;
-        *min = *max - AS_CLOSURE(value)->function->defaults;
-        return *max >= 0;
+        arity.max = AS_CLOSURE(value)->function->arity;
+        arity.min = arity.max - AS_CLOSURE(value)->function->defaults;
+    } else if (IS_NATIVE(value)) {
+        arity.min = AS_NATIVE(value)->minArgs;
+        arity.max = AS_NATIVE(value)->maxArgs;
+    } else if (IS_CLASS(value)) {
+        noxClassArity(AS_CLASS(value), &arity.min, &arity.max);
     }
-    if (IS_NATIVE(value)) {
-        *min = AS_NATIVE(value)->minArgs;
-        *max = AS_NATIVE(value)->maxArgs;
-        return true;
+    return arity;
+}
+
+// A class takes the arguments of its `init` without self, or, when neither
+// it nor what it inherits from has one, a value for each field that has no
+// initial one.
+static Arity callableArity(VM *vm, const Callable *function) {
+    Arity arity = {function->arity - function->defaults, function->arity};
+    if (function->klass < 0) {
+        return arity;
     }
-    if (IS_CLASS(value)) {
-        noxClassArity(AS_CLASS(value), min, max);
-        return true;
+    int required = 0;
+    Parent at = {PARENT_CHECKED, function->klass, NULL};
+    for (int depth = 0; depth < MAX_ANCESTORS && at.kind == PARENT_CHECKED; depth++) {
+        const ClassInfo *info = &vm->check->classes.values[at.checked];
+        for (int i = 0; i < info->members.count; i++) {
+            const ClassMember *member = &info->members.values[i];
+            if (member->arity > 0 && strcmp(member->name->chars, "init") == 0) {
+                arity.max = member->arity - 1;
+                arity.min = arity.max - member->defaults;
+                return arity;
+            }
+            required += member->arity == NOX_CHECK_REQUIRED;
+        }
+        at = parentOf(vm, at.checked);
+    }
+    if (at.kind == PARENT_BUILT_IN) {
+        noxClassArity(at.builtIn, &arity.min, &arity.max);
+        required = at.builtIn->init == NULL ? required : 0;
+    } else if (at.kind == PARENT_NONE) {
+        arity.min = arity.max = 0;
+    } else {
+        return notKnown;
+    }
+    arity.min += required;
+    arity.max += required;
+    return arity;
+}
+
+static Arity variableArity(VM *vm, CheckVariable variable) {
+    const Callable *function = declaredAs(vm, variable);
+    if (function != NULL) {
+        return mayDiffer(vm, variable, function) ? notKnown : callableArity(vm, function);
+    }
+    bool builtIn = variable.slot >= 0 && vm->globalInfo.values[variable.slot].constant < 0;
+    return builtIn ? arityOf(vm->globalValues.values[variable.slot]) : notKnown;
+}
+
+static Arity memberArity(VM *vm, const Unit *module, ObjString *field) {
+    Value value;
+    if (module->state == UNIT_BUILT_IN) {
+        return builtInMember(vm, module, field, &value) ? arityOf(value) : notKnown;
+    }
+    const Export *key = module->exportsKnown ? findExport(module, field) : NULL;
+    return key != NULL ? variableArity(vm, key->value) : notKnown;
+}
+
+// Reports a call of [name] with [args] arguments (-1: it is not called) if
+// they do not fit, as running it would.
+static void reportArity(VM *vm, Place place, ObjString *name, Arity arity, int args) {
+    if (args < 0 || arity.min < 0 || (args >= arity.min && (arity.max < 0 || args <= arity.max))) {
+        return;
+    }
+    ArityText text;
+    warn(vm, place, "Expect %s to '%s' but got %d.", noxArity(&text, arity.min, arity.max), name->chars, args);
+}
+
+/* The report */
+
+// Reports `self.name` in the class [klass] if neither it nor what it
+// inherits from has the name, or a call of it that does not fit.
+static void reportSelf(VM *vm, int klass, const SelfUse *use) {
+    Parent at = {PARENT_CHECKED, klass, NULL};
+    for (int depth = 0; depth < MAX_ANCESTORS && at.kind == PARENT_CHECKED; depth++) {
+        const ClassInfo *info = &vm->check->classes.values[at.checked];
+        for (int i = 0; i < info->members.count; i++) {
+            const ClassMember *member = &info->members.values[i];
+            if (member->name == use->name) {
+                Arity arity = {member->arity - member->defaults, member->arity};
+                reportArity(vm, use->place, use->name, arity, use->args);
+                return;
+            }
+        }
+        at = parentOf(vm, at.checked);
+    }
+    Value value = NIL_VAL;
+    if (at.kind == PARENT_BUILT_IN && (noxMapGet(&at.builtIn->map, OBJ_VAL(use->name), &value) ||
+                                       noxMapGet(at.builtIn->fields, OBJ_VAL(use->name), &value))) {
+        reportArity(vm, use->place, use->name, arityOf(value), use->args);
+    } else if (at.kind == PARENT_NONE || at.kind == PARENT_BUILT_IN) {
+        warn(vm, use->place, "%s has no field or method '%s'.", vm->check->classes.values[klass].name->chars, use->name->chars);
+    }
+}
+
+static void reportClasses(VM *vm) {
+    const Check *check = vm->check;
+    for (int i = 0; i < check->classes.count; i++) {
+        const ClassInfo *info = &check->classes.values[i];
+        if (check->units.values[info->unit].state != UNIT_COMPILED) {
+            continue;
+        }
+        if (parentOf(vm, i).kind == PARENT_NO_CLASS) {
+            warn(vm, info->parentPlace, "%s can only inherit from a class of its script or of a module.", info->name->chars);
+        }
+        for (int j = 0; j < info->uses.count; j++) {
+            reportSelf(vm, i, &info->uses.values[j]);
+        }
+    }
+}
+
+// Whether the map [value], if it is one, has [name]: a class has its
+// functions and the fields of its objects.
+static bool mapHas(Value value, ObjString *name) {
+    Value found;
+    return IS_MAP(value) && (noxMapLookup(AS_MAP(value), OBJ_VAL(name), &found) ||
+                             (IS_CLASS(value) && AS_CLASS(value)->fields != NULL && noxMapGet(AS_CLASS(value)->fields, OBJ_VAL(name), &found)));
+}
+
+// Whether something the VM holds before the program runs has [name] to
+// call: the functions of a built-in type or of a userdata type, a global
+// variable of the host or what a registered module holds, if it is a map.
+static bool builtInHas(VM *vm, ObjString *name) {
+    Value found;
+    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
+        if (vm->typeMethods[i] != NULL && noxMapGet(vm->typeMethods[i], OBJ_VAL(name), &found)) {
+            return true;
+        }
+    }
+    for (int i = 0; i < vm->userdataTypes.count; i++) {
+        if (vm->userdataTypes.values[i].fields != NULL && noxMapGet(vm->userdataTypes.values[i].fields, OBJ_VAL(name), &found)) {
+            return true;
+        }
+    }
+    for (int i = 0; i < vm->globalValues.count; i++) {
+        if (mapHas(vm->globalValues.values[i], name)) {
+            return true;
+        }
+    }
+    int next = 0;
+    Value key, module;
+    while (noxMapNext(vm->modules, &next, &key, &module)) {
+        int position = 0;
+        while (IS_MAP(module) && noxMapNext(AS_MAP(module), &position, &key, &found)) {
+            if (mapHas(found, name)) {
+                return true;
+            }
+        }
     }
     return false;
 }
 
-// What the class [id] has as [name], counting what it inherits.
-typedef enum {
-    MEMBER_FOUND,    // With its [arity]: -1 a field, -2 one not known; and its [defaults].
-    MEMBER_MISSING,  // Neither it nor any class it inherits from has it.
-    MEMBER_UNKNOWN   // It inherits from something that is no class (reported on its own).
-} MemberKind;
-
-static MemberKind classMember(VM *vm, int id, Name *name, int *arity, int *defaults) {
-    *defaults = 0;
-    for (int depth = 0; depth < 64; depth++) {
-        ClassInfo *info = &vm->check->classes[id];
-        for (int i = 0; i < info->memberCount; i++) {
-            if (nameIs(&info->members[i].name, name->chars, name->length)) {
-                *arity = info->members[i].arity;
-                *defaults = info->members[i].defaults;
-                return MEMBER_FOUND;
-            }
-        }
-        ObjClass *builtIn = NULL;
-        switch (parentOf(vm, info, &id, &builtIn)) {
-            case PARENT_NONE:
-                return MEMBER_MISSING;
-            case PARENT_CHECKED:
-                continue;
-            case PARENT_BUILT_IN: {
-                Value value;
-                ObjString *key = noxCopyString(vm, name->chars, name->length);
-                int min, max;
-                if (noxMapLookup(&builtIn->map, OBJ_VAL(key), &value)) {
-                    *arity = arityOf(value, &min, &max) && max >= 0 ? max : -2;
-                    *defaults = *arity >= 0 ? max - min : 0;
-                    return MEMBER_FOUND;
-                }
-                if (noxMapLookup(builtIn->fields, OBJ_VAL(key), &value)) {
-                    *arity = -1;
-                    return MEMBER_FOUND;
-                }
-                return MEMBER_MISSING;
-            }
-            default:
-                return MEMBER_UNKNOWN;
+// `value->name(...)` calls what the value has as `name`. What the value
+// is, nobody knows before the program runs; but a name that nothing of
+// the whole program goes by is a slip of the pen. Not told when the names
+// of a part of the program are not known: a script that could not be read,
+// or a module of the host's that is no map (an editor knows no more of it
+// than that it is there).
+static void reportArrows(VM *vm) {
+    const Check *check = vm->check;
+    for (int i = 0; i < check->units.count; i++) {
+        const Unit *unit = &check->units.values[i];
+        if (unit->state == UNIT_FAILED || (unit->state == UNIT_BUILT_IN && builtInModule(vm, unit) == NULL)) {
+            return;
         }
     }
-    return MEMBER_UNKNOWN;  // A class that inherits from itself, by way of others.
-}
-
-// Reports a call with [args] arguments of [name], a function taking from
-// [min] to [max] (-1: any number), if they do not fit, as running it would.
-static void reportArity(VM *vm, int unit, CheckPlace place, const char *name, int min, int max, int args) {
-    if (args < 0 || (args >= min && (max < 0 || args <= max))) {
-        return;
+    for (int i = 0; i < check->arrows.count; i++) {
+        const Arrow *arrow = &check->arrows.values[i];
+        Value given;
+        noxMapGet(vm->checkNames, OBJ_VAL(arrow->name), &given);
+        if (!AS_BOOL(given) && !builtInHas(vm, arrow->name)) {
+            warn(vm, arrow->place, "Nothing in the program has a '%s' to call.", arrow->name->chars);
+        }
     }
-    ArityText text;
-    noxCheckWarn(vm, unit, place, "Expect %s to '%s' but got %d.", noxArity(&text, min, max), name, args);
 }
 
-static void reportClasses(VM *vm) {
-    Check *check = vm->check;
-    for (int i = 0; i < check->classCount; i++) {
-        ClassInfo *info = &check->classes[i];
-        if (check->units[info->unit].state != UNIT_COMPILED) {
+static void reportCalls(VM *vm) {
+    const Check *check = vm->check;
+    for (int i = 0; i < check->calls.count; i++) {
+        const Call *call = &check->calls.values[i];
+        if (check->units.values[call->place.unit].state == UNIT_COMPILED) {
+            reportArity(vm, call->place, call->name, variableArity(vm, call->variable), call->args);
+        }
+    }
+}
+
+// Follows the imports from the unit [index], and reports the import that
+// leads back to a module still being imported: running it is an error.
+static void reportCircles(VM *vm, int index) {
+    Unit *unit = &vm->check->units.values[index];
+    unit->visit = 1;
+    for (int i = 0; i < unit->imports.count; i++) {
+        const Import *import = &unit->imports.values[i];
+        const Unit *module = &vm->check->units.values[import->module];
+        if (module->visit == 1) {
+            warn(vm, import->place, "Cyclic import of module '%s'.", module->name->chars);
+        } else if (module->visit == 0) {
+            reportCircles(vm, import->module);
+        }
+    }
+    unit->visit = 2;
+}
+
+static void reportMember(VM *vm, const Member *member) {
+    const Unit *module = &vm->check->units.values[member->module];
+    const char *name = module->name->chars;
+    Value value;
+    bool known = module->state == UNIT_BUILT_IN ? builtInModule(vm, module) != NULL : module->exportsKnown;
+    bool has = findExport(module, member->field) != NULL || builtInMember(vm, module, member->field, &value);
+    if (member->isWrite) {
+        warn(vm, member->place, "A module cannot be changed (%s).", name);
+    } else if (known && !has) {
+        warn(vm, member->place, "Module '%s' has no '%s'.", name, member->field->chars);
+    } else {
+        reportArity(vm, member->place, member->field, memberArity(vm, module, member->field), member->args);
+    }
+}
+
+// What takes the whole program to tell.
+static void reportProgram(VM *vm) {
+    const Check *check = vm->check;
+    for (int i = 0; i < check->units.count; i++) {
+        const Unit *unit = &check->units.values[i];
+        if (unit->state == UNIT_FAILED) {
             continue;
         }
-        int parent;
-        ObjClass *builtIn;
-        if (parentOf(vm, info, &parent, &builtIn) == PARENT_MISSING) {
-            if (info->parentUnit == NOX_CHECK_UNKNOWN) {
-                noxCheckWarn(vm, info->unit, info->parentPlace, "%s inherits from a member of '%s', which is not a module.",
-                             info->name.chars, info->parent.chars);
-            } else if (info->parentUnit == NOX_CHECK_SAME_SCRIPT) {
-                noxCheckWarn(vm, info->unit, info->parentPlace, "%s inherits from '%s', but the script declares no class of that name.",
-                             info->name.chars, info->parent.chars);
-            } else {
-                noxCheckWarn(vm, info->unit, info->parentPlace, "%s inherits from '%s', but module '%s' has no class of that name.",
-                             info->name.chars, info->parent.chars, check->units[info->parentUnit].name.chars);
+
+        // What a module gives out is read by name: one map written out.
+        if (i > 0 && unit->state == UNIT_COMPILED && !unit->exportsKnown) {
+            warn(vm, unit->unknownReturn, "A module gives out what it has with one map at its end" NOX_WRITE("return [= a, b];") ".");
+        }
+
+        for (int j = 0; j < unit->members.count; j++) {
+            reportMember(vm, &unit->members.values[j]);
+        }
+
+        // An import of the top level is a global variable, which any
+        // script may use: unused only if none does (a local one is told
+        // when its scope ends). `import m as _m;` is imported for what it
+        // does when it runs.
+        for (int j = 0; j < unit->imports.count; j++) {
+            int slot = unit->imports.values[j].slot;
+            const char *name = slot >= 0 ? vm->globalInfo.values[slot].name->chars : "_";
+            if (name[0] != '_' && factsOf(vm, slot)->usedBy < 0) {
+                warn(vm, unit->imports.values[j].place, "'%s' is never used.", name);
             }
         }
-        for (int j = 0; j < info->useCount; j++) {
-            SelfUse *use = &info->uses[j];
-            int arity, defaults;
-            MemberKind kind = classMember(vm, i, &use->name, &arity, &defaults);
-            if (kind == MEMBER_MISSING) {
-                noxCheckWarn(vm, info->unit, use->place, "%s has no field or method '%s'.", info->name.chars, use->name.chars);
-            } else if (kind == MEMBER_FOUND && arity >= 0) {
-                reportArity(vm, info->unit, use->place, use->name.chars, arity - defaults, arity, use->args);
+
+        for (int j = 0; j < unit->globals.count; j++) {
+            int slot = unit->globals.values[j].slot;
+            if (isUndefined(vm, slot)) {
+                warn(vm, unit->globals.values[j].place, "Undefined variable '%s'.", vm->globalInfo.values[slot].name->chars);
             }
+        }
+    }
+
+    reportClasses(vm);
+    reportCalls(vm);
+    reportArrows(vm);
+    reportCircles(vm, 0);
+}
+
+/* Names */
+
+void noxCheckGlobalDeclared(VM *vm, int slot, const Token *name) {
+    GlobalFacts *facts = factsOf(vm, slot);
+    facts->declarations++;
+    facts->declared = placeOf(vm, name);
+    facts->function = -1;  // Until noxCheckFunction says more.
+    noxCheckName(vm, name, name);
+}
+
+// Makes a name to tell; NULL if no one asked, or it has no text of its own.
+static NameUse *addName(VM *vm, NameKind kind, const Token *name) {
+    Place place = placeOf(vm, name);
+    if (vm->check->nameFn == NULL || place.length == 0) {
+        return NULL;
+    }
+    NameUse *use = ADD(vm, NameUse, vm->check->names);
+    use->kind = kind;
+    use->place = place;
+    use->module = use->scopeEnd = -1;
+    return use;
+}
+
+int noxCheckName(VM *vm, const Token *name, const Token *declared) {
+    NameUse *use = addName(vm, NAME_LOCAL, name);
+    if (use == NULL) {
+        return -1;
+    }
+    use->declared = placeOf(vm, declared);
+    return vm->check->names.count - 1;
+}
+
+void noxCheckScopeEnd(VM *vm, int name, const Token *last) {
+    if (name >= 0) {
+        // After what was just read (a brace), or at the end.
+        Place place = placeOf(vm, last);
+        int end = (int)(vm->check->sourceEnd - vm->check->source);
+        vm->check->names.values[name].scopeEnd = place.offset >= 0 ? place.offset + place.length : end;
+    }
+}
+
+void noxCheckGlobalUse(VM *vm, int slot, const Token *name) {
+    GlobalFacts *facts = factsOf(vm, slot);
+    if (facts->usedBy != vm->check->current) {
+        // The first use of a name in a script is where it is reported.
+        facts->usedBy = vm->check->current;
+        GlobalUse *use = ADD(vm, GlobalUse, currentUnit(vm)->globals);
+        use->slot = slot;
+        use->place = placeOf(vm, name);
+    }
+    NameUse *use = addName(vm, NAME_GLOBAL, name);
+    if (use != NULL) {
+        use->target = slot;
+    }
+}
+
+void noxCheckModuleName(VM *vm, const Token *path, int module) {
+    NameUse *use = addName(vm, NAME_MODULE, path);
+    if (use != NULL) {
+        use->target = module;
+    }
+}
+
+// The name [name], which was told last, or nearly: it is what was just
+// compiled. NULL if it is not to be told.
+static NameUse *justTold(VM *vm, const Token *name) {
+    const Check *check = vm->check;
+    Place place = placeOf(vm, name);
+    for (int i = check->names.count - 1; i >= 0; i--) {
+        if (check->names.values[i].place.offset == place.offset) {
+            return &check->names.values[i];
+        }
+    }
+    return NULL;
+}
+
+void noxCheckBinds(VM *vm, const Token *name, int module, bool fixed) {
+    NameUse *use = justTold(vm, name);
+    if (use != NULL) {
+        use->module = module;
+        use->fixed = fixed;
+    }
+}
+
+void noxCheckAlone(VM *vm, const Token *name) {
+    NameUse *use = justTold(vm, name);
+    if (use != NULL) {
+        use->alone = true;
+    }
+}
+
+// A name at [place], with no declaration and no module yet.
+static NoxName plainName(const Check *check, NoxNameKind kind, Place place) {
+    NoxName name;
+    memset(&name, 0, sizeof(name));
+    name.kind = kind;
+    name.chunk = check->units.values[place.unit].name->chars;
+    name.line = place.line;
+    name.offset = place.offset;
+    name.length = place.length;
+    name.declOffset = -1;
+    name.scopeEnd = -1;
+    return name;
+}
+
+static void setDeclared(const Check *check, NoxName *name, Place place) {
+    name->declChunk = check->units.values[place.unit].name->chars;
+    name->declOffset = place.offset;
+    name->declLength = place.length;
+}
+
+// Tells the observer every name (see noxCheck).
+static void tellNames(VM *vm) {
+    const Check *check = vm->check;
+    for (int i = 0; i < check->names.count; i++) {
+        const NameUse *use = &check->names.values[i];
+        NoxName name = plainName(check, use->kind == NAME_MODULE ? NOX_NAME_MODULE : NOX_NAME_VARIABLE, use->place);
+        name.fixed = use->fixed;
+        name.alone = use->alone;
+        name.scopeEnd = use->scopeEnd;
+        int module = use->kind == NAME_MODULE ? use->target : use->module;
+        if (module >= 0) {
+            name.module = check->units.values[module].name->chars;
+        }
+        if (use->kind == NAME_LOCAL) {
+            setDeclared(check, &name, use->declared);
+        } else if (use->kind == NAME_GLOBAL && factsOf(vm, use->target)->declarations > 0) {
+            setDeclared(check, &name, factsOf(vm, use->target)->declared);
+        }
+        check->nameFn(vm, &name, check->nameData);
+    }
+
+    for (int i = 0; i < check->units.count; i++) {
+        const Unit *unit = &check->units.values[i];
+        // `shapes.area`: the key of the map the module returns.
+        for (int j = 0; j < unit->members.count; j++) {
+            const Member *member = &unit->members.values[j];
+            const Unit *module = &check->units.values[member->module];
+            const Export *key = module->state == UNIT_COMPILED ? findExport(module, member->field) : NULL;
+            NoxName name = plainName(check, NOX_NAME_FIELD, member->place);
+            name.module = module->name->chars;
+            if (key != NULL) {
+                setDeclared(check, &name, key->place);
+            }
+            check->nameFn(vm, &name, check->nameData);
+        }
+        // A key stands for itself.
+        for (int j = 0; j < unit->exports.count && unit->state == UNIT_COMPILED; j++) {
+            const Export *key = &unit->exports.values[j];
+            NoxName name = plainName(check, NOX_NAME_FIELD, key->place);
+            name.module = unit->name->chars;
+            name.alone = key->alone;
+            setDeclared(check, &name, key->place);
+            check->nameFn(vm, &name, check->nameData);
         }
     }
 }
 
-static void freeClasses(VM *vm, Check *check) {
-    for (int i = 0; i < check->classCount; i++) {
-        ClassInfo *info = &check->classes[i];
-        freeName(vm, &info->name);
-        if (info->inherits) {
-            freeName(vm, &info->parent);
-        }
-        for (int j = 0; j < info->memberCount; j++) {
-            freeName(vm, &info->members[j].name);
-        }
-        for (int j = 0; j < info->useCount; j++) {
-            freeName(vm, &info->uses[j].name);
-        }
-        FREE_ARRAY(vm, ClassMember, info->members, info->memberCapacity);
-        FREE_ARRAY(vm, SelfUse, info->uses, info->useCapacity);
+/* The check */
+
+static void compileUnit(VM *vm, int index, const char *source) {
+    Check *check = vm->check;
+    check->current = index;
+    check->source = source;
+    check->sourceEnd = source + strlen(source);
+    check->selfName = -1;
+    ObjFunction *function = noxCompile(vm, currentUnit(vm)->name->chars, source, index > 0);
+
+    Unit *unit = currentUnit(vm);
+    if (function == NULL) {
+        // The compiler has said why.
+        check->findings++;
+        unit->state = UNIT_FAILED;
+        unit->exportsKnown = false;
+        return;
     }
-    FREE_ARRAY(vm, ClassInfo, check->classes, check->classCapacity);
+    unit->state = UNIT_COMPILED;
+    if (unit->returns == 0) {
+        unit->exportsKnown = true;  // It returns nil: there is nothing to read of it.
+    }
 }
 
 // Leaves the source of a module on the stack, as an import does. False,
@@ -629,674 +985,26 @@ static bool pushSource(VM *vm, const char *name) {
     return found;
 }
 
-static void compileUnit(VM *vm, int index, const char *source) {
-    Check *check = vm->check;
-    check->current = index;
-    ObjFunction *function =
-        index == 0 ? noxCompile(vm, check->units[index].name.chars, source) : noxCompileModule(vm, check->units[index].name.chars, source);
-
-    Unit *unit = &check->units[index];
-    if (function == NULL) {
-        // The compiler has said why.
-        check->findings++;
-        unit->state = UNIT_FAILED;
-        unit->exportsKnown = false;
-        return;
-    }
-
-    unit->state = UNIT_COMPILED;
-    if (unit->returns == 0) {
-        // It returns nil: there is nothing to read of it.
-        unit->exportsKnown = true;
-    }
-}
-
-// The key [name] of the map [unit] returns, or NULL.
-static Export *findExport(Unit *unit, Name *name) {
-    for (int i = 0; i < unit->exportCount; i++) {
-        if (nameIs(&unit->exports[i].name, name->chars, name->length)) {
-            return &unit->exports[i];
-        }
-    }
-    return NULL;
-}
-
-// Whether the module [unit] is known not to have [field].
-static bool lacksField(VM *vm, int target, Member *member) {
-    Check *check = vm->check;
-    Unit *unit = &check->units[target];
-
-    if (unit->state == UNIT_BUILT_IN) {
-        ObjMap *module = builtInModule(vm, unit);
-        Value value;
-        return module != NULL && !findMember(vm, module, &member->field, &value);
-    }
-    return unit->state == UNIT_COMPILED && unit->exportsKnown && findExport(unit, &member->field) == NULL;
-}
-
-// Follows the imports from [index], and reports the import that leads back
-// to a module still being imported: running it is an error.
-static void findCircles(VM *vm, int index) {
-    Unit *unit = &vm->check->units[index];
-    unit->visit = 1;
-
-    for (int i = 0; i < unit->importCount; i++) {
-        Unit *imported = &vm->check->units[unit->imports[i].unit];
-        if (imported->visit == 1) {
-            noxCheckWarn(vm, index, unit->imports[i].place, "Cyclic import of module '%s'.", imported->name.chars);
-        } else if (imported->visit == 0) {
-            findCircles(vm, unit->imports[i].unit);
-            unit = &vm->check->units[index];
-        }
-    }
-
-    unit->visit = 2;
-}
-
-/* Calls */
-
-void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int klass, int arity, int defaults) {
-    Check *check = vm->check;
-    ROOM_FOR_ONE(vm, FunctionInfo, check->functions, check->functionCount, check->functionCapacity);
-    FunctionInfo *function = &check->functions[check->functionCount++];
-    function->unit = check->current;
-    function->offset = offset;
-    function->slot = slot;
-    function->top = top;
-    function->name = copyName(vm, name, length);
-    function->klass = klass;
-    function->arity = arity;
-    function->defaults = defaults;
-}
-
-void noxCheckCall(VM *vm, const char *name, int length, CheckPlace place, int slot, int declared, int args) {
-    Check *check = vm->check;
-    // An expression may be compiled more than once: told once is enough.
-    if (args < 0 || (check->callCount > 0 && check->calls[check->callCount - 1].unit == check->current &&
-                     check->calls[check->callCount - 1].place.offset == place.offset)) {
-        return;
-    }
-    ROOM_FOR_ONE(vm, CallInfo, check->calls, check->callCount, check->callCapacity);
-    CallInfo *call = &check->calls[check->callCount++];
-    call->unit = check->current;
-    call->place = place;
-    call->slot = slot;
-    call->declared = declared;
-    call->args = args;
-    call->name = copyName(vm, name, length);
-}
-
-void noxCheckLocalAssigned(VM *vm, int declared) {
-    Check *check = vm->check;
-    ROOM_FOR_ONE(vm, LocalPlace, check->assigned, check->assignedCount, check->assignedCapacity);
-    check->assigned[check->assignedCount].unit = check->current;
-    check->assigned[check->assignedCount++].offset = declared;
-}
-
-void noxCheckGlobalDeclaration(VM *vm, int slot) {
-    Check *check = vm->check;
-    if (slot >= check->declarationCount) {
-        int count = slot + 1 > check->declarationCount * 2 ? slot + 1 : check->declarationCount * 2;
-        check->declarations = GROW_ARRAY(vm, int, check->declarations, check->declarationCount, count);
-        memset(check->declarations + check->declarationCount, 0, sizeof(int) * (size_t)(count - check->declarationCount));
-        check->declarationCount = count;
-    }
-    check->declarations[slot]++;
-}
-
-// Whether the local declared at [offset] of [unit] is assigned to.
-static bool localAssigned(Check *check, int unit, int offset) {
-    for (int i = 0; i < check->assignedCount; i++) {
-        if (check->assigned[i].unit == unit && check->assigned[i].offset == offset) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// How many arguments a call of [function] takes, or false when that is not
-// known. A class asks for those of its init without self, or, when neither
-// it nor what it inherits from has one, for a value for each field that has
-// no initial one.
-static bool functionArity(VM *vm, FunctionInfo *function, int *min, int *max) {
-    if (function->klass < 0) {
-        *max = function->arity;
-        *min = function->arity - function->defaults;
-        return function->arity >= 0;
-    }
-    int id = function->klass;
-    int required = 0;
-    for (int depth = 0; depth < 64; depth++) {
-        ClassInfo *info = &vm->check->classes[id];
-        for (int i = 0; i < info->memberCount; i++) {
-            ClassMember *member = &info->members[i];
-            if (member->arity > 0 && nameIs(&member->name, "init", 4)) {
-                *max = member->arity - 1;
-                *min = *max - member->defaults;
-                return true;
-            }
-            required += member->arity == NOX_CHECK_REQUIRED;
-        }
-        ObjClass *builtIn = NULL;
-        switch (parentOf(vm, info, &id, &builtIn)) {
-            case PARENT_NONE:
-                *min = *max = required;
-                return true;
-            case PARENT_CHECKED:
-                continue;
-            case PARENT_BUILT_IN:
-                noxClassArity(builtIn, min, max);
-                *min += builtIn->init == NULL ? required : 0;
-                *max += builtIn->init == NULL ? required : 0;
-                return true;
-            default:
-                return false;
-        }
-    }
-    return false;
-}
-
-// The function a global variable holds for good: declared once, with
-// `fun`, and never assigned to. NULL if there is none.
-static FunctionInfo *globalFunction(VM *vm, int slot) {
-    Check *check = vm->check;
-    if (vm->globalInfo[slot].assigned || slot >= check->declarationCount || check->declarations[slot] != 1) {
-        return NULL;
-    }
-    for (int i = 0; i < check->functionCount; i++) {
-        if (check->functions[i].slot == slot) {
-            return &check->functions[i];
-        }
-    }
-    return NULL;
-}
-
-// The function the local declared at [offset] of [unit] holds for good,
-// or NULL.
-static FunctionInfo *localFunction(Check *check, int unit, int offset) {
-    for (int i = 0; i < check->functionCount; i++) {
-        FunctionInfo *function = &check->functions[i];
-        if (function->unit == unit && function->slot < 0 && function->offset == offset) {
-            return localAssigned(check, unit, offset) ? NULL : function;
-        }
-    }
-    return NULL;
-}
-
-// What [field] of the module [target] takes when called, if it is plain to
-// see: a function of the module given out by its name, or a function of a
-// module the host registered.
-static bool memberArity(VM *vm, int target, Name *field, int *min, int *max) {
-    Check *check = vm->check;
-    Unit *unit = &check->units[target];
-    if (unit->state == UNIT_BUILT_IN) {
-        Value value;
-        return findMember(vm, builtInModule(vm, unit), field, &value) && arityOf(value, min, max);
-    }
-    if (unit->state != UNIT_COMPILED || !unit->exportsKnown) {
-        return false;
-    }
-    Export *key = findExport(unit, field);
-    if (key == NULL || !key->named) {
-        return false;
-    }
-    FunctionInfo *found = NULL;
-    for (int i = 0; i < check->functionCount; i++) {
-        FunctionInfo *function = &check->functions[i];
-        if (function->unit == target && function->top && nameIs(&function->name, key->value.chars, key->value.length)) {
-            if (found != NULL) {
-                return false;  // Declared twice: which one is given out is not plain.
-            }
-            found = function;
-        }
-    }
-    if (found == NULL || (found->slot >= 0 ? globalFunction(vm, found->slot) == NULL : localAssigned(check, target, found->offset))) {
-        return false;
-    }
-    return functionArity(vm, found, min, max);
-}
-
-void noxCheckArrow(VM *vm, const char *name, int length, CheckPlace place) {
-    Check *check = vm->check;
-    ROOM_FOR_ONE(vm, ArrowCall, check->arrows, check->arrowCount, check->arrowCapacity);
-    ArrowCall *arrow = &check->arrows[check->arrowCount++];
-    arrow->unit = check->current;
-    arrow->name = copyName(vm, name, length);
-    arrow->place = place;
-}
-
-static int compareNames(const void *a, const void *b) {
-    const Name *left = (const Name *)a;
-    const Name *right = (const Name *)b;
-    return left->length != right->length ? left->length - right->length : memcmp(left->chars, right->chars, (size_t)left->length);
-}
-
-void noxCheckField(VM *vm, const char *name, int length) {
-    ROOM_FOR_ONE(vm, Name, vm->checkFields, vm->checkFieldCount, vm->checkFieldCapacity);
-    vm->checkFields[vm->checkFieldCount++] = copyName(vm, name, length);
-}
-
-void noxCheckFree(VM *vm) {
-    for (int i = 0; i < vm->checkFieldCount; i++) {
-        freeName(vm, &vm->checkFields[i]);
-    }
-    FREE_ARRAY(vm, Name, vm->checkFields, vm->checkFieldCapacity);
-    vm->checkFields = NULL;
-    vm->checkFieldCount = vm->checkFieldCapacity = 0;
-}
-
-// Puts the names values are given under in order, each once.
-static void sortFields(VM *vm) {
-    if (vm->checkFieldCount == 0) {
-        return;
-    }
-    qsort(vm->checkFields, (size_t)vm->checkFieldCount, sizeof(Name), compareNames);
-    int kept = 1;
-    for (int i = 1; i < vm->checkFieldCount; i++) {
-        if (compareNames(&vm->checkFields[i], &vm->checkFields[kept - 1]) == 0) {
-            freeName(vm, &vm->checkFields[i]);
-        } else {
-            vm->checkFields[kept++] = vm->checkFields[i];
-        }
-    }
-    vm->checkFieldCount = kept;
-}
-
-// Whether the map [value], if it is one, has [key]: a class has its
-// functions and the fields of its objects, and what it inherits.
-static bool mapHas(Value value, Value key) {
-    Value found;
-    if (!IS_MAP(value)) {
-        return false;
-    }
-    if (noxMapLookup(AS_MAP(value), key, &found)) {
-        return true;
-    }
-    return IS_CLASS(value) && ((ObjClass *)AS_MAP(value))->fields != NULL && noxMapLookup(((ObjClass *)AS_MAP(value))->fields, key, &found);
-}
-
-// Whether something the VM holds before the program runs has [name] to
-// call: the functions of a built-in type or of a userdata type, a global
-// variable of the host or what a registered module holds, if it is a map.
-static bool builtInHas(VM *vm, Name *name) {
-    Value key = OBJ_VAL(noxCopyString(vm, name->chars, name->length));
-    Value found;
-    for (int i = 0; i < NOX_TYPE_METHODS; i++) {
-        if (vm->typeMethods[i] != NULL && noxMapGet(vm->typeMethods[i], key, &found)) {
-            return true;
-        }
-    }
-    for (int i = 0; i < vm->userdataTypeCount; i++) {
-        if (vm->userdataTypes[i].fields != NULL && noxMapLookup(vm->userdataTypes[i].fields, key, &found)) {
-            return true;
-        }
-    }
-    for (int i = 0; i < vm->globalValues.count; i++) {
-        if (mapHas(vm->globalValues.values[i], key)) {
-            return true;
-        }
-    }
-    for (int i = 0; i < vm->modules.capacity; i++) {
-        Field *module = &vm->modules.fields[i];
-        if (module->key == NULL || !IS_MAP(module->value)) {
-            continue;
-        }
-        int position = 0;
-        Value held;
-        Value value;
-        while (noxMapNext(AS_MAP(module->value), &position, &held, &value)) {
-            if (mapHas(value, key)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-// Whether the class check has its say of the name at [offset] of [unit]:
-// `self->name()` in a method.
-static bool isSelfUse(Check *check, int unit, int offset) {
-    for (int i = 0; i < check->classCount; i++) {
-        ClassInfo *info = &check->classes[i];
-        for (int j = 0; info->unit == unit && j < info->useCount; j++) {
-            if (info->uses[j].place.offset == offset) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-// `value->name(...)` calls what the value has as `name`. What the value
-// is, nobody knows before the program runs; but a name that nothing of
-// the whole program goes by is a slip of the pen. The names stay with
-// the VM, so a script checked after the program's main one (a test of a
-// part of it) is held to the whole program's names. Not told when a
-// script of the program could not be read: its names are not known.
-static void reportArrows(VM *vm) {
-    Check *check = vm->check;
-    for (int i = 0; i < check->unitCount; i++) {
-        if (check->units[i].state == UNIT_FAILED) {
-            return;
-        }
-    }
-    sortFields(vm);
-    for (int i = 0; i < check->arrowCount; i++) {
-        ArrowCall *arrow = &check->arrows[i];
-        if ((vm->checkFieldCount > 0 &&
-             bsearch(&arrow->name, vm->checkFields, (size_t)vm->checkFieldCount, sizeof(Name), compareNames) != NULL) ||
-            isSelfUse(check, arrow->unit, arrow->place.offset) || builtInHas(vm, &arrow->name)) {
-            continue;
-        }
-        noxCheckWarn(vm, arrow->unit, arrow->place, "Nothing in the program has a '%s' to call.", arrow->name.chars);
-    }
-}
-
-static void reportCalls(VM *vm) {
-    Check *check = vm->check;
-    for (int i = 0; i < check->callCount; i++) {
-        CallInfo *call = &check->calls[i];
-        if (check->units[call->unit].state != UNIT_COMPILED) {
-            continue;
-        }
-        FunctionInfo *function = NULL;
-        int min, max;
-        if (call->slot >= 0) {
-            function = globalFunction(vm, call->slot);
-            if (function == NULL && vm->globalInfo[call->slot].constant < 0 &&
-                arityOf(vm->globalValues.values[call->slot], &min, &max)) {
-                reportArity(vm, call->unit, call->place, call->name.chars, min, max, call->args);  // Built in.
-            }
-        } else if (call->declared >= 0) {
-            function = localFunction(check, call->unit, call->declared);
-        }
-        if (function != NULL && functionArity(vm, function, &min, &max)) {
-            reportArity(vm, call->unit, call->place, call->name.chars, min, max, call->args);
-        }
-    }
-}
-
-static void freeCalls(VM *vm, Check *check) {
-    for (int i = 0; i < check->functionCount; i++) {
-        freeName(vm, &check->functions[i].name);
-    }
-    for (int i = 0; i < check->callCount; i++) {
-        freeName(vm, &check->calls[i].name);
-    }
-    FREE_ARRAY(vm, FunctionInfo, check->functions, check->functionCapacity);
-    FREE_ARRAY(vm, CallInfo, check->calls, check->callCapacity);
-    FREE_ARRAY(vm, LocalPlace, check->assigned, check->assignedCapacity);
-    FREE_ARRAY(vm, int, check->declarations, check->declarationCount);
-}
-
-// Whether any script of the program uses the global variable in [slot].
-static bool globalUsed(Check *check, int slot) {
-    for (int i = 0; i < check->unitCount; i++) {
-        for (int j = 0; j < check->units[i].globalCount; j++) {
-            if (check->units[i].globals[j].slot == slot) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-// What takes the whole program to tell.
-static void reportProgram(VM *vm) {
-    Check *check = vm->check;
-
-    for (int i = 0; i < check->unitCount; i++) {
-        Unit *unit = &check->units[i];
-        if (unit->state == UNIT_FAILED) {
-            continue;
-        }
-
-        // What a module gives out is read by name: one map written out.
-        if (i > 0 && unit->state == UNIT_COMPILED && !unit->exportsKnown) {
-            noxCheckWarn(vm, i, unit->unknownReturn, "A module gives out what it has with one 'return [name = value, ...];' at its end.");
-        }
-
-        for (int j = 0; j < unit->memberCount; j++) {
-            Member *member = &unit->members[j];
-            if (member->isWrite) {
-                noxCheckWarn(vm, i, member->place, "A module cannot be changed (%s).", check->units[member->unit].name.chars);
-            } else if (lacksField(vm, member->unit, member)) {
-                noxCheckWarn(vm, i, member->place, "Module '%s' has no '%s'.", check->units[member->unit].name.chars, member->field.chars);
-            } else {
-                int min, max;
-                if (member->args >= 0 && memberArity(vm, member->unit, &member->field, &min, &max)) {
-                    reportArity(vm, i, member->place, member->field.chars, min, max, member->args);
-                }
-            }
-        }
-
-        // An import of the top level is a global variable, which any
-        // script may use: unused only if none does (a local one is told
-        // when its scope ends). `import m as _m;` is imported for what it
-        // does when it runs.
-        for (int j = 0; j < unit->importCount; j++) {
-            int slot = unit->imports[j].global;
-            const char *name = slot >= 0 ? vm->globalInfo[slot].name->chars : "_";
-            if (name[0] != '_' && !globalUsed(check, slot)) {
-                noxCheckWarn(vm, i, unit->imports[j].place, "'%s' is never used.", name);
-            }
-        }
-
-        for (int j = 0; j < unit->globalCount; j++) {
-            int slot = unit->globals[j].slot;
-            if (IS_UNDEFINED(vm->globalValues.values[slot]) && vm->globalInfo[slot].declared < check->firstCompilation) {
-                noxCheckWarn(vm, i, unit->globals[j].place, "Undefined variable '%s'.", vm->globalInfo[slot].name->chars);
-            }
-        }
-    }
-
-    reportClasses(vm);
-    reportCalls(vm);
-    reportArrows(vm);
-    findCircles(vm, 0);
-}
-
 static void freeCheck(VM *vm, Check *check) {
-    for (int i = 0; i < check->unitCount; i++) {
-        Unit *unit = &check->units[i];
-        freeName(vm, &unit->name);
-        for (int j = 0; j < unit->exportCount; j++) {
-            freeName(vm, &unit->exports[j].name);
-            if (unit->exports[j].named) {
-                freeName(vm, &unit->exports[j].value);
-            }
-        }
-        for (int j = 0; j < unit->memberCount; j++) {
-            freeName(vm, &unit->members[j].field);
-        }
-        FREE_ARRAY(vm, Export, unit->exports, unit->exportCapacity);
-        FREE_ARRAY(vm, Member, unit->members, unit->memberCapacity);
-        FREE_ARRAY(vm, GlobalUse, unit->globals, unit->globalCapacity);
-        FREE_ARRAY(vm, Import, unit->imports, unit->importCapacity);
+    for (int i = 0; i < check->units.count; i++) {
+        Unit *unit = &check->units.values[i];
+        FREE_LIST(vm, Export, unit->exports);
+        FREE_LIST(vm, Member, unit->members);
+        FREE_LIST(vm, GlobalUse, unit->globals);
+        FREE_LIST(vm, Import, unit->imports);
     }
-    FREE_ARRAY(vm, Unit, check->units, check->unitCapacity);
-    freeClasses(vm, check);
-    freeCalls(vm, check);
-    for (int i = 0; i < check->arrowCount; i++) {
-        freeName(vm, &check->arrows[i].name);
+    for (int i = 0; i < check->classes.count; i++) {
+        FREE_LIST(vm, ClassMember, check->classes.values[i].members);
+        FREE_LIST(vm, SelfUse, check->classes.values[i].uses);
     }
-    FREE_ARRAY(vm, ArrowCall, check->arrows, check->arrowCapacity);
-    FREE_ARRAY(vm, int, check->globalImports, check->globalImportCount);
-    FREE_ARRAY(vm, NameUse, check->names, check->nameCapacity);
-    FREE_ARRAY(vm, GlobalDeclaration, check->globalDeclarations, check->globalDeclarationCount);
-}
-
-/* Names */
-
-static NameUse *addName(VM *vm, NameKind kind, CheckPlace place) {
-    Check *check = vm->check;
-    ROOM_FOR_ONE(vm, NameUse, check->names, check->nameCount, check->nameCapacity);
-    NameUse *use = &check->names[check->nameCount++];
-    use->kind = kind;
-    use->unit = check->current;
-    use->place = place;
-    use->declared = place;
-    use->target = -1;
-    use->module = -1;
-    use->fixed = false;
-    use->alone = false;
-    use->scopeEnd = -1;
-    return use;
-}
-
-// Whether a name is to be told: someone asked, and it has its text.
-static bool wantsName(VM *vm, CheckPlace place) {
-    return vm->check->nameFn != NULL && place.offset >= 0 && place.length > 0;
-}
-
-int noxCheckName(VM *vm, CheckPlace place, CheckPlace declared) {
-    if (!wantsName(vm, place) || declared.offset < 0) {
-        return -1;
-    }
-    addName(vm, NAME_LOCAL, place)->declared = declared;
-    return vm->check->nameCount - 1;
-}
-
-void noxCheckScopeEnd(VM *vm, int name, int offset) {
-    if (name >= 0 && name < vm->check->nameCount) {
-        vm->check->names[name].scopeEnd = offset;
-    }
-}
-
-void noxCheckGlobalDeclared(VM *vm, int slot, CheckPlace place) {
-    Check *check = vm->check;
-    if (!wantsName(vm, place)) {
-        return;
-    }
-    if (slot >= check->globalDeclarationCount) {
-        int count = slot + 1 > check->globalDeclarationCount * 2 ? slot + 1 : check->globalDeclarationCount * 2;
-        check->globalDeclarations =
-            GROW_ARRAY(vm, GlobalDeclaration, check->globalDeclarations, check->globalDeclarationCount, count);
-        for (int i = check->globalDeclarationCount; i < count; i++) {
-            check->globalDeclarations[i].unit = -1;
-        }
-        check->globalDeclarationCount = count;
-    }
-    check->globalDeclarations[slot].unit = check->current;
-    check->globalDeclarations[slot].place = place;
-    noxCheckName(vm, place, place);
-}
-
-void noxCheckGlobalName(VM *vm, int slot, CheckPlace place) {
-    if (wantsName(vm, place)) {
-        addName(vm, NAME_GLOBAL, place)->target = slot;
-    }
-}
-
-// The name at [place], which was told last, or nearly: it is what was just
-// compiled. NULL if it is not to be told.
-static NameUse *justTold(VM *vm, CheckPlace place) {
-    Check *check = vm->check;
-    for (int i = check->nameCount - 1; i >= 0 && wantsName(vm, place); i--) {
-        NameUse *use = &check->names[i];
-        if (use->unit == check->current && use->place.offset == place.offset) {
-            return use;
-        }
-    }
-    return NULL;
-}
-
-void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed) {
-    NameUse *use = justTold(vm, place);
-    if (use != NULL) {
-        use->module = unit;
-        use->fixed = fixed;
-    }
-}
-
-void noxCheckAlone(VM *vm, CheckPlace place) {
-    NameUse *use = justTold(vm, place);
-    if (use != NULL) {
-        use->alone = true;
-    }
-}
-
-void noxCheckModuleName(VM *vm, CheckPlace place, int unit) {
-    if (wantsName(vm, place)) {
-        addName(vm, NAME_MODULE, place)->target = unit;
-    }
-}
-
-static void setPlace(NoxName *name, Unit *unit, CheckPlace place) {
-    name->declChunk = unit->name.chars;
-    name->declOffset = place.offset;
-    name->declLength = place.length;
-}
-
-// A name with no declaration, no module: as one starts.
-static NoxName plainName(NoxNameKind kind) {
-    NoxName name;
-    memset(&name, 0, sizeof(name));
-    name.kind = kind;
-    name.declOffset = -1;
-    name.scopeEnd = -1;
-    return name;
-}
-
-static void tellName(VM *vm, NoxName *name, Unit *unit, CheckPlace place) {
-    Check *check = vm->check;
-    name->chunk = unit->name.chars;
-    name->line = place.line;
-    name->offset = place.offset;
-    name->length = place.length;
-    check->nameFn(vm, name, check->nameData);
-}
-
-// Tells the observer every name (see noxCheck).
-static void tellNames(VM *vm) {
-    Check *check = vm->check;
-    for (int i = 0; i < check->nameCount; i++) {
-        NameUse *use = &check->names[i];
-        NoxName name = plainName(use->kind == NAME_MODULE ? NOX_NAME_MODULE : NOX_NAME_VARIABLE);
-        name.fixed = use->fixed;
-        name.alone = use->alone;
-        name.scopeEnd = use->scopeEnd;
-        if (use->module >= 0) {
-            name.module = check->units[use->module].name.chars;
-        }
-        if (use->kind == NAME_LOCAL) {
-            setPlace(&name, &check->units[use->unit], use->declared);
-        } else if (use->kind == NAME_GLOBAL && use->target < check->globalDeclarationCount &&
-                   check->globalDeclarations[use->target].unit >= 0) {
-            GlobalDeclaration *declaration = &check->globalDeclarations[use->target];
-            setPlace(&name, &check->units[declaration->unit], declaration->place);
-        } else if (use->kind == NAME_MODULE) {
-            name.module = check->units[use->target].name.chars;
-        }
-        tellName(vm, &name, &check->units[use->unit], use->place);
-    }
-
-    // `shapes.area`: the key of the map the module returns.
-    for (int i = 0; i < check->unitCount; i++) {
-        Unit *unit = &check->units[i];
-        for (int j = 0; j < unit->memberCount; j++) {
-            Member *member = &unit->members[j];
-            if (member->place.offset < 0) {
-                continue;
-            }
-            Unit *module = &check->units[member->unit];
-            Export *key = module->state == UNIT_COMPILED ? findExport(module, &member->field) : NULL;
-            NoxName name = plainName(NOX_NAME_FIELD);
-            name.module = module->name.chars;
-            if (key != NULL) {
-                setPlace(&name, module, key->place);
-            }
-            tellName(vm, &name, unit, member->place);
-        }
-        // A key stands for itself.
-        for (int j = 0; j < unit->exportCount && unit->state == UNIT_COMPILED; j++) {
-            NoxName name = plainName(NOX_NAME_FIELD);
-            name.module = unit->name.chars;
-            name.alone = unit->exports[j].alone;
-            setPlace(&name, unit, unit->exports[j].place);
-            tellName(vm, &name, unit, unit->exports[j].place);
-        }
-    }
+    FREE_LIST(vm, Unit, check->units);
+    FREE_LIST(vm, ClassInfo, check->classes);
+    FREE_LIST(vm, Callable, check->functions);
+    FREE_LIST(vm, Call, check->calls);
+    FREE_LIST(vm, Arrow, check->arrows);
+    FREE_LIST(vm, NameUse, check->names);
+    FREE_ARRAY(vm, GlobalFacts, check->globals, check->globalCount);
+    FREE(vm, Check, check);
 }
 
 bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, void *nameData) {
@@ -1309,26 +1017,28 @@ bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, vo
         // As noxLoad does: without the reserve the compiler gives up at once.
         vm->memoryFailed = !noxAcquireReserve(vm);
     }
+    if (vm->checkNames == NULL) {
+        vm->checkNames = noxNewMap(vm);
+    }
 
     Check *check = ALLOCATE(vm, Check);
     memset(check, 0, sizeof(Check));
-    check->firstCompilation = vm->compilations + 1;
     check->nameFn = nameFn;
     check->nameData = nameData;
     vm->check = check;
 
-    addUnit(vm, name, (int)strlen(name), UNIT_WAITING);
+    addUnit(vm, name, (int)strlen(name));
     compileUnit(vm, 0, source);
 
     // Compiling a module may add the modules it imports to the end.
-    for (int i = 1; i < check->unitCount; i++) {
-        if (check->units[i].state != UNIT_WAITING) {
+    for (int i = 1; i < check->units.count; i++) {
+        Unit *unit = &check->units.values[i];
+        if (unit->state != UNIT_WAITING) {
             continue;
         }
-
-        if (!pushSource(vm, check->units[i].name.chars)) {
-            check->units[i].state = UNIT_FAILED;
-            noxCheckWarn(vm, check->units[i].importer, check->units[i].imported, "Cannot find module '%s'.", check->units[i].name.chars);
+        if (!pushSource(vm, unit->name->chars)) {
+            unit->state = UNIT_FAILED;
+            warn(vm, unit->imported, "Cannot find module '%s'.", unit->name->chars);
             continue;
         }
         // The source stays on the stack while it is compiled.
@@ -1343,7 +1053,6 @@ bool noxCheck(VM *vm, const char *name, const char *source, NoxNameFn nameFn, vo
 
     bool clean = check->findings == 0;
     freeCheck(vm, check);
-    FREE(vm, Check, check);
     vm->check = NULL;
     if (vm->nativeDepth == 0 && vm->memoryFailed) {
         vm->memoryFailed = false;

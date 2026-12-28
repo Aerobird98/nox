@@ -8,8 +8,6 @@
 #include "vm.h"
 #include "object.h"
 
-#define MAP_MAX_LOAD 0.75
-
 // Maps of up to this many entries have no index: a linear search of a few
 // entries beats hashing, and small maps (records, options) are common.
 #define MAP_SMALL 8
@@ -85,14 +83,6 @@ static uint32_t hashValue(Value key) {
     }
     return 0;
 }
-
-// The same value, bit for bit: enough for everything but numbers (-0 and 0)
-// and strings that are not interned.
-#if NOX_NAN_BOXING
-    #define SAME_VALUE(a, b) ((a) == (b))
-#else
-    #define SAME_VALUE(a, b) noxValuesEqual(a, b)
-#endif
 
 // Whether [key] can equal a key with other bits: a number (-0 and 0), a
 // string that is not interned or a range. (The short strings among a map's keys all
@@ -191,38 +181,7 @@ bool noxMapGet(ObjMap *map, Value key, Value *value) {
 }
 
 bool noxMapLookup(ObjMap *map, Value key, Value *value) {
-    do {
-        if (noxMapGet(map, key, value)) {
-            return true;
-        }
-        map = map->parent;
-    } while (map != NULL);
-    return false;
-}
-
-bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent) {
-    // The chain through [map] would be what is above it and what is below.
-    int length = map->height;
-    for (ObjMap *ancestor = parent; ancestor != NULL; ancestor = ancestor->parent) {
-        if (ancestor == map || ++length > NOX_MAX_PARENTS) {
-            return false;
-        }
-    }
-
-    map->parent = parent;
-    if (parent != NULL) {
-        noxBarrierObject(vm, parent);
-    }
-    // The maps above now have that much below them.
-    int height = map->height;
-    for (ObjMap *ancestor = parent; ancestor != NULL; ancestor = ancestor->parent) {
-        height++;
-        if (ancestor->height >= height) {
-            break;  // And so do the ones above it already.
-        }
-        ancestor->height = height;
-    }
-    return true;
+    return noxMapGet(map, key, value) || (map->kind == MAP_OBJECT && noxMapGet(map->parent, key, value));
 }
 
 bool noxMapRoom(VM *vm, ObjMap *map) {
@@ -273,10 +232,10 @@ void noxMapSet(VM *vm, ObjMap *map, Value key, Value value) {
     }
 
     // Every used entry, deleted or not, holds an index slot until a rebuild.
-    if (map->index != NULL && map->entryCount + 1 > map->indexCapacity * MAP_MAX_LOAD) {
+    if (map->index != NULL && map->entryCount + 1 > map->indexCapacity * HASH_MAX_LOAD) {
         // Grow only when live entries need the room; otherwise rebuilding at
         // the same size just drops the deleted entries.
-        int capacity = map->live + 1 > map->indexCapacity * MAP_MAX_LOAD / 2 ? GROW_CAPACITY(map->indexCapacity) : map->indexCapacity;
+        int capacity = map->live + 1 > map->indexCapacity * HASH_MAX_LOAD / 2 ? GROW_CAPACITY(map->indexCapacity) : map->indexCapacity;
         rebuild(vm, map, capacity);
     }
 
@@ -389,8 +348,8 @@ bool noxMapReplace(VM *vm, ObjMap *map, Value key, Value value) {
     return true;
 }
 
-void noxMapAdd(VM *vm, ObjMap *map, Value key, Value value) {
-    // noxMapSet takes nil for "remove": add something, then make it nil.
+void noxMapPut(VM *vm, ObjMap *map, Value key, Value value) {
+    // noxMapSet takes nil for "remove": store something, then make it nil.
     noxMapSet(vm, map, key, IS_NIL(value) ? BOOL_VAL(true) : value);
     if (IS_NIL(value)) {
         map->entries[noxMapFindPosition(map, key)].value = NIL_VAL;

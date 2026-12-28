@@ -5,6 +5,44 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.117.0 (2026-12-28)
+
+- After each key the language server needs a tenth of the time in a large program, since it looks into names only when the editor asks.
+- A file in a folder of a program is checked with the `main.nox` above it, so its imports are found however it was opened.
+- A call of what an application's module gives is no longer told as unknown when the editor knows that module by its name only.
+- The editor colors a function in a variable and a class of another module as what they are.
+- `n`, `s`, `o` and `c` typed in an editor's console move the script for the editor too; before, it went on showing the line that was left.
+- In the debugger `print name` shows the whole value and a logpoint its whole line; a value beside others is cut at a whole character.
+- `nox_debug_show` gives a value in string form as a debugger shows it, 200 bytes at most.
+- Nothing joins the name of a type after `is`: `x is "list" .. "s"` is an error.
+- A class that inherits from what is not there is told as one mistake.
+
+## 0.116.1 (2026-12-28)
+
+- Two nested block comments right after each other are read; before, the second was an error.
+- `nox -c` checks a large program with a seventh less work.
+
+## 0.116.0 (2026-12-28)
+
+- A name after a dot or an arrow is looked for first where it was the last time, so the scripts of a large game take 7% less time.
+- A class holds the functions it inherits.
+- A name in quotes after `is` is the name of a type and is checked before the program runs; a name in a variable is compared, `type(x) == name`.
+- `nox_set_parent` and `nox_get_parent` are gone, since classes do what the parents of maps were for, and `nox_get_class` gives the class of an object.
+
+## 0.115.0 (2026-12-28)
+
+- `io.write` and `io.append` leave a file alone when what they are to write is not a string; before, `io.write(path, 5)` emptied it.
+- `print`, `str` and `json.encode` stop when a text is too long, where lists held in many places could keep them going for ever.
+- `read` gives a line whole, however long; before, it was cut after 1,023 bytes.
+- What a library function finds wrong with an argument names it, `Bad argument #1 to 'time.utc' (time out of range)`, and is of the kind `argument`; the kind `value` is gone.
+- C functions say the same with `nox_error_argument`, and `nox_check_string` gives `NULL` for what is not a string, as its documentation says.
+- `string.find`, `replace` and `in` search a long string about 8 times as fast.
+
+## 0.114.2 (2026-12-28)
+
+- An error that gives the right form gives it at its end, `...; write 'same(a, b)'`, and only where no slip can have led to it.
+- What cannot be assigned to, a name declared again and a constant are told in the same words everywhere.
+
 ## 0.114.1 (2026-12-28)
 
 - One mistake in a script gives one message: what only follows from it, such as the brace of its block, is no longer told as a second.

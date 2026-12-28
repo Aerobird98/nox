@@ -36,7 +36,6 @@ Three rules hold everywhere:
 - [Functions written in C](#functions-written-in-c)
 - [Errors](#errors)
 - [Userdata](#userdata)
-- [Parents](#parents)
 - [Fibers](#fibers)
 - [Globals](#globals)
 - [Handles](#handles)
@@ -235,6 +234,7 @@ None of these raise errors: they return false, pushing nil where they would push
 | `bool nox_insert(NoxVM *vm, int index, int position)` | Pops a value into a list at a position. |
 | `bool nox_remove(NoxVM *vm, int index, int position)` | Takes an item out of a list and pushes it. |
 | `bool nox_next(NoxVM *vm, int index)` | Iterates: pops a key (nil to start) and pushes the next key and value; false at the end. |
+| `NoxType nox_get_class(NoxVM *vm, int index)` | Pushes the class of an object, nil for any other value. |
 
 ## Functions written in C
 
@@ -260,6 +260,7 @@ None of these raise errors: they return false, pushing nil where they would push
 | --- | --- |
 | `int nox_error(NoxVM *vm, const char *format, ...)` | Reports an error of kind `"error"`; returns 0, so `return nox_error(vm, ...);`. |
 | `int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...)` | The same with a kind of the host's own. |
+| `int nox_error_argument(NoxVM *vm, int arg, const char *format, ...)` | Reports an argument the function cannot use, as a failed `nox_check_*` does: `Bad argument #2 to 'map.pick' (...)`. |
 | `int nox_raise(NoxVM *vm)` | Raises the value on top: an error value as it is, anything else as the `value` of a new error. |
 | `int nox_raise_kind(NoxVM *vm, const char *kind)` | The same with a kind. |
 | `void nox_set_report(NoxVM *vm, bool on)` | With it on, every error no `try` catches is written down as JSON where it is raised; off frees the last one. |
@@ -271,13 +272,6 @@ None of these raise errors: they return false, pushing nil where they would push
 | --- | --- |
 | `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. |
 | `void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set)` | Functions called when a script reads a field the shared ones do not have, or assigns to one. |
-
-## Parents
-
-| Function | What it does |
-| --- | --- |
-| `bool nox_set_parent(NoxVM *vm, int index)` | Pops a map or nil and makes it the parent of a map: where reads of missing keys go on. |
-| `NoxType nox_get_parent(NoxVM *vm, int index)` | Pushes the parent of a map, or nil. |
 
 ## Fibers
 
@@ -318,6 +312,7 @@ Only scripts compiled in debug mode report events; the others run exactly as the
 | `bool nox_profile_start(NoxVM *vm)` | Turns debug mode on and measures where the time of the scripts loaded after it goes; false if it already runs. |
 | `bool nox_debug_attach(NoxVM *vm, const NoxDebugIO *io)` | Turns debug mode on and attaches the debugger, which talks through `io`; `NULL` detaches it. |
 | `bool nox_debug_watch(NoxVM *vm, int level, const char *expression)` | Pushes the value of a watch expression in function `level`; false, with the reason pushed, when it cannot be worked out. |
+| `const char *nox_debug_show(NoxVM *vm, int index, size_t *length)` | As `nox_stringify`, but of a long text only the first 200 bytes and `...`: a value shown in a line. |
 | `bool nox_profile_coverage(NoxVM *vm, NoxFileFn fileOf, void *data)` | Pushes the coverage of the profile so far in LCOV's tracefile format; false if none runs. |
 | `bool nox_profile_lines(NoxVM *vm, NoxFileFn fileOf, void *data)` | Pushes the time of every line of the profile so far as JSON, for an editor; false if none runs. |
 | `bool nox_profile_stop(NoxVM *vm, int rows)` | Ends the profile, puts debug mode back and pushes the report of the `rows` costliest functions and lines (20 for 0). |

@@ -7,6 +7,11 @@
    the values at fault. The operands are named where they came from: "local
    'x' is nil". */
 
+// The right form, the end of an error: "A new list equals no other; write
+// 'same(a, b)'". Only where no slip of the pen can have led to the error.
+#define NOX_FORM "; write '"
+#define NOX_WRITE(form) NOX_FORM form "'"
+
 // Raises an error of [kind] ("type", "index", ...; see docs/language.md).
 void noxRuntimeError(VM *vm, const char *kind, const char *message, ...);
 void noxMemoryError(VM *vm);
@@ -17,8 +22,6 @@ void noxStopScript(VM *vm, const char *kind, const char *message);
 // The field [name] of an error; nil for one it does not have.
 Value noxErrorField(VM *vm, ObjError *error, ObjString *name);
 
-// "nil", "a string", "a list".
-const char *noxDescribeType(Value value);
 // The operand [value], [depth] values below the top of the stack, has the
 // wrong type; [role] is what to call it when its origin is not known.
 void noxOperandError(VM *vm, const char *message, Value value, int depth, const char *role);
@@ -27,7 +30,6 @@ void noxOperandError(VM *vm, const char *message, Value value, int depth, const 
 void noxNumberOperandsError(VM *vm);
 void noxNumberConstError(VM *vm);
 void noxAddOperandsError(VM *vm);
-void noxAddConstError(VM *vm);
 void noxComparisonError(VM *vm);
 void noxComparisonConstError(VM *vm);
 void noxConcatError(VM *vm);

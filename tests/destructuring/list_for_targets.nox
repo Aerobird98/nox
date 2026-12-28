@@ -1,2 +1,2 @@
 var a, b = 0, 0;
-a, b = [1, 2];  // Expect syntax error: Expect 2 values but got 1 ('[a, b] = list' takes a list apart) near ']'.
+a, b = [1, 2];  // Expect syntax error: Expect 2 values but got 1 near ']'.

@@ -12,68 +12,22 @@ const OpInfo noxOpInfo[OP_COUNT] = {
 #undef X
 };
 
-void noxInitByteArray(ByteArray *array) {
-    array->values = NULL;
-    array->capacity = 0;
-    array->count = 0;
-}
-
-void noxWriteByteArray(VM *vm, ByteArray *array, uint8_t value) {
-    ROOM_FOR_ONE(vm, uint8_t, array->values, array->count, array->capacity);
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-void noxFreeByteArray(VM *vm, ByteArray *array) {
-    FREE_ARRAY(vm, uint8_t, array->values, array->capacity);
-    noxInitByteArray(array);
-}
-
-void noxInitIntArray(IntArray *array) {
-    array->values = NULL;
-    array->capacity = 0;
-    array->count = 0;
-}
-
-void noxWriteIntArray(VM *vm, IntArray *array, int value) {
-    ROOM_FOR_ONE(vm, int, array->values, array->count, array->capacity);
-
-    array->values[array->count] = value;
-    array->count++;
-}
-
-void noxFreeIntArray(VM *vm, IntArray *array) {
-    FREE_ARRAY(vm, int, array->values, array->capacity);
-    noxInitIntArray(array);
-}
-
-/* Data Structures -> Bytecode Chunk */
-
 void noxInitChunk(Chunk *chunk) {
-    noxInitByteArray(&chunk->code);
-    noxInitIntArray(&chunk->lines);
-    noxInitValueArray(&chunk->constants);
-    chunk->locals = NULL;
-    chunk->localCount = 0;
-    chunk->localCapacity = 0;
-    noxInitValueArray(&chunk->upvalueNames);
+    memset(chunk, 0, sizeof(Chunk));
 }
 
 // Notes that the code from [offset] on, the end of the chunk, is on [line].
 static void startLine(VM *vm, Chunk *chunk, int offset, int line) {
-    IntArray *lines = &chunk->lines;
-    if (lines->count > 0 && lines->values[lines->count - 1] == line) {
+    if (chunk->lines.count > 0 && chunk->lines.values[chunk->lines.count - 1] == line) {
         return;
     }
-    noxWriteIntArray(vm, lines, offset);
-    noxWriteIntArray(vm, lines, line);
+    *ADD(vm, int, chunk->lines) = offset;
+    *ADD(vm, int, chunk->lines) = line;
 }
 
 void noxWriteChunk(VM *vm, Chunk *chunk, uint8_t byte, int line) {
-    int offset = chunk->code.count;
-    noxWriteByteArray(vm, &chunk->code, byte);
-    startLine(vm, chunk, offset, line);
+    *ADD(vm, uint8_t, chunk->code) = byte;
+    startLine(vm, chunk, chunk->code.count - 1, line);
 }
 
 int noxChunkLine(const Chunk *chunk, int offset) {
@@ -113,32 +67,28 @@ int noxAddConstant(VM *vm, Chunk *chunk, Value value) {
 }
 
 void noxFreeChunk(VM *vm, Chunk *chunk) {
-    noxFreeByteArray(vm, &chunk->code);
-    noxFreeIntArray(vm, &chunk->lines);
-    noxFreeValueArray(vm, &chunk->constants);
-    FREE_ARRAY(vm, LocalInfo, chunk->locals, chunk->localCapacity);
-    chunk->locals = NULL;
-    chunk->localCount = 0;
-    chunk->localCapacity = 0;
-    noxFreeValueArray(vm, &chunk->upvalueNames);
+    FREE_LIST(vm, uint8_t, chunk->code);
+    FREE_LIST(vm, int, chunk->lines);
+    FREE_LIST(vm, Value, chunk->constants);
+    FREE_LIST(vm, LocalInfo, chunk->locals);
+    FREE_LIST(vm, Value, chunk->upvalueNames);
+    noxInitChunk(chunk);
 }
 
 int noxAddLocalInfo(VM *vm, Chunk *chunk, ObjString *name, int slot, int start) {
-    ROOM_FOR_ONE(vm, LocalInfo, chunk->locals, chunk->localCount, chunk->localCapacity);
-
-    LocalInfo *info = &chunk->locals[chunk->localCount];
+    LocalInfo *info = ADD(vm, LocalInfo, chunk->locals);
     noxBarrierObject(vm, name);
     info->name = name;
     info->slot = slot;
     info->start = start;
     info->end = INT_MAX;  // Until its scope closes.
-    return chunk->localCount++;
+    return chunk->locals.count - 1;
 }
 
 ObjString *noxLocalName(Chunk *chunk, int slot, int offset) {
     // The innermost of the variables that ever used the slot was added last.
-    for (int i = chunk->localCount - 1; i >= 0; i--) {
-        LocalInfo *info = &chunk->locals[i];
+    for (int i = chunk->locals.count - 1; i >= 0; i--) {
+        LocalInfo *info = &chunk->locals.values[i];
         if (info->slot == slot && info->start <= offset && offset < info->end) {
             return info->name;
         }

@@ -378,68 +378,12 @@ void *nox_new_userdata(NoxVM *vm, size_t size, const char *tag, NoxFinalizer fin
 
 NoxType nox_type(NoxVM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
-    if (slot == NULL) {
-        return NOX_TYPE_NONE;
-    }
-
-    Value value = *slot;
-    if (IS_NUMBER(value)) {
-        return NOX_TYPE_NUMBER;
-    }
-    if (IS_BOOL(value)) {
-        return NOX_TYPE_BOOL;
-    }
-    if (!IS_OBJ(value)) {
-        return NOX_TYPE_NIL;  // nil (or an undefined global's slot).
-    }
-
-    switch (OBJ_TYPE(value)) {
-        case OBJ_STRING:
-            return NOX_TYPE_STRING;
-        case OBJ_USERDATA:
-            return NOX_TYPE_USERDATA;
-        case OBJ_LIST:
-            return NOX_TYPE_LIST;
-        case OBJ_MAP:
-            return NOX_TYPE_MAP;
-        case OBJ_FIBER:
-            return NOX_TYPE_FIBER;
-        case OBJ_RANGE:
-            return NOX_TYPE_RANGE;
-        case OBJ_ERROR:
-            return NOX_TYPE_ERROR;
-        default:
-            return NOX_TYPE_FUNCTION;
-    }
+    int kind = slot == NULL ? NOX_TYPE_NONE : noxKindOf(*slot);
+    return kind > NOX_TYPE_ERROR ? NOX_TYPE_MAP : (NoxType)kind;
 }
 
 const char *nox_type_name(NoxType type) {
-    switch (type) {
-        case NOX_TYPE_NIL:
-            return "nil";
-        case NOX_TYPE_BOOL:
-            return "bool";
-        case NOX_TYPE_NUMBER:
-            return "number";
-        case NOX_TYPE_STRING:
-            return "string";
-        case NOX_TYPE_FUNCTION:
-            return "function";
-        case NOX_TYPE_USERDATA:
-            return "userdata";
-        case NOX_TYPE_LIST:
-            return "list";
-        case NOX_TYPE_MAP:
-            return "map";
-        case NOX_TYPE_FIBER:
-            return "fiber";
-        case NOX_TYPE_RANGE:
-            return "range";
-        case NOX_TYPE_ERROR:
-            return "error";
-        default:
-            return "no value";
-    }
+    return type < NOX_TYPE_NIL || type > NOX_TYPE_ERROR ? "no value" : noxNameOfKind(type);
 }
 
 bool nox_is_nil(NoxVM *vm, int index) {
@@ -622,22 +566,9 @@ NoxType nox_get_field(NoxVM *vm, int index, const char *name) {
     return nox_type(vm, -1);
 }
 
-bool nox_set_parent(NoxVM *vm, int index) {
+NoxType nox_get_class(NoxVM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
-    if (nox_get_top(vm) < 1) {
-        return false;
-    }
-    Value parent = vm->exec.stackTop[-1];
-    bool ok = slot != NULL && IS_MAP(*slot) && AS_MAP(*slot)->kind == MAP_PLAIN && (IS_NIL(parent) || IS_MAP(parent)) &&
-              noxMapSetParent(vm, AS_MAP(*slot), IS_NIL(parent) ? NULL : AS_MAP(parent));
-    vm->exec.stackTop--;
-    return ok;
-}
-
-NoxType nox_get_parent(NoxVM *vm, int index) {
-    Value *slot = noxApiSlot(vm, index);
-    ObjMap *parent = slot != NULL && IS_MAP(*slot) ? AS_MAP(*slot)->parent : NULL;
-    noxPush(vm, parent != NULL ? OBJ_VAL(parent) : NIL_VAL);
+    noxPush(vm, slot != NULL && IS_OBJECT(*slot) ? OBJ_VAL(AS_MAP(*slot)->parent) : NIL_VAL);
     return nox_type(vm, -1);
 }
 
@@ -799,6 +730,16 @@ int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...) {
     return 0;
 }
 
+int nox_error_argument(NoxVM *vm, int arg, const char *format, ...) {
+    char why[sizeof(vm->errorMessage)];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(why, sizeof(why), format, args);
+    va_end(args);
+    const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
+    return nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s)", arg, name, why);
+}
+
 int nox_raise_kind(NoxVM *vm, const char *kind) {
     Value value = nox_get_top(vm) > 0 ? vm->exec.stackTop[-1] : NIL_VAL;
     if (vm->errorState == ERROR_NONE) {
@@ -824,22 +765,17 @@ int nox_yield(NoxVM *vm) {
 
 const char *noxKindName(VM *vm, int index) {
     Value *slot = noxApiSlot(vm, index);
-    if (slot != NULL && IS_MAP(*slot) && AS_MAP(*slot)->kind != MAP_PLAIN) {
-        int kind = AS_MAP(*slot)->kind;
-        return kind == MAP_CLASS ? "class" : kind == MAP_OBJECT ? "object" : "module";
-    }
-    return nox_type_name(nox_type(vm, index));
+    return slot == NULL ? "no value" : noxNameOfKind(noxKindOf(*slot));
 }
 
-static void argumentError(VM *vm, int arg, const char *expected) {
-    const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
-    nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, noxKindName(vm, arg));
+int noxExpected(VM *vm, int arg, const char *expected) {
+    return nox_error_argument(vm, arg, "%s expected, got %s", expected, noxKindName(vm, arg));
 }
 
 double nox_check_number(NoxVM *vm, int arg) {
     Value *slot = noxApiSlot(vm, arg);
     if (slot == NULL || !IS_NUMBER(*slot)) {
-        argumentError(vm, arg, "number");
+        noxExpected(vm, arg, "number");
         return 0;
     }
 
@@ -849,13 +785,12 @@ double nox_check_number(NoxVM *vm, int arg) {
 int nox_check_integer(NoxVM *vm, int arg) {
     Value *slot = noxApiSlot(vm, arg);
     if (slot == NULL || !IS_NUMBER(*slot)) {
-        argumentError(vm, arg, "integer");
+        noxExpected(vm, arg, "integer");
         return 0;
     }
     double number = AS_NUMBER(*slot);
     if (number != floor(number) || number < -2147483647.0 || number > 2147483647.0) {
-        const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (integer expected)", arg, name);
+        nox_error_argument(vm, arg, "integer expected");
         return 0;
     }
     return (int)number;
@@ -874,25 +809,19 @@ bool nox_has_error(NoxVM *vm) {
 }
 
 const char *nox_check_string(NoxVM *vm, int arg, size_t *length) {
-    if (!nox_is_string(vm, arg)) {
-        argumentError(vm, arg, "string");
-        if (length != NULL) {
-            *length = 0;
-        }
-        return "";
+    const char *chars = nox_to_string(vm, arg, length);
+    if (chars == NULL) {
+        noxExpected(vm, arg, "string");
     }
-
-    return nox_to_string(vm, arg, length);
+    return chars;
 }
 
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
-    Value *slot = noxApiSlot(vm, arg);
-    if (slot == NULL || !IS_USERDATA(*slot) || AS_USERDATA(*slot)->tag == NULL || strcmp(AS_USERDATA(*slot)->tag, tag) != 0) {
-        argumentError(vm, arg, tag);
-        return NULL;
+    void *data = nox_test_userdata(vm, arg, tag);
+    if (data == NULL) {
+        noxExpected(vm, arg, tag);
     }
-
-    return AS_USERDATA(*slot)->data;
+    return data;
 }
 
 void *nox_test_userdata(NoxVM *vm, int index, const char *tag) {
@@ -909,16 +838,14 @@ void *nox_test_userdata(NoxVM *vm, int index, const char *tag) {
 NoxType nox_get_module(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     Value value = NIL_VAL;
-    if (!noxTableGet(&vm->modules, identifier, &value)) {
-        value = NIL_VAL;
-    }
+    noxMapGet(vm->modules, OBJ_VAL(identifier), &value);
     noxPush(vm, value);
     return nox_type(vm, -1);
 }
 
 bool nox_forget_module(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
-    return noxTableDel(&vm->modules, identifier);
+    return noxMapDelete(vm->modules, OBJ_VAL(identifier));
 }
 
 NoxType nox_get_global(NoxVM *vm, const char *name) {
@@ -926,7 +853,7 @@ NoxType nox_get_global(NoxVM *vm, const char *name) {
 
     Value value = NIL_VAL;
     Value slot;
-    if (noxTableGet(&vm->globals, identifier, &slot)) {
+    if (noxMapGet(vm->globals, OBJ_VAL(identifier), &slot)) {
         value = vm->globalValues.values[(int)AS_NUMBER(slot)];
         if (IS_UNDEFINED(value)) {
             value = NIL_VAL;
@@ -952,7 +879,7 @@ void nox_set_constant(NoxVM *vm, const char *name) {
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
     int slot = noxGlobalSlot(vm, identifier);
     // No compilation has this number, so no script counts as its owner.
-    vm->globalInfo[slot].constant = -1;
+    vm->globalInfo.values[slot].constant = -1;
 }
 
 void nox_register(NoxVM *vm, const char *name, NoxCFunction function) {
@@ -968,8 +895,8 @@ void nox_register_module(NoxVM *vm, const char *name) {
     }
 
     ObjString *identifier = noxCopyString(vm, name, (int)strlen(name));
-    noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the table grows.
-    noxTableSet(vm, &vm->modules, identifier, vm->exec.stackTop[-2]);
+    noxPush(vm, OBJ_VAL(identifier));  // Keep the name alive while the map grows.
+    noxMapPut(vm, vm->modules, OBJ_VAL(identifier), vm->exec.stackTop[-2]);
     // What every script shares, no script may change: from here on the
     // map is closed, to scripts and to the host alike.
     if (IS_MAP(vm->exec.stackTop[-2]) && AS_MAP(vm->exec.stackTop[-2])->kind == MAP_PLAIN) {
