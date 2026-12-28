@@ -437,6 +437,18 @@ static int freshNames = 0;
 static size_t literalStart = 0;
 static size_t literalEnd = 0;
 
+// Takes back all but the first [length] bytes, which had [before] of [extra],
+// and forgets a list or map that was there: what is made in its place may
+// happen to be as long.
+static void takeBack(size_t length, size_t before) {
+    out.length = length;
+    out.text[length] = '\0';
+    extra = before;
+    if (literalEnd > length) {
+        literalStart = literalEnd = 0;
+    }
+}
+
 // Whether [node], an alternative of a choice, may be taken here.
 static bool allowed(Node *node) {
     if (node->kind == NODE_SEQUENCE && node->childCount == 1) node = node->children[0];
@@ -526,9 +538,7 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         size_t start = out.length;
         size_t startExtra = extra;
         for (int tries = 0; tries < 8; tries++) {
-            out.length = start;
-            out.text[start] = '\0';
-            extra = startExtra;
+            takeBack(start, startExtra);
             if (transforming) appendExtra("{");
             leftSide = 0;
             size_t made = out.length;
@@ -540,9 +550,7 @@ static void deriveRule(Node *node, int depth, bool lexical) {
                 return;
             }
         }
-        out.length = start;
-        out.text[start] = '\0';
-        extra = startExtra;
+        takeBack(start, startExtra);
         appendToken("nil");
         appendToken(";");
         return;
@@ -567,9 +575,7 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         size_t startExtra = extra;
         derive(parts->children[1], depth + 1, lexical);
         if (name[0] == 'e' && literalStart > operator && literalStart <= operator + 3 && literalEnd == out.length) {
-            out.length = operator;
-            out.text[operator] = '\0';
-            extra = startExtra;
+            takeBack(operator, startExtra);
         }
         return;
     }
@@ -868,6 +874,7 @@ static void makeScript(uint64_t state, Node *script, bool changed) {
     transforming = changed;
     extra = 0;
     out.length = 0;
+    literalStart = literalEnd = 0;
     if (metamorphic) appendText("import gc; ");
     appendText(prelude);
     loopDepth = 0;
