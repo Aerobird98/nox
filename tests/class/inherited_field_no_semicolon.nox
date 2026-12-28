@@ -1,0 +1,4 @@
+class Enemy { var hp; }
+class Boss is Enemy {
+  hp = 5
+}  // Expect syntax error: Expect semicolon ';' after field near '}'.

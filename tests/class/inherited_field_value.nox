@@ -1,0 +1,66 @@
+// `name = value;` in a class gives a field it inherits another initial value.
+// The call that makes an object does not ask for it then.
+class Creature {
+  var x, y, glyph;
+  var hp = 3;
+  var pack = [];
+  var place = [self.x, self.y];
+}
+class Rat is Creature {
+  glyph = "r";
+  hp = 5;
+}
+print(Rat(2, 3));               // Expect: Rat [x = 2, y = 3, glyph = "r", hp = 5, pack = [], place = [2, 3]]
+print(Creature(1, 2, "c").hp);  // Expect: 3
+
+// So does what inherits from it, and one may give it another again: a value
+// that has to be computed for one that has not, and the other way around.
+class King is Rat {
+  hp = 5 * 4;
+  pack = nil;
+  var court = [self.hp];
+}
+print(King(0, 0));  // Expect: King [x = 0, y = 0, glyph = "r", hp = 20, pack = nil, place = [0, 0], court = [20]]
+class Heir is King {
+  hp = 1;
+  pack = ["crown"];
+}
+print(Heir(0, 0));  // Expect: Heir [x = 0, y = 0, glyph = "r", hp = 1, pack = ["crown"], place = [0, 0], court = [1]]
+Heir(0, 0).pack->push("ring");
+print(Heir(0, 0).pack);  // Expect: ["crown"]
+
+// Initial values are computed in the order of the fields, whichever class
+// they are from: `place` finds the x that Mole gives.
+class Mole is Creature {
+  var deep = self.x;
+  x = 3 + 4;
+}
+print(Mole(1, "m"));  // Expect: Mole [x = 7, y = 1, glyph = "m", hp = 3, pack = [], place = [7, 1], deep = 7]
+
+// An init comes after them all, and what it assigns stays.
+class Door {
+  var open = false;
+  var width;
+  fun init(self, width) { self.width = width; }
+}
+class Gate is Door {
+  open = true;
+  width = 9;
+}
+print(Gate(4));  // Expect: Gate [open = true, width = 4]
+
+// A keyword may be the name of a field, here too, and so may what begins a
+// member; and a private one is inherited as any other.
+class Range {
+  var in = 1;
+  var fun = 2;
+  var _step = 1;
+  fun step(self) { self._step }
+}
+class Wide is Range {
+  in = 3;
+  fun = 4;
+  _step = 10;
+  fun twice(self) { self->step() * 2 }
+}
+print(Wide().in, Wide().fun, Wide()->twice());  // Expect: 3 4 20

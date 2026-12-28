@@ -968,8 +968,15 @@ static void addLocal(Compiler *compiler, Token identifier) {
     nameLocal(compiler, newLocal(compiler, -1), identifier);
 }
 
+// Whether a name is `_`, which stands for what is not wanted: it may be declared
+// as often as that comes up.
+static bool isBlank(const Token *identifier) { return identifier->length == 1 && identifier->chars[0] == '_'; }
+
 // A scope has one local of a name.
 static void refuseSecond(Compiler *compiler, Token *identifier) {
+    if (isBlank(identifier)) {
+        return;
+    }
     for (int i = compiler->localCount - 1; i >= 0; i--) {
         Local *local = &compiler->locals[i];
         if (local->depth != -1 && local->depth < compiler->scopeDepth) {
@@ -2988,7 +2995,7 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
             } else {
                 syntaxError(compiler->parser, "'%.*s' is a constant and cannot be declared again", identifier->length, identifier->chars);
             }
-        } else if (vm->globalInfo.values[slot].declared == vm->compilations) {
+        } else if (vm->globalInfo.values[slot].declared == vm->compilations && !isBlank(identifier)) {
             // Twice in one script is a mistake; a later script (or a line
             // typed into the REPL) may declare the name again.
             syntaxError(compiler->parser, "'%.*s' is already declared in this script", identifier->length, identifier->chars);
@@ -3583,6 +3590,35 @@ static NOX_NOINLINE void fieldInitializer(Compiler *compiler, Token *name) {
     emitOp(compiler, OP_CLASS_INITIALIZER);
 }
 
+// The initial value of the field [name], a new one (OP_CLASS_FIELD) or one that
+// is inherited (OP_CLASS_INHERITED).
+static void fieldValue(Compiler *compiler, Token *name, OpCode op) {
+    bool constant = isConstantField(compiler->parser);
+    if (constant) {
+        expression(compiler);
+    } else {
+        emitOp(compiler, OP_NIL);
+    }
+    emitOp(compiler, op);
+    emitShort(compiler, makeIdentifierConstant(compiler, name));
+    if (!constant) {
+        fieldInitializer(compiler, name);
+    }
+}
+
+// `name = value;` in a class: a field it inherits starts as something else.
+static void inheritedField(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    advance(parser);
+    Token name = parser->previous;
+    if (parser->checkClass >= 0) {
+        noxCheckClassMember(compiler->vm, parser->checkClass, &name, NOX_CHECK_INHERITED, 0);
+    }
+    advance(parser);  // The `=`.
+    fieldValue(compiler, &name, OP_CLASS_INHERITED);
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after field");
+}
+
 // `var name;`, `var a, b;` or `var name = value;` in a class.
 static void fieldDeclaration(Compiler *compiler) {
     Parser *parser = compiler->parser;
@@ -3610,17 +3646,7 @@ static void fieldDeclaration(Compiler *compiler) {
         if (count > 1) {
             syntaxError(parser, "A field with an initial value needs a 'var' of its own" NOX_WRITE("var a; var b = 1;"));
         }
-        bool constant = isConstantField(parser);
-        if (constant) {
-            expression(compiler);
-        } else {
-            emitOp(compiler, OP_NIL);
-        }
-        emitOp(compiler, OP_CLASS_FIELD);
-        emitShort(compiler, makeIdentifierConstant(compiler, &name));
-        if (!constant) {
-            fieldInitializer(compiler, &name);
-        }
+        fieldValue(compiler, &name, OP_CLASS_FIELD);
     }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after field");
 }
@@ -3675,7 +3701,7 @@ static void checkParent(Compiler *compiler, int id) {
     noxCheckParent(compiler->vm, id, &name, module, variable);
 }
 
-// class Name is Parent { var field = value; fun method(self) { } }
+// class Name is Parent { var field = value; inherited = value; fun method(self) { } }
 //
 // Makes a class and binds it to a variable, like `fun` does a function. The
 // class stays on top of the stack while its body adds to it.
@@ -3698,7 +3724,8 @@ static void classStmt(Compiler *compiler) {
 
     // What it inherits from cannot name the class (it is not there yet:
     // the slot of a local class holds it while it is made)...
-    if (match(parser, TOKEN_IS)) {
+    bool inherits = match(parser, TOKEN_IS);
+    if (inherits) {
         if (!namesParent(parser)) {
             syntaxErrorAtCurrent(parser, "Expect a class name or module.Name after 'is'");
         } else if (parser->checkClass >= 0) {
@@ -3714,7 +3741,10 @@ static void classStmt(Compiler *compiler) {
     parser->classDepth++;
     int braces = parser->braces;
     while (!parser->panic && !check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
-        if (match(parser, TOKEN_VAR)) {
+        // First, since a field may be called `var` or `fun`.
+        if (inherits && (check(parser, TOKEN_IDENTIFIER) || isKeyword(parser->current)) && peekToken(parser).type == TOKEN_EQUAL) {
+            inheritedField(compiler);
+        } else if (match(parser, TOKEN_VAR)) {
             fieldDeclaration(compiler);
         } else if (match(parser, TOKEN_FUN)) {
             bool isOperator = isClassOperator(parser->current.type);

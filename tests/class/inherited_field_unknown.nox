@@ -1,0 +1,14 @@
+class Enemy {
+  var hp = 10;
+  fun hit(self) {}
+}
+try {
+  class Ghost is Enemy { hit = 5; }
+} else error { print(error.kind, error.message); }  // Expect: name Ghost inherits no field 'hit'
+try {
+  class Slime is Enemy {
+    var speed = 1;
+    speed = 2;
+  }
+} else error { print(error.message); }  // Expect: Slime inherits no field 'speed'
+class Boss is Enemy { hpp = 100; }      // Expect runtime error: Boss inherits no field 'hpp'.

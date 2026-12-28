@@ -223,12 +223,14 @@ lamp->burn();
 print(lamp.oil, lamp.lit);
 
 class Lantern is Lamp {
+  oil = 10;
+
   fun burn(self) {
     if self.lit and self.oil > 0 { self.oil -= 0.5; }
   }
 }
 
-var lantern = Lantern(2)->light();
+var lantern = Lantern()->light();
 lantern->burn();
 print(lantern.oil);
 ```
@@ -238,11 +240,12 @@ It prints:
 ```
 Lamp [oil = 2, lit = true]
 0 false
-1.5
+9.5
 ```
 
 Reading or writing a field the class does not declare is an error.
 `is` makes a class that starts with everything another one has, and may replace some of it.
+Every lantern begins with its oil in, so the call does not ask for it.
 
 ## 7. Modules
 

@@ -388,9 +388,12 @@ def main():
                 "class Trap is Place { var harm; fun go(self, z) {} }\n"
                 "class Party { var names; fun init(self, names, size = 4) { self.names = names; } }\n"
                 "class Band is Party { var tune; }\n"
-                "print(Trap(1, 2, 3), Band(5, 6), Place(1, 2));\n"}})
+                "print(Trap(1, 2, 3), Band(5, 6), Place(1, 2));\n"
+                "class Pit is Trap { x = 0; var deep; }\n"
+                "print(Pit(1, 2, 3));\n"}})
     expect("a class shows what making an object takes", hints(classes_uri) == [
-        (4, 11, "x:"), (4, 14, "y:"), (4, 17, "harm:"), (4, 26, "names:"), (4, 29, "size:"), (4, 39, "x:"), (4, 42, "y:")])
+        (4, 11, "x:"), (4, 14, "y:"), (4, 17, "harm:"), (4, 26, "names:"), (4, 29, "size:"), (4, 39, "x:"), (4, 42, "y:"),
+        (6, 10, "y:"), (6, 13, "harm:"), (6, 16, "deep:")])
     help_shown = result("textDocument/signatureHelp", at(classes_uri, 4, 29))
     expect("and so does the help of a call", (help_shown["signatures"][0]["label"], help_shown["activeParameter"]) ==
            ("Band(names, size = 4)", 1))
