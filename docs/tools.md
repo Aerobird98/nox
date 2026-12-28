@@ -18,7 +18,7 @@ line 2 in 'main': Cannot find module 'shape'.
 line 1 in 'b': Cyclic import of module 'a'.
 line 5 in 'shapes': 'spare' is never used.
 line 7 in 'main': Unreachable code after 'return'.
-line 1 in 'main': This value is never used: without its ';' the function returns it.
+line 1 in 'main': This value is never used.
 ```
 
 - A name read from a module that does not have it.

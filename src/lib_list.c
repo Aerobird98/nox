@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "error.h"
 #include "lib.h"
 
 // push(list, value, ...): appends and returns the list.
@@ -179,7 +180,14 @@ static int lessThan(NoxVM *vm, Value a, Value b, bool hasComparator) {
 
     noxLibPushValue(vm, b);  // Merge sort asks whether the right one goes first.
     noxLibPushValue(vm, a);
-    nox_error_kind(vm, "type", "Cannot compare %s with %s (pass a comparison function to sort)", noxKindName(vm, -2), noxKindName(vm, -1));
+    const char *left = noxKindName(vm, -2);
+    const char *right = noxKindName(vm, -1);
+    if ((IS_LIST(a) && IS_LIST(b)) || (IS_MAP(a) && IS_MAP(b))) {
+        const char *of = IS_LIST(a) ? "[0]" : ".x";
+        nox_error_kind(vm, "type", "Cannot compare %s with %s" NOX_WRITE("list->sort(fun(a, b) { a%s < b%s })"), left, right, of, of);
+    } else {
+        nox_error_kind(vm, "type", "Cannot compare %s with %s", left, right);
+    }
     return -1;
 }
 

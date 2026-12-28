@@ -245,7 +245,7 @@ static void testOutputAndErrors(void) {
     CHECK(strcmp(output, "3\n") == 0);
 
     CHECK(nox_eval(vm, "script", "var;") == NOX_SYNTAX_ERROR);
-    CHECK(strstr(errors, "[syntax script:1] Expect identifier near ';'.") != NULL);
+    CHECK(strstr(errors, "[syntax script:1] Expect name near ';'.") != NULL);
 
     errors[0] = '\0';
     CHECK(nox_eval(vm, "script", "fun f() { return -nil; }\nf();") == NOX_RUNTIME_ERROR);
@@ -1578,7 +1578,7 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
     CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
-    CHECK(strstr(errors, "[warning main:14] This value is never used: without its ';' the function returns it.") != NULL);
+    CHECK(strstr(errors, "[warning main:14] This value is never used.") != NULL);
     CHECK(strstr(errors, "[warning main:15] This value is never used.") != NULL);
     CHECK(strstr(errors, "[warning main:16] This value is never used.") != NULL);
     CHECK(strstr(errors, "[warning main:17]") == NULL);  // A call has its reasons.
@@ -1780,7 +1780,7 @@ static void testCheck(void) {
     // A module gives out a map written out, so that its names are known.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main", "import loose;\nprint(loose.a);\n"));
-    CHECK(strstr(errors, "[warning loose:2] A module gives out what it has with one 'return [name = value, ...];' at its end.") != NULL);
+    CHECK(strstr(errors, "[warning loose:2] A module gives out what it has with one map at its end; write 'return [= a, b];'.") != NULL);
     nox_free(vm);
 
     // The globals a host defines, and a script's own, are known.

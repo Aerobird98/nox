@@ -2,6 +2,7 @@
 
 #include "ahead.h"
 #include "check.h"
+#include "error.h"
 #include "lexer.h"
 #include "memory.h"
 #include "number.h"
@@ -209,30 +210,23 @@ static void syntaxErrorAtV(Parser *parser, Token *token, const char *message, va
     parser->vm->errorOffset = inSource ? (int)(at - parser->source) : -1;
     parser->vm->errorLength = inSource ? length : 0;
 
-    char buffer[512];
-    length = vsnprintf(buffer, sizeof(buffer), message, args);
-    if (length < 0) {
-        length = 0;
-    } else if (length >= (int)sizeof(buffer)) {
-        length = (int)sizeof(buffer) - 1;
+    char text[512];
+    vsnprintf(text, sizeof(text), message, args);
+    char told[1024];
+    if (token->type == TOKEN_ERROR) {
+        // The lexer's message is complete.
+        snprintf(told, sizeof(told), "%s", text);
+    } else {
+        // The right form that a message may have stays its end.
+        const char *form = strstr(text, NOX_FORM);
+        int said = form != NULL ? (int)(form - text) : (int)strlen(text);
+        const char *quote = token->type == TOKEN_EOF ? "" : "'";
+        length = token->type == TOKEN_EOF ? 3 : token->length;
+        snprintf(told, sizeof(told), "%.*s near %s%.*s%s%s.", said, text, quote, length, token->type == TOKEN_EOF ? "end" : token->chars,
+                 quote, text + said);
     }
 
-    switch (token->type) {
-        case TOKEN_EOF: {
-            snprintf(buffer + length, sizeof(buffer) - length, " near end.");
-            break;
-        }
-        case TOKEN_ERROR: {
-            // The lexer's message is complete.
-            break;
-        }
-        default: {
-            snprintf(buffer + length, sizeof(buffer) - length, " near '%.*s'.", token->length, token->chars);
-            break;
-        }
-    }
-
-    parser->vm->config.error(parser->vm, NOX_ERROR_SYNTAX, parser->chunk, token->line, buffer);
+    parser->vm->config.error(parser->vm, NOX_ERROR_SYNTAX, parser->chunk, token->line, told);
     parser->vm->errorOffset = -1;
     parser->vm->errorLength = 0;
 
@@ -945,7 +939,7 @@ static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign
     }
 
     if (canAssign && !isStoreTarget(compiler) && noxAssigns(compiler->parser->current.type)) {
-        syntaxErrorAtCurrent(compiler->parser, "Cannot resolve assignment");
+        syntaxErrorAtCurrent(compiler->parser, "Invalid assignment target");
     }
 }
 
@@ -953,7 +947,7 @@ static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign
 static void expression(Compiler *compiler) {
     parsePrecedence(compiler, PREC_OR);
     if (noxAssigns(compiler->parser->current.type)) {
-        syntaxErrorAtCurrent(compiler->parser, "Cannot assign inside an expression; '==' compares");
+        syntaxErrorAtCurrent(compiler->parser, "Cannot assign inside an expression");
     }
 }
 
@@ -1064,7 +1058,7 @@ static int resolveLocal(Compiler *compiler, Token *identifier) {
         Local *local = &compiler->locals[i];
         if (identifiersEqual(identifier, &local->identifier)) {
             if (local->depth == -1) {
-                syntaxError(compiler->parser, "Cannot resolve variable");
+                syntaxError(compiler->parser, "Cannot read '%.*s' in its own initial value", identifier->length, identifier->chars);
             }
             local->isUsed = true;
             return i;
@@ -1255,7 +1249,7 @@ static void variableLiteral(Compiler *compiler, bool canAssign) {
         if (isConstant && isGlobal && compiler->vm->globalInfo[arg].constant < 0) {
             syntaxError(compiler->parser, "Cannot assign to '%.*s': it is built in", name.length, name.chars);
         } else if (isConstant) {
-            syntaxError(compiler->parser, "Cannot assign to constant '%.*s'", name.length, name.chars);
+            syntaxError(compiler->parser, "Cannot assign to '%.*s': it is a constant", name.length, name.chars);
         } else if (isGlobal) {
             compiler->vm->globalInfo[arg].assigned = true;
         } else if (compiler->vm->check != NULL) {
@@ -1409,7 +1403,7 @@ static ObjString *stringPart(Compiler *compiler, Token token) {
                         }
                     }
                     if (digits == 0 || digits > 6 || at >= end || token.chars[at] != '}') {
-                        syntaxError(compiler->parser, "Expect a code point in braces after '\\u', like '\\u{1F600}'");
+                        syntaxError(compiler->parser, "Expect a code point in braces after '\\u'" NOX_WRITE("\\u{1F600}"));
                         break;
                     }
                     if (point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF)) {
@@ -1502,9 +1496,9 @@ static void format(Compiler *compiler, int line) {
     }
 
     if (start == end) {
-        syntaxError(parser, "Expect a format after ':', like \"%%(value:8.2)\"");
+        syntaxError(parser, "Expect a format after ':'" NOX_WRITE("%%(value:8.2)"));
     } else if (c != end || ((flags & NOX_FORMAT_LEFT) && (flags & NOX_FORMAT_ZERO))) {
-        syntaxError(parser, "A format is a width, a '.' with a number of decimals, or both, like \"%%(value:8.2)\"");
+        syntaxError(parser, "A format is a width, a '.' with a number of decimals, or both" NOX_WRITE("%%(value:8.2)"));
     } else if (width > NOX_FORMAT_MAX_WIDTH) {
         syntaxError(parser, "The width of a format can be at most %d", NOX_FORMAT_MAX_WIDTH);
     } else if (precision > NOX_FORMAT_MAX_PRECISION) {
@@ -1641,7 +1635,7 @@ static void refuseCompared(Parser *parser) {
         return;
     }
     const char *word = sign->type == TOKEN_NOT ? " in" : "";  // `not in`.
-    syntaxErrorAtCurrent(parser, "Expect 'not (a %.*s%s b)' or '(not a) %.*s%s b'",
+    syntaxErrorAtCurrent(parser, "It is not clear what 'not' takes" NOX_WRITE("not (a %.*s%s b)' or '(not a) %.*s%s b"),
                          sign->length, sign->chars, word, sign->length, sign->chars, word);
 }
 
@@ -1733,7 +1727,7 @@ static void comparisonChain(Compiler *compiler, OpCode op, int operatorLine) {
 // answer to the first two.
 static void refuseChain(Parser *parser, Precedence precedence) {
     if (getRule(parser->current.type)->precedence == precedence) {
-        syntaxErrorAtCurrent(parser, "Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses");
+        syntaxErrorAtCurrent(parser, "Only '<', '<=', '>' and '>=' chain" NOX_WRITE("a == b and b == c"));
     }
 }
 
@@ -1743,7 +1737,7 @@ static void refuseNew(Compiler *compiler) {
     OpCode made = endingOp(compiler);
     bool list = made == OP_NEW_LIST || made == OP_LIST_APPEND;
     if (list || made == OP_NEW_MAP || made == OP_MAP_INSERT) {
-        syntaxError(compiler->parser, "A new %s equals no other; 'same(a, b)' compares what two hold", list ? "list" : "map");
+        syntaxError(compiler->parser, "A new %s equals no other" NOX_WRITE("same(a, b)"), list ? "list" : "map");
     }
 }
 
@@ -2088,7 +2082,7 @@ static void namesFrom(Parser *parser, Names *names) {
 }
 
 static void readName(Parser *parser, Names *names) {
-    consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+    consume(parser, TOKEN_IDENTIFIER, "Expect name");
     names->count++;
 }
 
@@ -2468,8 +2462,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     declareLoopVariables(compiler, &variables);
     int skipJump = loopFilter(compiler);
     if (check(parser, TOKEN_IF) && !noxElseAhead(*parser->lexer)) {
-        // Every other time the value would be nil.
-        syntaxErrorAtCurrent(parser, "Expect 'else': what filters stands in the head, 'for n in list if n > 2 { n }'");
+        syntaxErrorAtCurrent(parser, "Without an 'else' the other values are nil" NOX_WRITE("for n in list if n > 2 { n }"));
     }
     emitOp(compiler, OP_GET_LOCAL);
     emitByte(compiler, (uint8_t)listSlot);
@@ -2584,15 +2577,14 @@ static const ParseRule *getRule(TokenType type) {
 
 // Tells a check about an expression at [place] whose value is dropped, when
 // it does nothing else: it does not end in a call or a yield, `x * 2;` or
-// `a == b;`. [isBody]: it is all the function does.
-static void checkDropped(Compiler *compiler, CheckPlace place, bool isBody) {
+// `a == b;`.
+static void checkDropped(Compiler *compiler, CheckPlace place) {
     OpCode last = (OpCode)compiler->function->chunk.code.values[compiler->lastOp];
     bool acts = last == OP_CALL || last == OP_CALL_SPREAD || last == OP_YIELD;
     if (compiler->vm->check == NULL || compiler->parser->hadError || acts) {
         return;
     }
-    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "This value is never used%s.",
-                 isBody ? ": without its ';' the function returns it" : "");
+    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "This value is never used.");
 }
 
 // An assignment, which leaves nothing on the stack, or an expression, whose
@@ -2617,7 +2609,7 @@ static void exprStmt(Compiler *compiler, bool bodyStart) {
     CheckPlace place = placeFrom(parser, &first);
     consume(parser, TOKEN_SEMICOLON, hasValue ? "Expect semicolon ';' after expression" : "Expect semicolon ';' after assignment");
     if (hasValue) {
-        checkDropped(compiler, place, bodyStart && check(parser, TOKEN_RIGHT_BRACE));
+        checkDropped(compiler, place);
         emitOp(compiler, OP_POP);
     }
 }
@@ -2732,7 +2724,7 @@ static void returnStmt(Compiler *compiler) {
         }
         expression(compiler);
         if (check(compiler->parser, TOKEN_COMMA)) {
-            syntaxErrorAtCurrent(compiler->parser, "Expect one value: 'return [a, b];' returns several in a list");
+            syntaxErrorAtCurrent(compiler->parser, "Expect one value" NOX_WRITE("return [a, b];"));
         }
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
         leaveHandlersToReturn(compiler);
@@ -3064,7 +3056,7 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
             if (vm->globalInfo[slot].constant < 0) {
                 syntaxError(compiler->parser, "'%.*s' is built in and cannot be declared again", identifier->length, identifier->chars);
             } else {
-                syntaxError(compiler->parser, "Constant '%.*s' is already defined", identifier->length, identifier->chars);
+                syntaxError(compiler->parser, "'%.*s' is a constant and cannot be declared again", identifier->length, identifier->chars);
             }
         } else if (vm->globalInfo[slot].declared == vm->compilations) {
             // Twice in one script is a mistake; a later script (or a line
@@ -3101,13 +3093,6 @@ static void defineVariable(Compiler *compiler, uint16_t global) {
     emitShort(compiler, global);
 }
 
-// import name;
-// import folder.name;
-// import folder.name as other;
-//
-// Runs the module (found by the host's loader under its whole dotted name)
-// once and binds what it returned to a variable named after the last part
-// of the path, or after `as` if that is given. `as` is a word only here.
 // Makes the variable just declared as [name] (in the global [slot] at the
 // top level) one that cannot be assigned to.
 static void fixVariable(Compiler *compiler, uint16_t slot, Token *name) {
@@ -3123,6 +3108,13 @@ static void fixVariable(Compiler *compiler, uint16_t slot, Token *name) {
     }
 }
 
+// import name;
+// import folder.name;
+// import folder.name as other;
+//
+// Runs the module (found by the host's loader under its whole dotted name)
+// once and binds what it returned to a variable named after the last part
+// of the path, or after `as` if that is given. `as` is a word only here.
 static void importStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     char path[NOX_MAX_MODULE_NAME + 1];
@@ -3235,8 +3227,7 @@ static void assignedValues(Compiler *compiler, const LeftSide *left) {
     } while (match(parser, TOKEN_COMMA));
 
     if (values != left->values) {
-        syntaxError(parser, "Expect %d value%s but got %d%s", left->values, left->values == 1 ? "" : "s", values,
-                    values == 1 ? " ('[a, b] = list' takes a list apart)" : "");
+        syntaxError(parser, "Expect %d value%s but got %d", left->values, left->values == 1 ? "" : "s", values);
     }
 }
 
@@ -3256,7 +3247,7 @@ static void declarationStmt(Compiler *compiler, bool isConstant) {
         int before = count;
         bool brackets = match(parser, TOKEN_LEFT_BRACKET);
         do {
-            consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+            consume(parser, TOKEN_IDENTIFIER, "Expect name");
             Token name = parser->previous;
             uint16_t global = declareVariable(compiler, &name);
             reportIfUnused(compiler);
@@ -3501,7 +3492,7 @@ static void parameterList(Compiler *compiler) {
         addHiddenLocal(compiler);
     }
 
-    consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after identifier");
+    consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' before parameters");
     if (!check(parser, TOKEN_RIGHT_PAREN)) {
         do {
             int slot = ++function->arity;
@@ -3596,7 +3587,7 @@ static void checkCallable(Compiler *compiler, Token *name, uint16_t global, int 
 // expression statement (statementBody): `fun () { ... }();`.
 static void funStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
-    consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+    consume(parser, TOKEN_IDENTIFIER, "Expect name");
     Token name = parser->previous;
     uint16_t global = declareVariable(compiler, &name);
     reportIfUnused(compiler);
@@ -3689,7 +3680,7 @@ static void fieldDeclaration(Compiler *compiler) {
 
     if (match(parser, TOKEN_EQUAL)) {
         if (count > 1) {
-            syntaxError(parser, "A field with an initial value needs a 'var' of its own");
+            syntaxError(parser, "A field with an initial value needs a 'var' of its own" NOX_WRITE("var a; var b = 1;"));
         }
         bool constant = isConstantField(parser);
         if (constant) {

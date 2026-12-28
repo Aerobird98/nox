@@ -856,18 +856,28 @@ static int callOperator(VM *vm, Operator op, int argCount, const Value *constant
     return found;
 }
 
+// Whether a function of a class lacks its `self` since it was called with a
+// dot. The arrow gives it first, and that value has a function of the name.
+static bool calledWithDot(VM *vm, ObjFunction *function, int argCount) {
+    ObjString *first = function->arity > 0 ? noxLocalName(&function->chunk, 1, 0) : NULL;
+    if (first == NULL || strcmp(first->chars, "self") != 0 || argCount != function->arity - function->defaults - 1) {
+        return false;
+    }
+    Value given = argCount > 0 ? vm->exec.stackTop[-argCount] : NIL_VAL;
+    Value found;
+    return !IS_MAP(given) || !noxMapLookup(AS_MAP(given), OBJ_VAL(function->identifier), &found);
+}
+
 static void functionArityError(VM *vm, ObjFunction *function, int argCount) {
     ArityText text;
     noxArity(&text, function->arity - function->defaults, function->arity);
-    // A function of a class called with a dot is one short: say what the
-    // arrow is for.
-    ObjString *first = function->arity > 0 && function->defaults == 0 ? noxLocalName(&function->chunk, 1, 0) : NULL;
-    bool selfMissing = argCount == function->arity - 1 && first != NULL && strcmp(first->chars, "self") == 0;
-    const char *hint = selfMissing ? " ('self' is one of them: '->' passes it)" : "";
-    if (strcmp(function->identifier->chars, "anonymous") == 0) {
-        noxRuntimeError(vm, "arity", "Expect %s but got %d%s", text.chars, argCount, hint);
+    const char *name = function->identifier->chars;
+    if (strcmp(name, "anonymous") == 0) {
+        noxRuntimeError(vm, "arity", "Expect %s but got %d", text.chars, argCount);
+    } else if (calledWithDot(vm, function, argCount)) {
+        noxRuntimeError(vm, "arity", "Expect %s to '%s' but got %d" NOX_WRITE("object->%s(...)"), text.chars, name, argCount, name);
     } else {
-        noxRuntimeError(vm, "arity", "Expect %s to '%s' but got %d%s", text.chars, function->identifier->chars, argCount, hint);
+        noxRuntimeError(vm, "arity", "Expect %s to '%s' but got %d", text.chars, name, argCount);
     }
 }
 
@@ -2026,7 +2036,7 @@ dispatch:
                 DISPATCH();
             }
             CASE(OP_ADD_CONST) {
-                BINARY_CONST(NUMBER_VAL(a + b), OPERATOR(OPERATOR_ADD, 2, &constant, false), noxAddConstError);
+                BINARY_CONST(NUMBER_VAL(a + b), OPERATOR(OPERATOR_ADD, 2, &constant, false), noxNumberConstError);
             }
             CASE(OP_SUBTRACT_CONST) {
                 BINARY_CONST(NUMBER_VAL(a - b), OPERATOR(OPERATOR_SUBTRACT, 2, &constant, false), noxNumberConstError);

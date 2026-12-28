@@ -1,2 +1,2 @@
 var i = 0;
-print(i += 1);  // Expect syntax error: Cannot assign inside an expression; '==' compares near '+='.
+print(i += 1);  // Expect syntax error: Cannot assign inside an expression near '+='.

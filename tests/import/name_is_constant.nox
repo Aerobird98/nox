@@ -1,2 +1,2 @@
 import mathx;
-mathx = nil;  // Expect syntax error: Cannot assign to constant 'mathx' near 'mathx'.
+mathx = nil;  // Expect syntax error: Cannot assign to 'mathx': it is a constant near 'mathx'.

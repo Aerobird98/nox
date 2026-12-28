@@ -450,7 +450,7 @@ someVar = "value";
 An assignment is a *statement*, it has no _value_. So a `=` typed instead of `==` is a syntax error wherever a _value_ is expected:
 
 ```nox
-if someVar = "value" {}  // Syntax error: Cannot assign inside an expression; '==' compares.
+if someVar = "value" {}  // Syntax error: Cannot assign inside an expression.
 ```
 
 Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
@@ -475,7 +475,7 @@ A `def` *statement* declares a **constant**: a variable that must be given a _va
 
 ```nox
 def maxSpeed = 120;
-maxSpeed = 130;  // Error: Cannot assign to constant 'maxSpeed'.
+maxSpeed = 130;  // Error: Cannot assign to 'maxSpeed': it is a constant.
 
 def colors = ["red"];
 colors[0] = "green";  // Fine: the list changes, the constant still names it.

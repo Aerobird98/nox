@@ -1053,7 +1053,7 @@ static void reportProgram(VM *vm) {
 
         // What a module gives out is read by name: one map written out.
         if (i > 0 && unit->state == UNIT_COMPILED && !unit->exportsKnown) {
-            noxCheckWarn(vm, i, unit->unknownReturn, "A module gives out what it has with one 'return [name = value, ...];' at its end.");
+            noxCheckWarn(vm, i, unit->unknownReturn, "A module gives out what it has with one map at its end" NOX_WRITE("return [= a, b];") ".");
         }
 
         for (int j = 0; j < unit->memberCount; j++) {

@@ -1,4 +1,4 @@
 // It looks like an argument given by its name, which there is none of.
 var greeting = "Hello";
 fun greet(name, greeting = "Hello") { print(greeting, name); }
-greet("Ada", greeting = "Hi");  // Expect syntax error: Cannot assign inside an expression; '==' compares near '='.
+greet("Ada", greeting = "Hi");  // Expect syntax error: Cannot assign inside an expression near '='.

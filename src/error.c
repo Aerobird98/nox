@@ -469,10 +469,8 @@ void noxOperandError(VM *vm, const char *message, Value value, int depth, const 
     }
 }
 
-// What the operators say: `+` to a string too, the likely slip of
-// `"a" + "b"`.
+// What the operators say.
 static const char numbersMessage[] = "Operands must be numbers";
-static const char addStringMessage[] = "Operands must be numbers, '..' joins strings";
 static const char orderMessage[] = "Operands must be two numbers or two strings";
 
 // The error of a binary operator whose right operand is on top of the stack
@@ -499,17 +497,13 @@ void noxNumberConstError(VM *vm) {
     constError(vm, numbersMessage);
 }
 
-// The error of `+`: as numberOperandsError, but a string with a string or
-// a number is told what joins them.
+// The error of `+`: that of the others, but for two strings.
 void noxAddOperandsError(VM *vm) {
-    Value left = vm->exec.stackTop[-2];
-    Value right = vm->exec.stackTop[-1];
-    bool text = (IS_STRING(left) || IS_STRING(right)) && (IS_STRING(left) || IS_NUMBER(left)) && (IS_STRING(right) || IS_NUMBER(right));
-    binaryError(vm, text ? addStringMessage : numbersMessage, !IS_NUMBER(left));
-}
-
-void noxAddConstError(VM *vm) {
-    constError(vm, IS_STRING(vm->exec.stackTop[-1]) ? addStringMessage : numbersMessage);
+    if (IS_STRING(vm->exec.stackTop[-2]) && IS_STRING(vm->exec.stackTop[-1])) {
+        noxRuntimeError(vm, "type", "Operands must be numbers, not strings" NOX_WRITE("a .. b"));
+        return;
+    }
+    noxNumberOperandsError(vm);
 }
 
 // The error of an operator that takes two numbers or two strings. Of a

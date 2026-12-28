@@ -1,2 +1,2 @@
 var a = 1;
-(a = 2) and print(a);  // Expect syntax error: Cannot assign inside an expression; '==' compares near '='.
+(a = 2) and print(a);  // Expect syntax error: Cannot assign inside an expression near '='.

@@ -1,4 +1,4 @@
 fun f() {
   import math as m;
-  m = 1;  // Expect syntax error: Cannot assign to constant 'm' near 'm'.
+  m = 1;  // Expect syntax error: Cannot assign to 'm': it is a constant near 'm'.
 }

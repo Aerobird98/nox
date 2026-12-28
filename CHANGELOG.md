@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.114.2 (2026-12-28)
+
+- An error that gives the right form gives it at its end, `...; write 'same(a, b)'`, and only where no slip can have led to it.
+- What cannot be assigned to, a name declared again and a constant are told in the same words everywhere.
+
 ## 0.114.1 (2026-12-28)
 
 - One mistake in a script gives one message: what only follows from it, such as the brace of its block, is no longer told as a second.
