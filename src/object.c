@@ -131,6 +131,15 @@ ObjString *noxNewString(VM *vm, const char *chars, int length) {
     return allocateString(vm, heapChars, length);
 }
 
+// The string of these bytes that is interned already, or NULL.
+static ObjString *findInterned(VM *vm, const char *chars, int length, uint32_t hash) {
+    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
+    if (string != NULL) {
+        noxResurrect(vm, (Obj *)string);
+    }
+    return string;
+}
+
 ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     if (length > NOX_SHORT_STRING) {
         return noxNewString(vm, chars, length);
@@ -140,13 +149,11 @@ ObjString *noxCopyString(VM *vm, const char *chars, int length) {
     }
 
     uint32_t hash = noxHashChars(chars, length);
-    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
-    if (string != NULL) {
-        noxResurrect(vm, (Obj *)string);
-        return string;
+    ObjString *string = findInterned(vm, chars, length, hash);
+    if (string == NULL) {
+        string = allocateShortString(vm, chars, length);
+        intern(vm, string, hash);
     }
-    string = allocateShortString(vm, chars, length);
-    intern(vm, string, hash);
     return string;
 }
 
@@ -156,13 +163,12 @@ ObjString *noxInternString(VM *vm, ObjString *string) {
     }
 
     uint32_t hash = noxStringHash(string);
-    ObjString *interned = noxStringSetFind(&vm->strings, string->chars, string->length, hash);
-    if (interned != NULL) {
-        noxResurrect(vm, (Obj *)interned);
-        return interned;
+    ObjString *interned = findInterned(vm, string->chars, string->length, hash);
+    if (interned == NULL) {
+        intern(vm, string, hash);
+        return string;
     }
-    intern(vm, string, hash);
-    return string;
+    return interned;
 }
 
 static int formatNumber(char *out, size_t size, double number);
@@ -212,14 +218,12 @@ ObjString *noxConcatShort(VM *vm, Value a, Value b) {
 
     int length = left + right;
     uint32_t hash = noxHashChars(chars, length);
-    ObjString *string = noxStringSetFind(&vm->strings, chars, length, hash);
-    if (string != NULL) {
-        noxResurrect(vm, (Obj *)string);
-        return string;
+    ObjString *string = findInterned(vm, chars, length, hash);
+    if (string == NULL) {
+        string = allocateShortString(vm, chars, length);
+        string->hash = hash;
+        string->hashed = true;
     }
-    string = allocateShortString(vm, chars, length);
-    string->hash = hash;
-    string->hashed = true;
     return string;
 }
 
