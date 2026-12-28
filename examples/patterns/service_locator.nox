@@ -22,7 +22,7 @@ class SpeakerAudio {
 class LoggedAudio {
   var _inner;
   var log = [];
-  fun init(self, inner) { self._inner = inner; }
+
   fun play(self, sound) { self.log->push("play %(sound)"); self._inner->play(sound); }
   fun stopAll(self) { self.log->push("stop all"); self._inner->stopAll(); }
 }

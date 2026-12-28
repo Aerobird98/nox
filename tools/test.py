@@ -8,7 +8,7 @@ start with a `// Module` comment) is run and its output compared to the
 expectations written in comments:
     // Expect: <stdout line>
     // Expect runtime error: <stderr text>   (exit code 70)
-    // Expect syntax error: <stderr text>    (exit code 65)
+    // Expect syntax error: <stderr text>    (exit code 65; one for each told)
 """
 import os, re, subprocess, sys, pathlib
 
@@ -43,6 +43,8 @@ for f in sorted(root.rglob("*.nox")):
     for s in se:
         if s.rstrip('.') not in err: probs.append(f"missing syntax err {s!r}; got {err!r}")
     if se and p.returncode != 65: probs.append(f"exit {p.returncode}!=65")
+    told = len(re.findall(r"^line \d+ in ", err, re.M))
+    if se and told != len(se): probs.append(f"{told} syntax errors told, {len(se)} expected: {err!r}")
     if not rt and not se and p.returncode != 0: probs.append(f"exit {p.returncode} err={err!r}")
     if probs: fails.append((f, "; ".join(probs)))
 for f, why in fails: print(f"FAIL {f.relative_to(root)}: {why[:300]}")

@@ -108,6 +108,12 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   [(key) = value];                  // A key taken from a variable.
   ```
 
+  A map that starts with `=` takes a variable by its name alone, for the key and the _value_ at once:
+
+  ```
+  [= width, height, depth = 1];     // [width = width, height = height, depth = 1]
+  ```
+
 - **Ranges** – The built-in `range` function makes a sequence of evenly spaced numbers without storing them, mostly to count with a `for` … `in` loop. The end is not included:
 
   ```
@@ -176,7 +182,7 @@ if 0 <= index < #list {}
 low < middle < high;
 ```
 
-Only these four operators chain. `==` and `!=` compare the results on their two sides as before, so `a < b == true` still reads as `(a < b) == true`.
+Only these four operators chain. `a == b == c` is an error, since it could mean `(a == b) == c` or `a == b and b == c`: write the one you mean. The same goes for `in` and `is` below.
 
 We can test two *value*s of any kind for equality or inequality:
 
@@ -205,7 +211,7 @@ The `in` operator asks whether something is in a container, and `not in` whether
 
 An item of a list is found if it `==` what is looked for, which a [class](#classes) can decide for its objects.
 
-Write `x not in list` and not `not x in list`: `not` on its own belongs to `x`. A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
+A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
 
 ### Logical
 
@@ -218,6 +224,8 @@ not false;  // true
 !true;   // false
 !false;  // true
 ```
+
+It belongs to the *value* right after it, so a comparison to be negated takes parentheses: `not (a < b)`. Nox refuses `not a == b`, which could be read both ways. `in` and `is` have an opposite of their own, `x not in list` and `x is not Class`.
 
 An `and` logical operator or ampersands `&&` determines if two *value*s are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
@@ -351,7 +359,7 @@ list[:];            // A copy of the whole list.
 "hello world"[:5];  // "hello"
 ```
 
-The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents. A range cannot change, so like a string it is compared by what it holds: `range(3) == range(0, 3)`, and either finds the other as the key of a map.
+The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents. A list written out beside `==` is therefore an error; [`same(cell, [3, 4])`](stdlib.md#same) compares what the two hold. A range cannot change, so like a string it is compared by what it holds: `range(3) == range(0, 3)`, and either finds the other as the key of a map.
 
 ### Precedence and associativity
 
@@ -370,9 +378,9 @@ All of these operators have the same precedence and associativity that you’d e
 | 7     | `^`                                                                  | Bitwise xor                              | Left       |
 | 6     | `\|`                                                                 | Bitwise or                               | Left       |
 | 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Chained    |
-| 5     | `is`                                                                 | Object of a class                        | Left       |
-| 5     | `in` `not in`                                                        | In a container                           | Left       |
-| 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
+| 5     | `is`                                                                 | Object of a class                        | No         |
+| 5     | `in` `not in`                                                        | In a container                           | No         |
+| 4     | `==` `!=`                                                            | Equality, Inequality                     | No         |
 | 3     | `&&` `and`                                                           | Logical and                              | Left       |
 | 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
 | 1     | `=` `+=` `-=` `*=` `/=` `%=` `\=` `**=` `..=` `&=` `\|=` `^=` `<<=` `>>=` | Assignment                         | Right      |
@@ -439,6 +447,12 @@ And assign to them with the equality `=` operator. It’s an error to reference 
 someVar = "value";
 ```
 
+An assignment is a *statement*, it has no _value_. So a `=` typed instead of `==` is a syntax error wherever a _value_ is expected:
+
+```nox
+if someVar = "value" {}  // Syntax error: Cannot assign inside an expression; '==' compares.
+```
+
 Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
 
 ```nox
@@ -477,20 +491,36 @@ width, height = height, width;
 print(width, height);  // 3 4
 ```
 
-With a single _value_ on the right, it must be a list holding exactly one element per name, and it is **unpacked**. This is how a function returns more than one _value_:
+Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
+
+### Brackets on the left
+
+Brackets on the right build a list; brackets on the left take one apart. The list must hold exactly one element per name. This is how a function gives back more than one _value_:
 
 ```nox
 fun divide(a, b) {
-  return a \ b, a % b;
+  return [a \ b, a % b];
 }
 
-var quotient, remainder = divide(17, 5);
+var [quotient, remainder] = divide(17, 5);
 print(quotient, remainder);  // 3 2
+
+[quotient, remainder] = divide(quotient, remainder);  // Targets too.
 ```
 
-`return a, b;` is short for `return [a, b];`: the *value*s are put into a list, so the same function can also be used as one _value_, `divide(17, 5)[0]`.
+It means the same wherever a name gets a _value_: in a declaration, an assignment, a [loop](#loops) and the [parameters](#functions) of a function. Without brackets a comma only puts things side by side, each with a _value_ of its own:
 
-Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
+```nox
+var name, [x, y] = "lamp", [3, 4];  // "lamp" for name, the list for [x, y].
+
+for [x, y] in cells {}     // Each cell is taken apart.
+for i, cell in cells {}    // The index and the cell.
+for i, [x, y] in cells {}  // The index, and the cell taken apart.
+
+fun inside([x, y]) {  // Called with a cell: inside(cell).
+  return 0 <= x < width and 0 <= y < height;
+}
+```
 
 ### if
 
@@ -547,7 +577,7 @@ match {
 
 ### Conditional expressions
 
-Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Since there must always be a _value_, the `else` is required. Only the chosen branch is evaluated:
+Where a _value_ is expected, `if` and `match` are *expression*s: each branch holds a single _expression_ (without a semicolon) and the whole thing produces the _value_ of the branch that was chosen. Only that branch is evaluated:
 
 ```nox
 var size = if count > 10 { "big" } else { "small" };
@@ -558,6 +588,12 @@ var name = match digit {
 } else { "many" };
 
 return if n < 0 { -n } else { n };
+```
+
+Without an `else` the _value_ is `nil` when no branch is chosen, as that of a function that returns nothing:
+
+```nox
+return if place != nil { place.name };
 ```
 
 At the start of a statement the two keywords keep their statement meaning.
@@ -609,7 +645,29 @@ for i in range(10) {
 }
 ```
 
-A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check or the iterable was empty. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
+When every element is a list of the same few *value*s, brackets take it [apart](#brackets-on-the-left):
+
+```nox
+for [x, y] in [[1, 2], [3, 4]] {
+  print(x + y);  // 3, then 7
+}
+for name, [x, y] in [door = [3, 0], stairs = [7, 5]] {
+  print(name, x, y);  // door 3 0, then stairs 7 5
+}
+```
+
+An `if` after what the loop goes through is a condition for each element. The body runs only for those it holds for, so the elements it is about stand in the head of the loop instead of a `continue` in its body:
+
+```nox
+for foe in foes if foe.life > 0 {
+  statement;
+}
+for i, foe in foes if i > 0 and foe.near {
+  statement;
+}
+```
+
+A `for` loop may have an `else` clause. It runs only when the loop body never ran: the condition was falsy on the very first check, or there was no element, or none the `if` holds for. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
 
 ```nox
 for condition {
@@ -621,41 +679,27 @@ for condition {
 }
 ```
 
-Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the statement, with one or two names:
+Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the *statement*, with the same names:
 
 ```nox
 var numbers = [1, 2, 3, 4, 5];
 
 var squares = for n in numbers { n * n };  // [1, 4, 9, 16, 25]
 var labels = for i, n in numbers { "%(i): %(n)" };
+var areas = for [w, h] in [[2, 3], [4, 5]] { w * h };  // [6, 20]
 var table = for x in range(3) { for y in range(3) { x * y } };
 ```
 
-When the body is an `if` without an `else`, the iterations that take no branch add nothing, so the list is filtered:
+An `if` in the head filters here too, only the elements it holds for add a _value_:
 
 ```nox
-var evens = for n in numbers { if n % 2 == 0 { n } };  // [2, 4]
-var picked = for i in [0, 2, 4] { numbers[i] };        // [1, 3, 5]
+var evens = for n in numbers if n % 2 == 0 { n };  // [2, 4]
+var picked = for i in [0, 2, 4] { numbers[i] };    // [1, 3, 5]
 ```
 
-A loop with a condition works the same way: it collects for as long as the condition holds.
+An `if` _in_ the body picks between two *value*s, so there it needs its `else`.
 
-```nox
-var n = 40;
-var halves = for n > 1 { n = n \ 2 };  // [20, 10, 5, 2, 1]
-```
-
-A branch of the body may be just `break`, which ends the loop with the list as it is. That is also how a `for` without a condition comes to an end:
-
-```nox
-var leading = for n in numbers { if n > 3 { break } else { n } };  // [1, 2, 3]
-
-var n = 6;
-var steps = for { if n == 1 { break } else { n = if n % 2 == 0 { n \ 2 } else { 3 * n + 1 } } };
-// [3, 10, 5, 16, 8, 4, 2, 1]
-```
-
-There is no `continue` and no `else` clause here: leaving out the `else` of the `if` already skips an element, and a loop that never ran simply gives an empty list. A `for` at the start of a statement is always a *statement*.
+It goes through all of them: there is no `break`, `continue` or `else` clause here, and a loop that never ran gives an empty list. A `for` at the start of a statement is a *statement*, unless it is the whole body of a [function](#functions).
 
 ### Functions
 
@@ -720,7 +764,14 @@ fun area(w, h) { w * h }
 names->sort(fun(a, b) { #a < #b });
 ```
 
-This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that is one `if` or `match` whose branches hold *value*s returns the chosen one, as a [conditional expression](#conditional-expressions) does: `fun(x) { if x < 0 { -x } else { x } }`. With *statement*s in its branches it stays a _statement_.
+This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, and a longer body says `return`. A body that is one `if`, `match` or `for` with *value*s in its braces returns what the _expression_ gives, the [chosen value](#conditional-expressions) or the [list of them](#loops):
+
+```nox
+fun size(x) { if x < 0 { -x } else { x } }
+fun doubled(xs) { for x in xs { x * 2 } }
+```
+
+With *statement*s in the braces it stays a _statement_.
 
 A parameter may have a **default value**, the value it takes when a call leaves its argument out:
 
@@ -733,7 +784,7 @@ greet("Ada");        // "Hello, Ada"
 greet("Ada", "Hi");  // "Hi, Ada"
 ```
 
-The parameters with a default value come last, so a call leaves out arguments from its end only. A call must still give every other parameter, and never more than there are: `greet()` and `greet(1, 2, 3)` are errors, as they were.
+The parameters with a default value come last, so a call leaves out arguments from its end only. A call must still give every other parameter, and never more than there are: `greet()` and `greet(1, 2, 3)` are errors.
 
 The default is an _expression_, worked out each time a call leaves the argument out, not once when the function is declared. A list or a map written there is a new one for every call. It may name the parameters before it:
 
@@ -747,6 +798,21 @@ fun span(from, to = from + 10) { to - from }
 ```
 
 An argument of `nil` is an argument: the parameter is `nil`, not its default.
+
+A parameter in brackets takes one list and gives its elements names, [as elsewhere](#brackets-on-the-left): `fun inside([x, y])` is called as `inside(cell)`.
+
+The other way round, `..list` in a call gives the elements of a list, each as an argument of its own:
+
+```nox
+fun walk(fromX, fromY, toX, toY) { [toX - fromX, toY - fromY] }
+
+var start = [3, 4];
+walk(..start, 10, 10);  // walk(3, 4, 10, 10)
+walk(..start, ..goal);
+print(..names);  // However many there are.
+```
+
+It works in every call, `object->name(..list)` and `Vector(..list)` too, and any _expression_ that gives a list may follow the dots.
 
 A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
 
@@ -801,11 +867,10 @@ A map with functions in it is an object already, but every such object carries i
 
 ```nox
 class Enemy {
-  var hp = 10;
   var x, y;
+  var hp = 10;
   var items = [];
 
-  fun init(self, x, y) { self.x = x; self.y = y; }
   fun hit(self, n) { self.hp -= n; return self; }
   fun alive(self) { return self.hp > 0; }
 }
@@ -813,12 +878,12 @@ class Enemy {
 var enemy = Enemy(3, 4);
 enemy->hit(4);
 print(enemy.hp, enemy->alive());  // 6 true
-print(enemy);                     // Enemy [hp = 6, x = 3, y = 4, items = []]
+print(enemy);                     // Enemy [x = 3, y = 4, hp = 6, items = []]
 ```
 
 A `class` *statement* declares a variable, like `fun` does. Its body holds only fields (`var`) and functions (`fun`).
 
-**Fields.** Every object of a class has exactly the fields the class declares, from the moment it is made; one declared without an initial value starts as `nil`. An initial value is computed anew for every object, so `var items = [];` gives each object a list of its own, and it can use `self`, the object being made. Reading or assigning a field the class does not declare is an error, where a map would quietly give `nil` or grow:
+**Fields.** Every object of a class has exactly the fields the class declares, from the moment it is made. An initial value is computed anew for every object, so `var items = [];` gives each object a list of its own, and it can use `self`, the object being made. Reading or assigning a field the class does not declare is an error, where a map would quietly give `nil` or grow:
 
 ```nox
 enemy.hpp = 5;  // Error: Enemy has no field 'hpp'.
@@ -831,7 +896,6 @@ Assigning `nil` to a field keeps the field. `#object` is the number of fields an
 ```nox
 class Vector {
   var x, y;
-  fun init(self, x, y) { self.x = x; self.y = y; }
   fun zero() { return Vector(0, 0); }
 }
 var origin = Vector.zero();
@@ -839,7 +903,30 @@ var origin = Vector.zero();
 
 Calling a name the object's class does not have is an error that says so: `Enemy has no method 'fly'`. Once declared, a class cannot be changed: assigning to `Enemy.hit` is an error.
 
-**Making objects.** Calling the class makes an object: first every field gets its initial value, then `init`, if the class has one, is called with the new object and the arguments of the call. The call gives the object, whatever `init` does; `init` cannot return a value. A class without an `init` is called without arguments.
+**Making objects.** Calling the class makes an object. The call gives a value for each field declared without an initial one, in order, inherited fields first. They are there before the initial values are computed, which can use them. A field that starts empty and is filled later is not asked for if it says so, `var target = nil;`:
+
+```nox
+class Room {
+  var width, height;
+  var area = self.width * self.height;
+  var owner = nil;
+}
+print(Room(3, 4));  // Room [width = 3, height = 4, area = 12, owner = nil]
+```
+
+A class whose objects take more to make has a function named `init`. Then a field without an initial value starts as `nil`, and once the others have theirs, `init` is called with the new object and the arguments of the call. The call gives the object, whatever `init` does; `init` cannot return a value.
+
+```nox
+class Party {
+  var members, leader;
+
+  fun init(self, names) {
+    self.members = for name in names { Hero(name) };
+    self.leader = self.members[0];
+  }
+}
+var party = Party(["Ada", "Brian"]);
+```
 
 **Inheritance.** `class Boss is Enemy` makes a class that starts with everything `Enemy` has: its fields, its functions and its `init`. It can add fields and functions, and replace a function by declaring one with the same name; the one it replaced is still there on the parent class, called with a dot and the object spelled out:
 
@@ -907,7 +994,6 @@ The underscore means nothing anywhere else: plain maps and variables can use suc
 ```nox
 class Vec {
   var x, y;
-  fun init(self, x, y) { self.x = x; self.y = y; }
 
   fun +(self, other) { return Vec(self.x + other.x, self.y + other.y); }
   fun *(self, k) { return Vec(self.x * k, self.y * k); }
@@ -1041,7 +1127,7 @@ Code can be split into **modules**. `import name;` runs the module called `name`
 ```nox
 // shapes.nox
 fun area(w, h) { return w * h; }
-return [area = area];
+return [= area];
 
 // main.nox
 import shapes;

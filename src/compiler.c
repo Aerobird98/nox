@@ -25,7 +25,11 @@ typedef struct sParser {
     Token previous;
 
     bool hadError;
+    // Set by a mistake until the next statement: what is said meanwhile
+    // would only be about the first.
     bool panic;
+    // How many braces are open after the previous token.
+    int braces;
 
     // The compiler is recursive: nested expressions, blocks and functions
     // use the C stack. Past NOX_MAX_NESTING the compilation is given up
@@ -103,10 +107,8 @@ typedef struct sLoop {
 struct sCompiler {
     struct sCompiler *enclosing;
     Loop *loop;
-    int lastSet;     // Offset of the last assignment instruction, or -1.
-    int lastConstant;  // Offset of the last OP_CONSTANT emitConstant wrote, or -1.
+    int lastOp;  // The offset of the last instruction, or -1.
     int jumpTarget;  // The latest offset some jump lands on, or -1.
-    int lastReturn;  // Where the code ended after the last return, or -1.
     // The try blocks and the defers that enclose the code being compiled,
     // outermost first: what the VM has a handler for at this point.
     Handler handlers[NOX_MAX_HANDLERS];
@@ -279,6 +281,11 @@ static void leaveNesting(Parser *parser, int levels) {
 
 static void advance(Parser *parser) {
     parser->previous = parser->current;
+    if (parser->previous.type == TOKEN_LEFT_BRACE) {
+        parser->braces++;
+    } else if (parser->previous.type == TOKEN_RIGHT_BRACE && parser->braces > 0) {
+        parser->braces--;
+    }
 
     for (;;) {
         parser->current = noxLexToken(parser->lexer);
@@ -300,51 +307,68 @@ static void advance(Parser *parser) {
     }
 }
 
-static void synchronize(Parser *parser) {
-    parser->panic = false;
-
-    while (parser->current.type != TOKEN_EOF) {
-        if (parser->previous.type == TOKEN_SEMICOLON) {
-            return;
-        }
-
-        switch (parser->current.type) {
-            case TOKEN_FUN:
-            case TOKEN_CLASS:
-            case TOKEN_VAR:
-            case TOKEN_DEF:
-            case TOKEN_IF:
-            case TOKEN_FOR:
-            case TOKEN_RETURN:
-            case TOKEN_BREAK:
-            case TOKEN_CONTINUE:
-            case TOKEN_MATCH:
-            case TOKEN_IMPORT:
-            case TOKEN_DEFER:
-            case TOKEN_TRY: {
-                return;
-            }
-            default: {
-                // Do nothing.
-                ;
-            }
-        }
-
-        advance(parser);
-    }
-}
-
 static bool check(Parser *parser, TokenType type) {
     return parser->current.type == type;
 }
 
+// Whether a statement starts at the current token: a word that starts one, as
+// all do but expressions and blocks, at the start of a line. In the middle
+// of one it may as well be part of the mistake or of an expression.
+static bool startsStatement(const Parser *parser) {
+    switch (parser->current.type) {
+        case TOKEN_FUN:
+        case TOKEN_CLASS:
+        case TOKEN_VAR:
+        case TOKEN_DEF:
+        case TOKEN_IF:
+        case TOKEN_FOR:
+        case TOKEN_RETURN:
+        case TOKEN_BREAK:
+        case TOKEN_CONTINUE:
+        case TOKEN_MATCH:
+        case TOKEN_IMPORT:
+        case TOKEN_DEFER:
+        case TOKEN_TRY:
+            return parser->current.line != parser->previous.line;
+        default:
+            return false;
+    }
+}
+
+// Goes on after a mistake, to where the next statement may start: after a
+// semicolon, at its word, or else where the block ends that the statement
+// with the mistake is in. [braces] were open around that.
+static NOX_NOINLINE void synchronize(Parser *parser, int braces) {
+    parser->panic = false;
+    for (; !check(parser, TOKEN_EOF); advance(parser)) {
+        if (parser->braces > braces) {
+            continue;  // In a block of the statement itself.
+        }
+        if (parser->previous.type == TOKEN_SEMICOLON || startsStatement(parser) ||
+            (check(parser, TOKEN_RIGHT_BRACE) && braces > 0)) {
+            return;
+        }
+    }
+}
+
+// After a mistake it takes nothing: a token that comes up then belongs to
+// what is around the statement, not to it.
 static void consume(Parser *parser, TokenType type, const char *message) {
+    if (parser->panic) {
+        return;
+    }
     if (check(parser, type)) {
         advance(parser);
         return;
     }
 
     syntaxErrorAtCurrent(parser, message);
+}
+
+// The token after the current one, without consuming anything.
+static Token peekToken(Parser *parser) {
+    Lexer lexer = *parser->lexer;
+    return noxLexToken(&lexer);
 }
 
 static bool match(Parser *parser, TokenType type) {
@@ -375,6 +399,7 @@ static void adjustSlots(Compiler *compiler, int delta) {
 }
 
 static void emitOpAtLine(Compiler *compiler, OpCode op, int line) {
+    compiler->lastOp = compiler->function->chunk.code.count;
     emitByteAtLine(compiler, (uint8_t)op, line);
     adjustSlots(compiler, noxOpInfo[op].effect);
 }
@@ -404,7 +429,6 @@ static void emitLine(Compiler *compiler, int line) {
 static void emitReturnOp(Compiler *compiler) {
     emitHook(compiler, NOX_HOOK_RETURN, compiler->parser->previous.line);
     emitOp(compiler, OP_RETURN);
-    compiler->lastReturn = compiler->function->chunk.code.count;
 }
 
 static void emitShortAtLine(Compiler *compiler, uint16_t value, int line) {
@@ -448,7 +472,6 @@ static void emitConstantAtLine(Compiler *compiler, Value value, int line) {
     // Add the constant before emitting: until it is in the chunk, nothing
     // keeps a freshly created object alive, and emitting may collect.
     uint16_t constant = makeConstant(compiler, value);
-    compiler->lastConstant = compiler->function->chunk.code.count;
     emitOpAtLine(compiler, OP_CONSTANT, line);
     emitShortAtLine(compiler, constant, line);
 }
@@ -502,19 +525,27 @@ static int constantAt(const Chunk *chunk, int offset) {
     return (chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2];
 }
 
+// The instruction the code so far ends with, or OP_COUNT when there is none
+// or something jumps to after it: what it leaves on the stack is on top
+// whichever way the code got there.
+static OpCode endingOp(const Compiler *compiler) {
+    const Chunk *chunk = &compiler->function->chunk;
+    if (compiler->lastOp < 0 || compiler->jumpTarget == chunk->code.count) {
+        return OP_COUNT;
+    }
+    return (OpCode)chunk->code.values[compiler->lastOp];
+}
+
 // Whether the code so far ends with an OP_CONSTANT of a number that starts at
-// [offset], and nothing jumps to after it: the value on top of the stack is
-// then that constant whichever way the code got there.
+// [offset]: the value on top of the stack is that constant.
 static bool endsWithNumber(Compiler *compiler, int offset, Number *number) {
-    Chunk *chunk = &compiler->function->chunk;
     if (NOX_NO_OPTIMIZE) {
         return false;  // Nothing is folded.
     }
-    // The instruction may have been made into another since (OP_ADD_CONST).
-    if (offset < 0 || offset != compiler->lastConstant || chunk->code.count != offset + 3 ||
-        chunk->code.values[offset] != OP_CONSTANT || compiler->jumpTarget == chunk->code.count) {
+    if (offset != compiler->lastOp || endingOp(compiler) != OP_CONSTANT) {
         return false;
     }
+    const Chunk *chunk = &compiler->function->chunk;
     Value constant = chunk->constants.values[constantAt(chunk, offset)];
     if (!IS_NUMBER(constant)) {
         return false;
@@ -588,39 +619,17 @@ static void emitBinaryOp(Compiler *compiler, OpCode op, int line, int rightStart
             return;
     }
 
-    // An instruction that starts the operand and is all of it.
-    if (!NOX_NO_OPTIMIZE && rightStart >= 0 && chunk->code.count == rightStart + 3 && chunk->code.values[rightStart] == OP_CONSTANT) {
-        if (IS_NUMBER(chunk->constants.values[constantAt(chunk, rightStart)])) {
-            chunk->code.values[rightStart] = (uint8_t)fused;
-            // Errors are reported at the operator, as without the fusion.
-            noxSetChunkLine(compiler->vm, chunk, rightStart, line);
-            adjustSlots(compiler, -1);  // The constant is no longer pushed.
-            return;
-        }
+    // A number constant that is all of the operand.
+    Number number;
+    if (endsWithNumber(compiler, rightStart, &number)) {
+        chunk->code.values[rightStart] = (uint8_t)fused;
+        // Errors are reported at the operator, as without the fusion.
+        noxSetChunkLine(compiler->vm, chunk, rightStart, line);
+        adjustSlots(compiler, -1);  // The constant is no longer pushed.
+        return;
     }
 
     emitOpAtLine(compiler, op, line);
-}
-
-// Emits the OP_POP that discards an expression statement's value. An
-// assignment right before it (`x = e;`) pops the value itself instead.
-static void emitDiscard(Compiler *compiler) {
-    Chunk *chunk = &compiler->function->chunk;
-    int offset = compiler->lastSet;
-
-    if (!NOX_NO_OPTIMIZE && offset >= 0 && compiler->jumpTarget != chunk->code.count) {
-        OpCode op = (OpCode)chunk->code.values[offset];
-        int size = op == OP_SET_GLOBAL ? 3 : 2;
-        if (offset + size == chunk->code.count) {
-            OpCode fused = op == OP_SET_LOCAL ? OP_SET_LOCAL_POP : op == OP_SET_UPVALUE ? OP_SET_UPVALUE_POP : OP_SET_GLOBAL_POP;
-            chunk->code.values[offset] = (uint8_t)fused;
-            adjustSlots(compiler, -1);
-            compiler->lastSet = -1;
-            return;
-        }
-    }
-
-    emitOp(compiler, OP_POP);
 }
 
 static void emitLoop(Compiler *compiler, int loopStart) {
@@ -698,10 +707,8 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->storeSlot = 0;
     compiler->stored = false;
     compiler->loop = NULL;
-    compiler->lastSet = -1;
-    compiler->lastConstant = -1;
+    compiler->lastOp = -1;
     compiler->jumpTarget = -1;
-    compiler->lastReturn = -1;
     compiler->tryDepth = 0;
     compiler->isDefer = false;
     compiler->bodyStart = false;
@@ -776,6 +783,16 @@ static CheckPlace placeOf(Parser *parser, Token *token) {
     return place;
 }
 
+// The text from the token [first] to the last one read, for a check.
+static CheckPlace placeFrom(Parser *parser, Token *first) {
+    CheckPlace place = placeOf(parser, first);
+    CheckPlace last = placeOf(parser, &parser->previous);
+    if (place.offset >= 0 && last.offset >= place.offset) {
+        place.length = last.offset + last.length - place.offset;
+    }
+    return place;
+}
+
 // Tells a check that a variable goes out of scope here, and about it if
 // it is unused. A name that starts with an underscore says it is meant to
 // be.
@@ -810,8 +827,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
 
     // Returning nil, unless the function ends with a return of its own
     // that nothing jumps past.
-    int end = function->chunk.code.count;
-    bool reachable = compiler->lastReturn != end || compiler->jumpTarget == end;
+    bool reachable = endingOp(compiler) != OP_RETURN;
     // The defers of the function's own block end here.
     closeDefers(compiler, 0, reachable);
     if (reachable) {
@@ -928,14 +944,17 @@ static void parseInfix(Compiler *compiler, Precedence precedence, bool canAssign
         infixRule(compiler, canAssign);
     }
 
-    if (canAssign && !isStoreTarget(compiler) &&
-        (match(compiler->parser, TOKEN_EQUAL) || matchCompoundAssign(compiler->parser) != NO_OPERATOR)) {
-        syntaxError(compiler->parser, "Cannot resolve assignment");
+    if (canAssign && !isStoreTarget(compiler) && noxAssigns(compiler->parser->current.type)) {
+        syntaxErrorAtCurrent(compiler->parser, "Cannot resolve assignment");
     }
 }
 
+// A value. An assignment is none: it is a statement of its own.
 static void expression(Compiler *compiler) {
-    parsePrecedence(compiler, PREC_ASSIGNMENT);
+    parsePrecedence(compiler, PREC_OR);
+    if (noxAssigns(compiler->parser->current.type)) {
+        syntaxErrorAtCurrent(compiler->parser, "Cannot assign inside an expression; '==' compares");
+    }
 }
 
 static void group(Compiler *compiler, bool canAssign) {
@@ -943,18 +962,39 @@ static void group(Compiler *compiler, bool canAssign) {
     consume(compiler->parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after expression");
 }
 
-static void addLocal(Compiler *compiler, Token identifier) {
-    if (compiler->localCount == UINT8_COUNT) {
-        syntaxError(compiler->parser, "Too many variables are in scope");
-        return;
-    }
-
-    Local *local = newLocal(compiler, -1);
+static void nameLocal(Compiler *compiler, Local *local, Token identifier) {
     local->identifier = identifier;
     if (compiler->vm->check != NULL) {
         CheckPlace place = placeOf(compiler->parser, &identifier);
         local->name = noxCheckName(compiler->vm, place, place);  // A declaration stands for itself.
     }
+}
+
+static void addLocal(Compiler *compiler, Token identifier) {
+    if (compiler->localCount == UINT8_COUNT) {
+        syntaxError(compiler->parser, "Too many variables are in scope");
+        return;
+    }
+    nameLocal(compiler, newLocal(compiler, -1), identifier);
+}
+
+// A scope has one local of a name.
+static void refuseSecond(Compiler *compiler, Token *identifier) {
+    for (int i = compiler->localCount - 1; i >= 0; i--) {
+        Local *local = &compiler->locals[i];
+        if (local->depth != -1 && local->depth < compiler->scopeDepth) {
+            break;
+        }
+
+        if (identifiersEqual(identifier, &local->identifier)) {
+            syntaxError(compiler->parser, "'%.*s' is already declared in this scope", identifier->length, identifier->chars);
+        }
+    }
+}
+
+static void declareLocal(Compiler *compiler, Token *identifier) {
+    refuseSecond(compiler, identifier);
+    addLocal(compiler, *identifier);
 }
 
 // Brings the newest local variable into scope: from here on its name
@@ -1137,8 +1177,7 @@ static void checkSelfUse(Compiler *compiler, int slot) {
 
 // Whether what was just parsed is assigned to, in any way.
 static bool isAssigned(Compiler *compiler) {
-    TokenType next = compiler->parser->current.type;
-    return isStoreTarget(compiler) || next == TOKEN_EQUAL || compoundOpOf(next) != NO_OPERATOR;
+    return isStoreTarget(compiler) || noxAssigns(compiler->parser->current.type);
 }
 
 // The instructions that read and write a variable, an index or a field.
@@ -1186,9 +1225,6 @@ static void accessTarget(Compiler *compiler, const Target *target, bool canAssig
         return;
     }
 
-    if (target->copy < 0) {
-        compiler->lastSet = compiler->function->chunk.code.count;
-    }
     emitAccess(compiler, op, target);
 }
 
@@ -1530,11 +1566,20 @@ static void wordLiteral(Compiler *compiler, bool canAssign) {
 }
 
 // The arguments of a call after the first [count], which are on the stack
-// with what is called under them, and the call.
+// with what is called under them, and the call. `..list` stands for the
+// items of the list.
 static void arguments(Compiler *compiler, int count) {
     Parser *parser = compiler->parser;
+    uint32_t spread = 0;  // Which of them are lists to spread (OP_CALL_SPREAD).
     if (!check(parser, TOKEN_RIGHT_PAREN)) {
         do {
+            if (match(parser, TOKEN_DOT_DOT)) {
+                if (count >= 32) {
+                    syntaxError(parser, "Too many arguments before '..'");
+                } else {
+                    spread |= (uint32_t)1 << count;
+                }
+            }
             expression(compiler);
             count++;
             if (count == UINT8_MAX) {
@@ -1543,8 +1588,12 @@ static void arguments(Compiler *compiler, int count) {
         } while (match(parser, TOKEN_COMMA) && !check(parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
     consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
-    emitOp(compiler, OP_CALL);
+    emitOp(compiler, spread == 0 ? OP_CALL : OP_CALL_SPREAD);
     emitByte(compiler, (uint8_t)count);
+    if (spread != 0) {
+        emitShort(compiler, (uint16_t)(spread >> 16));
+        emitShort(compiler, (uint16_t)spread);
+    }
     // The callee and the arguments are replaced by the result.
     adjustSlots(compiler, -count);
 }
@@ -1584,6 +1633,18 @@ static void method(Compiler *compiler, bool canAssign) {
     arguments(compiler, 1);
 }
 
+// `not a == b` reads as the opposite of `a == b` and would compare `not a`.
+static void refuseCompared(Parser *parser) {
+    const Token *sign = &parser->current;
+    Precedence precedence = getRule(sign->type)->precedence;
+    if (precedence != PREC_EQUALITY && precedence != PREC_COMPARISON) {
+        return;
+    }
+    const char *word = sign->type == TOKEN_NOT ? " in" : "";  // `not in`.
+    syntaxErrorAtCurrent(parser, "Expect 'not (a %.*s%s b)' or '(not a) %.*s%s b'",
+                         sign->length, sign->chars, word, sign->length, sign->chars, word);
+}
+
 static void unary(Compiler *compiler, bool canAssign) {
     TokenType operatorType = compiler->parser->previous.type;
     int operatorLine = compiler->parser->previous.line;
@@ -1591,6 +1652,9 @@ static void unary(Compiler *compiler, bool canAssign) {
     // Compile the operand.
     int operandStart = compiler->function->chunk.code.count;
     parsePrecedence(compiler, PREC_UNARY);
+    if (getRule(operatorType)->op == OP_NOT) {
+        refuseCompared(compiler->parser);
+    }
 
     // A negated number constant is a constant: -1.
     Number number;
@@ -1610,20 +1674,18 @@ static bool isComparison(TokenType type) {
     return getRule(type)->infix == binary && getRule(type)->precedence == PREC_COMPARISON;
 }
 
-// Stores the value on top of the stack in the local [slot], and pops it.
+// Moves the value on top of the stack into the local [slot].
 static void storeValue(Compiler *compiler, int slot) {
     emitOp(compiler, OP_SET_LOCAL);
     emitByte(compiler, (uint8_t)slot);
-    emitOp(compiler, OP_POP);
 }
 
 // `a < b <= c` is `a < b and b <= c` with every operand evaluated at most
 // once. Called with the first two operands on the stack and another
-// comparison operator ahead. The verdict so far is kept in the slot of the
-// first operand, with the operand the next link compares against above it.
+// comparison operator ahead.
 static void comparisonChain(Compiler *compiler, OpCode op, int operatorLine) {
     Parser *parser = compiler->parser;
-    int slot = compiler->slotCount - 2;
+    int slot = compiler->slotCount - 2;  // Of the left operand of the link.
     if (slot + 1 >= UINT8_COUNT) {
         syntaxError(parser, "Too many variables are in scope");
         slot = 0;
@@ -1631,45 +1693,58 @@ static void comparisonChain(Compiler *compiler, OpCode op, int operatorLine) {
 
     Jumps falseJumps;
     falseJumps.count = 0;
-
-    // [a, b] -> [a < b, b]
-    emitOp(compiler, OP_DUP2);
-    emitOpAtLine(compiler, op, operatorLine);
-    storeValue(compiler, slot);
-
     for (;;) {
-        // Stop at the first link that fails, without evaluating the rest.
-        emitOp(compiler, OP_GET_LOCAL);
-        emitByte(compiler, (uint8_t)slot);
-        addJump(compiler, &falseJumps, OP_JUMP_IF_FALSE, "comparisons in a chain");
+        // The first link that fails ends it, without evaluating the rest.
+        emitOp(compiler, OP_DUP2);
+        emitOpAtLine(compiler, op, operatorLine);
+        addJump(compiler, &falseJumps, OP_AND, "comparisons in a chain");
+        emitOp(compiler, OP_POP);
 
         advance(parser);
         op = getRule(parser->previous.type)->op;
         operatorLine = parser->previous.line;
         parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
-
         if (!isComparison(parser->current.type)) {
             break;
         }
 
-        // [true, b, c] -> [b < c, c]
-        emitOp(compiler, OP_DUP2);
-        emitOpAtLine(compiler, op, operatorLine);
+        // [a, b, c] -> [b, c]
+        emitOp(compiler, OP_GET_LOCAL);
+        emitByte(compiler, (uint8_t)(slot + 1));
         storeValue(compiler, slot);
         storeValue(compiler, slot + 1);
     }
 
-    // [true, b, c] -> [b < c]
+    // [a, b, c] -> [b < c]
     emitOpAtLine(compiler, op, operatorLine);
     storeValue(compiler, slot);
     int endJump = emitJump(compiler, OP_JUMP);
 
-    // [false, b] -> [false]
+    // [a, b, a < b] -> [a < b]
     patchJumps(compiler, &falseJumps);
-    adjustSlots(compiler, 1);
+    adjustSlots(compiler, 2);
+    storeValue(compiler, slot);
     emitOp(compiler, OP_POP);
 
     patchJump(compiler, endJump);
+}
+
+// The rest do not chain: `a == b == c` and `a in b in c` would go on with the
+// answer to the first two.
+static void refuseChain(Parser *parser, Precedence precedence) {
+    if (getRule(parser->current.type)->precedence == precedence) {
+        syntaxErrorAtCurrent(parser, "Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses");
+    }
+}
+
+// A list or map just made, the value on top of the stack, equals no other
+// value: to ask whether it does is always a mistake.
+static void refuseNew(Compiler *compiler) {
+    OpCode made = endingOp(compiler);
+    bool list = made == OP_NEW_LIST || made == OP_LIST_APPEND;
+    if (list || made == OP_NEW_MAP || made == OP_MAP_INSERT) {
+        syntaxError(compiler->parser, "A new %s equals no other; 'same(a, b)' compares what two hold", list ? "list" : "map");
+    }
 }
 
 // `value is Class`: whether the value is an object of the class or of a
@@ -1683,6 +1758,7 @@ static void isOperator(Compiler *compiler, bool canAssign) {
     if (negated) {
         emitOp(compiler, OP_NOT);
     }
+    refuseChain(compiler->parser, PREC_COMPARISON);
 }
 
 // `value in container`: whether a list has an equal item, a map the key, a
@@ -1691,6 +1767,7 @@ static void isOperator(Compiler *compiler, bool canAssign) {
 static void inOperator(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
+    refuseNew(compiler);
     bool negated = parser->previous.type == TOKEN_NOT;
     if (negated) {
         consume(parser, TOKEN_IN, "Expect 'in' after 'not'");
@@ -1700,11 +1777,16 @@ static void inOperator(Compiler *compiler, bool canAssign) {
     if (negated) {
         emitOp(compiler, OP_NOT);
     }
+    refuseChain(parser, PREC_COMPARISON);
 }
 
 static void binary(Compiler *compiler, bool canAssign) {
     const ParseRule *rule = getRule(compiler->parser->previous.type);
     int operatorLine = compiler->parser->previous.line;
+
+    if (rule->precedence == PREC_EQUALITY) {
+        refuseNew(compiler);
+    }
 
     // Where the left operand starts if it is a number constant, or -1.
     int rightStart = compiler->function->chunk.code.count;
@@ -1714,11 +1796,17 @@ static void binary(Compiler *compiler, bool canAssign) {
     // Compile the right operand. Power is right-associative and binds tighter
     // than unary minus on its left, but accepts one on its right: -2 ** -1.
     parsePrecedence(compiler, rule->op == OP_POWER ? PREC_UNARY : (Precedence)(rule->precedence + 1));
+    if (rule->precedence == PREC_EQUALITY) {
+        refuseNew(compiler);
+    }
 
     if (rule->precedence == PREC_COMPARISON && isComparison(compiler->parser->current.type)) {
         comparisonChain(compiler, rule->op, operatorLine);
     } else if (!foldBinary(compiler, rule->op, operatorLine, leftStart, rightStart)) {
         emitBinaryOp(compiler, rule->op, operatorLine, rightStart);
+    }
+    if (rule->precedence <= PREC_COMPARISON) {
+        refuseChain(compiler->parser, rule->precedence);
     }
 }
 
@@ -1773,28 +1861,45 @@ static bool isKeywordKey(Parser *parser) {
 
 // A map entry `key = value`. A bare identifier key is a string, as in
 // `[name = "x"]`; any other key is an expression, as in `[(k) = v, 1 = 2]`.
-static void mapEntry(Compiler *compiler) {
-    if (isKeywordKey(compiler->parser)) {
-        advance(compiler->parser);
-        identifierKey(compiler);
-    } else if (match(compiler->parser, TOKEN_IDENTIFIER)) {
+// In a map that starts with `=` a name alone is the key and the variable
+// that is its value: `[= x, y, z = 0]`.
+static void mapEntry(Compiler *compiler, bool byName) {
+    Parser *parser = compiler->parser;
+    bool isName = isKeywordKey(parser) || check(parser, TOKEN_IDENTIFIER);
+    if (isName) {
+        advance(parser);
         identifierKey(compiler);
     } else {
         parsePrecedence(compiler, PREC_OR);
     }
-    consume(compiler->parser, TOKEN_EQUAL, "Expect '=' after map key");
-    parsePrecedence(compiler, PREC_OR);
+
+    if (byName && isName && !check(parser, TOKEN_EQUAL)) {
+        variableLiteral(compiler, false);
+        if (compiler->vm->check != NULL) {
+            noxCheckAlone(compiler->vm, placeOf(parser, &parser->previous));
+        }
+    } else {
+        consume(parser, TOKEN_EQUAL, "Expect '=' after map key");
+        parsePrecedence(compiler, PREC_OR);
+    }
     emitOp(compiler, OP_MAP_INSERT);
 }
 
-// `[]`, `[a, b]` (lists) and `[=]`, `[k = v]` (maps). The first entry decides
-// which; entries are parsed without assignment, so `[a = 1]` is a map.
+// `[]`, `[a, b]` (lists) and `[=]`, `[= a, b]`, `[k = v]` (maps). The first
+// entry decides which; entries are parsed without assignment, so `[a = 1]` is
+// a map.
 static void collection(Compiler *compiler, bool canAssign) {
     Parser *parser = compiler->parser;
 
     if (match(parser, TOKEN_EQUAL)) {
-        consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after '=' of an empty map");
         emitOp(compiler, OP_NEW_MAP);
+        while (!check(parser, TOKEN_RIGHT_BRACKET)) {
+            mapEntry(compiler, true);
+            if (!match(parser, TOKEN_COMMA)) {
+                break;
+            }
+        }
+        consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after map entries");
         return;
     }
 
@@ -1840,7 +1945,7 @@ static void collection(Compiler *compiler, bool canAssign) {
         }
 
         if (isMap) {
-            mapEntry(compiler);
+            mapEntry(compiler, false);
         } else {
             parsePrecedence(compiler, PREC_OR);
             emitOp(compiler, OP_LIST_APPEND);
@@ -1957,25 +2062,84 @@ static void yield(Compiler *compiler, bool canAssign) {
     emitOp(compiler, OP_YIELD);
 }
 
+/* Compiler -> Names
+
+   `[x, y]` builds a list where a value is expected, and takes one apart where
+   names are declared or assigned to: each name gets one of its elements, and
+   there have to be as many of them. */
+
 // The most names one declaration or assignment can list.
 #define MAX_TARGETS 16
 
+// Names that are declared only after what comes between is compiled (the
+// iterable of a loop, the default value of a parameter), and read again for
+// that: a list of them here would take its room on the C stack at every level
+// of nesting.
+typedef struct {
+    Token first;
+    Lexer rest;  // Where the lexer is after the first.
+    int count;
+} Names;
+
+static void namesFrom(Parser *parser, Names *names) {
+    names->first = parser->current;
+    names->rest = *parser->lexer;
+    names->count = 0;
+}
+
+static void readName(Parser *parser, Names *names) {
+    consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+    names->count++;
+}
+
+// `[x, y]` from after its left bracket on.
+static void readNamesInBrackets(Parser *parser, Names *names) {
+    do {
+        readName(parser, names);
+    } while (match(parser, TOKEN_COMMA));
+    consume(parser, TOKEN_RIGHT_BRACKET, "Expect right bracket ']' after the names");
+}
+
+// Declares the names as locals, for the values on top of the stack. (None
+// after a mistake among them.)
+static void declareNames(Compiler *compiler, const Names *names) {
+    Token name = names->first;
+    Lexer lexer = names->rest;
+    for (int i = 0; i < names->count && !compiler->parser->panic; i++) {
+        while (name.type != TOKEN_IDENTIFIER) {
+            name = noxLexToken(&lexer);  // Past a comma or a bracket.
+        }
+        declareLocal(compiler, &name);
+        markInitialized(compiler);
+        name = noxLexToken(&lexer);
+    }
+}
+
+// Puts the [count] elements of the list on top of the stack in its place.
+static void emitUnpack(Compiler *compiler, int count) {
+    emitOp(compiler, OP_UNPACK);
+    emitByte(compiler, (uint8_t)count);
+    adjustSlots(compiler, count - 1);
+}
+
 /* Compiler -> Conditional expressions */
 
-// The one expression between the braces of a branch.
-static void branchValue(Compiler *compiler) {
+// `value }`: the one expression in the braces of [what], after the left one.
+static void valueInBraces(Compiler *compiler, const char *what) {
     Parser *parser = compiler->parser;
     if (check(parser, TOKEN_RIGHT_BRACE)) {
-        syntaxErrorAtCurrent(parser, "Expect expression: a branch of a conditional expression needs a value");
+        syntaxErrorAtCurrent(parser, "Expect expression: %s needs a value", what);
         return;
     }
     expression(compiler);
     if (check(parser, TOKEN_SEMICOLON)) {
-        syntaxErrorAtCurrent(parser, "A branch of a conditional expression is a single expression without ';'");
+        syntaxErrorAtCurrent(parser, "Expect no semicolon ';': %s is a single expression", what);
         return;
     }
-    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
+    consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after expression");
 }
+
+static void branchValue(Compiler *compiler) { valueInBraces(compiler, "a branch of a conditional expression"); }
 
 // After an `else`: whether a block is what follows, just past its brace. If
 // not, it is another statement or expression of the kind that [word] starts,
@@ -1989,6 +2153,7 @@ static bool elseBlock(Parser *parser, TokenType word) {
 }
 
 // `if condition { value } else { value }` where an expression is expected.
+// Without an else the value is nil when the condition does not hold.
 static void ifExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
@@ -2007,8 +2172,9 @@ static void ifExpr(Compiler *compiler, bool canAssign) {
     // Only one of the two branches leaves its value.
     adjustSlots(compiler, -1);
 
-    consume(parser, TOKEN_ELSE, "Expect 'else': an if expression needs a value on both paths");
-    if (elseBlock(parser, TOKEN_IF)) {
+    if (!match(parser, TOKEN_ELSE)) {
+        emitOp(compiler, OP_NIL);
+    } else if (elseBlock(parser, TOKEN_IF)) {
         branchValue(compiler);
     } else {
         ifExpr(compiler, false);
@@ -2059,6 +2225,7 @@ static void matchCases(Compiler *compiler, bool hasSubject, int subject, bool as
             }
             expression(compiler);
             if (hasSubject) {
+                refuseNew(compiler);
                 emitOp(compiler, OP_EQUAL);
             }
 
@@ -2128,8 +2295,9 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
     Jumps ends;
     matchCases(compiler, hasSubject, subject, true, &ends);
 
-    consume(parser, TOKEN_ELSE, "Expect 'else': a match expression needs a value when no case matches");
-    if (elseBlock(parser, TOKEN_MATCH)) {
+    if (!match(parser, TOKEN_ELSE)) {
+        emitOp(compiler, OP_NIL);  // No case matched.
+    } else if (elseBlock(parser, TOKEN_MATCH)) {
         branchValue(compiler);
     } else {
         matchExpr(compiler, false);
@@ -2145,148 +2313,100 @@ static void matchExpr(Compiler *compiler, bool canAssign) {
 // The three parts a loop over an iterable is made of, as a statement and
 // as an expression (see forInStmt for the code they add up to).
 
-// `iterable {` after the `in`: the iterable and the place the loop has
-// come to in it, in two hidden locals. Gives the slot of the first.
+// The iterable after the `in` and the place the loop has come to in it, in
+// two hidden locals. Gives the slot of the first.
 static int iterable(Compiler *compiler) {
     expression(compiler);
     addHiddenLocal(compiler);
     int slot = compiler->localCount - 1;
     emitConstant(compiler, NUMBER_VAL(0));
     addHiddenLocal(compiler);
-    consume(compiler->parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
     return slot;
 }
 
-// OP_FOR_ITER: pushes the next [nameCount] loop variables of the iterable
-// in [slot], or jumps. Gives the place of its jump, to patch.
-static int emitForIter(Compiler *compiler, int slot, int nameCount) {
+// `if condition {` after the iterable, or only the brace: an element for
+// which the condition does not hold is passed over. Gives the jump over the
+// body to patch, or -1.
+static int loopFilter(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    if (!match(parser, TOKEN_IF)) {
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after iterable");
+        return -1;
+    }
+    expression(compiler);
+    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+    return emitJump(compiler, OP_JUMP_IF_FALSE);
+}
+
+// Where the body of a loop ends: closes the scope of its variables.
+static void endLoopBody(Compiler *compiler, int skipJump) {
+    if (skipJump >= 0) {
+        patchJump(compiler, skipJump);
+    }
+    closeScope(compiler);
+}
+
+// The variables of a loop over an iterable: `for value in`, `for key, value
+// in`, or with a value that is taken apart, `for [x, y] in` and `for key, [x,
+// y] in`.
+typedef struct {
+    Names names;
+    int inBrackets;  // How many of the names, at the end, stand in brackets.
+} LoopVariables;
+
+// How many values of the iterable they are for: 1 or 2.
+static int loopValues(const LoopVariables *variables) { return variables->names.count - variables->inBrackets + (variables->inBrackets > 0 ? 1 : 0); }
+
+// OP_FOR_ITER: pushes the next element of the iterable in [slot] (or its key
+// and value), or jumps. Gives the place of its jump, to patch.
+static int emitForIter(Compiler *compiler, int slot, const LoopVariables *variables) {
     emitOp(compiler, OP_FOR_ITER);
     emitByte(compiler, (uint8_t)slot);
-    emitByte(compiler, (uint8_t)nameCount);
+    emitByte(compiler, (uint8_t)loopValues(variables));
     int jump = compiler->function->chunk.code.count;
     emitShort(compiler, 0xffff);
     return jump;
 }
 
-// Opens the scope of the body, with the loop variables OP_FOR_ITER pushed
-// as its first locals.
-static void loopVariables(Compiler *compiler, Token *names, int nameCount) {
+// Opens the scope of the body, with what OP_FOR_ITER pushed (and OP_UNPACK
+// took apart) as its first locals.
+static void declareLoopVariables(Compiler *compiler, const LoopVariables *variables) {
     openScope(compiler);
-    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
-    if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
-        syntaxError(compiler->parser, "A name is declared twice in this loop");
+    adjustSlots(compiler, loopValues(variables));
+    if (variables->inBrackets > 0) {
+        emitUnpack(compiler, variables->inBrackets);
     }
-    for (int i = 0; i < nameCount; i++) {
-        addLocal(compiler, names[i]);
-        markInitialized(compiler);
-    }
+    declareNames(compiler, &variables->names);
 }
 
-// What the body of a for expression needs to know about its loop.
-typedef struct {
-    int listSlot;    // The slot of the list being built.
-    int scopeDepth;  // Locals deeper than this are popped by break.
-    Jumps breaks;
-} Collect;
-
-static void discardLocals(Compiler *compiler, int depth);
-
-// The names of `for name in` and `for name, name in`, read up to the
-// iterable: how many there are, 0 for a loop that goes on while a condition
-// holds. Telling them apart takes one token after the identifier: when it
-// starts a condition ([started]), it is read already.
-static int loopNames(Parser *parser, Token names[2], bool *started) {
-    *started = false;
-    if (!match(parser, TOKEN_IDENTIFIER)) {
-        return 0;
-    }
-    names[0] = parser->previous;
-    if (match(parser, TOKEN_IN)) {
-        return 1;
-    }
-    if (!match(parser, TOKEN_COMMA)) {
-        *started = true;
-        return 0;
-    }
-    consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
-    names[1] = parser->previous;
-    consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
-    return 2;
-}
-
-// The condition of a loop and the brace after it; false if it has none.
-static bool loopCondition(Compiler *compiler, bool started) {
-    Parser *parser = compiler->parser;
-    if (started) {
-        // Finish the condition the identifier started.
-        variableLiteral(compiler, true);
-        parseInfix(compiler, PREC_ASSIGNMENT, true);
-    } else if (match(parser, TOKEN_LEFT_BRACE)) {
+// The variables of a loop, read up to the iterable. False, with nothing read,
+// if it is no loop over an iterable: it goes on while a condition holds.
+static bool readLoopVariables(Parser *parser, LoopVariables *variables) {
+    if (!noxGoesThrough(*parser->lexer, parser->current)) {
         return false;
-    } else {
-        expression(compiler);
     }
-    consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
+
+    namesFrom(parser, &variables->names);
+    variables->inBrackets = 0;
+    bool more = true;
+    if (check(parser, TOKEN_IDENTIFIER)) {
+        readName(parser, &variables->names);
+        more = match(parser, TOKEN_COMMA);
+    }
+    if (more && match(parser, TOKEN_LEFT_BRACKET)) {
+        int before = variables->names.count;
+        readNamesInBrackets(parser, &variables->names);
+        variables->inBrackets = variables->names.count - before;
+    } else if (more) {
+        readName(parser, &variables->names);
+    }
+    consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
     return true;
 }
 
-// Compiles the body of a for expression, appending its value to the list. A
-// body that is an `if` may leave out the `else`: an iteration that takes no
-// branch adds nothing, which filters the elements. A branch may also be just
-// `break`, which ends the loop with the list as it is.
-static void collectValue(Compiler *compiler, Collect *collect) {
-    Parser *parser = compiler->parser;
-    if (!enterNesting(parser, 1)) {
-        return;
-    }
-
-    if (match(parser, TOKEN_IF)) {
-        expression(compiler);
-        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
-        int thenJump = emitJump(compiler, OP_JUMP_IF_FALSE);
-        collectValue(compiler, collect);
-        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
-
-        if (match(parser, TOKEN_ELSE)) {
-            int elseJump = emitJump(compiler, OP_JUMP);
-            patchJump(compiler, thenJump);
-            if (check(parser, TOKEN_IF)) {
-                collectValue(compiler, collect);
-            } else {
-                consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after 'else'");
-                collectValue(compiler, collect);
-                consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the value of a branch");
-            }
-            patchJump(compiler, elseJump);
-        } else {
-            patchJump(compiler, thenJump);
-        }
-    } else if (match(parser, TOKEN_BREAK)) {
-        if (check(parser, TOKEN_SEMICOLON)) {
-            syntaxErrorAtCurrent(parser, "In a for expression 'break' stands alone in its branch, without ';'");
-        }
-        discardLocals(compiler, collect->scopeDepth);
-        addJump(compiler, &collect->breaks, OP_JUMP, "breaks in loop");
-    } else if (check(parser, TOKEN_RIGHT_BRACE)) {
-        syntaxErrorAtCurrent(parser, "Expect expression: the body of a for expression needs a value");
-    } else {
-        emitOp(compiler, OP_GET_LOCAL);
-        emitByte(compiler, (uint8_t)collect->listSlot);
-        expression(compiler);
-        if (check(parser, TOKEN_SEMICOLON)) {
-            syntaxErrorAtCurrent(parser, "The body of a for expression is a single expression without ';'");
-        }
-        emitOp(compiler, OP_LIST_APPEND);
-        emitOp(compiler, OP_POP);
-    }
-
-    leaveNesting(parser, 1);
-}
-
-// `for ... { value }` where an expression is expected: a new list of the
-// body's value in each iteration. Like the statement it loops over an
-// iterable (`for name in iterable`), while a condition holds (`for
-// condition`) or until a break (`for`).
+// `for name in iterable { value }` where an expression is expected: a new
+// list of the body's value in each iteration, or with `if condition` before
+// the brace in those where it holds.
 //
 // The loop needs real local variables, and a local's index is its stack slot.
 // In the middle of an expression there may be temporaries on the stack, and
@@ -2294,25 +2414,25 @@ static void collectValue(Compiler *compiler, Collect *collect) {
 // by hidden locals for the duration and the pending variables set aside.
 //
 //         OP_NEW_LIST              (hidden local: the result)
-//
-//   over an iterable:                    with a condition:
-//         <iterable>, <0>  (hidden)      start: <condition>
-//         OP_FOR_ITER exit                      OP_JUMP_IF_FALSE exit
-//   body: <collect the value>                   <collect the value>
-//         <pop loop variables>                  OP_LOOP start
-//         OP_FOR_ITER exit                exit:
+//         <iterable>, <0>          (hidden locals)
+//         OP_FOR_ITER exit
+//   body: <condition>, OP_JUMP_IF_FALSE skip
+//         OP_GET_LOCAL list
+//         <value>
+//         OP_LIST_APPEND, OP_POP
+//   skip: <pop loop variables>
+//         OP_FOR_ITER exit
 //         OP_LOOP body
 //   exit: <pop iterable and position>
-//
-// Collecting the value is OP_GET_LOCAL list, <value>, OP_LIST_APPEND, OP_POP.
-// A break pops the loop variables and jumps to exit.
 static void forExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
 
-    Token names[2];
-    bool started;
-    int nameCount = loopNames(parser, names, &started);
+    LoopVariables variables;
+    if (!readLoopVariables(parser, &variables)) {
+        syntaxErrorAtCurrent(parser, "Expect 'name in': a for expression goes through something");
+        return;
+    }
     if (parser->panic) {
         return;
     }
@@ -2325,7 +2445,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     }
 
     int padCount = compiler->slotCount - compiler->localCount;
-    if (padCount < 0 || compiler->slotCount + 3 + nameCount > UINT8_COUNT) {
+    if (padCount < 0 || compiler->slotCount + 3 + variables.names.count > UINT8_COUNT) {
         syntaxError(parser, "Too many variables are in scope");
         padCount = 0;
     }
@@ -2338,44 +2458,31 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     emitOp(compiler, OP_NEW_LIST);
     addHiddenLocal(compiler);
 
-    Collect collect;
-    collect.listSlot = compiler->localCount - 1;
-    collect.breaks.count = 0;
+    int listSlot = compiler->localCount - 1;
 
     openScope(compiler);
-    collect.scopeDepth = compiler->scopeDepth;
+    int iterableSlot = iterable(compiler);
+    int emptyJump = emitForIter(compiler, iterableSlot, &variables);
 
-    if (nameCount > 0) {
-        int iterableSlot = iterable(compiler);
-        int emptyJump = emitForIter(compiler, iterableSlot, nameCount);
-
-        int bodyStart = compiler->function->chunk.code.count;
-        loopVariables(compiler, names, nameCount);
-        collectValue(compiler, &collect);
-        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
-        closeScope(compiler);
-
-        int exitJump = emitForIter(compiler, iterableSlot, nameCount);
-        emitLoop(compiler, bodyStart);
-
-        patchJump(compiler, exitJump);
-        patchJump(compiler, emptyJump);
-    } else {
-        int loopStart = compiler->function->chunk.code.count;
-        int exitJump = loopCondition(compiler, started) ? emitJump(compiler, OP_JUMP_IF_FALSE) : -1;
-
-        collectValue(compiler, &collect);
-        consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
-        emitLoop(compiler, loopStart);
-
-        if (exitJump >= 0) {
-            patchJump(compiler, exitJump);
-        } else if (collect.breaks.count == 0 && !parser->panic) {
-            syntaxError(parser, "A for expression without a condition needs a 'break' to end");
-        }
+    int bodyStart = compiler->function->chunk.code.count;
+    declareLoopVariables(compiler, &variables);
+    int skipJump = loopFilter(compiler);
+    if (check(parser, TOKEN_IF) && !noxElseAhead(*parser->lexer)) {
+        // Every other time the value would be nil.
+        syntaxErrorAtCurrent(parser, "Expect 'else': what filters stands in the head, 'for n in list if n > 2 { n }'");
     }
+    emitOp(compiler, OP_GET_LOCAL);
+    emitByte(compiler, (uint8_t)listSlot);
+    valueInBraces(compiler, "the body of a for expression");
+    emitOp(compiler, OP_LIST_APPEND);
+    emitOp(compiler, OP_POP);
+    endLoopBody(compiler, skipJump);
 
-    patchJumps(compiler, &collect.breaks);
+    int exitJump = emitForIter(compiler, iterableSlot, &variables);
+    emitLoop(compiler, bodyStart);
+
+    patchJump(compiler, exitJump);
+    patchJump(compiler, emptyJump);
     closeScope(compiler);
 
     // The list stays on the stack as the value; the temporaries below it
@@ -2410,7 +2517,6 @@ static const ParseRule rules[] = {
     {unary, NULL, PREC_NONE, OP_NOT},                   // TOKEN_BANG
     {unary, inOperator, PREC_COMPARISON, OP_NOT},       // TOKEN_NOT
     {NULL, binary, PREC_EQUALITY, OP_NOT_EQUAL},        // TOKEN_BANG_EQUAL
-    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_EQUAL
     {NULL, binary, PREC_EQUALITY, OP_EQUAL},            // TOKEN_EQUAL_EQUAL
     {NULL, binary, PREC_COMPARISON, OP_GREATER},        // TOKEN_GREATER
     {NULL, binary, PREC_COMPARISON, OP_GREATER_EQUAL},  // TOKEN_GREATER_EQUAL
@@ -2422,23 +2528,24 @@ static const ParseRule rules[] = {
     {NULL, logicalOr, PREC_OR, NO_OPERATOR},            // TOKEN_PIPE_PIPE
     {NULL, binary, PREC_FACTOR, OP_MODULO},             // TOKEN_PERCENT
     {NULL, binary, PREC_POWER, OP_POWER},               // TOKEN_STAR_STAR
+    {NULL, binary, PREC_BIT_XOR, OP_BIT_XOR},           // TOKEN_CARET
+    {NULL, binary, PREC_SHIFT, OP_SHIFT_LEFT},          // TOKEN_LESS_LESS
+    {NULL, binary, PREC_SHIFT, OP_SHIFT_RIGHT},         // TOKEN_GREATER_GREATER
+    {NULL, binary, PREC_FACTOR, OP_INT_DIVIDE},         // TOKEN_BACKSLASH
+    {NULL, NULL, PREC_NONE, NO_OPERATOR},               // TOKEN_EQUAL
     {NULL, NULL, PREC_NONE, OP_ADD},                    // TOKEN_PLUS_EQUAL
     {NULL, NULL, PREC_NONE, OP_SUBTRACT},               // TOKEN_MINUS_EQUAL
     {NULL, NULL, PREC_NONE, OP_MULTIPLY},               // TOKEN_STAR_EQUAL
     {NULL, NULL, PREC_NONE, OP_DIVIDE},                 // TOKEN_SLASH_EQUAL
     {NULL, NULL, PREC_NONE, OP_MODULO},                 // TOKEN_PERCENT_EQUAL
+    {NULL, NULL, PREC_NONE, OP_INT_DIVIDE},             // TOKEN_BACKSLASH_EQUAL
     {NULL, NULL, PREC_NONE, OP_POWER},                  // TOKEN_STAR_STAR_EQUAL
     {NULL, NULL, PREC_NONE, OP_CONCAT},                 // TOKEN_DOT_DOT_EQUAL
-    {NULL, binary, PREC_BIT_XOR, OP_BIT_XOR},           // TOKEN_CARET
-    {NULL, binary, PREC_SHIFT, OP_SHIFT_LEFT},          // TOKEN_LESS_LESS
-    {NULL, binary, PREC_SHIFT, OP_SHIFT_RIGHT},         // TOKEN_GREATER_GREATER
     {NULL, NULL, PREC_NONE, OP_BIT_AND},                // TOKEN_AMP_EQUAL
     {NULL, NULL, PREC_NONE, OP_BIT_OR},                 // TOKEN_PIPE_EQUAL
     {NULL, NULL, PREC_NONE, OP_BIT_XOR},                // TOKEN_CARET_EQUAL
     {NULL, NULL, PREC_NONE, OP_SHIFT_LEFT},             // TOKEN_LESS_LESS_EQUAL
     {NULL, NULL, PREC_NONE, OP_SHIFT_RIGHT},            // TOKEN_GREATER_GREATER_EQUAL
-    {NULL, binary, PREC_FACTOR, OP_INT_DIVIDE},         // TOKEN_BACKSLASH
-    {NULL, NULL, PREC_NONE, OP_INT_DIVIDE},             // TOKEN_BACKSLASH_EQUAL
     {variableLiteral, NULL, PREC_NONE, NO_OPERATOR},    // TOKEN_IDENTIFIER
     {stringLiteral, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_STRING
     {interpolation, NULL, PREC_NONE, NO_OPERATOR},      // TOKEN_INTERPOLATION
@@ -2475,28 +2582,44 @@ static const ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
-// The token after the current one, without consuming anything.
-static Token peekToken(Parser *parser) {
-    Lexer lexer = *parser->lexer;
-    return noxLexToken(&lexer);
+// Tells a check about an expression at [place] whose value is dropped, when
+// it does nothing else: it does not end in a call or a yield, `x * 2;` or
+// `a == b;`. [isBody]: it is all the function does.
+static void checkDropped(Compiler *compiler, CheckPlace place, bool isBody) {
+    OpCode last = (OpCode)compiler->function->chunk.code.values[compiler->lastOp];
+    bool acts = last == OP_CALL || last == OP_CALL_SPREAD || last == OP_YIELD;
+    if (compiler->vm->check == NULL || compiler->parser->hadError || acts) {
+        return;
+    }
+    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "This value is never used%s.",
+                 isBody ? ": without its ';' the function returns it" : "");
 }
 
-// [bodyStart]: this is the first thing in the body of a function. If the
-// body ends right after the expression, with no semicolon, the function
-// returns its value: `fun (x) { x * 2 }`.
+// An assignment, which leaves nothing on the stack, or an expression, whose
+// value is dropped. [bodyStart]: this is the first thing in the body of a
+// function. If the body ends right after the expression, with no semicolon,
+// the function returns its value: `fun (x) { x * 2 }`.
 static void exprStmt(Compiler *compiler, bool bodyStart) {
-    expression(compiler);
-    if (bodyStart && check(compiler->parser, TOKEN_RIGHT_BRACE)) {
+    Parser *parser = compiler->parser;
+    Token first = parser->current;
+    int slotCount = compiler->slotCount;
+    parsePrecedence(compiler, PREC_ASSIGNMENT);
+    bool hasValue = compiler->slotCount > slotCount;
+    if (hasValue && bodyStart && check(parser, TOKEN_RIGHT_BRACE)) {
         if (compiler->isInit) {
             // Nothing is out of step: the body ends here as it should.
-            syntaxErrorAtCurrent(compiler->parser, "Cannot return a value from 'init'");
-            compiler->parser->panic = false;
+            syntaxErrorAtCurrent(parser, "Cannot return a value from 'init'");
+            parser->panic = false;
         }
         emitReturnOp(compiler);
         return;
     }
-    consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
-    emitDiscard(compiler);
+    CheckPlace place = placeFrom(parser, &first);
+    consume(parser, TOKEN_SEMICOLON, hasValue ? "Expect semicolon ';' after expression" : "Expect semicolon ';' after assignment");
+    if (hasValue) {
+        checkDropped(compiler, place, bodyStart && check(parser, TOKEN_RIGHT_BRACE));
+        emitOp(compiler, OP_POP);
+    }
 }
 
 // The statements up to [end] (a right brace, or the end of the script).
@@ -2508,7 +2631,11 @@ static void statements(Compiler *compiler, TokenType end) {
     Token leaving = parser->current;  // The statement that left first; its type EOF: none.
     Token unreachable = parser->current;
     leaving.type = TOKEN_EOF;
-    while (!check(parser, end) && !check(parser, TOKEN_EOF)) {
+    while (!parser->panic && !check(parser, end) && !check(parser, TOKEN_EOF)) {
+        if (check(parser, TOKEN_RIGHT_BRACE) && parser->hadError) {
+            advance(parser);  // Too many after what was wrong before, at the top level.
+            continue;
+        }
         Token first = parser->current;
         statement(compiler);
         if (leaving.type == TOKEN_EOF && compiler->vm->check != NULL &&
@@ -2519,12 +2646,8 @@ static void statements(Compiler *compiler, TokenType end) {
         }
     }
     if (leaving.type != TOKEN_EOF && !parser->hadError) {
-        CheckPlace place = placeOf(parser, &unreachable);
-        CheckPlace last = placeOf(parser, &parser->previous);
-        if (place.offset >= 0 && last.offset >= place.offset) {
-            place.length = last.offset + last.length - place.offset;
-        }
-        noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "Unreachable code after '%.*s'.", leaving.length, leaving.chars);
+        noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, placeFrom(parser, &unreachable), "Unreachable code after '%.*s'.", leaving.length,
+                     leaving.chars);
     }
 }
 
@@ -2537,21 +2660,10 @@ static void blockStmt(Compiler *compiler) {
     closeScope(compiler);
 }
 
-// Looks ahead, without consuming anything, for a comma among the values of
-// a `return`: one outside any brackets, before the semicolon.
-static bool returnsSeveral(Parser *parser) {
-    Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_RETURN);
-    for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
-        if (noxSkimAt(&ahead, TOKEN_COMMA)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // For a check: tells it what the module being compiled returns here, if
 // that is plain to see: nothing, or a map written out with names for keys,
-// `return [area = area, sides = 4];`. Looks ahead and consumes nothing.
+// `return [area = area, sides = 4];` or `return [= area, sides = 4];`. Looks
+// ahead and consumes nothing.
 static void checkReturn(Compiler *compiler) {
     VM *vm = compiler->vm;
     Lexer lexer = *compiler->parser->lexer;
@@ -2563,23 +2675,28 @@ static void checkReturn(Compiler *compiler) {
     }
 
     token = noxLexToken(&lexer);
-    bool known = true;
-    if (token.type == TOKEN_EQUAL) {
-        token = noxLexToken(&lexer);  // [=], the empty map.
-    } else {
-        while (known) {
-            Token key = token;
-            known = (key.type == TOKEN_IDENTIFIER || isKeyword(key)) && noxLexToken(&lexer).type == TOKEN_EQUAL;
-            if (!known) {
-                break;
-            }
-            // The value, when it is a name alone: `area = area`.
-            Lexer after = lexer;
-            Token value = noxLexToken(&after);
-            TokenType next = noxLexToken(&after).type;
-            bool named = value.type == TOKEN_IDENTIFIER && (next == TOKEN_COMMA || next == TOKEN_RIGHT_BRACKET);
-            noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key), named ? value.chars : NULL, value.length);
+    bool byName = token.type == TOKEN_EQUAL;
+    if (byName) {
+        token = noxLexToken(&lexer);
+    }
+    bool known = byName || token.type != TOKEN_RIGHT_BRACKET;  // [] is a list.
+    while (known && token.type != TOKEN_RIGHT_BRACKET) {
+        Token key = token;
+        token = noxLexToken(&lexer);
+        bool alone = byName && key.type == TOKEN_IDENTIFIER && token.type != TOKEN_EQUAL;
+        known = alone || ((key.type == TOKEN_IDENTIFIER || isKeyword(key)) && token.type == TOKEN_EQUAL);
+        if (!known) {
+            break;
+        }
 
+        // The value, when it is a name alone: `area = area`, or the key.
+        Lexer after = lexer;
+        Token value = alone ? key : noxLexToken(&after);
+        TokenType next = alone ? token.type : noxLexToken(&after).type;
+        bool named = value.type == TOKEN_IDENTIFIER && (next == TOKEN_COMMA || next == TOKEN_RIGHT_BRACKET);
+        noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key), named ? value.chars : NULL, value.length, alone);
+
+        if (!alone) {
             // Past the value, to the comma or the bracket that ends it.
             token = noxLexToken(&lexer);
             Skim ahead = noxSkimFrom(lexer, token, TOKEN_EQUAL);
@@ -2588,14 +2705,11 @@ static void checkReturn(Compiler *compiler) {
             }
             token = ahead.token;
             lexer = ahead.lexer;
-            if (token.type != TOKEN_COMMA) {
-                break;
-            }
-            token = noxLexToken(&lexer);
-            if (token.type == TOKEN_RIGHT_BRACKET) {
-                break;  // A trailing comma.
-            }
         }
+        if (token.type != TOKEN_COMMA) {
+            break;
+        }
+        token = noxLexToken(&lexer);  // The next key, or the bracket after a trailing comma.
     }
 
     // Anything after the map makes the value something else: `[...].x`.
@@ -2616,15 +2730,9 @@ static void returnStmt(Compiler *compiler) {
         if (compiler->isInit) {
             syntaxErrorAtCurrent(compiler->parser, "Cannot return a value from 'init'");
         }
-        if (returnsSeveral(compiler->parser)) {
-            // return a, b;  A list of the values, for `var x, y = f();`.
-            emitOp(compiler, OP_NEW_LIST);
-            do {
-                expression(compiler);
-                emitOp(compiler, OP_LIST_APPEND);
-            } while (match(compiler->parser, TOKEN_COMMA));
-        } else {
-            expression(compiler);
+        expression(compiler);
+        if (check(compiler->parser, TOKEN_COMMA)) {
+            syntaxErrorAtCurrent(compiler->parser, "Expect one value: 'return [a, b];' returns several in a list");
         }
         consume(compiler->parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
         leaveHandlersToReturn(compiler);
@@ -2724,26 +2832,27 @@ static void copyCode(Compiler *compiler, int start, int end) {
 //                                  exit: OP_JUMP end
 //                                  else: <else branch>
 //                                   end:
-static void forInStmt(Compiler *compiler, Token names[2], int nameCount);
+static void forInStmt(Compiler *compiler, const LoopVariables *variables);
 
 static void forStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     int forLine = parser->previous.line;
     int loopStart = compiler->function->chunk.code.count;
 
-    Token names[2];
-    bool started;
-    int nameCount = loopNames(parser, names, &started);
-    if (nameCount > 0) {
-        forInStmt(compiler, names, nameCount);
+    LoopVariables variables;
+    if (readLoopVariables(parser, &variables)) {
+        forInStmt(compiler, &variables);
         return;
     }
 
     Loop loop;
     enterLoop(compiler, &loop);
 
-    if (!loopCondition(compiler, started)) {
-        emitOp(compiler, OP_TRUE);
+    if (match(parser, TOKEN_LEFT_BRACE)) {
+        emitOp(compiler, OP_TRUE);  // Goes on until a break.
+    } else {
+        expression(compiler);
+        consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' after condition");
     }
     int conditionEnd = compiler->function->chunk.code.count;
 
@@ -2804,7 +2913,7 @@ static void addHiddenLocal(Compiler *compiler) {
 }
 
 // for value in iterable { body } else { ... }
-// for key, value in iterable { body } else { ... }
+// for key, value in iterable if condition { body } else { ... }
 //
 // Lists and strings give index and element, maps give key and value in
 // insertion order; with one name, lists and strings give the element and maps
@@ -2824,38 +2933,68 @@ static void addHiddenLocal(Compiler *compiler) {
 //   else: <pop hidden locals>
 //         <else branch>
 //    end:
-static void forInStmt(Compiler *compiler, Token names[2], int nameCount) {
+//
+// With a condition the loop may go through all without running the body, so
+// for the else branch a third hidden local tells whether it ran:
+//
+//         <iterable>, <0>
+//         OP_FALSE                 (hidden local: the body has run)
+//         OP_FOR_ITER exit
+//   body: <condition>
+//         OP_JUMP_IF_FALSE skip
+//         OP_TRUE, OP_SET_LOCAL
+//         <body>
+//   skip: <pop loop variables>     (continue lands here)
+//         OP_FOR_ITER exit
+//         OP_LOOP body
+//   exit: OP_JUMP_IF_FALSE else    (break lands here)
+//         ...                      (as above)
+static void forInStmt(Compiler *compiler, const LoopVariables *variables) {
     Parser *parser = compiler->parser;
 
     openScope(compiler);
     int iterableSlot = iterable(compiler);
+    bool tellsRun = check(parser, TOKEN_IF) && noxElseAhead(*parser->lexer);
+    if (tellsRun) {
+        emitOp(compiler, OP_FALSE);
+        addHiddenLocal(compiler);
+    }
 
     Loop loop;
     enterLoop(compiler, &loop);
 
-    int elseJump = emitForIter(compiler, iterableSlot, nameCount);
+    int elseJump = emitForIter(compiler, iterableSlot, variables);
 
     int bodyStart = compiler->function->chunk.code.count;
-    loopVariables(compiler, names, nameCount);
+    declareLoopVariables(compiler, variables);
+    int skipJump = loopFilter(compiler);
+    if (tellsRun) {
+        emitOp(compiler, OP_TRUE);
+        storeValue(compiler, iterableSlot + 2);
+    }
     blockStmt(compiler);
-    closeScope(compiler);
+    endLoopBody(compiler, skipJump);
 
     // continue already popped the loop variables.
     patchJumps(compiler, &loop.continues);
-    emitLine(compiler, names[0].line);
+    emitLine(compiler, variables->names.first.line);
 
-    int exitJump = emitForIter(compiler, iterableSlot, nameCount);
+    int exitJump = emitForIter(compiler, iterableSlot, variables);
     emitLoop(compiler, bodyStart);
 
     // Breaks land here too, with only the hidden locals left; so does an
     // empty iterable when there is no else branch.
     bool hasElse = check(parser, TOKEN_ELSE);
     patchJump(compiler, exitJump);
-    if (!hasElse) {
+    if (!hasElse || tellsRun) {
         patchJump(compiler, elseJump);
     }
     patchJumps(compiler, &loop.breaks);
     compiler->loop = loop.enclosing;
+    if (tellsRun) {
+        elseJump = emitJump(compiler, OP_JUMP_IF_FALSE);
+        compiler->localCount--;
+    }
     closeScope(compiler);
 
     if (hasElse) {
@@ -2940,19 +3079,7 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
         return slot;
     }
 
-    for (int i = compiler->localCount - 1; i >= 0; i--) {
-        Local *local = &compiler->locals[i];
-        if (local->depth != -1 && local->depth < compiler->scopeDepth) {
-            break;
-        }
-
-        if (identifiersEqual(identifier, &local->identifier)) {
-            syntaxError(compiler->parser, "'%.*s' is already declared in this scope", identifier->length, identifier->chars);
-        }
-    }
-
-    addLocal(compiler, *identifier);
-
+    declareLocal(compiler, identifier);
     return 0;
 }
 
@@ -3066,58 +3193,95 @@ static void importStmt(Compiler *compiler) {
 }
 
 
-// Compiles the right-hand side of a declaration or assignment with [count]
-// names on its left: either one value for each, or a single list that is
-// unpacked into them at run time.
-static void assignedValues(Compiler *compiler, int count) {
+// The left side of a declaration or an assignment. Each value on the right is
+// for a name there (or another target), or for a `[x, y]` that takes it apart.
+typedef struct {
+    int names;                        // How many there are in all.
+    int values;                       // How many values they are for.
+    uint8_t inBrackets[MAX_TARGETS];  // For each value how many names in brackets, or 0.
+    bool unpacks;                     // Whether there are any brackets.
+} LeftSide;
+
+static void initLeftSide(LeftSide *left) {
+    left->names = 0;
+    left->values = 0;
+    left->unpacks = false;
+}
+
+// Adds [count] names in brackets, or 0 for one without. False if that is too many.
+static bool addToLeftSide(LeftSide *left, int count) {
+    int names = count > 0 ? count : 1;
+    if (left->names + names > MAX_TARGETS) {
+        return false;
+    }
+    left->names += names;
+    left->inBrackets[left->values++] = (uint8_t)count;
+    left->unpacks = left->unpacks || count > 0;
+    return true;
+}
+
+// Compiles the values on the right of [left], up to one on the stack for each
+// of its names.
+static void assignedValues(Compiler *compiler, const LeftSide *left) {
     Parser *parser = compiler->parser;
     int values = 0;
 
     do {
         expression(compiler);
+        if (values < left->values && left->inBrackets[values] > 0) {
+            emitUnpack(compiler, left->inBrackets[values]);
+        }
         values++;
     } while (match(parser, TOKEN_COMMA));
 
-    if (values == 1 && count > 1) {
-        emitOp(compiler, OP_UNPACK);
-        emitByte(compiler, (uint8_t)count);
-        adjustSlots(compiler, count - 1);
-    } else if (values != count) {
-        syntaxError(parser, "Expect %d values or one list to unpack but got %d values", count, values);
+    if (values != left->values) {
+        syntaxError(parser, "Expect %d value%s but got %d%s", left->values, left->values == 1 ? "" : "s", values,
+                    values == 1 ? " ('[a, b] = list' takes a list apart)" : "");
     }
 }
 
 // var name;  var name = value;  def name = value;
-// var a, b = 1, 2;  var a, b = list;
+// var a, b = 1, 2;  var [a, b] = list;
 //
 // `def` declares constants: they need a value and cannot be assigned to,
 // which the compiler checks.
 static void declarationStmt(Compiler *compiler, bool isConstant) {
     Parser *parser = compiler->parser;
-    Token names[MAX_TARGETS];
     uint16_t globals[MAX_TARGETS];
     int count = 0;
+    LeftSide left;
+    initLeftSide(&left);
 
     do {
-        consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
-        if (count == MAX_TARGETS) {
+        int before = count;
+        bool brackets = match(parser, TOKEN_LEFT_BRACKET);
+        do {
+            consume(parser, TOKEN_IDENTIFIER, "Expect identifier");
+            Token name = parser->previous;
+            uint16_t global = declareVariable(compiler, &name);
+            reportIfUnused(compiler);
+            if (isConstant) {
+                fixVariable(compiler, global, &name);
+            }
+            if (count < MAX_TARGETS) {
+                globals[count] = global;
+            }
+            count++;
+        } while (brackets && match(parser, TOKEN_COMMA));
+        if (brackets) {
+            consume(parser, TOKEN_RIGHT_BRACKET, "Expect right bracket ']' after the names");
+        }
+        if (!addToLeftSide(&left, brackets ? count - before : 0)) {
             syntaxError(parser, "Too many names in one declaration");
-            count = 0;
         }
-        names[count] = parser->previous;
-        globals[count] = declareVariable(compiler, &names[count]);
-        reportIfUnused(compiler);
-
-        if (isConstant) {
-            fixVariable(compiler, globals[count], &names[count]);
-        }
-        count++;
     } while (match(parser, TOKEN_COMMA));
 
     if (match(parser, TOKEN_EQUAL)) {
-        assignedValues(compiler, count);
+        assignedValues(compiler, &left);
     } else if (isConstant) {
         syntaxErrorAtCurrent(parser, "Expect '=' after the name: a constant needs a value");
+    } else if (left.unpacks) {
+        syntaxErrorAtCurrent(parser, "Expect '=' and the list that the brackets take apart");
     } else {
         for (int i = 0; i < count; i++) {
             emitOp(compiler, OP_NIL);
@@ -3131,7 +3295,7 @@ static void declarationStmt(Compiler *compiler, bool isConstant) {
             markLocalInitialized(compiler, compiler->localCount - count + i);
         }
     } else {
-        for (int i = count - 1; i >= 0; i--) {
+        for (int i = left.names - 1; i >= 0; i--) {
             emitOp(compiler, OP_DEFINE_GLOBAL);
             emitShort(compiler, globals[i]);
         }
@@ -3143,12 +3307,14 @@ typedef struct sParseState {
     Lexer lexer;
     Token current;
     Token previous;
+    int braces;
 } ParseState;
 
 static void saveParseState(Parser *parser, ParseState *state) {
     state->lexer = *parser->lexer;
     state->current = parser->current;
     state->previous = parser->previous;
+    state->braces = parser->braces;
 }
 
 // A parse that was given up stays at its end.
@@ -3159,94 +3325,134 @@ static void restoreParseState(Parser *parser, ParseState *state) {
     *parser->lexer = state->lexer;
     parser->current = state->current;
     parser->previous = state->previous;
+    parser->braces = state->braces;
 }
 
 // Goes on to the token that ends the target of an assignment the look is
-// in: the comma after it, or the `=`. False if there is none.
-static bool skimTarget(Skim *ahead) {
+// in: the comma after it, or the `=`. False if there is none. How many
+// targets it holds in brackets, `[a, b] =`, goes to [inBrackets].
+static bool skimTarget(Skim *ahead, int *inBrackets) {
+    *inBrackets = ahead->token.type == TOKEN_LEFT_BRACKET ? 1 : 0;
+    bool ended = false;
     for (; noxSkim(ahead); noxSkimOn(ahead)) {
         if (noxSkimAt(ahead, TOKEN_COMMA) || noxSkimAt(ahead, TOKEN_EQUAL)) {
             return true;
+        }
+        if (ended) {
+            *inBrackets = 0;  // More comes after the bracket, `[a, b][0] =`: it built a list.
+        } else if (*inBrackets > 0 && ahead->depth == 1 && ahead->token.type == TOKEN_COMMA) {
+            (*inBrackets)++;
+        }
+        ended = ahead->depth == 0;
+    }
+    return false;
+}
+
+// Looks ahead, without consuming anything, for an assignment with several
+// targets, `a, b = ...`, or with some in brackets, `[a, b] = ...`. Tells its
+// left side, and where the right side starts.
+static bool scanMultipleAssignment(Parser *parser, LeftSide *left, ParseState *values) {
+    initLeftSide(left);
+    Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_EOF);
+    int inBrackets;
+    for (; skimTarget(&ahead, &inBrackets); noxSkimOn(&ahead)) {
+        if (!addToLeftSide(left, inBrackets)) {
+            syntaxErrorAtCurrent(parser, "Too many targets in one assignment");
+            return false;
+        }
+        if (ahead.token.type == TOKEN_EQUAL) {
+            values->previous = ahead.token;
+            values->lexer = ahead.lexer;
+            values->current = noxLexToken(&values->lexer);
+            values->braces = parser->braces;
+            return left->values > 1 || left->unpacks;
         }
     }
     return false;
 }
 
-// Looks ahead, without consuming anything, for a statement of the form
-// `target, target = ...`. Returns the number of targets (0 if it is some
-// other statement) and where the right-hand side starts.
-static int scanMultipleAssignment(Parser *parser, ParseState *values) {
-    int count = 0;
+// Compiles the assignment to the target that comes up, of the value in [slot].
+static void assignTarget(Compiler *compiler, int slot) {
+    Parser *parser = compiler->parser;
+    int inBrackets;
     Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_EOF);
-    for (; skimTarget(&ahead); noxSkimOn(&ahead)) {
-        count++;
-        if (ahead.token.type == TOKEN_EQUAL) {
-            values->previous = ahead.token;
-            values->lexer = ahead.lexer;
-            values->current = noxLexToken(&values->lexer);
-            return count > 1 && count <= MAX_TARGETS ? count : 0;
-        }
+    skimTarget(&ahead, &inBrackets);
+    compiler->storeEnd = ahead.token.chars;
+    compiler->storeSlot = slot;
+    compiler->stored = false;
+
+    // A target inside the target of another multiple assignment keeps
+    // within that one's limit too, since it ends before it.
+    const char *outerLimit = parser->limit;
+    parser->limit = ahead.token.chars;
+
+    parsePrecedence(compiler, PREC_ASSIGNMENT);
+
+    parser->limit = outerLimit;
+    compiler->storeEnd = NULL;
+    if (!compiler->stored) {
+        syntaxError(parser, "Invalid assignment target");
     }
-    return 0;
 }
 
-// a, b = b, a;  list[0], map.key = 1, 2;  quotient, rest = divide(7, 2);
+// a, b = b, a;  list[0], map.key = 1, 2;  [quotient, rest] = divide(7, 2);
 //
 // Every value on the right is computed before anything is assigned, then the
 // targets are assigned from left to right. The targets come first in the
 // source, so the parser goes back to them after the values:
 //
-//         <value 1> ... <value n>      (or <list> OP_UNPACK n)
-//         <target 1 = value 1> OP_POP  (the value is read from its slot)
+//         <value 1> ... <value n>      (one for `[a, b]` goes on with OP_UNPACK 2)
+//         <target 1 = value 1>         (the value is read from its slot)
 //         ...
 //         OP_POP x n
-static void multipleAssignmentStmt(Compiler *compiler, int count, ParseState *values) {
+//
+// False, with nothing consumed, if another statement comes up. (A function
+// of its own: what it holds would make the frame of every statement larger.)
+static NOX_NOINLINE bool multipleAssignmentStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
-    int base = compiler->slotCount;
+    int slot = compiler->slotCount;
+
+    LeftSide left;
+    ParseState values;
+    if (!scanMultipleAssignment(parser, &left, &values)) {
+        return false;
+    }
 
     ParseState targets;
     saveParseState(parser, &targets);
-    restoreParseState(parser, values);
-    assignedValues(compiler, count);
+    restoreParseState(parser, &values);
+    assignedValues(compiler, &left);
 
     ParseState end;
     saveParseState(parser, &end);
 
-    if (base + count > UINT8_COUNT) {
+    if (slot + left.names > UINT8_COUNT) {
         syntaxError(parser, "Too many variables are in scope");
     }
 
-    // A target inside the target of another multiple assignment keeps
-    // within that one's limit too, since it ends before it.
-    const char *outerLimit = parser->limit;
     restoreParseState(parser, &targets);
-    for (int i = 0; i < count && !parser->panic; i++) {
-        Skim ahead = noxSkimFrom(*parser->lexer, parser->current, TOKEN_EOF);
-        skimTarget(&ahead);
-        compiler->storeEnd = ahead.token.chars;
-        compiler->storeSlot = base + i;
-        compiler->stored = false;
-        parser->limit = ahead.token.chars;
-
-        parsePrecedence(compiler, PREC_ASSIGNMENT);
-
-        parser->limit = outerLimit;
-        compiler->storeEnd = NULL;
-        if (!compiler->stored) {
-            syntaxError(parser, "Invalid assignment target");
-            break;
+    for (int i = 0; i < left.values && !parser->panic; i++) {
+        int inBrackets = left.inBrackets[i];
+        if (inBrackets > 0) {
+            advance(parser);  // The left bracket.
         }
-        emitDiscard(compiler);
-        advance(parser);  // The comma, or the `=` after the last one.
+        for (int j = 0; j < (inBrackets > 0 ? inBrackets : 1) && !parser->panic; j++) {
+            assignTarget(compiler, slot++);
+            advance(parser);  // The comma after it, the right bracket or the `=`.
+        }
+        if (inBrackets > 0) {
+            advance(parser);  // The comma or the `=` after the bracket.
+        }
     }
 
     // Even after an error: going on from inside a target would compile the
     // values again, and the values of every such statement inside them.
     restoreParseState(parser, &end);
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < left.names; i++) {
         emitOp(compiler, OP_POP);
     }
-    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after expression");
+    consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after assignment");
+    return true;
 }
 
 // Ends the function [functionCompiler] was compiling and has [compiler],
@@ -3264,37 +3470,73 @@ static void emitClosure(Compiler *compiler, Compiler *functionCompiler) {
     }
 }
 
-// `= value` after the newest parameter: the value it has when the call
-// leaves it out, worked out anew at each such call, with the parameters
-// before it in scope. [after] parameters follow, which lie above it on
-// the stack and are not to be named yet:
+// `= value` after the parameter in [slot]: the value it has when the call
+// leaves it out, worked out anew at each such call:
 //
 //         OP_GET_LOCAL parameter
 //         OP_JUMP_IF_GIVEN given
 //         <value>
 //         OP_SET_LOCAL parameter
-//         OP_POP
 //  given:
-static void defaultValue(Compiler *compiler, int after) {
-    int parameter = compiler->localCount - 1;
+static void defaultValue(Compiler *compiler, int slot) {
     compiler->function->defaults++;
-    if (after < 0 || compiler->localCount + after > UINT8_COUNT) {
-        after = 0;  // A list that does not close, or is too long: reported elsewhere.
-    }
-    for (int i = 0; i < after; i++) {
+    emitOp(compiler, OP_GET_LOCAL);
+    emitByte(compiler, (uint8_t)slot);
+    int given = emitJump(compiler, OP_JUMP_IF_GIVEN);
+    expression(compiler);
+    storeValue(compiler, slot);
+    patchJump(compiler, given);
+}
+
+// The parameters, from `(` to `)`. Their values are on the stack from the
+// start, so all have their slots at once, but each gets its name when its turn
+// comes: a default value sees those before it. One of the form `[x, y]` is
+// taken apart then, into variables above the parameters.
+static void parameterList(Compiler *compiler) {
+    Parser *parser = compiler->parser;
+    ObjFunction *function = compiler->function;
+    int count = noxArgumentsAhead(parser->current, *parser->lexer, NULL);
+    for (int i = 0; i < count && i < UINT8_MAX; i++) {
         adjustSlots(compiler, 1);
         addHiddenLocal(compiler);
     }
 
-    emitOp(compiler, OP_GET_LOCAL);
-    emitByte(compiler, (uint8_t)parameter);
-    int given = emitJump(compiler, OP_JUMP_IF_GIVEN);
-    parsePrecedence(compiler, PREC_OR);
-    storeValue(compiler, parameter);
-    patchJump(compiler, given);
+    consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after identifier");
+    if (!check(parser, TOKEN_RIGHT_PAREN)) {
+        do {
+            int slot = ++function->arity;
+            if (slot > UINT8_MAX) {
+                syntaxErrorAtCurrent(parser, "Too many parameters");
+            }
 
-    compiler->localCount -= after;
-    adjustSlots(compiler, -after);
+            Names names;
+            bool brackets = match(parser, TOKEN_LEFT_BRACKET);
+            namesFrom(parser, &names);
+            if (brackets) {
+                readNamesInBrackets(parser, &names);
+            } else {
+                readName(parser, &names);
+            }
+
+            if (match(parser, TOKEN_EQUAL)) {
+                defaultValue(compiler, slot);
+            } else if (function->defaults > 0) {
+                syntaxError(parser, "A parameter without a default value cannot follow one that has it");
+            }
+
+            if (brackets) {
+                emitOp(compiler, OP_GET_LOCAL);
+                emitByte(compiler, (uint8_t)slot);
+                emitUnpack(compiler, names.count);
+                declareNames(compiler, &names);
+            } else if (!parser->panic) {
+                refuseSecond(compiler, &names.first);
+                nameLocal(compiler, &compiler->locals[slot], names.first);
+                markLocalInitialized(compiler, slot);
+            }
+        } while (match(parser, TOKEN_COMMA) && !check(parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
+    }
+    consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
 }
 
 // Compiles a function from its parameter list on, leaving the new closure on
@@ -3309,30 +3551,7 @@ static NOX_NOINLINE int functionOfKind(Compiler *compiler, ObjString *identifier
 
     openScope(&functionCompiler);
 
-    // The parameter list. A default value is worked out over the
-    // parameters after it, which are on the stack already: how many
-    // there are is read ahead.
-    int parameters = noxArgumentsAhead(functionCompiler.parser->current, *functionCompiler.parser->lexer, NULL);
-    consume(functionCompiler.parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after identifier");
-    if (!check(functionCompiler.parser, TOKEN_RIGHT_PAREN)) {
-        do {
-            functionCompiler.function->arity++;
-            if (functionCompiler.function->arity > UINT8_MAX) {
-                syntaxErrorAtCurrent(functionCompiler.parser, "Too many parameters");
-            }
-
-            consume(functionCompiler.parser, TOKEN_IDENTIFIER, "Expect identifier");
-            uint16_t paramConstant = declareVariable(&functionCompiler, &functionCompiler.parser->previous);
-            defineVariable(&functionCompiler, paramConstant);
-            adjustSlots(&functionCompiler, 1);  // The argument is already on the stack.
-            if (match(functionCompiler.parser, TOKEN_EQUAL)) {
-                defaultValue(&functionCompiler, parameters - functionCompiler.function->arity);
-            } else if (functionCompiler.function->defaults > 0) {
-                syntaxError(functionCompiler.parser, "A parameter without a default value cannot follow one that has it");
-            }
-        } while (match(functionCompiler.parser, TOKEN_COMMA) && !check(functionCompiler.parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
-    }
-    consume(functionCompiler.parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after parameters");
+    parameterList(&functionCompiler);
     emitHook(&functionCompiler, NOX_HOOK_CALL, line);  // The first instruction: the parameters are in scope.
 
     // The body.
@@ -3365,6 +3584,14 @@ static void funLiteral(Compiler *compiler, bool canAssign) {
     function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
 }
 
+// Tells a check what is called by [name], just declared as [global]: the
+// class [klass], or a function (-1) with [arity] parameters, the last
+// [defaults] of which a call may leave out.
+static void checkCallable(Compiler *compiler, Token *name, uint16_t global, int klass, int arity, int defaults) {
+    noxCheckFunction(compiler->vm, name->chars, name->length, placeOf(compiler->parser, name).offset, compiler->scopeDepth == 0 ? global : -1,
+                     compiler->enclosing == NULL && compiler->scopeDepth <= 1, klass, arity, defaults);
+}
+
 // `fun name(...) { ... }`. A `fun` without a name after it starts an
 // expression statement (statementBody): `fun () { ... }();`.
 static void funStmt(Compiler *compiler) {
@@ -3376,8 +3603,7 @@ static void funStmt(Compiler *compiler) {
     if (compiler->vm->check != NULL) {
         int defaults;
         int arity = noxArgumentsAhead(parser->current, *parser->lexer, &defaults);
-        noxCheckFunction(compiler->vm, name.chars, name.length, placeOf(parser, &name).offset, compiler->scopeDepth == 0 ? global : -1,
-                         compiler->enclosing == NULL && compiler->scopeDepth <= 1, arity, defaults);
+        checkCallable(compiler, &name, global, -1, arity, defaults);
     }
     initializeVariable(compiler);
 
@@ -3431,7 +3657,6 @@ static NOX_NOINLINE void fieldInitializer(Compiler *compiler, Token *name) {
     emitShort(&initializer, makeIdentifierConstant(&initializer, name));
     expression(&initializer);
     emitOp(&initializer, OP_SET_INDEX);
-    emitOp(&initializer, OP_POP);
     emitOp(&initializer, OP_FIELDS_END);
 
     closeScope(&initializer);
@@ -3452,13 +3677,12 @@ static void fieldDeclaration(Compiler *compiler) {
         }
         name = parser->previous;
         count++;
+        bool required = count > 1 || !check(parser, TOKEN_EQUAL);
         if (parser->checkClass >= 0) {
-            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, -1, 0);
+            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, required ? NOX_CHECK_REQUIRED : NOX_CHECK_FIELD, 0);
         }
-
-        if (count > 1 || !check(parser, TOKEN_EQUAL)) {
-            emitOp(compiler, OP_NIL);
-            emitOp(compiler, OP_CLASS_FIELD);
+        if (required) {
+            emitOp(compiler, OP_CLASS_REQUIRED);
             emitShort(compiler, makeIdentifierConstant(compiler, &name));
         }
     } while (match(parser, TOKEN_COMMA));
@@ -3466,24 +3690,22 @@ static void fieldDeclaration(Compiler *compiler) {
     if (match(parser, TOKEN_EQUAL)) {
         if (count > 1) {
             syntaxError(parser, "A field with an initial value needs a 'var' of its own");
-        } else if (isConstantField(parser)) {
+        }
+        bool constant = isConstantField(parser);
+        if (constant) {
             expression(compiler);
-            emitOp(compiler, OP_CLASS_FIELD);
-            emitShort(compiler, makeIdentifierConstant(compiler, &name));
         } else {
             emitOp(compiler, OP_NIL);
-            emitOp(compiler, OP_CLASS_FIELD);
-            emitShort(compiler, makeIdentifierConstant(compiler, &name));
+        }
+        emitOp(compiler, OP_CLASS_FIELD);
+        emitShort(compiler, makeIdentifierConstant(compiler, &name));
+        if (!constant) {
             fieldInitializer(compiler, &name);
         }
     }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after field");
 }
 
-// class Name is Parent { var field = value; fun method(self) { } }
-//
-// Makes a class and binds it to a variable, like `fun` does a function. The
-// class stays on top of the stack while its body adds to it.
 // The operators a class can give a meaning to, by a function named after
 // the sign.
 static bool isClassOperator(TokenType type) {
@@ -3539,6 +3761,10 @@ static void checkParent(Compiler *compiler, int id) {
     }
 }
 
+// class Name is Parent { var field = value; fun method(self) { } }
+//
+// Makes a class and binds it to a variable, like `fun` does a function. The
+// class stays on top of the stack while its body adds to it.
 static void classStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     consume(parser, TOKEN_IDENTIFIER, "Expect class name");
@@ -3550,7 +3776,11 @@ static void classStmt(Compiler *compiler) {
     emitOp(compiler, OP_CLASS);
     emitShort(compiler, nameConstant);
     int savedClass = parser->checkClass;
-    parser->checkClass = compiler->vm->check != NULL ? noxCheckClass(compiler->vm, name.chars, name.length, placeOf(parser, &name)) : -1;
+    parser->checkClass = -1;
+    if (compiler->vm->check != NULL) {
+        parser->checkClass = noxCheckClass(compiler->vm, name.chars, name.length, placeOf(parser, &name));
+        checkCallable(compiler, &name, global, parser->checkClass, 0, 0);
+    }
 
     // What it inherits from cannot name the class (it is not there yet:
     // the slot of a local class holds it while it is made)...
@@ -3568,7 +3798,8 @@ static void classStmt(Compiler *compiler) {
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before class body");
     parser->classDepth++;
-    while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
+    int braces = parser->braces;
+    while (!parser->panic && !check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
         if (match(parser, TOKEN_VAR)) {
             fieldDeclaration(compiler);
         } else if (match(parser, TOKEN_FUN)) {
@@ -3602,11 +3833,12 @@ static void classStmt(Compiler *compiler) {
             emitOp(compiler, OP_CLASS_METHOD);
             emitShort(compiler, makeIdentifierConstant(compiler, &function));
         } else {
-            syntaxErrorAtCurrent(parser, "Expect 'var' or 'fun' in a class");
-            advance(parser);
+            syntaxErrorAtCurrent(parser, "Expect 'var', 'fun' or right brace '}' in a class");
+            parser->braces--;  // Goes on as if the class had ended here.
+            break;
         }
         if (parser->panic) {
-            synchronize(parser);
+            synchronize(parser, braces);
         }
     }
     parser->classDepth--;
@@ -3712,10 +3944,15 @@ static void statementBody(Compiler *compiler);
 
 static void statement(Compiler *compiler) {
     Parser *parser = compiler->parser;
+    int braces = parser->braces;
     if (enterNesting(parser, 1)) {
         statementBody(compiler);
     }
     leaveNesting(parser, 1);
+    if (parser->panic) {
+        synchronize(parser, braces);
+        compiler->slotCount = compiler->localCount;  // Whatever it had on the stack.
+    }
 }
 
 static void statementBody(Compiler *compiler) {
@@ -3727,14 +3964,12 @@ static void statementBody(Compiler *compiler) {
     bool bodyStart = compiler->bodyStart;
     compiler->bodyStart = false;
 
-    // A function whose body is one `if` or `match` with values in its
-    // branches returns the value, as with any other single expression.
-    if (bodyStart && (check(compiler->parser, TOKEN_IF) || check(compiler->parser, TOKEN_MATCH)) &&
+    // A function whose body is one `if`, `match` or `for` with values in its
+    // blocks returns the value, as with any other single expression.
+    TokenType word = compiler->parser->current.type;
+    if (bodyStart && (word == TOKEN_IF || word == TOKEN_MATCH || word == TOKEN_FOR) &&
         noxBranchesHoldValues(*compiler->parser->lexer, compiler->parser->current)) {
         exprStmt(compiler, true);
-        if (compiler->parser->panic) {
-            synchronize(compiler->parser);
-        }
         return;
     }
 
@@ -3767,19 +4002,9 @@ static void statementBody(Compiler *compiler) {
         matchStmt(compiler);
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         blockStmt(compiler);
-    } else {
-        // Any expression may start a target: `a`, `f()[0]`, `(x).y`.
-        ParseState values;
-        int targets = scanMultipleAssignment(compiler->parser, &values);
-        if (targets > 0) {
-            multipleAssignmentStmt(compiler, targets, &values);
-        } else {
-            exprStmt(compiler, bodyStart);
-        }
-    }
-
-    if (compiler->parser->panic) {
-        synchronize(compiler->parser);
+    } else if (!multipleAssignmentStmt(compiler)) {
+        // (Any expression may start a target: `a`, `f()[0]`, `(x).y`.)
+        exprStmt(compiler, bodyStart);
     }
 }
 
@@ -3793,11 +4018,13 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.vm = vm;
     parser.chunk = identifier;
     parser.lexer = &lexer;
+    parser.current.type = TOKEN_EOF;  // Nothing is read yet.
     parser.source = source;
     parser.sourceEnd = source + strlen(source);
     parser.hadError = false;
     parser.panic = false;
     parser.nesting = 0;
+    parser.braces = 0;
     parser.aborted = false;
     parser.classDepth = 0;
     parser.checkClass = -1;

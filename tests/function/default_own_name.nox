@@ -1,0 +1,4 @@
+// A default value sees the names before its own only.
+var size = 3;
+fun f(size = size + 1) { return size; }
+print(f(), f(1));  // Expect: 4 1

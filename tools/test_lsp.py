@@ -290,6 +290,32 @@ def main():
     data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": main_uri}}) or {}).get("data", [])
     expect("an import is a namespace", data[:5] == [0, 7, 6, legend["tokenTypes"].index("namespace"), 1])
 
+    # A name that is the key and the value of a map at once, `[= square]`:
+    # renamed as one of the two it stays the other.
+    named_uri, user_uri = (uri(os.path.join(folder, n)) for n in ("named.nox", "user.nox"))
+    for document, text in ((named_uri, "var side = 2;\nfun square(x) { return x * side; }\nprint([= side, more = 1]);\n"
+                                       "return [= square, side];\n"),
+                           (user_uri, "import named;\nprint(named.square(2), named.side);\n")):
+        editor.notify("textDocument/didOpen", {"textDocument": {"uri": document, "languageId": "nox", "version": 1, "text": text}})
+
+    def renamed(document, line, character, name):
+        changes = result("textDocument/rename", dict(at(document, line, character), newName=name))["changes"]
+        return {(document, edit["range"]["start"]["line"], edit["range"]["start"]["character"], edit["range"]["end"]["character"],
+                 edit["newText"]) for document in changes for edit in changes[document]}
+    expect("a name alone in a map goes to its function", result("textDocument/definition", at(user_uri, 1, 14)) ==
+           place(named_uri, 1, 4, 10))
+    expect("a renamed variable keeps its key", renamed(named_uri, 1, 5, "cube") ==
+           {(named_uri, 1, 4, 10, "cube"), (named_uri, 3, 16, 16, " = cube")})
+    expect("and so it does in any map", renamed(named_uri, 2, 10, "edge") ==
+           {(named_uri, 0, 4, 8, "edge"), (named_uri, 1, 27, 31, "edge"), (named_uri, 2, 13, 13, " = edge"),
+            (named_uri, 3, 22, 22, " = edge")})
+    expect("a renamed key keeps its value", renamed(user_uri, 1, 14, "cube") ==
+           {(user_uri, 1, 12, 18, "cube"), (named_uri, 3, 10, 10, "cube = ")})
+    data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": named_uri}}) or {}).get("data", [])
+    expect("a name alone in a map is one token", len(data) > 5 and
+           data[-10:-5] == [1, 10, 6, legend["tokenTypes"].index("function"), 0] and
+           data[-5:] == [0, 8, 4, legend["tokenTypes"].index("variable"), 0])
+
     # Parameter names before arguments, where a function takes two or more.
     def hints(document):
         return [(h["position"]["line"], h["position"]["character"], h["label"]) for h in result(
@@ -304,6 +330,47 @@ def main():
                                                                     'print(shapes.area(w, (1)), shapes.area("a,b", [1, 2]));\n'}})
     expect("no parameter name on an argument of that name, past strings and brackets", hints(calls_uri) ==
            [(2, 21, "h:"), (2, 39, "w:"), (2, 46, "h:")])
+
+    # Names in brackets: a parameter that takes a list apart is one parameter.
+    brackets_uri = uri(os.path.join(folder, "brackets.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {
+        "uri": brackets_uri, "languageId": "nox", "version": 1,
+        "text": "fun put([x, y], name = (1 + 2), size = 3) { return [x, y, name, size]; }\n"
+                "var [a, b] = [1, 2];\nput([a, b], 5, 6);\n"}})
+    expect("a parameter in brackets is one", hints(brackets_uri) == [(2, 4, "[x, y]:"), (2, 12, "name:"), (2, 15, "size:")])
+    help_shown = result("textDocument/signatureHelp", at(brackets_uri, 2, 12))
+    expect("and so in the help of a call", (help_shown["signatures"][0]["label"], help_shown["activeParameter"],
+                                            [p["label"] for p in help_shown["signatures"][0]["parameters"]]) ==
+           ("put([x, y], name = (1 + 2), size = 3)", 1, [[4, 10], [12, 26], [28, 36]]))
+    data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": brackets_uri}}) or {}).get("data", [])
+    kinds = [legend["tokenTypes"][data[i + 3]] for i in range(0, len(data), 5)]
+    expect("names in brackets are parameters and variables", kinds[:4] == ["function", "parameter", "parameter", "parameter"] and
+           kinds[9:11] == ["variable", "variable"])
+    expect("a name in brackets is renamed", renamed(brackets_uri, 0, 9, "left") ==
+           {(brackets_uri, 0, 9, 10, "left"), (brackets_uri, 0, 52, 53, "left")})
+
+    # A class is called for an object: with what its init takes, or with a
+    # value for each field that has no initial one, inherited ones first.
+    classes_uri = uri(os.path.join(folder, "classes.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {
+        "uri": classes_uri, "languageId": "nox", "version": 1,
+        "text": "class Place { var x, y; var kept = 0; }\n"
+                "class Trap is Place { var harm; fun go(self, z) {} }\n"
+                "class Party { var names; fun init(self, names, size = 4) { self.names = names; } }\n"
+                "class Band is Party { var tune; }\n"
+                "print(Trap(1, 2, 3), Band(5, 6), Place(1, 2));\n"}})
+    expect("a class shows what making an object takes", hints(classes_uri) == [
+        (4, 11, "x:"), (4, 14, "y:"), (4, 17, "harm:"), (4, 26, "names:"), (4, 29, "size:"), (4, 39, "x:"), (4, 42, "y:")])
+    help_shown = result("textDocument/signatureHelp", at(classes_uri, 4, 29))
+    expect("and so does the help of a call", (help_shown["signatures"][0]["label"], help_shown["activeParameter"]) ==
+           ("Band(names, size = 4)", 1))
+
+    # What `..list` stands for is not known: no names from there on.
+    spread_uri = uri(os.path.join(folder, "spread.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {
+        "uri": spread_uri, "languageId": "nox", "version": 1,
+        "text": "fun walk(a, b, c, d) { [a, b, c, d] }\nwalk(1, ..[2, 3], 4);\n"}})
+    expect("no parameter names after a spread list", hints(spread_uri) == [(1, 5, "a:")])
 
     # An import's path opens the module.
     links = result("textDocument/documentLink", {"textDocument": {"uri": main_uri}}) or []

@@ -1,0 +1,19 @@
+// A list or map made on the spot equals no other, so `==`, `in` and the
+// cases of a match do not take one.
+var x = [1, 2];
+print(x == [1, 2]);
+print([] != x);
+print(x == [a = 1]);
+print(([=]) == x);
+print([1, 2] in [x]);
+print([1, 2] not in [x]);
+print(match x { 3, [=] { 1 } } else { 2 });
+match x { [1, 2] {} }
+// Expect syntax error: line 4 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near ']'.
+// Expect syntax error: line 5 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near '!='.
+// Expect syntax error: line 6 in 'new_beside_equals': A new map equals no other; 'same(a, b)' compares what two hold near ']'.
+// Expect syntax error: line 7 in 'new_beside_equals': A new map equals no other; 'same(a, b)' compares what two hold near '=='.
+// Expect syntax error: line 8 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near 'in'.
+// Expect syntax error: line 9 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near 'not'.
+// Expect syntax error: line 10 in 'new_beside_equals': A new map equals no other; 'same(a, b)' compares what two hold near ']'.
+// Expect syntax error: line 11 in 'new_beside_equals': A new list equals no other; 'same(a, b)' compares what two hold near ']'.

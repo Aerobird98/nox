@@ -22,12 +22,11 @@ def turnCost = 12;
 
 // The three things an action can come back with.
 fun succeed() { return [ok = true]; }
-fun fail(why) { return [ok = false, why = why]; }
+fun fail(why) { return [= why, ok = false]; }
 fun instead(action) { return [ok = true, instead = action]; }
 
 class Walk {
   var dir;
-  fun init(self, dir) { self.dir = dir; }
 
   fun perform(self, game, actor) {
     if self.dir == 0 { return instead(Rest()); }
@@ -48,7 +47,7 @@ class Walk {
 
 class OpenDoor {
   var x;
-  fun init(self, x) { self.x = x; }
+
   fun perform(self, game, actor) {
     game->setTile(self.x, "'");
     game->say("%(actor.name) opens the door");
@@ -58,7 +57,7 @@ class OpenDoor {
 
 class Attack {
   var target;
-  fun init(self, target) { self.target = target; }
+
   fun perform(self, game, actor) {
     self.target.health -= actor.damage;
     game->say("%(actor.name) hits %(self.target.name)");
@@ -176,8 +175,8 @@ class Game {
       actor.energy -= turnCost;
 
       // The dead leave the list, and the turn passes to whoever was next.
-      var gone = #(for i, a in self.actors { if i <= current and not a->alive() { a } });
-      self.actors = for a in self.actors { if a->alive() { a } };
+      var gone = #(for i, a in self.actors if i <= current and not a->alive() { a });
+      self.actors = for a in self.actors if a->alive() { a };
       current = (current + 1 - gone) % #self.actors;
     }
   }

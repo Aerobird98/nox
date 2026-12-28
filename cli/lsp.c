@@ -57,6 +57,7 @@ typedef struct {
     int module;  // The file of the module an import binds it to, or -1.
     char moduleName[48];  // That module's name, file or not; "" for none.
     bool fixed;  // Its declaration cannot be renamed alone.
+    bool alone;  // The key and the value of a map at once, `[= area]`.
     int scopeEnd;  // A local's declaration: the byte where its scope ends; else -1.
     // A declaration: its line and the comment above it (hover), and how it
     // is called when it is a function (`area(w, h)`); else NULL.
@@ -366,6 +367,25 @@ static bool isNameChar(char c) {
     return isalnum((unsigned char)c) || c == '_';
 }
 
+// The word that ends right before byte [offset] of [text], blanks passed
+// over: its start, and its length (0 for none).
+static int wordBefore(const char *text, int offset, int *length) {
+    int end = offset;
+    while (end > 0 && isBlank(text[end - 1])) {
+        end--;
+    }
+    int start = end;
+    while (start > 0 && isNameChar(text[start - 1])) {
+        start--;
+    }
+    *length = end - start;
+    return start;
+}
+
+static bool isWord(const char *text, int start, int length, const char *word) {
+    return length == (int)strlen(word) && strncmp(text + start, word, (size_t)length) == 0;
+}
+
 // A copy of [length] bytes of [text] from [start], without the blanks at
 // either end.
 static char *trimmed(const char *text, int start, int length) {
@@ -423,6 +443,49 @@ static char *helpOf(Document *document, int line) {
     return help;
 }
 
+// The byte after the argument starting at byte [at] of [text]: at the
+// comma or the parenthesis that ends it, past brackets, strings and
+// comments; -1 where the text ends first.
+static int argumentEnd(const char *text, int at) {
+    int depth = 0;
+    for (; text[at] != '\0'; at++) {
+        char c = text[at];
+        if (c == '"') {
+            for (at++; text[at] != '\0' && text[at] != '"'; at++) {
+                if (text[at] == '\\' && text[at + 1] != '\0') {
+                    at++;
+                }
+            }
+            if (text[at] == '\0') {
+                return -1;
+            }
+        } else if (c == '/' && text[at + 1] == '/') {
+            while (text[at + 1] != '\0' && text[at + 1] != '\n') {
+                at++;
+            }
+        } else if (c == '(' || c == '[' || c == '{') {
+            depth++;
+        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
+            depth--;
+        } else if ((c == ',' || c == ')') && depth == 0) {
+            return at;
+        } else if (c == ';' || c == ')' || c == ']' || c == '}') {
+            return -1;
+        }
+    }
+    return -1;
+}
+
+// The byte of the parenthesis that closes the one at byte [open] of [text];
+// -1 where the text ends first.
+static int closingParenthesis(const char *text, int open) {
+    int at = open;
+    do {
+        at = argumentEnd(text, at + 1);
+    } while (at >= 0 && text[at] == ',');
+    return at;
+}
+
 // How the function declared at [offset] for [length] bytes is called: its
 // name and the parameters that follow it, `fun area(w, h)` or
 // `var area = fun (w, h)`. NULL when no list of parameters follows.
@@ -447,17 +510,144 @@ static char *callOf(const char *text, int offset, int length) {
     if (*at != '(') {
         return NULL;
     }
-    const char *close = strchr(at, ')');
+    int close = closingParenthesis(at, 0);
     const char *newline = strchr(at, '\n');
-    if (close == NULL || (newline != NULL && newline < close)) {
+    if (close < 0 || (newline != NULL && newline < at + close)) {
         return NULL;
     }
-    size_t size = (size_t)length + (size_t)(close - at) + 2;
+    size_t size = (size_t)length + (size_t)close + 2;
     char *call = (char *)malloc(size);
     if (call == NULL) {
         exit(70);
     }
-    snprintf(call, size, "%.*s%.*s", length, text + offset, (int)(close - at + 1), at);
+    snprintf(call, size, "%.*s%.*s", length, text + offset, close + 1, at);
+    return call;
+}
+
+// The declarations of a document, from nox_outline.
+typedef struct {
+    NoxSymbol *symbols;
+    int count;
+} Symbols;
+
+static void addSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
+    (void)vm;
+    Symbols *symbols = (Symbols *)data;
+    if (index == symbols->count) {
+        NoxSymbol *grown = (NoxSymbol *)realloc(symbols->symbols, sizeof(NoxSymbol) * (size_t)(index + 1));
+        if (grown != NULL) {
+            symbols->symbols = grown;
+            symbols->symbols[symbols->count++] = *symbol;
+        }
+    }
+}
+
+// The class declared at byte [offset] of [text], or the first called what
+// stands there; its index, or -1.
+static int classAt(const Symbols *symbols, const char *text, int offset, int length) {
+    int named = -1;
+    for (int i = 0; i < symbols->count; i++) {
+        const NoxSymbol *symbol = &symbols->symbols[i];
+        if (symbol->kind != NOX_SYMBOL_CLASS) {
+            continue;
+        }
+        if (symbol->offset == offset) {
+            return i;
+        }
+        if (named < 0 && symbol->length == length && strncmp(text + symbol->offset, text + offset, (size_t)length) == 0) {
+            named = i;
+        }
+    }
+    return named;
+}
+
+// The class that class [index] inherits from; -1: none, or it is one of
+// another file ([seen] false).
+static int parentClass(const Symbols *symbols, const char *text, int index, bool *seen) {
+    int at = symbols->symbols[index].offset + symbols->symbols[index].length;
+    while (isBlank(text[at])) {
+        at++;
+    }
+    *seen = true;
+    if (strncmp(text + at, "is", 2) != 0 || !isBlank(text[at + 2])) {
+        return -1;
+    }
+    at += 2;
+    while (isBlank(text[at])) {
+        at++;
+    }
+    int length = 0;
+    while (isNameChar(text[at + length])) {
+        length++;
+    }
+    int parent = text[at + length] == '.' ? -1 : classAt(symbols, text, at, length);
+    *seen = parent >= 0;
+    return parent;
+}
+
+#define MAX_ANCESTORS 16
+
+// How an object of the class declared at [offset] is made, `Vector(x, y)`:
+// what its init takes after self, or a value for each field that has no
+// initial one, what it inherits first. To free; NULL when a class of another
+// file has a say in it.
+static char *makingOf(NoxVM *vm, const char *text, int offset, int length) {
+    Symbols symbols = {NULL, 0};
+    nox_outline(vm, text, addSymbol, &symbols);
+    size_t size = 3;
+    for (int i = 0; i < symbols.count; i++) {
+        size += (size_t)symbols.symbols[i].length + 2;
+    }
+
+    int classes[MAX_ANCESTORS];
+    int count = 0;
+    char *init = NULL;
+    bool seen = true;
+    for (int at = classAt(&symbols, text, offset, length); at >= 0 && init == NULL; at = parentClass(&symbols, text, at, &seen)) {
+        if (count == MAX_ANCESTORS) {
+            seen = false;
+            break;
+        }
+        classes[count++] = at;
+        for (int i = at + 1; i < symbols.count && init == NULL; i++) {
+            const NoxSymbol *member = &symbols.symbols[i];
+            if (member->parent == at && member->kind == NOX_SYMBOL_METHOD && member->length == 4 &&
+                strncmp(text + member->offset, "init", 4) == 0) {
+                init = callOf(text, member->offset, member->length);
+            }
+        }
+    }
+
+    char *call = NULL;
+    if (init != NULL) {
+        int self = argumentEnd(init, 5);  // Past `init(`.
+        self += init[self] == ',';
+        while (init[self] == ' ') {
+            self++;
+        }
+        call = (char *)malloc((size_t)length + strlen(init + self) + 2);
+        if (call != NULL) {
+            sprintf(call, "%.*s(%s", length, text + offset, init + self);
+        }
+        free(init);
+    } else if (seen && count > 0 && (call = (char *)malloc(size)) != NULL) {
+        int at = sprintf(call, "%.*s(", length, text + offset);
+        int start = at;
+        for (int i = count - 1; i >= 0; i--) {
+            for (int j = classes[i] + 1; j < symbols.count; j++) {
+                const NoxSymbol *member = &symbols.symbols[j];
+                int after = member->offset + member->length;
+                while (isBlank(text[after])) {
+                    after++;
+                }
+                if (member->parent == classes[i] && member->kind == NOX_SYMBOL_FIELD && text[after] != '=') {
+                    at += sprintf(call + at, "%s%.*s", at > start ? ", " : "", member->length, text + member->offset);
+                }
+            }
+        }
+        sprintf(call + at, ")");
+    }
+    free(symbols.symbols);
     return call;
 }
 
@@ -466,7 +656,6 @@ static char *callOf(const char *text, int offset, int length) {
 // declared. Going to a declaration, finding the uses of a name, renaming
 // it, the help on it and completion all answer from that.
 static void onName(NoxVM *vm, const NoxName *found, void *data) {
-    (void)vm;
     Server *server = (Server *)data;
     Name name;
     name.document = checkedDocument(server, found->chunk);
@@ -490,6 +679,7 @@ static void onName(NoxVM *vm, const NoxName *found, void *data) {
     name.module = checkedDocument(server, found->module);
     snprintf(name.moduleName, sizeof(name.moduleName), "%s", found->module != NULL ? found->module : "");
     name.fixed = found->fixed;
+    name.alone = found->alone;
     name.kind = found->kind;
     name.length = found->length;
     name.scopeEnd = found->scopeEnd;
@@ -500,7 +690,10 @@ static void onName(NoxVM *vm, const NoxName *found, void *data) {
     if (name.declDocument == name.document && name.declOffset == name.offset) {
         name.label = copyText(document->text + found->offset, (size_t)found->length);
         name.help = helpOf(document, name.line);
-        name.call = callOf(document->text, found->offset, found->length);
+        int length;
+        int word = wordBefore(document->text, found->offset, &length);
+        name.call = isWord(document->text, word, length, "class") ? makingOf(vm, document->text, found->offset, found->length)
+                                                                  : callOf(document->text, found->offset, found->length);
     }
 
     server->names = (Name *)grow(server->names, &server->nameCapacity, server->nameCount, sizeof(Name));
@@ -513,7 +706,10 @@ static int compareNames(const void *a, const void *b) {
     if (x->document != y->document) {
         return x->document < y->document ? -1 : 1;
     }
-    return x->offset < y->offset ? -1 : x->offset > y->offset;
+    if (x->offset != y->offset) {
+        return x->offset < y->offset ? -1 : 1;
+    }
+    return x->kind < y->kind ? -1 : x->kind > y->kind;
 }
 
 static void freeName(Name *name) {
@@ -522,10 +718,11 @@ static void freeName(Name *name) {
     free(name->call);
 }
 
-// The name at byte [offset] of [document] (sorted names), or -1.
-static int nameNumbered(Server *server, int document, int offset) {
+// The name of [kind] at byte [offset] of [document] (sorted names), or -1.
+static int nameNumbered(Server *server, NoxNameKind kind, int document, int offset) {
     Name key;
     memset(&key, 0, sizeof(key));
+    key.kind = kind;
     key.document = document;
     key.offset = offset;
     Name *found = (Name *)bsearch(&key, server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
@@ -535,7 +732,7 @@ static int nameNumbered(Server *server, int document, int offset) {
 // The declaration a name stands for, among the names, or -1.
 static int declarationOf(Server *server, int name) {
     Name *found = &server->names[name];
-    return found->declDocument >= 0 ? nameNumbered(server, found->declDocument, found->declOffset) : -1;
+    return found->declDocument >= 0 ? nameNumbered(server, found->kind, found->declDocument, found->declOffset) : -1;
 }
 
 // What a name stands for: its declaration, and for a key `area = area` of
@@ -549,7 +746,8 @@ static int meaningOf(Server *server, int name) {
 }
 
 // In file order, each once: a module of two programs is told twice. Then
-// the keys `area = area` learn the name their value is.
+// the keys `area = area` learn the name their value is. (That of `[= area]`
+// is a name of its own at the same place, before the key.)
 static void sortNames(Server *server) {
     qsort(server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
     int kept = 0;
@@ -562,10 +760,18 @@ static void sortNames(Server *server) {
     }
     server->nameCount = kept;
 
-    for (int i = 0; i + 1 < server->nameCount; i++) {
+    for (int i = 0; i < server->nameCount; i++) {
         Name *key = &server->names[i];
+        if (key->kind != NOX_NAME_FIELD || key->help == NULL) {
+            continue;
+        }
+        if (key->alone) {
+            int value = nameNumbered(server, NOX_NAME_VARIABLE, key->document, key->offset);
+            key->value = value >= 0 ? declarationOf(server, value) : -1;
+            continue;
+        }
         Name *next = &server->names[i + 1];
-        if (key->kind != NOX_NAME_FIELD || key->help == NULL || next->document != key->document) {
+        if (i + 1 == server->nameCount || next->document != key->document) {
             continue;
         }
         const char *text = server->documents[key->document].text;
@@ -1365,9 +1571,14 @@ static void pushEditsOf(NoxVM *vm, const char *uri) {
 }
 
 // A WorkspaceEdit giving every name that stands for the same thing as
-// name [found], in every file, the new [text].
+// name [found], in every file, the new [text]. A name that is a key and its
+// value at once, `[= area]`, stays the other of the two: `[= area = text]`
+// or, when it is the key that is renamed, `[= text = area]`.
 static void pushRenaming(Server *server, int found, const char *text) {
     NoxVM *vm = server->vm;
+    char value[300], key[300];
+    snprintf(value, sizeof(value), " = %s", text);
+    snprintf(key, sizeof(key), "%s = ", text);
     nox_new_map(vm);  // WorkspaceEdit
     nox_new_map(vm);  // changes: uri -> edits
     for (int i = 0; i < server->nameCount; i++) {
@@ -1375,11 +1586,20 @@ static void pushRenaming(Server *server, int found, const char *text) {
         if (!sameDeclaration(name, &server->names[found])) {
             continue;
         }
+        int start = name->start, end = name->end;
+        const char *newText = text;
+        if (name->alone && name->kind == NOX_NAME_FIELD) {
+            end = start;
+            newText = key;
+        } else if (name->alone) {
+            start = end;
+            newText = value;
+        }
         pushEditsOf(vm, server->documents[name->document].uri);
         nox_new_map(vm);
-        pushRange(vm, name->line, name->start, name->end);
+        pushRange(vm, name->line, start, end);
         nox_set_field(vm, -2, "range");
-        setString(vm, "newText", text);
+        setString(vm, "newText", newText);
         nox_append(vm, -2);
         nox_pop(vm, 1);
     }
@@ -1515,24 +1735,6 @@ static void formatDocument(Server *server, int params, int id) {
         nox_pop(vm, 1);  // The message: the findings tell what is wrong.
     }
     respond(server, id, 0, NULL);
-}
-
-// The declarations of a document, from nox_outline.
-typedef struct {
-    NoxSymbol *symbols;
-    int count;
-} Symbols;
-
-static void addSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
-    (void)vm;
-    Symbols *symbols = (Symbols *)data;
-    if (index == symbols->count) {
-        NoxSymbol *grown = (NoxSymbol *)realloc(symbols->symbols, sizeof(NoxSymbol) * (size_t)(index + 1));
-        if (grown != NULL) {
-            symbols->symbols = grown;
-            symbols->symbols[symbols->count++] = *symbol;
-        }
-    }
 }
 
 static void pushSpan(Server *server, int document, int from, int to) {
@@ -1878,31 +2080,32 @@ static char *callLabelOf(Server *server, int name, int *declaration, Help **doc)
     *declaration = helpingDeclaration(server, name);
     *doc = *declaration < 0 ? builtInOf(server, name) : NULL;
     const char *call = *declaration >= 0 ? server->names[*declaration].call : *doc != NULL ? (*doc)->call : NULL;
-    if (call == NULL || strchr(call, '(') == NULL) {
+    const char *open = call != NULL ? strchr(call, '(') : NULL;
+    if (open == NULL) {
         return NULL;
     }
-    const char *end = strchr(call, ')');
-    return copyText(call, end != NULL ? (size_t)(end - call + 1) : strlen(call));
+    int end = closingParenthesis(call, (int)(open - call));
+    return copyText(call, end >= 0 ? (size_t)(end + 1) : strlen(call));
 }
 
 // Where each parameter of a call label is in it, [starts[i], ends[i]);
 // returns how many (at most MAX_PARAMETERS).
 static int parametersOf(const char *label, int *starts, int *ends) {
-    int length = (int)strlen(label);
     int count = 0;
-    int at = (int)(strchr(label, '(') - label) + 1;
-    while (at < length - 1 && count < MAX_PARAMETERS) {
-        int stop = at;
-        while (stop < length - 1 && label[stop] != ',') {
-            stop++;
+    int end = (int)(strchr(label, '(') - label);
+    while (label[end] != ')' && count < MAX_PARAMETERS) {
+        int start = end + 1;
+        end = argumentEnd(label, start);
+        if (end < 0) {
+            break;
         }
-        int first = at;
-        while (first < stop && label[first] == ' ') {
-            first++;
+        while (start < end && label[start] == ' ') {
+            start++;
         }
-        starts[count] = first;
-        ends[count++] = stop;
-        at = stop + 1;
+        if (start < end) {
+            starts[count] = start;
+            ends[count++] = end;
+        }
     }
     return count;
 }
@@ -1981,30 +2184,11 @@ static void signatureHelp(Server *server, int params, int id) {
 
 /* Semantic tokens, parameter names and links */
 
-// The word that ends right before byte [offset] of [text], blanks passed
-// over: its start, and its length (0 for none).
-static int wordBefore(const char *text, int offset, int *length) {
-    int end = offset;
-    while (end > 0 && isBlank(text[end - 1])) {
-        end--;
-    }
-    int start = end;
-    while (start > 0 && isNameChar(text[start - 1])) {
-        start--;
-    }
-    *length = end - start;
-    return start;
-}
-
-static bool isWord(const char *text, int start, int length, const char *word) {
-    return length == (int)strlen(word) && strncmp(text + start, word, (size_t)length) == 0;
-}
-
 // Whether the name declared at byte [offset] is a parameter: in the
 // parentheses of `fun name(...)` or of a lambda `fun (...)`.
 static bool isParameter(const char *text, int offset) {
     int at = offset;
-    while (at > 0 && (isNameChar(text[at - 1]) || isBlank(text[at - 1]) || text[at - 1] == ',' || text[at - 1] == '.')) {
+    while (at > 0 && (isNameChar(text[at - 1]) || isBlank(text[at - 1]) || strchr(",.[]", text[at - 1]) != NULL)) {
         at--;
     }
     if (at == 0 || text[at - 1] != '(') {
@@ -2077,7 +2261,8 @@ static void semanticTokens(Server *server, int params, int id) {
         Name *name = &server->names[i];
         int modifiers;
         int type = name->document == document ? tokenOf(server, i, &modifiers) : -1;
-        if (type < 0 || name->end <= name->start) {
+        // (The key of `[= area]` is told by its value.)
+        if (type < 0 || name->end <= name->start || (name->alone && name->kind == NOX_NAME_FIELD)) {
             continue;
         }
         int numbers[] = {name->line - line, name->line == line ? name->start - start : name->start,
@@ -2091,39 +2276,6 @@ static void semanticTokens(Server *server, int params, int id) {
     }
     nox_set_field(vm, -2, "data");
     respond(server, id, 0, NULL);
-}
-
-// The byte after the argument starting at byte [at] of [text]: at the
-// comma or the parenthesis that ends it, past brackets, strings and
-// comments; -1 where the text ends first.
-static int argumentEnd(const char *text, int at) {
-    int depth = 0;
-    for (; text[at] != '\0'; at++) {
-        char c = text[at];
-        if (c == '"') {
-            for (at++; text[at] != '\0' && text[at] != '"'; at++) {
-                if (text[at] == '\\' && text[at + 1] != '\0') {
-                    at++;
-                }
-            }
-            if (text[at] == '\0') {
-                return -1;
-            }
-        } else if (c == '/' && text[at + 1] == '/') {
-            while (text[at + 1] != '\0' && text[at + 1] != '\n') {
-                at++;
-            }
-        } else if (c == '(' || c == '[' || c == '{') {
-            depth++;
-        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
-            depth--;
-        } else if ((c == ',' || c == ')') && depth == 0) {
-            return at;
-        } else if (c == ';' || c == ')' || c == ']' || c == '}') {
-            return -1;
-        }
-    }
-    return -1;
 }
 
 static void addHint(Server *server, Document *document, int offset, const char *label, int length) {
@@ -2179,14 +2331,21 @@ static void inlayHints(Server *server, int params, int id) {
                 at++;
             }
             int end = argumentEnd(text, at);
-            if (end < 0 || end == at) {
-                break;
+            if (end < 0 || end == at || strncmp(text + at, "..", 2) == 0) {
+                break;  // `..list` may be any number of them.
             }
             int argument = end;
             while (argument > at && isBlank(text[argument - 1])) {
                 argument--;
             }
             int length = ends[j] - starts[j];
+            const char *value = (const char *)memchr(label + starts[j], '=', (size_t)length);
+            if (value != NULL) {
+                length = (int)(value - label) - starts[j];  // Its default is no part of the name.
+                while (length > 0 && isBlank(label[starts[j] + length - 1])) {
+                    length--;
+                }
+            }
             if (argument - at != length || strncmp(text + at, label + starts[j], (size_t)length) != 0) {
                 addHint(server, opened, at, label + starts[j], length);
             }
@@ -2351,7 +2510,7 @@ static bool plainDeclaration(const char *text, int name, int length, int *from, 
 static void addFixes(Server *server, int document, const Finding *finding) {
     NoxVM *vm = server->vm;
     const char *text = server->documents[document].text;
-    int found = finding->length > 0 ? nameNumbered(server, document, finding->offset) : -1;
+    int found = finding->length > 0 ? nameHolding(server, document, finding->offset) : -1;
     char title[256];
     switch (fixOf(finding)) {
         case FIX_UNUSED: {

@@ -1,0 +1,1 @@
+for i, [] in [] {}  // Expect syntax error: Expect identifier near ']'.

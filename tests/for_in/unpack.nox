@@ -1,0 +1,46 @@
+// `for [x, y] in`: each element is a list, unpacked into the names.
+var cells = [[1, 2], [3, 4], [5, 6]];
+for [x, y] in cells {
+  print(x, y);
+}
+// Expect: 1 2
+// Expect: 3 4
+// Expect: 5 6
+
+for [only] in [["a"], ["b"]] {
+  print(only);
+}
+// Expect: a
+// Expect: b
+
+// The names are new in every iteration, and can be assigned to.
+var sums = [];
+for [x, y] in cells {
+  sums->push(fun() { x + y });
+  x = 10 * x;
+}
+for sum in sums {
+  print(sum());
+}
+// Expect: 12
+// Expect: 34
+// Expect: 56
+
+fun walk(steps) {
+  for [name, far, back] in steps {
+    if far == 0 { continue; }
+    if back { break; }
+    print(name, far);
+  } else {
+    print("nowhere");
+  }
+}
+walk([["north", 2, false], ["here", 0, false], ["east", 1, false], ["west", 3, true], ["south", 4, false]]);
+// Expect: north 2
+// Expect: east 1
+walk([]);  // Expect: nowhere
+
+// The keys of a map can be lists as well, and a fiber can yield them.
+for [x, y] in fiber(fun() { yield [7, 8]; }) {
+  print(x, y);  // Expect: 7 8
+}

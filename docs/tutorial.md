@@ -134,7 +134,7 @@ for key, value in hero {
 var loud = for item in pack { item->upper() };
 print(loud);
 
-var short = for item in pack { if #item <= 4 { item } };
+var short = for item in pack if #item <= 4 { item };
 print(short);
 ```
 
@@ -150,12 +150,13 @@ hp = 7
 ```
 
 A `for` that stands where a value is expected builds a new list from its body.
-When the body is an `if` without an `else`, it also filters.
+An `if` before the brace filters: only the items it lets through get a value.
 
 ## 5. Functions
 
 `fun` declares a function, and `fun(...) { ... }` without a name is a function as a value.
 When its body is a single expression, that expression is what it returns.
+An `if` or a `for` with values in its braces is one too.
 
 ```nox
 // examples/tutorial/5_functions.nox
@@ -195,7 +196,7 @@ Each call of `counter` makes a new `n`.
 ## 6. Classes
 
 A class says which fields its objects have and which functions work on them.
-Calling the class makes an object and calls its `init`.
+Calling the class, `Lamp(2)`, makes an object: the arguments are the values of the fields that have no initial one.
 A function of the class takes the object as `self` and is called with an arrow.
 
 ```nox
@@ -203,8 +204,6 @@ A function of the class takes the object as `self` and is called with an arrow.
 class Lamp {
   var oil;
   var lit = false;
-
-  fun init(self, oil) { self.oil = oil; }
 
   fun light(self) {
     self.lit = self.oil > 0;
@@ -249,6 +248,7 @@ Reading or writing a field the class does not declare is an error.
 
 `import name;` runs `name.nox`, found beside the script, and binds what it returns.
 A module ends by returning a map of what it shares; everything else stays its own.
+In a map that starts with `=`, a name alone is the key and the variable that is its value: `[= roll]` is `[roll = roll]`.
 
 ```nox
 // examples/tutorial/dice.nox
@@ -263,7 +263,7 @@ fun roll() {
   return value;
 }
 
-return [roll = roll];
+return [= roll];
 ```
 
 ```nox

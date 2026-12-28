@@ -65,6 +65,8 @@ typedef struct {
     int head;
     int count;
 
+    bool muted;       // What is typed there is still to be read another way: no output.
+
     bool done;        // The editor said to disconnect.
     bool pausing;     // The editor asked to pause the running script.
     bool refresh;     // The breakpoints changed while it ran.
@@ -125,6 +127,9 @@ static void sendEvent(Adapter *adapter, const char *name) {
 }
 
 static void sendOutput(Adapter *adapter, const char *category, const char *text) {
+    if (adapter->muted) {
+        return;
+    }
     NoxVM *vm = adapter->channel.vm;
     nox_new_map(vm);
     setString(vm, "category", category);
@@ -473,29 +478,14 @@ bool runConsole(NoxVM *vm) {
     bool errors = adapter->errors;
     adapter->errors = false;
     for (int i = 0; i < adapter->consoleCount; i++) {
-        const char *line = adapter->console[i];
-        size_t length = strlen(line);
-        while (length > 0 && (line[length - 1] == ' ' || line[length - 1] == '\t')) {
-            length--;
+        int top = nox_get_top(vm);
+        bool echo;
+        if (loadTyped(vm, "console", adapter->console[i], &echo, &adapter->muted) && nox_call(vm, 0) == NOX_OK && echo) {
+            const char *shown = nox_stringify(vm, -1, NULL);
+            sendOutput(adapter, "console", shown != NULL ? shown : "");
+            sendOutput(adapter, "console", "\n");
         }
-        bool statements = length > 0 && (line[length - 1] == ';' || line[length - 1] == '}');
-        size_t size = length + 16;
-        char *code = (char *)malloc(size);
-        if (code != NULL) {
-            snprintf(code, size, statements ? "%.*s\n" : "return %.*s\n;", (int)length, line);
-            int top = nox_get_top(vm);
-            NoxResult result = nox_load(vm, "console", code);
-            if (result == NOX_OK) {
-                result = nox_call(vm, 0);
-            }
-            if (result == NOX_OK && !statements) {
-                const char *shown = nox_stringify(vm, -1, NULL);
-                sendOutput(adapter, "console", shown != NULL ? shown : "");
-                sendOutput(adapter, "console", "\n");
-            }
-            nox_set_top(vm, top);
-            free(code);
-        }
+        nox_set_top(vm, top);
         free(adapter->console[i]);
     }
     adapter->consoleCount = 0;

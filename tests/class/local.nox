@@ -2,7 +2,7 @@
 // themselves.
 fun make() {
   class Node {
-    var next;
+    var next = nil;
     var value = 0;
     fun push(self, value) { var node = Node(); node.value = value; node.next = self; return node; }
   }

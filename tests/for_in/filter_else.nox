@@ -1,0 +1,57 @@
+// The else branch runs when the body never ran: there was nothing, or the
+// condition held for nothing.
+fun over(list, low) {
+  for x in list if x > low {
+    print("found", x);
+  } else {
+    print("none over %(low)");
+  }
+}
+over([1, 5, 2], 3);  // Expect: found 5
+over([1, 2], 3);     // Expect: none over 3
+over([], 3);         // Expect: none over 3
+
+// It does not run after a break, a continue or a last element passed over.
+fun leave(list, how) {
+  for x in list if x > 1 {
+    if how == "break" { break; }
+    if how == "continue" { continue; }
+    return x;
+  } else {
+    return "never ran";
+  }
+  return "ran";
+}
+print(leave([1, 2, 1], "break"), leave([1, 2, 1], "continue"), leave([1, 2, 1], "return"));  // Expect: ran ran 2
+print(leave([1, 1], "break"), leave([], "break"));                                           // Expect: never ran never ran
+
+// Loops tried one after the other, with a function that keeps a variable.
+fun pick(near, far) {
+  var got = [];
+  for x in near if x > 1 {
+    got->push(fun() { x });
+  } else for i, x in far if x > 1 {
+    got->push(fun() { [i, x] });
+  } else {
+    got->push(fun() { "nothing" });
+  }
+  var last = "kept";
+  return [for f in got { f() }, last];
+}
+print(pick([1, 2, 3], [4]));  // Expect: [[2, 3], "kept"]
+print(pick([1], [1, 5]));     // Expect: [[[1, 5]], "kept"]
+print(pick([1], [1]));        // Expect: [["nothing"], "kept"]
+
+// Inside a loop whose own body runs either way.
+for list in [[1], [2]] {
+  for x in list if x == 2 {
+    print("two");
+  } else {
+    print("no two");
+    continue;
+  }
+  print("after");
+}
+// Expect: no two
+// Expect: two
+// Expect: after

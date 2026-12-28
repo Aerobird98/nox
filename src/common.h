@@ -106,8 +106,8 @@ void noxAssertFailed(const char *condition, const char *file, int line);
 
 // 1 turns off what the compiler does to make code faster without changing
 // what it does: folding constants (`1 + 2` -> 3) and fusing instructions
-// (OP_ADD_CONST, OP_SET_LOCAL_POP). The differential tests run scripts both
-// ways and compare (make differential).
+// (OP_ADD_CONST). The differential tests run scripts both ways and compare
+// (make differential).
 #ifndef NOX_NO_OPTIMIZE
     #define NOX_NO_OPTIMIZE 0
 #endif

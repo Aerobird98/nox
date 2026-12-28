@@ -310,6 +310,11 @@ const char *noxKindName(VM *vm, int index);
 // script code, so both values must be reachable by the collector.
 int noxEqualValues(VM *vm, Value a, Value b);
 
+// Whether the `==` of the type of [a] calls [b] equal: 1, 0, -1 after an
+// error, -2 if [a] is not of a type with one or that is not asked about a
+// value like [b].
+int noxAskEqual(VM *vm, Value a, Value b);
+
 // Whether [a] is less than [b] by the `<` of the type of [a]: 1, 0, -1
 // after an error (also when the type has no `<`), -2 if [a] is not of a
 // type with operators.

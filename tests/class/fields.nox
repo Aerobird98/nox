@@ -1,7 +1,8 @@
 // Every object has all the fields of its class, in the order they were
-// declared; one without an initial value starts as nil.
+// declared.
 class Point {
-  var x, y;
+  var x = nil;
+  var y = nil;
   var name = "point";
   var in = true;
 }

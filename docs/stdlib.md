@@ -34,6 +34,7 @@ These names are constants: a script cannot assign to them or declare them again 
 | `assert(condition, message)` | Raises an error if the condition is false. |
 | `fiber(fn)` | Makes a fiber from a function. |
 | `clone(value, known)` | A deep copy, without the values of `known`: see [below](#clone). |
+| `same(a, b)` | Whether two values hold the same, all the way down: see [below](#same). |
 
 ### clone
 
@@ -55,6 +56,30 @@ A userdata is copied by the `clone` function of its type, if the host gave one (
 The values of the map `known`, if given, are not copied: the copy holds them as they are.
 They are what the program has anyway, such as its tables of static data: the kinds of monster a monster points at.
 A copy should share those, not freeze them; [serial](#serial) writes them by name.
+
+### same
+
+`same(a, b)` compares all the way down, as `clone` copies:
+
+```nox
+class Hero { var name; var cell; }
+var hero = Hero("Ada", [3, 4]);
+print(same(hero.cell, [3, 4]));               // true
+print(same(hero, clone(hero)));               // true
+print(same([a = 1, b = 2], [b = 2, a = 1]));  // true
+```
+
+What is the same as another:
+
+- a list, if it holds the same in the same order;
+- a map, if it holds the same under the same keys, in any order;
+- an object, if it is of the same class and its fields hold the same;
+- anything else, if it is equal to the other.
+
+NaN is the same as NaN.
+A class with an `==` of its own is asked about its objects, and so is a userdata type.
+A value may hold itself.
+A list, a map or an object that is a key is compared with the key in its place in the other map.
 
 ## Modules
 
@@ -203,7 +228,7 @@ For saved games.
 ```nox
 import serial;
 
-class Hero { var hp = 10; var name; fun init(self, name) { self.name = name; } }
+class Hero { var name; var hp = 10; }
 var hero = Hero("Ada");
 var save = serial.encode([hero = hero, party = [hero]]);
 var back = serial.decode(save);

@@ -1,0 +1,2 @@
+// Brackets are taken apart one level deep.
+var [[a, b], c] = [[1, 2], 3];  // Expect syntax error: Expect identifier near '['.

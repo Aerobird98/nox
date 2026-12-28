@@ -1,0 +1,1 @@
+var list = for n in [1, 2, 3] { if n > 2 { n } else if n > 1 { 0 } };  // Expect syntax error: Expect 'else': what filters stands in the head, 'for n in list if n > 2 { n }' near 'if'.

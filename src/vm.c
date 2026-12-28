@@ -296,6 +296,26 @@ static void declareClass(VM *vm, ObjString *name, ObjFunction *function) {
     noxTableSet(vm, &vm->classes, klass->path, OBJ_VAL(klass));
 }
 
+// Every object of [klass] has one more field, [name], which starts as
+// [value]. False after raising an error.
+static bool addClassField(VM *vm, ObjClass *klass, Value name, Value value) {
+    Value existing;
+    if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
+        noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+        return false;
+    }
+    if (klass->fields->live >= NOX_MAX_FIELDS) {
+        noxRuntimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
+        return false;
+    }
+    if (!noxMapRoom(vm, klass->fields)) {
+        noxMemoryError(vm);
+        return false;
+    }
+    noxMapAdd(vm, klass->fields, name, value);
+    return true;
+}
+
 // `a .. b` for two plain maps, which stay on the stack meanwhile: a new map
 // with the keys of both, in order, the value of [b] where both have a key.
 // NULL after raising an error.
@@ -501,9 +521,11 @@ static bool leaveOut(VM *vm, int count) {
 // on the stack, the new object takes the place of the class, and frames are
 // set up to run the class's field initializers and then its `init` with the
 // arguments. `init` returns the object, so that is the value of the call.
+// Without an init the arguments are the values of the fields that have no
+// initial one, and are there before the initializers run.
 static bool construct(VM *vm, ObjClass *klass, int argCount) {
-    int expected = klass->init != NULL ? klass->init->function->arity - 1 : 0;
-    int least = expected - (klass->init != NULL ? klass->init->function->defaults : 0);
+    int least, expected;
+    noxClassArity(klass, &least, &expected);
     if (argCount < least || argCount > expected) {
         ArityText text;
         noxRuntimeError(vm, "arity", "Expect %s to make %s but got %d", noxArity(&text, least, expected), klass->name->chars, argCount);
@@ -535,6 +557,13 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
         } else if (!callValue(vm, OBJ_VAL(init), argCount + 1)) {
             return false;
         }
+    } else {
+        Value *given = vm->exec.stackTop - argCount;
+        for (int i = 0; i < argCount; i++) {
+            noxBarrier(vm, given[i]);
+            object->entries[klass->required[i]].value = given[i];
+        }
+        vm->exec.stackTop = given;
     }
 
     // On top of that, to run first: the initializers, the last one deepest.
@@ -549,6 +578,53 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
         }
     }
     return true;
+}
+
+static inline bool isCallable(Value value) {
+    return IS_CLOSURE(value) || IS_NATIVE(value) || IS_FIBER(value) || IS_CLASS(value);
+}
+
+// Of the [count] arguments on top of the stack the lists that [spread] marks
+// (see OPERANDS_SPREAD) give way to their items. Gives how many arguments
+// there are then, or -1 after raising an error.
+static int spreadArguments(VM *vm, int count, uint32_t spread) {
+    int total = 0;
+    for (int i = 0; i < count; i++) {
+        Value argument = vm->exec.stackTop[i - count];
+        if (i >= 32 || (spread >> i & 1) == 0) {
+            total++;
+        } else if (IS_LIST(argument)) {
+            total += AS_LIST(argument)->items.count;
+        } else {
+            noxOperandError(vm, "Can only spread a list", argument, count - 1 - i, NULL);
+            return -1;
+        }
+        // Long before a sum of long lists is too much for an int.
+        if (total > NOX_STACK_MAX) {
+            noxRuntimeError(vm, "overflow", "Stack overflow");
+            return -1;
+        }
+    }
+    if (!noxEnsureStack(vm, total)) {
+        return -1;
+    }
+
+    // Laid out above the arguments, then put in their place.
+    Value *first = vm->exec.stackTop - count;
+    Value *next = vm->exec.stackTop;
+    for (int i = 0; i < count; i++) {
+        if (i >= 32 || (spread >> i & 1) == 0) {
+            *next++ = first[i];
+        } else {
+            const ValueArray *items = &AS_LIST(first[i])->items;
+            for (int j = 0; j < items->count; j++) {
+                *next++ = items->values[j];
+            }
+        }
+    }
+    memmove(first, vm->exec.stackTop, sizeof(Value) * (size_t)total);
+    vm->exec.stackTop = first + total;
+    return total;
 }
 
 // The functions a class may define for operators, by the names they are
@@ -703,11 +779,15 @@ static int askOperator(VM *vm, Operator op, Value a, Value b) {
     return noxValueFalsey(*--vm->exec.stackTop) ? 0 : 1;
 }
 
+int noxAskEqual(VM *vm, Value a, Value b) {
+    return askOperator(vm, OPERATOR_EQUAL, a, b);
+}
+
 int noxEqualValues(VM *vm, Value a, Value b) {
     if (noxValuesEqual(a, b)) {
         return 1;
     }
-    int answer = askOperator(vm, OPERATOR_EQUAL, a, b);
+    int answer = noxAskEqual(vm, a, b);
     return answer == -2 ? 0 : answer;
 }
 
@@ -1058,10 +1138,10 @@ static bool userdataGet(VM *vm, int depth) {
     return callNative(vm, get, 2);  // Leaves its result in their place.
 }
 
-// Assigning to a field of a userdata: the userdata, the key and the value
-// are the top three values of the stack and are replaced by the value, as
-// by any assignment. It is up to the type's set function; without one the
-// fields cannot be assigned. False if an error was raised.
+// Assigning to a field of a userdata: takes the userdata, the key and the
+// value off the stack, as any assignment does. It is up to the type's set
+// function; without one the fields cannot be assigned. False if an error
+// was raised.
 static bool userdataSet(VM *vm, int depth) {
     Value object = vm->exec.stackTop[-3];
     UserdataType *type = noxFindUserdataType(vm, AS_USERDATA(object)->tag);
@@ -1070,24 +1150,20 @@ static bool userdataSet(VM *vm, int depth) {
         return false;
     }
 
-    // value, then set(userdata, key, value): the copy underneath keeps the
-    // value alive to be the result.
+    // set(userdata, key, value): the function goes under the three.
     ObjNative *set = type->set;
-    if (!noxEnsureStack(vm, 2)) {
+    if (!noxEnsureStack(vm, 1)) {
         return false;
     }
-    Value key = vm->exec.stackTop[-2];
-    Value value = vm->exec.stackTop[-1];
-    vm->exec.stackTop[-3] = value;
-    vm->exec.stackTop[-2] = OBJ_VAL(set);
-    vm->exec.stackTop[-1] = object;
-    vm->exec.stackTop[0] = key;
-    vm->exec.stackTop[1] = value;
-    vm->exec.stackTop += 2;
+    vm->exec.stackTop[0] = vm->exec.stackTop[-1];
+    vm->exec.stackTop[-1] = vm->exec.stackTop[-2];
+    vm->exec.stackTop[-2] = object;
+    vm->exec.stackTop[-3] = OBJ_VAL(set);
+    vm->exec.stackTop++;
     if (!callNative(vm, set, 3)) {
         return false;
     }
-    vm->exec.stackTop--;  // What set returned; the value is left.
+    vm->exec.stackTop--;  // What set returned.
     return true;
 }
 
@@ -1269,6 +1345,7 @@ dispatch:
             }
             CASE(OP_SET_LOCAL) {
                 slots[READ_BYTE()] = PEEK1();
+                DROP();
                 DISPATCH();
             }
             CASE(OP_GET_UPVALUE) {
@@ -1278,6 +1355,7 @@ dispatch:
             CASE(OP_SET_UPVALUE) {
                 noxBarrier(vm, PEEK1());
                 *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
+                DROP();
                 DISPATCH();
             }
             CASE(OP_CLOSE_UPVALUE) {
@@ -1304,6 +1382,7 @@ dispatch:
                     goto undefinedVariable;
                 }
                 *global = PEEK1();
+                DROP();
                 DISPATCH();
             }
             CASE(OP_EQUAL) {
@@ -1690,7 +1769,7 @@ dispatch:
                             }
                             noxBarrier(vm, PEEK1());
                             map->entries[position].value = PEEK1();
-                            vm->exec.stackTop[-2] = PEEK1();
+                            DROP();
                             DROP();
                             DISPATCH();
                         }
@@ -1699,7 +1778,7 @@ dispatch:
                         if (entry != NULL) {
                             noxBarrier(vm, PEEK1());
                             entry->value = PEEK1();
-                            vm->exec.stackTop[-2] = PEEK1();
+                            DROP();
                             DROP();
                             DISPATCH();
                         }
@@ -1736,9 +1815,7 @@ dispatch:
                         SYNC_IP(), noxMemberError(vm, map, PEEK2(), "field");
                         goto handleError;
                     }
-                    vm->exec.stackTop[-3] = PEEK1();
-                    DROP();
-                    DROP();
+                    vm->exec.stackTop -= 3;
                     DISPATCH();
                 }
                 if (IS_MAP(PEEKN(2)) && IS_STRING(PEEK2())) {
@@ -1754,9 +1831,7 @@ dispatch:
                         }
                         noxMapSet(vm, map, PEEK2(), PEEK1());
                     }
-                    vm->exec.stackTop[-3] = PEEK1();
-                    DROP();
-                    DROP();
+                    vm->exec.stackTop -= 3;
                     DISPATCH();
                 }
                 if (IS_USERDATA(PEEKN(2))) {
@@ -1772,10 +1847,7 @@ dispatch:
                     SYNC_IP(), indexError(vm, error, PEEKN(2), IS_LIST(PEEKN(2)) || IS_MAP(PEEKN(2)), 2 - fused);
                     goto handleError;
                 }
-                // Like any assignment, this leaves the assigned value.
-                vm->exec.stackTop[-3] = PEEK1();
-                DROP();
-                DROP();
+                vm->exec.stackTop -= 3;
                 DISPATCH();
             }
             CASE(OP_FOR_ITER) {
@@ -1975,26 +2047,6 @@ dispatch:
             CASE(OP_GREATER_EQUAL_CONST) {
                 BINARY_CONST(BOOL_VAL(a >= b), NOBODY, noxComparisonConstError);
             }
-            CASE(OP_SET_LOCAL_POP) {
-                slots[READ_BYTE()] = PEEK1();
-                DROP();
-                DISPATCH();
-            }
-            CASE(OP_SET_UPVALUE_POP) {
-                noxBarrier(vm, PEEK1());
-                *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
-                DROP();
-                DISPATCH();
-            }
-            CASE(OP_SET_GLOBAL_POP) {
-                Value *global = &vm->globalValues.values[READ_SHORT()];
-                if (IS_UNDEFINED(*global)) {
-                    goto undefinedVariable;
-                }
-                *global = PEEK1();
-                DROP();
-                DISPATCH();
-            }
             CASE(OP_JUMP_IF_FALSE) {
                 uint16_t offset = READ_SHORT();
                 if (noxValueFalsey(PEEK1()))
@@ -2146,8 +2198,7 @@ dispatch:
                     }
                 }
 
-                if (!IS_OBJ(callee) || (OBJ_TYPE(callee) != OBJ_CLOSURE && OBJ_TYPE(callee) != OBJ_NATIVE &&
-                                        OBJ_TYPE(callee) != OBJ_FIBER && !IS_CLASS(callee))) {
+                if (!isCallable(callee)) {
                     noxOperandError(vm, "Can only call functions and fibers", callee, argCount, NULL);
                     goto handleError;
                 }
@@ -2156,6 +2207,27 @@ dispatch:
                     goto handleError;
                 }
 
+                LOAD_FRAME();
+                DISPATCH();
+            }
+            CASE(OP_CALL_SPREAD) {
+                int count = READ_BYTE();
+                uint32_t spread = (uint32_t)READ_SHORT() << 16;
+                spread |= READ_SHORT();
+                SYNC_IP();
+                if (--vm->poll <= 0 && !pollSignals(vm)) {
+                    goto handleError;
+                }
+                // Taken now: the stack may move to make room for the items.
+                Value callee = PEEKN(count);
+                if (!isCallable(callee)) {
+                    noxOperandError(vm, "Can only call functions and fibers", callee, count, NULL);
+                    goto handleError;
+                }
+                int argCount = spreadArguments(vm, count, spread);
+                if (argCount < 0 || !callValue(vm, callee, argCount)) {
+                    goto handleError;
+                }
                 LOAD_FRAME();
                 DISPATCH();
             }
@@ -2186,6 +2258,8 @@ dispatch:
                 }
                 klass->init = parent->init;
                 noxBarrierObject(vm, klass->init);
+                memcpy(klass->required, parent->required, sizeof(parent->required));
+                klass->requiredCount = parent->requiredCount;
                 DROP();
                 DISPATCH();
             }
@@ -2210,22 +2284,21 @@ dispatch:
             }
             CASE(OP_CLASS_FIELD) {
                 Value name = READ_CONSTANT();
-                ObjClass *klass = AS_CLASS(PEEK2());
-                Value existing;
                 SYNC_IP();
-                if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
-                    noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                if (!addClassField(vm, AS_CLASS(PEEK2()), name, PEEK1())) {
                     goto handleError;
                 }
-                if (klass->fields->live >= NOX_MAX_FIELDS) {
-                    noxRuntimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
-                    goto handleError;
-                }
-                if (!noxMapRoom(vm, klass->fields)) {
-                    goto outOfMemory;
-                }
-                noxMapAdd(vm, klass->fields, name, PEEK1());
                 DROP();
+                DISPATCH();
+            }
+            CASE(OP_CLASS_REQUIRED) {
+                Value name = READ_CONSTANT();
+                ObjClass *klass = AS_CLASS(PEEK1());
+                SYNC_IP();
+                if (!addClassField(vm, klass, name, NIL_VAL)) {
+                    goto handleError;
+                }
+                klass->required[klass->requiredCount++] = (uint8_t)(klass->fields->entryCount - 1);
                 DISPATCH();
             }
             CASE(OP_CLASS_INITIALIZER) {

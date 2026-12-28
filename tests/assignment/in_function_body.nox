@@ -1,0 +1,3 @@
+// A body without a semicolon is a value, and an assignment has none.
+var a = 1;
+var set = fun() { a = 2 };  // Expect syntax error: Expect semicolon ';' after assignment near '}'.

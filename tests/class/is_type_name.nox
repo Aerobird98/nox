@@ -12,9 +12,9 @@ print(enemy is "map", Enemy is "map", math is "map", 1 is "string", nil is "bool
 
 // With `not`, in a condition, and with the name in a variable.
 var kind = "list";
-print(5 is not "nil", nil is not "nil", [] is kind, [] is not kind);          // Expect: true false true false
-if enemy is "object" and enemy is Enemy { print("both"); }                    // Expect: both
-print(for x in [1, "a", nil, []] { if x is "number" or x is "list" { x } });  // Expect: [1, []]
+print(5 is not "nil", nil is not "nil", [] is kind, [] is not kind);      // Expect: true false true false
+if enemy is "object" and enemy is Enemy { print("both"); }                // Expect: both
+print(for x in [1, "a", nil, []] if x is "number" or x is "list" { x });  // Expect: [1, []]
 
 // A name `type` never gives is a mistake, the name of a class included.
 try { 1 is "lisst"; } else e { print(e.kind, e.message); }  // Expect: type 'lisst' is not the name of a type

@@ -49,6 +49,13 @@ bool moduleFile(const char *name, char *out, size_t size);
 // named [mainName] by errors: the script itself or a module of its folder.
 bool programFile(const char *module, const char *mainName, const char *mainPath, char *out, size_t size);
 
+// Compiles what was typed in a console as the script [name] and pushes the
+// function. The last semicolon may be left out: an expression without it is
+// compiled as the operand of a return, and sets [echo]: its value is to be
+// shown. [trying] is true while a mistake is none yet, as the text is still
+// to be read another way.
+bool loadTyped(NoxVM *vm, const char *name, const char *text, bool *echo, bool *trying);
+
 // Loads and runs [source] as the script [name]: what the command ends
 // with, the number the script returned from its top level (0 without one,
 // 1 out of 0 to 255), or 65 for a syntax error and 70 for an error while

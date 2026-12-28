@@ -5,6 +5,61 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.114.1 (2026-12-28)
+
+- One mistake in a script gives one message: what only follows from it, such as the brace of its block, is no longer told as a second.
+- A class whose closing brace is missing is taken to end at the first word that cannot stand in one.
+
+## 0.114.0 (2026-12-28)
+
+- A function whose body is one `for` with a value in its block returns the list: `fun doubled(xs) { for x in xs { x * 2 } }`.
+
+## 0.113.0 (2026-12-28)
+
+- `same(a, b)` says whether two values hold the same, all the way down, as `clone` copies them.
+- A list or map written out beside `==` or `!=`, on the left of `in` or as a value of a `match` is an error, since it equals no other.
+
+## 0.112.0 (2026-12-28)
+
+- In a call `..list` gives the elements of a list, each as an argument of its own: `path(..start, ..goal)`.
+
+## 0.111.0 (2026-12-28)
+
+- A class without an `init` is called with a value for each field that has no initial one: `class Vector { var x, y; }` makes `Vector(3, 4)`.
+- `nox -c` counts the arguments of a call that makes an object, and the language server shows them.
+
+## 0.110.0 (2026-12-28)
+
+- Only the orderings chain: `a == b == c`, `a in b in c` and `not a == b` are errors that show the two readings.
+- `nox -c` reports a value made and dropped, `count == 0;` or `fun double(x) { x * 2; }`.
+
+## 0.109.0 (2026-12-28)
+
+- Where a value is expected, an `if` or a `match` without `else` gives `nil` when no branch is taken: `return if place != nil { place.name };`.
+
+## 0.108.0 (2026-12-28)
+
+- A loop takes a condition in its head: `for foe in foes if foe.life > 0 {` runs the body for the elements it holds for.
+- The `else` of a loop with a condition runs when that held for no element.
+- A `for` expression filters the same way, `for n in list if n > 2 { n }`, no longer with an `if` without `else` in its body.
+
+## 0.107.0 (2026-12-28)
+
+- Brackets on the left take a list apart everywhere: `var [x, y] = cell;`, `[x, y] = cell;`, `for i, [x, y] in cells` and `fun inside([x, y])`.
+- `var x, y = cell;` and `return x, y;` are errors that name the form with brackets.
+- The editors' parameter names leave out default values and go past parentheses in them.
+
+## 0.106.0 (2026-12-28)
+
+- An assignment is a statement, not a value: `if a = 2 {` and `greet(name = "Ada")` are syntax errors that say so.
+- A `for` expression goes through something: its forms with a condition and with `break`, which only an assignment inside a value made useful, are gone.
+- In the REPL and in the debug console the last semicolon of any statement may be left out.
+
+## 0.105.0 (2026-12-28)
+
+- A map that starts with `=` takes a variable by its name alone: `[= x, y, z = 0]` is `[x = x, y = y, z = 0]`; renaming in an editor keeps the key.
+- `for [x, y] in cells` unpacks each element into the names, in the statement and in the expression.
+
 ## 0.104.2 (2026-12-28)
 
 - An error raised in a script that the module loader runs ends the import right there, as it ends a call of a C function.

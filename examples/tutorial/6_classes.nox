@@ -2,8 +2,6 @@ class Lamp {
   var oil;
   var lit = false;
 
-  fun init(self, oil) { self.oil = oil; }
-
   fun light(self) {
     self.lit = self.oil > 0;
     return self;

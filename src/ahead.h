@@ -21,8 +21,8 @@ typedef struct {
 Skim noxSkimFrom(Lexer lexer, Token token, TokenType before);
 
 // Takes in the token the look is at. An expression with blocks is passed
-// over first, since its commas are its own: `return for k, v in m { v };`
-// returns one value. False at the end: at a bracket that closes one opened
+// over first, since its commas are its own: `f(for k, v in m { v })` has one
+// argument. False at the end: at a bracket that closes one opened
 // before the look (the depth is then below 0), at a semicolon outside any
 // (inside, it belongs to a function body) or where the source ends.
 bool noxSkim(Skim *ahead);
@@ -34,13 +34,23 @@ void noxSkimOn(Skim *ahead);
 bool noxSkimAt(Skim *ahead, TokenType type);
 
 // How many arguments (or parameters) the brackets opened by [open] hold,
-// with [lexer] just past it; -1 if [open] is no `(` or they do not close.
+// with [lexer] just past it; -1 if [open] is no `(`, they do not close or
+// one is a list to spread.
 // How many of the parameters have a default value (`name = value`) goes
 // to [defaults], if it is given.
 int noxArgumentsAhead(Token open, Lexer lexer, int *defaults);
 
-// Whether the first branch of the `if` or `match` that is [token] holds a
-// value (`{ x * 2 }`) and not statements. Only then can it be a value at
+// Whether an `else` stands at the end of the block that comes up, after the
+// condition [lexer] is at the start of (`if a { } else if b { }` has none).
+bool noxElseAhead(Lexer lexer);
+
+// Whether a loop goes through something, from the [token] after its `for` on,
+// with [lexer] just past it: `name in`, `name, name in`, `[name, name] in`.
+// If not, it goes on while a condition holds.
+bool noxGoesThrough(Lexer lexer, Token token);
+
+// Whether the first block of the `if`, `match` or `for` that is [token] holds
+// a value (`{ x * 2 }`) and not statements. Only then can it be a value at
 // all, so a function whose whole body it is returns it:
 // `fun (x) { if x < 0 { -x } else { x } }`.
 bool noxBranchesHoldValues(Lexer lexer, Token token);

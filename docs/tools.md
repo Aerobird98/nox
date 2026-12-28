@@ -18,12 +18,13 @@ line 2 in 'main': Cannot find module 'shape'.
 line 1 in 'b': Cyclic import of module 'a'.
 line 5 in 'shapes': 'spare' is never used.
 line 7 in 'main': Unreachable code after 'return'.
+line 1 in 'main': This value is never used: without its ';' the function returns it.
 ```
 
 - A name read from a module that does not have it.
   For a module of the program that is a key missing from the map it returns.
   For a built-in module it is a name it does not hold.
-  A module gives out what it has with one map written out at its end (`return [area = area, sides = 4];`).
+  A module gives out what it has with one map written out at its end (`return [= area, sides = 4];`).
   One that does not is reported, as is an assignment to a module's name (modules are closed).
 - A global variable that nothing declares, the built-in names and the globals of the host aside.
 - `self.name` or `self->name()` in a method of a class where neither the class nor what it inherits from declares `name`.
@@ -36,7 +37,7 @@ line 7 in 'main': Unreachable code after 'return'.
   What the value is, the check cannot know, so a name another class has passes.
   Not reported while a module of the program cannot be read.
 - A call with another number of arguments than the function takes.
-  The check knows a function of the script declared with `fun` and never assigned to, and one a module gives out by its name (`area = area`).
+  The check knows the functions and classes of the script that are never assigned to, and those a module gives out by name (`[= area]`).
   It also knows a function of the class called as `self->name()`, and the built-in ones.
 - A module that cannot be found, and modules that import each other, at their top level, in a circle.
 - A local variable, function, class or import that nothing uses.
@@ -44,6 +45,8 @@ line 7 in 'main': Unreachable code after 'return'.
   The top level of the main script is global, so its names are not either: another script may use them.
   An import there is, when no script of the program uses it.
 - Code after a `return`, `break` or `continue` in the same block.
+- A _value_ made and dropped: `count == 0;` where an assignment was meant, or `fun double(x) { x * 2; }`, which gives `nil`.
+  A call (`list->sort();`) is there for what it does and is not reported.
 
 It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a build.
 An application with modules of its own (a game engine, say) checks with `nox_check` from C, after it has registered them.

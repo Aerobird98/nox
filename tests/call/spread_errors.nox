@@ -1,0 +1,14 @@
+// What cannot be spread, and how many arguments that made.
+fun two(a, b) { [a, b] }
+fun fails(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+var map = [= two];
+var one = [1];
+fails(fun() { two(..map); });           // Expect: type Can only spread a list (global 'map' is a map)
+fails(fun() { two(1, ..map.list); });   // Expect: type Can only spread a list (field 'list' is nil)
+fails(fun() { two(.."ab"); });          // Expect: type Can only spread a list (got a string)
+fails(fun() { two(..[1, 2, 3]); });     // Expect: arity Expect 2 arguments to 'two' but got 3
+fails(fun() { two(..[], ..[]); });      // Expect: arity Expect 2 arguments to 'two' but got 0
+fails(fun() { map.none(..one); });      // Expect: type Can only call functions and fibers (field 'none' is nil)
+fails(fun() { "text"->none(..[1]); });  // Expect: name No method 'none' on a string

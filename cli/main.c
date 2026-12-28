@@ -252,6 +252,7 @@ static void setColor(FILE *stream, LineStyle style) {
 static struct {
     NoxErrorFn report;  // The default error callback.
     bool quiet;
+    bool trying;      // The input is still to be read another way.
     bool incomplete;  // The first syntax error was at the end of the input.
     int count;
     char messages[2048];
@@ -272,6 +273,9 @@ static void replError(NoxVM *vm, NoxErrorType type, const char *chunk, int line,
         setColor(stderr, LINE_STYLE_PLAIN);
         return;
     }
+    if (replErrors.trying) {
+        return;
+    }
 
     // Input that stops in the middle of something fails where it ends, or
     // inside a string or comment that is still open.
@@ -289,35 +293,19 @@ static void replError(NoxVM *vm, NoxErrorType type, const char *chunk, int line,
     }
 }
 
-// Compiles [source] and pushes the function, keeping syntax errors quiet.
-static bool tryLoad(NoxVM *vm, const char *source) {
+// Compiles [input] and pushes the function, keeping its syntax errors. The
+// value of an expression without its semicolon is to be shown: [echo].
+static bool loadInput(NoxVM *vm, const char *input, bool *echo) {
     replErrors.quiet = true;
     replErrors.incomplete = false;
     replErrors.count = 0;
     replErrors.length = 0;
     replErrors.messages[0] = '\0';
 
-    NoxResult result = nox_load(vm, "repl", source);
+    bool loaded = loadTyped(vm, "repl", input, echo, &replErrors.trying);
 
     replErrors.quiet = false;
-    return result == NOX_OK;
-}
-
-// Compiles [input] and pushes the function. An expression typed without
-// its semicolon compiles as the operand of a return, and sets [echo]: its
-// value is to be shown.
-static bool loadInput(NoxVM *vm, const char *input, bool *echo) {
-    size_t size = strlen(input) + 16;
-    char *wrapped = (char *)malloc(size);
-    if (wrapped == NULL) {
-        fprintf(stderr, "Not enough memory to read the input.\n");
-        exit(74);  // EX_IOERR
-    }
-    snprintf(wrapped, size, "return %s\n;", input);
-    *echo = tryLoad(vm, wrapped);
-    free(wrapped);
-
-    return *echo || tryLoad(vm, input);
+    return loaded;
 }
 
 static void reportSyntaxErrors(void) {
@@ -523,7 +511,7 @@ static struct {
 
 static const char *const moduleNames[] = {"math", "string", "list", "map", "gc", "time", "utf8",
                                           "json", "serial", "debug", "io", "os", NULL};
-static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", "clone", NULL};
+static const char *const baseNames[] = {"print", "read", "error", "range", "type", "str", "num", "assert", "fiber", "clone", "same", NULL};
 
 static void rememberName(const char *name, size_t length) {
     if (length == 0 || length > 255 || replNames.count >= 4096) {
@@ -819,8 +807,8 @@ static void interactiveRepl(NoxVM *vm) {
 
 // Reads and runs input until it ends. Input that is not finished yet, such
 // as an open block, continues on the next line; an empty line gives up on it
-// and shows the error. An expression typed without its semicolon is
-// evaluated and its value printed.
+// and shows the error. The last semicolon may be left out: the value of an
+// expression without it is printed.
 // An error in one input does not end the REPL, so it always exits with 0.
 static void repl(NoxVM *vm) {
     if (lineInteractive()) {

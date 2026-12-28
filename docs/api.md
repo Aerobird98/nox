@@ -106,6 +106,7 @@ A declaration is told as a name that stands for itself.
 | `module` | The module an import binds the name to, a path names, or a field is of; else `NULL`. |
 | `scopeEnd` | For the declaration of a local variable, the byte offset where its scope ends; else -1. |
 | `fixed` | True for a declaration that cannot be renamed alone, such as the name of `import shapes;`. |
+| `alone` | True for a name that is a map's key and _value_ at once, `[= area]`; in what a module returns it is told as both. |
 
 ### NoxSymbol
 

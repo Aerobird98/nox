@@ -14,14 +14,36 @@ static int interpolationNesting(Token token) {
     return 0;
 }
 
+// The type of [token] for the token after it: a word after a dot or an arrow
+// is a name, whatever it is elsewhere.
+static TokenType typePassed(Token token, TokenType before) {
+    return before == TOKEN_DOT || before == TOKEN_ARROW ? TOKEN_IDENTIFIER : token.type;
+}
+
 // Whether [token], after a token of type [before], starts an expression
-// with blocks of its own; [lexer] is just past it. After `.` or `->`, and
-// before the `=` of a map entry, a keyword is a name.
+// with blocks of its own; [lexer] is just past it. Before the `=` of a map
+// entry a keyword is a name, and an `if` after a value is the condition of a
+// loop, `for foe in foes if foe.near {`.
 static bool startsBlockExpression(Token token, TokenType before, Lexer lexer) {
     if (token.type != TOKEN_IF && token.type != TOKEN_MATCH && token.type != TOKEN_FOR && token.type != TOKEN_FUN) {
         return false;
     }
-    return before != TOKEN_DOT && before != TOKEN_ARROW && noxLexToken(&lexer).type != TOKEN_EQUAL;
+    switch (before) {
+        case TOKEN_DOT:
+        case TOKEN_ARROW:
+        case TOKEN_IDENTIFIER:
+        case TOKEN_NUMBER:
+        case TOKEN_STRING:
+        case TOKEN_TRUE:
+        case TOKEN_FALSE:
+        case TOKEN_NIL:
+        case TOKEN_RIGHT_PAREN:
+        case TOKEN_RIGHT_BRACKET:
+        case TOKEN_RIGHT_BRACE:
+            return false;
+        default:
+            return noxLexToken(&lexer).type != TOKEN_EQUAL;
+    }
 }
 
 // Skips a block from its left brace [token] to the token after its right
@@ -87,7 +109,7 @@ static bool skipToBlock(Lexer *lexer, Token *token) {
             before = TOKEN_RIGHT_BRACE;
             continue;
         }
-        before = token->type;
+        before = typePassed(*token, before);
         depth += interpolationNesting(*token);
         switch (token->type) {
             case TOKEN_LEFT_PAREN:
@@ -152,7 +174,7 @@ bool noxSkim(Skim *ahead) {
 }
 
 void noxSkimOn(Skim *ahead) {
-    ahead->before = ahead->token.type;
+    ahead->before = typePassed(ahead->token, ahead->before);
     ahead->token = noxLexToken(&ahead->lexer);
 }
 
@@ -169,6 +191,9 @@ int noxArgumentsAhead(Token open, Lexer lexer, int *defaults) {
     Skim ahead = noxSkimFrom(lexer, open, open.type);
     noxSkimOn(&ahead);
     for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
+        if (noxSkimAt(&ahead, TOKEN_DOT_DOT) && (ahead.before == TOKEN_LEFT_PAREN || ahead.before == TOKEN_COMMA)) {
+            return -1;  // As many as a list has: `f(..list)`.
+        }
         if (noxSkimAt(&ahead, TOKEN_COMMA)) {
             count++;
         } else if (noxSkimAt(&ahead, TOKEN_EQUAL) && defaults != NULL) {
@@ -182,13 +207,43 @@ int noxArgumentsAhead(Token open, Lexer lexer, int *defaults) {
     return ahead.before == TOKEN_COMMA || ahead.before == TOKEN_LEFT_PAREN ? count : count + 1;
 }
 
-bool noxBranchesHoldValues(Lexer lexer, Token token) {
-    bool isMatch = token.type == TOKEN_MATCH;
-    token = noxLexToken(&lexer);
-    if (!skipToBlock(&lexer, &token)) {
+bool noxElseAhead(Lexer lexer) {
+    Token token;
+    do {
+        token = noxLexToken(&lexer);
+        if (!skipToBlock(&lexer, &token) || !skipBlock(&lexer, &token) || token.type != TOKEN_ELSE) {
+            return false;
+        }
+        token = noxLexToken(&lexer);
+    } while (token.type == TOKEN_IF || token.type == TOKEN_MATCH);
+    return true;
+}
+
+bool noxGoesThrough(Lexer lexer, Token token) {
+    TokenType type = token.type;
+    if (type == TOKEN_IDENTIFIER) {
+        type = noxLexToken(&lexer).type;
+        return type == TOKEN_IN || type == TOKEN_COMMA;
+    }
+    if (type != TOKEN_LEFT_BRACKET) {
         return false;
     }
-    if (isMatch) {
+    do {
+        if (noxLexToken(&lexer).type != TOKEN_IDENTIFIER) {
+            return false;
+        }
+        type = noxLexToken(&lexer).type;
+    } while (type == TOKEN_COMMA);
+    return type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_IN;
+}
+
+bool noxBranchesHoldValues(Lexer lexer, Token token) {
+    TokenType word = token.type;
+    token = noxLexToken(&lexer);
+    if ((word == TOKEN_FOR && !noxGoesThrough(lexer, token)) || !skipToBlock(&lexer, &token)) {
+        return false;
+    }
+    if (word == TOKEN_MATCH) {
         // Past the brace of the match, up to the block of its first case.
         token = noxLexToken(&lexer);
         if (token.type == TOKEN_RIGHT_BRACE || !skipToBlock(&lexer, &token)) {
@@ -196,14 +251,13 @@ bool noxBranchesHoldValues(Lexer lexer, Token token) {
         }
     }
 
-    // [token] is the left brace of the first branch.
+    // [token] is the left brace of the first block.
     token = noxLexToken(&lexer);
     switch (token.type) {
         case TOKEN_RIGHT_BRACE:
         case TOKEN_LEFT_BRACE:
         case TOKEN_VAR:
         case TOKEN_DEF:
-        case TOKEN_FOR:
         case TOKEN_TRY:
         case TOKEN_DEFER:
         case TOKEN_CLASS:
@@ -214,6 +268,7 @@ bool noxBranchesHoldValues(Lexer lexer, Token token) {
             return false;
         case TOKEN_IF:
         case TOKEN_MATCH:
+        case TOKEN_FOR:
             return noxBranchesHoldValues(lexer, token);
         case TOKEN_FUN: {
             // `fun name(` declares; `fun (` starts a value, or a statement
@@ -228,9 +283,13 @@ bool noxBranchesHoldValues(Lexer lexer, Token token) {
             break;
     }
 
-    // A statement ends with a semicolon; a value has none of its own.
+    // A statement assigns or ends with a semicolon; a value has neither
+    // outside of brackets of its own.
     Skim ahead = noxSkimFrom(lexer, token, TOKEN_LEFT_BRACE);
     while (noxSkim(&ahead)) {
+        if (ahead.depth == 0 && noxAssigns(ahead.token.type)) {
+            return false;
+        }
         noxSkimOn(&ahead);
     }
     return ahead.depth < 0 && ahead.token.type == TOKEN_RIGHT_BRACE;

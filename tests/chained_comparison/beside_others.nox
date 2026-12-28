@@ -1,0 +1,6 @@
+// What does not chain takes the answer of a comparison in parentheses, or
+// where the operators bind apart: `==` is the looser one.
+print((1 == 1) == true, 1 < 2 == true, true != 2 < 1);  // Expect: true true true
+print(1 in [1] == true, true == 1 in [1]);              // Expect: true true
+print((1 in [1]) in [true], (1 < 2) is "bool");         // Expect: true true
+print(1 == 1 and 1 in [1] and 1 is "number");           // Expect: true

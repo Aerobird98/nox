@@ -425,7 +425,12 @@ static int loopDepth = 0;
 // Whether the identifiers being made are names being declared, and how
 // many new names a script has had.
 static bool declaring = false;
+static int leftSide = 0;  // How many names or targets the statement being made has values for.
 static int freshNames = 0;
+
+// Where the last list or map to be written out starts and ends.
+static size_t literalStart = 0;
+static size_t literalEnd = 0;
 
 // Whether [node], an alternative of a choice, may be taken here.
 static bool allowed(Node *node) {
@@ -453,11 +458,26 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         else appendToken(identifier);
         return;
     }
-    if (strcmp(name, "names") == 0 || strcmp(name, "parameters") == 0) {
+    if (strcmp(name, "binding") == 0 || strcmp(name, "targets") == 0) {
         bool outer = declaring;
-        declaring = true;
+        int before = leftSide;  // (A target may have statements in it, in a function.)
+        declaring = strcmp(name, "binding") == 0;
         derive(rules[node->rule].body, depth + 1, lexical);
         declaring = outer;
+        leftSide = before + 1;
+        return;
+    }
+    if (strcmp(name, "names") == 0) {
+        leftSide = 0;
+    }
+    if (strcmp(name, "values") == 0) {
+        // One for each, which the grammar leaves to the compiler to say.
+        int expression = findRule("expression");
+        int count = leftSide;
+        for (int i = 0; i < count && expression >= 0; i++) {
+            if (i > 0) appendToken(",");
+            derive(rules[expression].body, depth + 1, false);
+        }
         return;
     }
     if (strcmp(name, "EOF") == 0) {
@@ -490,29 +510,23 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         loopDepth--;
         return;
     }
-    bool statement = strcmp(name, "exprStmt") == 0 || strcmp(name, "assignStmt") == 0;
-    bool collected = strcmp(name, "collectValue") == 0;
-    if (statement || collected || strcmp(name, "bodyValue") == 0) {
-        // As the grammar says in words: statements of these never start
-        // with `if`, `match` or `for`, the value of a body never with `for`
-        // and the value a for expression collects never with `if`. Made
-        // again until they do not.
+    if (strcmp(name, "exprStmt") == 0 || strcmp(name, "assignStmt") == 0) {
+        // As the grammar says in words: these never start with `if`, `match`
+        // or `for`. Made again until they do not.
         size_t start = out.length;
         size_t startExtra = extra;
-        bool wrap = transforming && statement;
         for (int tries = 0; tries < 8; tries++) {
             out.length = start;
             out.text[start] = '\0';
             extra = startExtra;
-            if (wrap) appendExtra("{");
+            if (transforming) appendExtra("{");
+            leftSide = 0;
             size_t made = out.length;
             derive(rule->body, depth + 1, lexical);
             const char *first = out.text + made;
             while (*first == ' ' || *first == '\n') first++;
-            bool startsIf = strncmp(first, "if ", 3) == 0;
-            bool wrong = collected ? startsIf : strncmp(first, "for ", 4) == 0 || (statement && (startsIf || strncmp(first, "match ", 6) == 0));
-            if (!wrong) {
-                if (wrap) appendExtra("}");
+            if (strncmp(first, "for ", 4) != 0 && strncmp(first, "if ", 3) != 0 && strncmp(first, "match ", 6) != 0) {
+                if (transforming) appendExtra("}");
                 return;
             }
         }
@@ -520,7 +534,33 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         out.text[start] = '\0';
         extra = startExtra;
         appendToken("nil");
-        if (statement) appendToken(";");
+        appendToken(";");
+        return;
+    }
+    if (strcmp(name, "list") == 0 || strcmp(name, "map") == 0) {
+        size_t start = out.length;
+        derive(rule->body, depth + 1, lexical);
+        literalStart = start;
+        literalEnd = out.length;
+        return;
+    }
+    if (strcmp(name, "equality") == 0 || strcmp(name, "comparison") == 0) {
+        // As the grammar says in words: a list or map written out is not
+        // compared. One on the left ends the expression, and one on the
+        // right of an `==` is taken back together with it.
+        Node *parts = rule->body;
+        while (parts->childCount == 1) parts = parts->children[0];
+        size_t start = out.length;
+        derive(parts->children[0], depth + 1, lexical);
+        if (literalStart == start && literalEnd == out.length) return;
+        size_t operator = out.length;
+        size_t startExtra = extra;
+        derive(parts->children[1], depth + 1, lexical);
+        if (name[0] == 'e' && literalStart > operator && literalStart <= operator + 3 && literalEnd == out.length) {
+            out.length = operator;
+            out.text[operator] = '\0';
+            extra = startExtra;
+        }
         return;
     }
     if (strcmp(name, "body") == 0) {
@@ -621,9 +661,9 @@ static const char *const expectedErrors[] = {
     "An operator takes",
     "Operator '-' takes",
     "An operator can only be declared in a class",
-    "values or one list to unpack",
-    "A name is declared twice",
-    "needs a 'break' to end",
+    "what filters stands in the head",
+    "Expect 'not (a",
+    "equals no other",
     "Number literal is too long",
     "Invalid Unicode code point",
     "can be at most",

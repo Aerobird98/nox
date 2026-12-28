@@ -9,4 +9,4 @@ fun roll() {
   return value;
 }
 
-return [roll = roll];
+return [= roll];

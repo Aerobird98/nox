@@ -7,12 +7,6 @@
 
 class Terrain {
   var name, cost, water;
-
-  fun init(self, name, cost, water) {
-    self.name = name;
-    self.cost = cost;
-    self.water = water;
-  }
 }
 
 class World {
@@ -41,8 +35,7 @@ class World {
   // The cost of walking a path of [x, y] steps.
   fun cost(self, path) {
     var total = 0;
-    for step in path {
-      var x, y = step;
+    for [x, y] in path {
       total += self->at(x, y).cost;
     }
     return total;

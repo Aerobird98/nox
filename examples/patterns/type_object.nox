@@ -32,12 +32,8 @@ class Breed {
 }
 
 class Monster {
-  var breed, health;
-
-  fun init(self, breed) {
-    self.breed = breed;
-    self.health = breed.health;
-  }
+  var breed;
+  var health = self.breed.health;
 
   fun attack(self) { return "The %(self.breed.name) %(self.breed.attack)"; }
 }
@@ -51,8 +47,7 @@ var data = [
 ];
 
 var breeds = [=];
-for row in data {
-  var name, parent, health, attack = row;
+for [name, parent, health, attack] in data {
   var base = if parent == nil { nil } else { breeds[parent] };
   breeds[name] = Breed(name, base, health, attack);
 }

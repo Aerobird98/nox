@@ -9,7 +9,6 @@ class Unit {
   var x = 0;
   var y = 0;
 
-  fun init(self, name) { self.name = name; }
   fun place(self, x, y) { self.x = x; self.y = y; }
   fun where(self) { return "%(self.name) at %(self.x),%(self.y)"; }
 }
@@ -18,9 +17,8 @@ class Unit {
 // holds a command calls them with an arrow and the object's class decides.
 class Move {
   var unit, x, y;
-  var _fromX, _fromY;
-
-  fun init(self, unit, x, y) { self.unit = unit; self.x = x; self.y = y; }
+  var _fromX = nil;
+  var _fromY = nil;
 
   fun run(self) {
     self._fromX = self.unit.x;
@@ -33,9 +31,8 @@ class Move {
 
 class Rename {
   var unit, name;
-  var _old;
+  var _old = nil;
 
-  fun init(self, unit, name) { self.unit = unit; self.name = name; }
   fun run(self) { self._old = self.unit.name; self.unit.name = self.name; }
   fun undo(self) { self.unit.name = self._old; }
 }

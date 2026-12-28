@@ -51,10 +51,11 @@ void noxCheckGlobalUse(VM *vm, int slot, CheckPlace place);
 // module.
 bool noxCheckIsModule(VM *vm);
 // The module being compiled returns a map with the key [name] (whose value
-// is the variable [value], or NULL for anything else), and
-// noxCheckReturn ends the list: [known] if every key was told. A module
-// that returns in more than one place, or something else, is not known.
-void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength);
+// is the variable [value], or NULL for anything else; [alone] when one name
+// is both, `[= area]`), and noxCheckReturn ends the list: [known] if every
+// key was told. A module that returns in more than one place, or something
+// else, is not known.
+void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength, bool alone);
 void noxCheckReturn(VM *vm, bool known, CheckPlace place);
 
 // Classes: a class [name] is declared at [place] in the script being
@@ -64,10 +65,12 @@ void noxCheckReturn(VM *vm, bool known, CheckPlace place);
 // the dot, is no module. Its fields and functions; and `self.name` in one
 // of its methods. At the end a parent that is no class is reported, and so
 // is a name that neither the class nor what it inherits from has. A member
-// is a field ([arity] -1) or a function taking [arity] parameters, the
-// last [defaults] of which a call may leave out; a use
+// is a field or a function taking [arity] parameters, the last [defaults]
+// of which a call may leave out; a use
 // with [args] is a call (self included), -1 when it is not one.
 #define NOX_CHECK_UNKNOWN (-2)
+#define NOX_CHECK_FIELD (-1)     // For [arity]: a field with an initial value,
+#define NOX_CHECK_REQUIRED (-3)  // or without one.
 int noxCheckClass(VM *vm, const char *name, int length, CheckPlace place);
 void noxCheckParent(VM *vm, int id, int unit, const char *name, int length, CheckPlace place);
 void noxCheckClassMember(VM *vm, int id, const char *name, int length, int arity, int defaults);
@@ -83,17 +86,18 @@ void noxCheckField(VM *vm, const char *name, int length);
 // Frees the names noxCheckField told the VM, which outlive a check.
 void noxCheckFree(VM *vm);
 
-// Calls: a function declared with `fun` [name], whose name is at byte
-// [offset], in the global [slot] or a local (-1), at the top level of its
-// script or module ([top]), with [arity] parameters, the last [defaults]
-// of which a call may leave out. A call of a variable
+// Calls: a function or class declared with `fun` or `class` [name], whose
+// name is at byte [offset], in the global [slot] or a local (-1), at the
+// top level of its script or module ([top]): the class [klass], or (-1) a
+// function with [arity] parameters, the last [defaults] of which a call may
+// leave out. A call of a variable
 // by [name], the global [slot] or the local declared at byte [declared],
 // with [args] arguments (-1: not known). A local declared at [declared]
 // is assigned to; a global [slot] is declared. At the end a call of a
-// function no one changes, with another number of arguments than it
-// takes, is reported; and so are calls of a module's functions
+// function or class no one changes, with another number of arguments than
+// it takes, is reported; and so are calls of a module's functions
 // (noxCheckMember, its [args]) and of a class's (noxCheckSelf).
-void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity, int defaults);
+void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int klass, int arity, int defaults);
 void noxCheckCall(VM *vm, const char *name, int length, CheckPlace place, int slot, int declared, int args);
 void noxCheckLocalAssigned(VM *vm, int declared);
 void noxCheckGlobalDeclaration(VM *vm, int slot);
@@ -114,6 +118,9 @@ void noxCheckGlobalName(VM *vm, int slot, CheckPlace place);
 // The variable just declared at [place] is bound to the module [unit] by
 // an import; [fixed] when its name is the module's too.
 void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed);
+// The variable just named at [place] stands alone in a map, `[= area]`: its
+// name is the key as well.
+void noxCheckAlone(VM *vm, CheckPlace place);
 // The text at [place] names the module [unit]: the path of an import.
 void noxCheckModuleName(VM *vm, CheckPlace place, int unit);
 

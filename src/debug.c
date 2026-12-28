@@ -91,6 +91,9 @@ static int disassembleInstruction(Listing *out, Chunk *chunk, int offset) {
                 emit(out, ".%d", code[3]);
             }
             break;
+        case OPERANDS_SPREAD:
+            emit(out, " %4d %02x%02x%02x%02x", code[1], code[2], code[3], code[4], code[5]);
+            break;
     }
     emit(out, "\n");
 
@@ -218,7 +221,8 @@ bool noxVerifyStack(ObjFunction *function, char *message, size_t size) {
         int target = noxJumpTarget(chunk, offset);
 
         switch (op) {
-            case OP_CALL: {
+            case OP_CALL:
+            case OP_CALL_SPREAD: {
                 // The callee and its arguments become the result.
                 int arguments = code[offset + 1];
                 sound = depth > arguments && reach(&check, offset, next, depth - arguments);

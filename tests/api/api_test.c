@@ -489,8 +489,8 @@ static void testUserdata(void) {
     nox_set_userdata_access(vm, "Point", pointGet, pointSet);
 
     output[0] = '\0';
-    CHECK(nox_eval(vm, "script", "print(q.x, q.y, q[\"x\"], q.nothing, q.length(q)); q.x = 1; q.y += 2; print(q.x, q.y, q.x = 5, q.length(q));") == NOX_OK);
-    CHECK(strcmp(output, "7 8 7 nil 113\n1 10 5 125\n") == 0);
+    CHECK(nox_eval(vm, "script", "print(q.x, q.y, q[\"x\"], q.nothing, q.length(q)); q.x = 1; q.y += 2; print(q.x, q.y); q.x = 5; print(q.length(q));") == NOX_OK);
+    CHECK(strcmp(output, "7 8 7 nil 113\n1 10\n125\n") == 0);
 
     // A arrow call finds the shared function and one the getter gives.
     output[0] = '\0';
@@ -551,9 +551,10 @@ static void testUserdata(void) {
     CHECK(nox_set_userdata_fields(vm, "Point"));
     output[0] = '\0';
     CHECK(nox_eval(vm, "script",
+                   "var bag = [=];\n"
                    "var c = a + b; print(c.x, c.y); c = a + 5; print(c.x, c.y); c += b; print(c.x, c.y);\n"
                    "c = -a; print(c.x, c.y);\n"
-                   "print(a == Point(1, 2), a != Point(1, 2), a == b, a != b, a == 1, a != nil, a == [=]);\n"
+                   "print(a == Point(1, 2), a != Point(1, 2), a == b, a != b, a == 1, a != nil, a == bag);\n"
                    "print(a < b, a > b, b > a, 1 < 2 < 3);\n"
                    "try { a - b; } else e { print(e.kind, e.message); }\n"
                    "print(a <= b, a <= a, b <= a, a >= b, a >= Point(1, 2));\n"
@@ -1501,6 +1502,14 @@ static bool checkLoader(NoxVM *vm, const char *name) {
         nox_push_string(vm, "var m = [a = 1];\nreturn [all = for k, v in m { v }, m = m];\n");
         return true;
     }
+    if (strcmp(name, "named") == 0) {
+        nox_push_string(vm, "var m = [a = 1];\nfun get(n) { return n; }\nreturn [= m, get, all = for k, v in m { v }, in = 2, get2 = get,];\n");
+        return true;
+    }
+    if (strcmp(name, "places") == 0) {
+        nox_push_string(vm, "class Place { var x, y; var kept = 0; }\nfun make(x) { return Place(x, 0); }\nreturn [= Place, make];\n");
+        return true;
+    }
     if (strcmp(name, "broken") == 0) {
         nox_push_string(vm, "return [;\n");
         return true;
@@ -1553,7 +1562,11 @@ static void testCheck(void) {
         "print(shapes.aera(1), string.uper(\"x\"));\n"  // 10
         "print(nobody, f(1));\n"                       // 11
         "for i in 0..2 { continue; print(i); }\n"      // 12
-        "import a;\n";                                 // 13
+        "import a;\n"                                  // 13
+        "fun twice(n) { n * 2; }\n"                    // 14
+        "shapes == 1 or print;\n"                      // 15
+        "fun dropped(n) { n; f(n, 1); }\n"             // 16
+        "shapes and f(1, 2);\n";                       // 17
     CHECK(!nox_check(vm, "main", script));
     CHECK(strcmp(output, "") == 0);
     CHECK(strstr(errors, "[warning main:2] Cannot find module 'missing'.") != NULL);
@@ -1565,6 +1578,19 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
     CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
+    CHECK(strstr(errors, "[warning main:14] This value is never used: without its ';' the function returns it.") != NULL);
+    CHECK(strstr(errors, "[warning main:15] This value is never used.") != NULL);
+    CHECK(strstr(errors, "[warning main:16] This value is never used.") != NULL);
+    CHECK(strstr(errors, "[warning main:17]") == NULL);  // A call has its reasons.
+    nox_free(vm);
+
+    // A module may give out what it has by name alone, `[= m, get]`.
+    vm = newCheckVM();
+    CHECK(nox_check(vm, "main", "import named;\nprint(named.m, named.get(1), named.all, named.in, named.get2(1));\n") ||
+          (printf("%s", errors), false));
+    CHECK(!nox_check(vm, "main", "import named;\nprint(named.got, named.get(), named.get2());\n"));
+    CHECK(strstr(errors, "[warning main:2] Module 'named' has no 'got'.") != NULL || (printf("%s", errors), false));
+    CHECK(strstr(errors, "'get'") != NULL && strstr(errors, "'get2'") != NULL);
     nox_free(vm);
 
     // `self.name` in a method: a field or function of the class or of a
@@ -1683,13 +1709,15 @@ static void testCheck(void) {
                      "var moved = fun(a) { return a; };\n"                      // 8
                      "fun changed(a) { return a; }\n"                           // 9
                      "changed = moved;\n"                                       // 10
-                     "print(two(1), shapes.area(1, 2, 3), str(), changed(), moved(), two(1, 2), later(1));\n"));
+                     "print(two(1), shapes.area(1, 2, 3), str(), changed(), moved(), two(1, 2), later(1));\n"
+                     "print(two(..[1, 2]), shapes.area(1, ..[2]), str(..[1]), two(1, 2, ..[]));\n"));  // 12
     CHECK(strstr(errors, "[warning main:5] Expect 2 arguments to 'm' but got 3.") != NULL);
     CHECK(strstr(errors, "[warning main:7] Expect 1 argument to 'inner' but got 0.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'two' but got 1.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'area' but got 3.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 1 argument to 'str' but got 0.") != NULL);
     CHECK(strstr(errors, "'changed'") == NULL && strstr(errors, "'moved'") == NULL && strstr(errors, "'later'") == NULL);
+    CHECK(strstr(errors, "main:12") == NULL);  // How many a list to spread has is not known.
     nox_free(vm);
 
     // The commas of an expression with blocks are its own, in the arguments
@@ -1722,6 +1750,31 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:7] Expect 1 to 3 arguments to 'f' but got 0.") != NULL);
     CHECK(strstr(errors, "[warning main:8] Expect 1 to 3 arguments to 'f' but got 4.") != NULL);
     CHECK(strstr(errors, "main:3") == NULL && strstr(errors, "main:6") == NULL);
+    nox_free(vm);
+
+    // Making an object is a call: of what the init takes after self, or of
+    // a value for each field without an initial one, inherited ones first.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "import places;\n"                                            // 1
+                     "class Trap is places.Place { var harm; }\n"                   // 2
+                     "class Party { var names; fun init(self, names, n = 1) { self.names = [names, n]; } }\n"  // 3
+                     "class Band is Party { var tune; }\n"                          // 4
+                     "print(Trap(1, 2, 3), Party(1), Band(1, 2), places.Place(1, 2), places.make(1));\n"  // 5
+                     "print(Trap(1, 2));\n"                                         // 6
+                     "print(Party());\n"                                            // 7
+                     "print(Band(1, 2, 3));\n"                                      // 8
+                     "print(places.Place(1));\n"                                    // 9
+                     "class Lost is places.Nobody { var a; }\n"                     // 10
+                     "print(Lost());\n"                                             // 11
+                     "class Moved { var a; }\n"                                     // 12
+                     "Moved = Party;\n"                                             // 13
+                     "print(Moved(1, 2));\n"));                                     // 14
+    CHECK(strstr(errors, "main:5") == NULL && strstr(errors, "main:11") == NULL && strstr(errors, "main:14") == NULL);
+    CHECK(strstr(errors, "[warning main:6] Expect 3 arguments to 'Trap' but got 2.") != NULL);
+    CHECK(strstr(errors, "[warning main:7] Expect 1 to 2 arguments to 'Party' but got 0.") != NULL);
+    CHECK(strstr(errors, "[warning main:8] Expect 1 to 2 arguments to 'Band' but got 3.") != NULL);
+    CHECK(strstr(errors, "[warning main:9] Expect 2 arguments to 'Place' but got 1.") != NULL);
     nox_free(vm);
 
     // A module gives out a map written out, so that its names are known.
@@ -1787,16 +1840,16 @@ static void testErrorSpan(void) {
 }
 
 // What nox_check_names tells, each name as chunk:offset+length>where it
-// is declared, and the module an import binds it to.
+// is declared, and the module an import binds it to; = for a name alone.
 static char names[2048];
 
 static void collectName(NoxVM *vm, const NoxName *name, void *data) {
     (void)vm;
     CHECK(data == names);
     size_t used = strlen(names);
-    snprintf(names + used, sizeof(names) - used, "%s:%d+%d>%s:%d%s%s%s|", name->chunk, name->offset, name->length,
+    snprintf(names + used, sizeof(names) - used, "%s:%d+%d>%s:%d%s%s%s%s|", name->chunk, name->offset, name->length,
              name->declChunk != NULL ? name->declChunk : "-", name->declOffset, name->module != NULL ? " " : "",
-             name->module != NULL ? name->module : "", name->fixed ? "!" : "");
+             name->module != NULL ? name->module : "", name->fixed ? "!" : "", name->alone ? "=" : "");
 }
 
 static void kindOfName(NoxVM *vm, const NoxName *name, void *data) {
@@ -1833,6 +1886,12 @@ static void testCheckNames(void) {
     CHECK(strstr(names, "u:7+5>-:-1 greet|") != NULL || (printf("%s\n", names), false));
     CHECK(strstr(names, "|u:16+1>u:16 greet|") != NULL);
     CHECK(strstr(names, "|u:25+1>u:16|") != NULL);
+
+    // The key and the value of a map at once: the variable, told as such.
+    strcpy(names, "|");
+    CHECK(nox_check_names(vm, "x", "fun f(a) { return [= a, b = a]; }\nprint(f);\n", collectName, names));
+    CHECK(strstr(names, "|x:21+1>x:6=|") != NULL || (printf("%s\n", names), false));
+    CHECK(strstr(names, "|x:28+1>x:6|") != NULL);
 
     // What kind each is, and where a local's scope ends.
     strcpy(names, "|");
@@ -2294,6 +2353,8 @@ static void testFormat(void) {
     checkFormat(vm, "", "");
     checkFormat(vm, "\n\n  var  a=1 ;\n\n\n\nprint( a+-1 ,#[a] ) ;\n\n",
                 "var a = 1;\n\nprint(a + -1, #[a]);\n");
+    // The dots before a list to spread stand by it.
+    checkFormat(vm, "f( .. a,.. b..c );\n", "f(..a, ..b .. c);\n");
     // A field named by a keyword is called and indexed as any other.
     checkFormat(vm, "debug.break ( );\nprint(event.in [0], x->match (1));\n",
                 "debug.break();\nprint(event.in[0], x->match(1));\n");
@@ -2382,6 +2443,11 @@ static void testOutline(void) {
                          "5:0 f 63-101 -1;6:4 g 102-120 -1;") != 0) {
         fprintf(stderr, "outlined: %s\n", outlined);
     }
+    // Names in brackets are variables each.
+    outlined[0] = '\0';
+    source = "var a, [b, c] = 1, [2, 3];";
+    CHECK(nox_outline(vm, source, tellSymbol, (void *)source));
+    CHECK(strcmp(outlined, "0:4 a 0-26 -1;1:4 b 0-26 -1;2:4 c 0-26 -1;") == 0);
     outlined[0] = '\0';
     CHECK(!nox_outline(vm, "fun f() { }\nprint(\"no end);", tellSymbol, (void *)"fun f() { }"));
     CHECK(strcmp(outlined, "0:0 f 0-11 -1;") == 0);
@@ -3050,7 +3116,7 @@ static void testHostProtection(void) {
     // which asks `==`, twice as many each level down.
     errors[0] = '\0';
     CHECK(nox_eval(vm, "t",
-                   "class N { var v; var n; fun init(self, n) { self.v = self.n = n; }\n"
+                   "class N { var v; var n; fun init(self, n) { self.v = n; self.n = n; }\n"
                    "  fun ==(self, o) { if self.v != o.v { return false; }\n"
                    "    if self.n == nil or o.n == nil { return self.n == o.n; }\n"
                    "    return not (self.n != o.n); } }\n"
@@ -3189,6 +3255,20 @@ static void testSnapshots(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "print(pointX(keep[598][0]), keep[599][1][0]);") == NOX_OK);
     CHECK(strcmp(output, "3 299\n") == 0);
+
+    // For same it is only itself until its type has an `==` to ask.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(same([p], [p]), same([p], clone([p])));") == NOX_OK);
+    CHECK(strcmp(output, "true false\n") == 0);
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointClone, "clone");
+    nox_set_field(vm, -2, "clone");
+    nox_push_cfunction(vm, pointEqual, "==");
+    nox_set_field(vm, -2, "==");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(same([p], clone([p])), same([p], [Point(3, 5)]), same([p], [3]));") == NOX_OK);
+    CHECK(strcmp(output, "true false false\n") == 0);
     nox_free(vm);
 }
 

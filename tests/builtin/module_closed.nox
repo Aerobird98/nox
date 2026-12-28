@@ -21,5 +21,5 @@ var mine = map.copy(math);
 mine.pi = 3;
 mine.tau = 6;
 print(type(mine), mine.pi, math.pi > 3.14);  // Expect: map 3 true
-var names = for name, value in string { if name == "upper" { name } };
+var names = for name, value in string if name == "upper" { name };
 print(names);  // Expect: ["upper"]

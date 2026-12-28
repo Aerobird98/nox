@@ -1,0 +1,2 @@
+for [x, y] in [12] {  // Expect runtime error: Can only unpack a list (got a number).
+}

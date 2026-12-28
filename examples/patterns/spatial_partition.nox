@@ -60,13 +60,13 @@ class Grid {
   fun fights(self) {
     var found = [];
     for key, cell in self._cells {
-      var cx, cy = for n in key->split(",") { num(n) };
+      var [cx, cy] = for n in key->split(",") { num(n) };
       for i, a in cell {
         for b in cell[i + 1:] {
           if self->_near(a, b) { found->push("%(a.name)-%(b.name)"); }
         }
-        for offset in [[1, -1], [1, 0], [1, 1], [0, 1]] {
-          var other = self._cells["%(cx + offset[0]),%(cy + offset[1])"];
+        for [dx, dy] in [[1, -1], [1, 0], [1, 1], [0, 1]] {
+          var other = self._cells["%(cx + dx),%(cy + dy)"];
           if other == nil { continue; }
           for b in other {
             if self->_near(a, b) { found->push("%(a.name)-%(b.name)"); }

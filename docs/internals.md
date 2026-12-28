@@ -13,7 +13,7 @@ Internal names are prefixed with `nox`, public ones with `nox_`.
 | `include/nox.h` | The public C API, the only header an embedding application needs. |
 | `src/` | The library (`build/libnox.a`): lexer, compiler, VM, objects, tables and memory. |
 | `src/lib_base.c` | The base library: `print`, `read`, `error`, `range`. |
-| `src/lib_std.c`, `src/lib_clone.c` | The functions every script has, and `clone`. |
+| `src/lib_std.c`, `src/lib_clone.c`, `src/lib_same.c` | The functions every script has, `clone` and `same` among them. |
 | `src/lib_<name>.c` | One file per built-in module; `lib_math.c` has its functions in `fmath.c`. |
 | `cli/` | The `nox` executable, built only on top of `nox.h`. |
 | `cli/main.c`, `cli/line.c` | What runs scripts and the REPL; the line editor of the REPL. |

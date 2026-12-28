@@ -1,0 +1,32 @@
+// Without an init the call gives the fields that have no initial value
+// theirs, in the order they were declared.
+class Throw {
+  var item;
+  var speed = 2;
+  var x, y;
+  var last = nil;
+  var path = [self.x, self.y, self.item];
+}
+var throw = Throw("rock", 3, nil);
+print(throw);                     // Expect: Throw [item = "rock", speed = 2, x = 3, y = nil, last = nil, path = [3, nil, "rock"]]
+print(Throw("rock", 3, 4).path);  // Expect: [3, 4, "rock"]
+
+// One with an init has it give the fields their values.
+class Vector {
+  var x, y;
+  fun init(self, both) { self.x = both; }
+}
+print(Vector(1));  // Expect: Vector [x = 1, y = nil]
+
+class Nothing {
+  var a = 1;
+}
+print(Nothing());  // Expect: Nothing [a = 1]
+
+// Too few and too many.
+fun fails(f) {
+  try { f(); } else e { print(e.kind, e.message); }
+}
+fails(fun() { Throw("rock", 3); });        // Expect: arity Expect 3 arguments to make Throw but got 2
+fails(fun() { Throw("rock", 3, 4, 5); });  // Expect: arity Expect 3 arguments to make Throw but got 4
+fails(fun() { Nothing(1); });              // Expect: arity Expect 0 arguments to make Nothing but got 1

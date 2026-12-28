@@ -19,7 +19,7 @@ print(closures[0](), closures[1](), closures[2]());  // Expect: 0 10 20
 
 // Locals declared after it keep their slots.
 fun after() {
-  var kept = for x in range(4) { if x != 2 { x } };
+  var kept = for x in range(4) if x != 2 { x };
   var next = 7;
   return [kept, next];
 }

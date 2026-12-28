@@ -1,0 +1,5 @@
+fun at(name,
+  [x, y]) {  // Expect runtime error: Can only unpack a list (got nil).
+    return x + y;
+  }
+at("home", nil);

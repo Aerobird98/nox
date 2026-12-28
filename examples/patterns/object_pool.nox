@@ -10,7 +10,7 @@ class Particle {
   var x = 0;
   var dx = 0;
   var _life = 0;
-  var _nextFree;
+  var _nextFree = nil;
 
   fun inUse(self) { return self._life > 0; }
 
@@ -61,7 +61,7 @@ class Pool {
     }
   }
 
-  fun live(self) { return #(for p in self._particles { if p->inUse() { p } }); }
+  fun live(self) { return #(for p in self._particles if p->inUse() { p }); }
 }
 
 var pool = Pool(4);

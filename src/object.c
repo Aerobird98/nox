@@ -787,6 +787,7 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     klass->fields = NULL;
     klass->init = NULL;
     noxInitValueArray(&klass->initializers);
+    klass->requiredCount = 0;
 
     noxPush(vm, OBJ_VAL(klass));
     klass->fields = noxNewMap(vm);

@@ -1,0 +1,2 @@
+// Without brackets each name has a value of its own.
+var a, b = [1, 2];  // Expect syntax error: Expect 2 values but got 1 ('[a, b] = list' takes a list apart) near ']'.

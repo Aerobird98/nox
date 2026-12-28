@@ -5,10 +5,10 @@ import string;
 
 // list.clear empties the list itself and returns it.
 var items = [1, 2, 3];
-var same = items;
-print(list.clear(items), #same, items->clear() == same);  // Expect: [] 0 true
+var again = items;
+print(list.clear(items), #again, items->clear() == again);  // Expect: [] 0 true
 items->push(4);
-print(same);  // Expect: [4]
+print(again);  // Expect: [4]
 var long = [];
 for i in range(5000) { long->push("item %(i)"); }
 long->clear();

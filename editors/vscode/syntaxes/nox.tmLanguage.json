@@ -139,7 +139,7 @@
       "patterns": [
         {
           "name": "support.function.nox",
-          "match": "\\b(?:print|read|error|range|type|str|num|assert|fiber|clone)\\b(?=\\s*\\()"
+          "match": "\\b(?:print|read|error|range|type|str|num|assert|fiber|clone|same)\\b(?=\\s*\\()"
         },
         {
           "name": "support.class.nox",

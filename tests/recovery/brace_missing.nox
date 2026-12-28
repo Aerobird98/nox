@@ -1,0 +1,17 @@
+// Where a brace is missing in a class shows at the first word that cannot
+// stand in one. The class is taken to end there.
+class Lamp {
+  var lit = false;
+  fun light(self) {
+    if not self.lit {
+      self.lit = true;
+    }
+    fun quench(self) { self.lit = false; }
+  }
+
+  class Door {  // Expect syntax error: line 12 in 'brace_missing': Expect 'var', 'fun' or right brace '}' in a class near 'class'.
+    var open = false;
+  }
+  var lamp = Lamp();
+  lamp->light();
+  print(lamp.lit 1);  // Expect syntax error: line 17 in 'brace_missing': Expect right paren ')' after arguments near '1'.

@@ -1,0 +1,17 @@
+// Whatever `==` calls equal is the same; so are two that are not a number.
+var nan = 0 / 0;
+var long = "a string that is longer than those that are kept only once";
+print(same(1, 1), same(1, 2), same(1, "1"), same(nil, nil), same(nil, false));  // Expect: true false false true false
+print(same(long, "%(long)"), same(range(3), range(0, 3)), same(nan, nan));      // Expect: true true true
+print(same(print, print), same(fun() {}, fun() {}));                            // Expect: true false
+
+// Two lists are the same if they hold the same in the same order.
+var cell = [3, 4];
+print(cell == clone(cell), same(cell, [3, 4]));                                                     // Expect: false true
+print(same(cell, [4, 3]), same(cell, [3]), same([], []), same([nil], []));                          // Expect: false false true false
+print(same([1, [2, [3]]], [1, [2, [3]]]), same([1, [2, [3]]], [1, [2, [4]]]), same([nan], [nan]));  // Expect: true false true
+
+// Two maps are, if they hold the same under the same keys, in any order.
+print(same([a = 1, b = [2]], [b = [2], a = 1]), same([a = 1], [a = 2]));      // Expect: true false
+print(same([a = 1], [b = 1]), same([a = 1], [a = 1, b = 1]), same([=], []));  // Expect: false false false
+print(same([a = nil, b = 1], [b = 1]), same([1 = "x"], ["1" = "x"]));         // Expect: true false

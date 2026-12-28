@@ -17,8 +17,6 @@ class World {
 class Power {
   var _world;
 
-  fun init(self, world) { self._world = world; }
-
   // What every subclass writes.
   fun activate(self) { error("A power must say what it does."); }
 

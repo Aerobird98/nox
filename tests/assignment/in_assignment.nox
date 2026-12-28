@@ -1,0 +1,4 @@
+// An assignment is a statement: it has no value to go on with.
+var a = 1;
+var b = 2;
+a = b = 3;  // Expect syntax error: Cannot assign inside an expression; '==' compares near '='.

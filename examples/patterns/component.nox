@@ -12,13 +12,6 @@ class Thing {
   var velocity = 0;
   var _input, _physics, _graphics;
 
-  fun init(self, name, input, physics, graphics) {
-    self.name = name;
-    self._input = input;
-    self._physics = physics;
-    self._graphics = graphics;
-  }
-
   // The parts talk through the thing they belong to: input sets the
   // velocity, physics reads it.
   fun update(self, world) {
@@ -32,7 +25,7 @@ class Thing {
 class KeysInput {
   var _keys;
   var _frame = 0;
-  fun init(self, keys) { self._keys = keys; }
+
   fun update(self, thing) {
     var key = self._keys[self._frame % #self._keys];
     self._frame += 1;
@@ -43,7 +36,7 @@ class KeysInput {
 // Walks toward a goal and stops there.
 class SeekInput {
   var _goal;
-  fun init(self, goal) { self._goal = goal; }
+
   fun update(self, thing) {
     thing.velocity = match { thing.x < self._goal { 1 } thing.x > self._goal { -1 } } else { 0 };
   }
@@ -60,7 +53,7 @@ class Physics {
 
 class Sprite {
   var _letter;
-  fun init(self, letter) { self._letter = letter; }
+
   fun update(self, thing, world) {
     var face = match thing.velocity { -1 { "<" } 1 { ">" } } else { "" };
     world.screen[thing.x] = self._letter .. face;

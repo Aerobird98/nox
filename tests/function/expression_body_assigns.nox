@@ -1,0 +1,2 @@
+// A block that assigns holds no value: what is missing is its semicolon.
+fun f(xs) { for x in xs { sum += x } }  // Expect syntax error: line 2 in 'expression_body_assigns': Expect semicolon ';' after assignment near '}'.
