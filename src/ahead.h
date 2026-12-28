@@ -34,7 +34,8 @@ void noxSkimOn(Skim *ahead);
 bool noxSkimAt(Skim *ahead, TokenType type);
 
 // How many arguments (or parameters) the brackets opened by [open] hold,
-// with [lexer] just past it; -1 if [open] is no `(` or they do not close.
+// with [lexer] just past it; -1 if [open] is no `(`, they do not close or
+// one is a list to spread.
 // How many of the parameters have a default value (`name = value`) goes
 // to [defaults], if it is given.
 int noxArgumentsAhead(Token open, Lexer lexer, int *defaults);

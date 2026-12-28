@@ -580,6 +580,53 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
     return true;
 }
 
+static inline bool isCallable(Value value) {
+    return IS_CLOSURE(value) || IS_NATIVE(value) || IS_FIBER(value) || IS_CLASS(value);
+}
+
+// Of the [count] arguments on top of the stack the lists that [spread] marks
+// (see OPERANDS_SPREAD) give way to their items. Gives how many arguments
+// there are then, or -1 after raising an error.
+static int spreadArguments(VM *vm, int count, uint32_t spread) {
+    int total = 0;
+    for (int i = 0; i < count; i++) {
+        Value argument = vm->exec.stackTop[i - count];
+        if (i >= 32 || (spread >> i & 1) == 0) {
+            total++;
+        } else if (IS_LIST(argument)) {
+            total += AS_LIST(argument)->items.count;
+        } else {
+            noxOperandError(vm, "Can only spread a list", argument, count - 1 - i, NULL);
+            return -1;
+        }
+        // Long before a sum of long lists is too much for an int.
+        if (total > NOX_STACK_MAX) {
+            noxRuntimeError(vm, "overflow", "Stack overflow");
+            return -1;
+        }
+    }
+    if (!noxEnsureStack(vm, total)) {
+        return -1;
+    }
+
+    // Laid out above the arguments, then put in their place.
+    Value *first = vm->exec.stackTop - count;
+    Value *next = vm->exec.stackTop;
+    for (int i = 0; i < count; i++) {
+        if (i >= 32 || (spread >> i & 1) == 0) {
+            *next++ = first[i];
+        } else {
+            const ValueArray *items = &AS_LIST(first[i])->items;
+            for (int j = 0; j < items->count; j++) {
+                *next++ = items->values[j];
+            }
+        }
+    }
+    memmove(first, vm->exec.stackTop, sizeof(Value) * (size_t)total);
+    vm->exec.stackTop = first + total;
+    return total;
+}
+
 // The functions a class may define for operators, by the names they are
 // stored under in the class.
 typedef enum {
@@ -2147,8 +2194,7 @@ dispatch:
                     }
                 }
 
-                if (!IS_OBJ(callee) || (OBJ_TYPE(callee) != OBJ_CLOSURE && OBJ_TYPE(callee) != OBJ_NATIVE &&
-                                        OBJ_TYPE(callee) != OBJ_FIBER && !IS_CLASS(callee))) {
+                if (!isCallable(callee)) {
                     noxOperandError(vm, "Can only call functions and fibers", callee, argCount, NULL);
                     goto handleError;
                 }
@@ -2157,6 +2203,27 @@ dispatch:
                     goto handleError;
                 }
 
+                LOAD_FRAME();
+                DISPATCH();
+            }
+            CASE(OP_CALL_SPREAD) {
+                int count = READ_BYTE();
+                uint32_t spread = (uint32_t)READ_SHORT() << 16;
+                spread |= READ_SHORT();
+                SYNC_IP();
+                if (--vm->poll <= 0 && !pollSignals(vm)) {
+                    goto handleError;
+                }
+                // Taken now: the stack may move to make room for the items.
+                Value callee = PEEKN(count);
+                if (!isCallable(callee)) {
+                    noxOperandError(vm, "Can only call functions and fibers", callee, count, NULL);
+                    goto handleError;
+                }
+                int argCount = spreadArguments(vm, count, spread);
+                if (argCount < 0 || !callValue(vm, callee, argCount)) {
+                    goto handleError;
+                }
                 LOAD_FRAME();
                 DISPATCH();
             }

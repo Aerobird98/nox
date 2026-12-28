@@ -764,7 +764,7 @@ fun area(w, h) { w * h }
 names->sort(fun(a, b) { #a < #b });
 ```
 
-This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, as it always was, and a longer body says `return`. A body that is one `if` or `match` whose branches hold *value*s returns the chosen one, as a [conditional expression](#conditional-expressions) does: `fun(x) { if x < 0 { -x } else { x } }`. With *statement*s in its branches it stays a _statement_.
+This is only for a body of a single _expression_: with a semicolon it is a _statement_ whose _value_ is dropped, and a longer body says `return`. A body that is one `if` or `match` whose branches hold *value*s returns the chosen one, as a [conditional expression](#conditional-expressions) does: `fun(x) { if x < 0 { -x } else { x } }`. With *statement*s in its branches it stays a _statement_.
 
 A parameter may have a **default value**, the value it takes when a call leaves its argument out:
 
@@ -777,7 +777,7 @@ greet("Ada");        // "Hello, Ada"
 greet("Ada", "Hi");  // "Hi, Ada"
 ```
 
-The parameters with a default value come last, so a call leaves out arguments from its end only. A call must still give every other parameter, and never more than there are: `greet()` and `greet(1, 2, 3)` are errors, as they were.
+The parameters with a default value come last, so a call leaves out arguments from its end only. A call must still give every other parameter, and never more than there are: `greet()` and `greet(1, 2, 3)` are errors.
 
 The default is an _expression_, worked out each time a call leaves the argument out, not once when the function is declared. A list or a map written there is a new one for every call. It may name the parameters before it:
 
@@ -793,6 +793,19 @@ fun span(from, to = from + 10) { to - from }
 An argument of `nil` is an argument: the parameter is `nil`, not its default.
 
 A parameter in brackets takes one list and gives its elements names, [as elsewhere](#brackets-on-the-left): `fun inside([x, y])` is called as `inside(cell)`.
+
+The other way round, `..list` in a call gives the elements of a list, each as an argument of its own:
+
+```nox
+fun walk(fromX, fromY, toX, toY) { [toX - fromX, toY - fromY] }
+
+var start = [3, 4];
+walk(..start, 10, 10);  // walk(3, 4, 10, 10)
+walk(..start, ..goal);
+print(..names);  // However many there are.
+```
+
+It works in every call, `object->name(..list)` and `Vector(..list)` too, and any _expression_ that gives a list may follow the dots.
 
 A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
 

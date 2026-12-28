@@ -365,6 +365,13 @@ def main():
     expect("and so does the help of a call", (help_shown["signatures"][0]["label"], help_shown["activeParameter"]) ==
            ("Band(names, size = 4)", 1))
 
+    # What `..list` stands for is not known: no names from there on.
+    spread_uri = uri(os.path.join(folder, "spread.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {
+        "uri": spread_uri, "languageId": "nox", "version": 1,
+        "text": "fun walk(a, b, c, d) { [a, b, c, d] }\nwalk(1, ..[2, 3], 4);\n"}})
+    expect("no parameter names after a spread list", hints(spread_uri) == [(1, 5, "a:")])
+
     # An import's path opens the module.
     links = result("textDocument/documentLink", {"textDocument": {"uri": main_uri}}) or []
     expect("an import links its module", [(l["range"]["start"]["character"], l["target"]) for l in links] ==

@@ -1552,11 +1552,20 @@ static void wordLiteral(Compiler *compiler, bool canAssign) {
 }
 
 // The arguments of a call after the first [count], which are on the stack
-// with what is called under them, and the call.
+// with what is called under them, and the call. `..list` stands for the
+// items of the list.
 static void arguments(Compiler *compiler, int count) {
     Parser *parser = compiler->parser;
+    uint32_t spread = 0;  // Which of them are lists to spread (OP_CALL_SPREAD).
     if (!check(parser, TOKEN_RIGHT_PAREN)) {
         do {
+            if (match(parser, TOKEN_DOT_DOT)) {
+                if (count >= 32) {
+                    syntaxError(parser, "Too many arguments before '..'");
+                } else {
+                    spread |= (uint32_t)1 << count;
+                }
+            }
             expression(compiler);
             count++;
             if (count == UINT8_MAX) {
@@ -1565,8 +1574,12 @@ static void arguments(Compiler *compiler, int count) {
         } while (match(parser, TOKEN_COMMA) && !check(parser, TOKEN_RIGHT_PAREN));  // A trailing comma.
     }
     consume(parser, TOKEN_RIGHT_PAREN, "Expect right paren ')' after arguments");
-    emitOp(compiler, OP_CALL);
+    emitOp(compiler, spread == 0 ? OP_CALL : OP_CALL_SPREAD);
     emitByte(compiler, (uint8_t)count);
+    if (spread != 0) {
+        emitShort(compiler, (uint16_t)(spread >> 16));
+        emitShort(compiler, (uint16_t)spread);
+    }
     // The callee and the arguments are replaced by the result.
     adjustSlots(compiler, -count);
 }
@@ -2558,7 +2571,8 @@ static const ParseRule *getRule(TokenType type) {
 // `a == b;`. [isBody]: it is all the function does.
 static void checkDropped(Compiler *compiler, CheckPlace place, bool isBody) {
     OpCode last = (OpCode)compiler->function->chunk.code.values[compiler->lastOp];
-    if (compiler->vm->check == NULL || compiler->parser->hadError || last == OP_CALL || last == OP_YIELD) {
+    bool acts = last == OP_CALL || last == OP_CALL_SPREAD || last == OP_YIELD;
+    if (compiler->vm->check == NULL || compiler->parser->hadError || acts) {
         return;
     }
     noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "This value is never used%s.",

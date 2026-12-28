@@ -1,0 +1,13 @@
+// A long list needs more of the stack than the function has asked for.
+import math;
+var numbers = for i in range(5000) { i };
+print(math.max(..numbers), math.max(..numbers, 7000, ..numbers));  // Expect: 4999 7000
+fun deep(n, list) {
+  if n == 0 { return math.min(..list, -1); }
+  return deep(n - 1, list);
+}
+print(deep(100, numbers));  // Expect: -1
+
+// But not without end.
+var more = for i in range(300000) { i };
+try { math.max(..more, ..more, ..more, ..more); } else e { print(e.kind); }  // Expect: overflow

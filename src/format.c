@@ -252,6 +252,7 @@ static bool formatIsUnary(const Format *format, const Piece *piece) {
         case TOKEN_TILDE:
             return true;
         case TOKEN_MINUS:
+        case TOKEN_DOT_DOT:
             return format->last.start == NULL || !endsValue(format->last.type);
         default:
             return false;

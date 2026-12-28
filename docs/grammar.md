@@ -17,7 +17,8 @@ An _argument_ is a _value_ you pass to a function when you call it. A _parameter
 ```
 parameters     -> ( binding ( "," binding )* ( "," default )* | default ( "," default )* ) ","? ;
 default        -> binding "=" expression ;
-arguments      -> expression ( "," expression )* ","? ;
+arguments      -> argument ( "," argument )* ","? ;
+argument       -> ".."? expression ;
 ```
 
 The _body_ of a function is a series of *statement*s in braces, or a single _expression_ without a semicolon, whose _value_ it returns:

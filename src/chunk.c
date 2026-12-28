@@ -175,6 +175,8 @@ int noxNextInstruction(Chunk *chunk, int offset) {
             return offset + 4;
         case OPERANDS_ITERATE:
             return offset + 5;
+        case OPERANDS_SPREAD:
+            return offset + 6;
         case OPERANDS_CLOSURE: {
             int constant = (code[offset + 1] << 8) | code[offset + 2];
             ObjFunction *function = AS_FUNCTION(chunk->constants.values[constant]);

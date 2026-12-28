@@ -5,8 +5,8 @@
 #include "value.h"
 
 // Every instruction, with how many values it pushes (positive) or pops
-// (negative), and what follows it in the code (Operands). OP_CALL's effect
-// depends on its argument count and is applied separately. The enum, the
+// (negative), and what follows it in the code (Operands). The effect of a
+// call depends on its argument count and is applied separately. The enum, the
 // table of what is known of each (noxOpInfo) and the VM's dispatch table are
 // all made from this one list, so they cannot disagree.
 #define NOX_OPCODES(X) \
@@ -68,6 +68,7 @@
     X(OP_OR, 0, JUMP)                                                                         \
     X(OP_LOOP, 0, LOOP)                                                                       \
     X(OP_CALL, 0, BYTE)                                                                       \
+    X(OP_CALL_SPREAD, 0, SPREAD)            /* `f(..list, x)` */                              \
     X(OP_METHOD, 1, CONSTANT)                                                                 \
     /* The same as OP_GET_INDEX, OP_SET_INDEX and OP_METHOD, for code written                 \
        outside the classes: a private member of an object or a class is an                    \
@@ -127,6 +128,8 @@ typedef enum eOperands {
     OPERANDS_LOOP,      // How far back it jumps, in two bytes.
     OPERANDS_ITERATE,   // The slot of the loop, its names, and a jump.
     OPERANDS_FORMAT,    // Flags (NOX_FORMAT_...), width and precision.
+    OPERANDS_SPREAD,    // How many arguments, and in four bytes which of them
+                        // to spread: the first by the lowest bit.
     OPERANDS_CLOSURE,   // A function's constant; two bytes for each upvalue.
 } Operands;
 

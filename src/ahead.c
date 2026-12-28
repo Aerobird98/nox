@@ -191,6 +191,9 @@ int noxArgumentsAhead(Token open, Lexer lexer, int *defaults) {
     Skim ahead = noxSkimFrom(lexer, open, open.type);
     noxSkimOn(&ahead);
     for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
+        if (noxSkimAt(&ahead, TOKEN_DOT_DOT) && (ahead.before == TOKEN_LEFT_PAREN || ahead.before == TOKEN_COMMA)) {
+            return -1;  // As many as a list has: `f(..list)`.
+        }
         if (noxSkimAt(&ahead, TOKEN_COMMA)) {
             count++;
         } else if (noxSkimAt(&ahead, TOKEN_EQUAL) && defaults != NULL) {

@@ -1,0 +1,26 @@
+// `..list` in a call gives the elements of the list, each as an argument.
+fun f(a, b, c = "left out") { [a, b, c] }
+var two = [1, 2];
+print(f(..two), f(0, ..two), f(..two, 3));  // Expect: [1, 2, "left out"] [0, 1, 2] [1, 2, 3]
+
+// Any number of them, of any length, and any expression that gives a list.
+print(..two, "and", ..two, ..[], ..for n in two { n * 10 });  // Expect: 1 2 and 1 2 10 20
+print(..two .. [3], ..if two == nil { [] } else { [4] },);    // Expect: 1 2 3 4
+print(f(..f(..two)));                                         // Expect: [1, 2, "left out"]
+print(#two, two);                                             // Expect: 2 [1, 2]
+
+// In every kind of call.
+class Point {
+  var x, y;
+  fun move(self, dx, dy) { self.x += dx; self.y += dy; return self; }
+}
+print(Point(..two)->move(..two));  // Expect: Point [x = 2, y = 4]
+var map = [go = fun(self, a, b) { a - b }];
+print(map->go(..two), (fun(a, b) { b })(..two));  // Expect: -1 2
+var echo = fiber(fun(x) { for x != nil { x = yield x; } });
+print(echo(..["a"]), echo(..["b"]));  // Expect: a b
+print("%(f(..two)[0])");              // Expect: 1
+
+// What the call does to the list comes after its elements were taken.
+fun clear(list, a, b) { list->clear(); return [list, a, b]; }
+print(clear(two, ..two));  // Expect: [[], 1, 2]

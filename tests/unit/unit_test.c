@@ -623,6 +623,24 @@ static void testBytecode(void) {
             "0027 POP; "
             "0028 NIL; "
             "0029 RETURN");
+    // Which arguments to spread, the first by the lowest bit; the receiver
+    // of an arrow is one of them.
+    LISTING("var l = []; print(1, ..l); l->push(..l, 2);",
+            "0000 NEW_LIST; "
+            "0001 DEFINE_GLOBAL 0 'l'; "
+            "0004 GET_GLOBAL 1 'print'; "
+            "0007 CONSTANT 0 '1'; "
+            "0010 GET_GLOBAL 0 'l'; "
+            "0013 CALL_SPREAD 2 00000002; "
+            "0019 POP; "
+            "0020 GET_GLOBAL 0 'l'; "
+            "0023 METHOD 1 'push'; "
+            "0026 GET_GLOBAL 0 'l'; "
+            "0029 CONSTANT 4 '2'; "
+            "0032 CALL_SPREAD 3 00000002; "
+            "0038 POP; "
+            "0039 NIL; "
+            "0040 RETURN");
     CODE("var l = [1]; l[0] += 1;",
             "NEW_LIST CONSTANT LIST_APPEND DEFINE_GLOBAL GET_GLOBAL CONSTANT DUP2 GET_GUARDED ADD_CONST "
             "SET_INDEX NIL RETURN");

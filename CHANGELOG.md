@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.112.0 (2026-12-28)
+
+- In a call `..list` gives the elements of a list, each as an argument of its own: `path(..start, ..goal)`.
+
 ## 0.111.0 (2026-12-28)
 
 - A class without an `init` is called with a value for each field that has no initial one: `class Vector { var x, y; }` makes `Vector(3, 4)`.

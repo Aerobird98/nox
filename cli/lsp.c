@@ -2331,8 +2331,8 @@ static void inlayHints(Server *server, int params, int id) {
                 at++;
             }
             int end = argumentEnd(text, at);
-            if (end < 0 || end == at) {
-                break;
+            if (end < 0 || end == at || strncmp(text + at, "..", 2) == 0) {
+                break;  // `..list` may be any number of them.
             }
             int argument = end;
             while (argument > at && isBlank(text[argument - 1])) {

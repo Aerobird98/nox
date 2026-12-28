@@ -1708,13 +1708,15 @@ static void testCheck(void) {
                      "var moved = fun(a) { return a; };\n"                      // 8
                      "fun changed(a) { return a; }\n"                           // 9
                      "changed = moved;\n"                                       // 10
-                     "print(two(1), shapes.area(1, 2, 3), str(), changed(), moved(), two(1, 2), later(1));\n"));
+                     "print(two(1), shapes.area(1, 2, 3), str(), changed(), moved(), two(1, 2), later(1));\n"
+                     "print(two(..[1, 2]), shapes.area(1, ..[2]), str(..[1]), two(1, 2, ..[]));\n"));  // 12
     CHECK(strstr(errors, "[warning main:5] Expect 2 arguments to 'm' but got 3.") != NULL);
     CHECK(strstr(errors, "[warning main:7] Expect 1 argument to 'inner' but got 0.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'two' but got 1.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 2 arguments to 'area' but got 3.") != NULL);
     CHECK(strstr(errors, "[warning main:11] Expect 1 argument to 'str' but got 0.") != NULL);
     CHECK(strstr(errors, "'changed'") == NULL && strstr(errors, "'moved'") == NULL && strstr(errors, "'later'") == NULL);
+    CHECK(strstr(errors, "main:12") == NULL);  // How many a list to spread has is not known.
     nox_free(vm);
 
     // The commas of an expression with blocks are its own, in the arguments
@@ -2350,6 +2352,8 @@ static void testFormat(void) {
     checkFormat(vm, "", "");
     checkFormat(vm, "\n\n  var  a=1 ;\n\n\n\nprint( a+-1 ,#[a] ) ;\n\n",
                 "var a = 1;\n\nprint(a + -1, #[a]);\n");
+    // The dots before a list to spread stand by it.
+    checkFormat(vm, "f( .. a,.. b..c );\n", "f(..a, ..b .. c);\n");
     // A field named by a keyword is called and indexed as any other.
     checkFormat(vm, "debug.break ( );\nprint(event.in [0], x->match (1));\n",
                 "debug.break();\nprint(event.in[0], x->match(1));\n");
