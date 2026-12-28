@@ -326,6 +326,48 @@ static bool addClassField(VM *vm, ObjClass *klass, Value name, Value value) {
     return true;
 }
 
+// The initializers of a class run in the order of its fields. Where among them
+// is the one of the field [name], or where it goes if there is none.
+static int initializerPlace(const ObjClass *klass, Value name) {
+    int field = noxMapFindPosition(klass->fields, name);
+    int place = klass->initializers.count;
+    while (place > 0) {
+        ObjClosure *before = AS_CLOSURE(klass->initializers.values[place - 1]);
+        if (noxMapFindPosition(klass->fields, OBJ_VAL(before->function->identifier)) < field) {
+            break;
+        }
+        place--;
+    }
+    return place;
+}
+
+// The field [name], which [klass] inherits, starts as [value]: no call asks for
+// it any more, and what computed it before is gone. False after raising an error.
+static bool setInheritedField(VM *vm, ObjClass *klass, Value name, Value value) {
+    int field = noxMapFindPosition(((ObjClass *)klass->map.parent)->fields, name);
+    if (field < 0) {
+        noxRuntimeError(vm, "name", "%s inherits no field '%s'", klass->name->chars, AS_STRING(name)->chars);
+        return false;
+    }
+    noxMapReplace(vm, klass->fields, name, value);
+
+    int kept = 0;
+    for (int i = 0; i < klass->requiredCount; i++) {
+        if (klass->required[i] != field) {
+            klass->required[kept++] = klass->required[i];
+        }
+    }
+    klass->requiredCount = kept;
+
+    ValueArray *initializers = &klass->initializers;
+    int place = initializerPlace(klass, name);
+    if (place < initializers->count && AS_CLOSURE(initializers->values[place])->function->identifier == AS_STRING(name)) {
+        initializers->count--;
+        memmove(&initializers->values[place], &initializers->values[place + 1], sizeof(Value) * (size_t)(initializers->count - place));
+    }
+    return true;
+}
+
 // `a .. b` for two plain maps, which stay on the stack meanwhile: a new map
 // with the keys of both, in order, the value of [b] where both have a key.
 // NULL after raising an error.
@@ -2265,6 +2307,15 @@ dispatch:
                 DROP();
                 DISPATCH();
             }
+            CASE(OP_CLASS_INHERITED) {
+                Value name = READ_CONSTANT();
+                SYNC_IP();
+                if (!setInheritedField(vm, AS_CLASS(PEEK2()), name, PEEK1())) {
+                    goto handleError;
+                }
+                DROP();
+                DISPATCH();
+            }
             CASE(OP_CLASS_REQUIRED) {
                 Value name = READ_CONSTANT();
                 ObjClass *klass = AS_CLASS(PEEK1());
@@ -2277,12 +2328,16 @@ dispatch:
             }
             CASE(OP_CLASS_INITIALIZER) {
                 ObjClass *klass = AS_CLASS(PEEK2());
+                ValueArray *initializers = &klass->initializers;
                 SYNC_IP();
-                if (!noxValueArrayRoom(vm, &klass->initializers, 1)) {
+                if (!noxValueArrayRoom(vm, initializers, 1)) {
                     goto outOfMemory;
                 }
                 noxBarrier(vm, PEEK1());
-                noxWriteValueArray(vm, &klass->initializers, PEEK1());
+                int place = initializerPlace(klass, OBJ_VAL(AS_CLOSURE(PEEK1())->function->identifier));
+                noxWriteValueArray(vm, initializers, PEEK1());
+                memmove(&initializers->values[place + 1], &initializers->values[place], sizeof(Value) * (size_t)(initializers->count - 1 - place));
+                initializers->values[place] = PEEK1();
                 DROP();
                 DISPATCH();
             }

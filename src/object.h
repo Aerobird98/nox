@@ -184,8 +184,8 @@ struct sObjMap {
 // takes to make objects.
 // An object starts as a copy of [fields] (every field of the class and of
 // its ancestors, in order, with nil or its constant initial value); then the
-// [initializers] run on it, oldest ancestor's first, to give the fields
-// whose initial value has to be computed theirs.
+// [initializers] run on it, in the same order, to give the fields whose
+// initial value has to be computed theirs.
 typedef struct sObjClass {
     ObjMap map;
     ObjString *name;

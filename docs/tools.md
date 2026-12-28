@@ -32,6 +32,7 @@ line 1 in 'main': This value is never used.
   What a class inherits from is always a class of the same script or `module.Name`, so the check knows them all.
   One that names no class is reported.
   A function inside the method, which reaches self from outside, is not looked at.
+- `name = value;` in a class that inherits no field `name`.
 - `value->name()` where nothing has a `name`.
   A name is had by a class of the program, a map it writes out (`[name = ...]`), a field it assigns to and a built-in type.
   What the value is, the check cannot know, so a name another class has passes.

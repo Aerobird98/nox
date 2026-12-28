@@ -1,0 +1,17 @@
+// `_` stands for what is not wanted, as often as that comes up: in a pattern,
+// in the head of a loop and among the parameters.
+var [_, _, z] = [1, 2, 3];
+print(z);  // Expect: 3
+fun last(_, _, c) { c }
+print(last(1, 2, 3));  // Expect: 3
+fun f(cells) {
+  var [_, first, _] = cells;
+  var _ = first;
+  return for [_, y, _] in [cells, [4, 5, 6]] { y };
+}
+print(f([7, 8, 9]));  // Expect: [8, 5]
+for _, _ in ["a", "b"] { print("so many"); }
+// Expect: so many
+// Expect: so many
+var sum = fun([_, a], [_, b]) { a + b };
+print(sum([1, 2], [3, 4]));  // Expect: 6

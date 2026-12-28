@@ -73,8 +73,9 @@ int noxCheckClass(VM *vm, const Token *name);
 void noxCheckParent(VM *vm, int klass, const Token *name, int module, CheckVariable variable);
 // Its function [name] with [arity] parameters, the last [defaults] of which
 // a call may leave out, or for [arity]:
-#define NOX_CHECK_FIELD    (-1)  // a field with an initial value,
-#define NOX_CHECK_REQUIRED (-3)  // or without one.
+#define NOX_CHECK_FIELD     (-1)  // a field with an initial value,
+#define NOX_CHECK_REQUIRED  (-3)  // or without one,
+#define NOX_CHECK_INHERITED (-4)  // or another initial value for one it inherits.
 void noxCheckClassMember(VM *vm, int klass, const Token *name, int arity, int defaults);
 // `self.name` in one of its functions; a call with [args] arguments, self
 // included, or -1. A name it does not have is reported.

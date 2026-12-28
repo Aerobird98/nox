@@ -522,6 +522,8 @@ fun inside([x, y]) {  // Called with a cell: inside(cell).
 }
 ```
 
+What is not wanted is called `_`, the one name that may be declared again in the same _scope_: `for [_, _, depth] in rooms {}`.
+
 ### if
 
 Nox’s `if` *statement*s are like its `for` loops; the _expression_ need not be surrounded by parentheses `( )` but the braces `{ }` are required. The `else` clause is optional.
@@ -946,6 +948,17 @@ print(boss.hp, boss.rage);  // 5 1
 ```
 
 A class inherits from one class, named by its name or, from another module, as `module.Name`: `class Boss is Enemy` or `class Boss is enemies.Enemy`, never a call or another expression, so that what a class has is known before the program runs. It cannot declare a field its parent already has.
+
+It can have such a field start as something else. As anywhere, `var` makes something new and an assignment alone changes what is there:
+
+```nox
+class Troll is Enemy {
+  hp = 30;
+}
+print(Troll(3, 4));  // Troll [x = 3, y = 4, hp = 30, items = []]
+```
+
+The call that makes an object does not ask for a field that is given so. All initial values are computed in the order of the fields, the inherited ones first, and `init` comes after them.
 
 **is.** `value is Class` tells whether a value is an object of the class, or of a class that inherits from it:
 

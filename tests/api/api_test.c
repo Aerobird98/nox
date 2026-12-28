@@ -1715,6 +1715,45 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:9] Expect 2 arguments to 'Place' but got 1.") != NULL);
     nox_free(vm);
 
+    // `name = value;` in a class: a field of what it inherits from, which
+    // no call asks for then.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "import places;\n"                                               // 1
+                     "class Trap is places.Place { x = 1; var harm; }\n"              // 2
+                     "class Pit is Trap { harm = 2; x = 3; fun f(self) { self.x } }\n"  // 3
+                     "print(Trap(1, 2), Pit(1), Pit(1)->f());\n"                      // 4
+                     "print(Pit());\n"                                                // 5
+                     "class Hole is Pit { var w = 1; f = 1; w = 2; q = 3; y = 4; }\n"  // 6
+                     "class Lost is places.Nobody { any = 1; }\n"                     // 7
+                     "print(Hole(), Lost());\n"));                                    // 8
+    CHECK(strstr(errors, "main:4") == NULL && strstr(errors, "main:8") == NULL);
+    CHECK(strstr(errors, "[warning main:5] Expect 1 argument to 'Pit' but got 0.") != NULL);
+    CHECK(strstr(errors, "[warning main:6] Hole inherits no field 'f'.") != NULL);
+    CHECK(strstr(errors, "[warning main:6] Hole inherits no field 'w'.") != NULL);
+    CHECK(strstr(errors, "[warning main:6] Hole inherits no field 'q'.") != NULL);
+    CHECK(strstr(errors, "'x'") == NULL && strstr(errors, "'y'") == NULL && strstr(errors, "'any'") == NULL);
+    nox_free(vm);
+
+    // A class of a module registered with the VM is one to inherit from too.
+    vm = newCheckVM();
+    CHECK(nox_eval(vm, "kit", "class Base { var a, b; var c = 1; fun f(self) { self.a } }") == NOX_OK);
+    nox_new_map(vm);
+    nox_get_global(vm, "Base");
+    CHECK(nox_set_field(vm, -2, "Base"));
+    nox_register_module(vm, "kit");
+    CHECK(!nox_check(vm, "main",
+                     "import kit;\n"                                                  // 1
+                     "class One is kit.Base { b = 5; c = 2; }\n"                      // 2
+                     "print(One(1)->f(), One());\n"                                   // 3
+                     "class Two is One { a = 5; f = 2; d = 1; }\n"                    // 4
+                     "print(Two());\n"));                                             // 5
+    CHECK(strstr(errors, "[warning main:3] Expect 1 argument to 'One' but got 0.") != NULL);
+    CHECK(strstr(errors, "[warning main:4] Two inherits no field 'f'.") != NULL);
+    CHECK(strstr(errors, "[warning main:4] Two inherits no field 'd'.") != NULL);
+    CHECK(strstr(errors, "main:2") == NULL && strstr(errors, "main:5") == NULL && strstr(errors, "'a'") == NULL);
+    nox_free(vm);
+
     // A module gives out a map written out, so that its names are known.
     vm = newCheckVM();
     CHECK(!nox_check(vm, "main", "import loose;\nprint(loose.a);\n"));
@@ -2381,6 +2420,11 @@ static void testOutline(void) {
                          "5:0 f 63-101 -1;6:4 g 102-120 -1;") != 0) {
         fprintf(stderr, "outlined: %s\n", outlined);
     }
+    // Another initial value for a field a class inherits is one of its fields.
+    outlined[0] = '\0';
+    source = "class A is B {\n  x = [y = 1];\n  fun = 2;\n  fun f() { x = 1; }\n}\nx = 2;";
+    CHECK(nox_outline(vm, source, tellSymbol, (void *)source));
+    CHECK(strcmp(outlined, "0:1 A 0-63 -1;1:3 x 17-29 0;2:2 f 43-61 0;") == 0);
     // Names in brackets are variables each.
     outlined[0] = '\0';
     source = "var a, [b, c] = 1, [2, 3];";

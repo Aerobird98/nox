@@ -20,16 +20,18 @@ lamp->burn();
 print(lamp.oil, lamp.lit);
 
 class Lantern is Lamp {
+  oil = 10;
+
   fun burn(self) {
     if self.lit and self.oil > 0 { self.oil -= 0.5; }
   }
 }
 
-var lantern = Lantern(2)->light();
+var lantern = Lantern()->light();
 lantern->burn();
 print(lantern.oil);
 
 // What it prints:
 // Expect: Lamp [oil = 2, lit = true]
 // Expect: 0 false
-// Expect: 1.5
+// Expect: 9.5

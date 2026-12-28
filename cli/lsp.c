@@ -707,10 +707,30 @@ static int parentClass(const Symbols *symbols, const char *text, int index, bool
 
 #define MAX_ANCESTORS 16
 
+// Whether one of the first [count] of [classes] gives the field [member] a value
+// to begin with.
+static bool isGiven(const Symbols *symbols, const char *text, const NoxSymbol *member, const int *classes, int count) {
+    for (int i = 0; i < symbols->count; i++) {
+        const NoxSymbol *field = &symbols->values[i];
+        const char *name = text + field->offset;
+        if (field->kind != NOX_SYMBOL_FIELD || field->length != member->length ||
+            strncmp(name, text + member->offset, (size_t)member->length) != 0 ||
+            name[field->length + strspn(name + field->length, BLANKS)] != '=') {
+            continue;
+        }
+        for (int j = 0; j < count; j++) {
+            if (field->parent == classes[j]) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // How an object of the class declared at [offset] is made, `Vector(x, y)`:
-// what its init takes after self, or a value for each field that has no
-// initial one, what it inherits first. To free; NULL when a class of another
-// file has a say in it.
+// what its init takes after self, or a value for each field that no class on
+// the way gives an initial one, what it inherits first. To free; NULL when a
+// class of another file has a say in it.
 static char *makingOf(NoxVM *vm, const char *text, int offset, int length) {
     Symbols symbols = symbolsOf(vm, text);
     int classes[MAX_ANCESTORS];
@@ -744,8 +764,7 @@ static char *makingOf(NoxVM *vm, const char *text, int offset, int length) {
         for (int i = count - 1; i >= 0; i--) {
             for (int j = classes[i] + 1; j < symbols.count; j++) {
                 const NoxSymbol *member = &symbols.values[j];
-                const char *after = text + member->offset + member->length;
-                if (member->parent == classes[i] && member->kind == NOX_SYMBOL_FIELD && after[strspn(after, BLANKS)] != '=') {
+                if (member->parent == classes[i] && member->kind == NOX_SYMBOL_FIELD && !isGiven(&symbols, text, member, classes, i + 1)) {
                     appendText(&call, "%s%.*s", between, member->length, text + member->offset);
                     between = ", ";
                 }

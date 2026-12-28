@@ -93,8 +93,9 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
         if (wait == WAIT_NAME) {
             wait = WAIT_NOTHING;
             bool isClass = keyword.type == TOKEN_CLASS;
-            // A fun at the top level without a name is a function value.
-            if (piece.type == TOKEN_IDENTIFIER || (members && !isClass && piece.type != TOKEN_LEFT_PAREN)) {
+            // A fun at the top level without a name is a function value, and
+            // one in a class before a `=` the name of a field.
+            if (piece.type == TOKEN_IDENTIFIER || (members && !isClass && piece.type != TOKEN_LEFT_PAREN && piece.type != TOKEN_EQUAL)) {
                 NoxSymbolKind kind = isClass ? NOX_SYMBOL_CLASS : members ? NOX_SYMBOL_METHOD : NOX_SYMBOL_FUNCTION;
                 first = outlineAdd(&outline, kind, &keyword, &piece);
                 wait = WAIT_BODY;
@@ -165,6 +166,14 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
                     wait = WAIT_NAMES;
                     waitDepth = depth;
                     first = -1;
+                }
+                break;
+            case TOKEN_IDENTIFIER:
+                // `inherited = value;`
+                if (members && wait == WAIT_NOTHING) {
+                    first = outlineAdd(&outline, NOX_SYMBOL_FIELD, &piece, &piece);
+                    wait = WAIT_END;
+                    waitDepth = depth;
                 }
                 break;
             default:

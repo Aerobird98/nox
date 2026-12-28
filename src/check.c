@@ -105,10 +105,11 @@ typedef struct {
     int visit;                // For finding circles: 0 not seen, 1 on the path, 2 done.
 } Unit;
 
-// A field of a class (NOX_CHECK_FIELD, NOX_CHECK_REQUIRED), or a function
-// and how many parameters it takes.
+// A field of a class (NOX_CHECK_FIELD and the like), or a function and how
+// many parameters it takes.
 typedef struct {
     ObjString *name;
+    Place place;
     int arity;
     int defaults;
 } ClassMember;
@@ -438,6 +439,7 @@ void noxCheckClassMember(VM *vm, int klass, const Token *name, int arity, int de
     ObjString *kept = keep(vm, name->chars, name->length, true);
     ClassMember *member = ADD(vm, ClassMember, vm->check->classes.values[klass].members);
     member->name = kept;
+    member->place = placeOf(vm, name);
     member->arity = arity;
     member->defaults = defaults;
 }
@@ -504,6 +506,22 @@ static Parent parentOf(VM *vm, int klass) {
 // others.
 #define MAX_ANCESTORS 64
 
+// What the class [at] has as [name], its own or the nearest it inherits. NULL
+// if no class of the program has it, with [at] what the last of them inherits
+// from.
+static const ClassMember *memberOf(VM *vm, Parent *at, const ObjString *name) {
+    for (int depth = 0; depth < MAX_ANCESTORS && at->kind == PARENT_CHECKED; depth++) {
+        const ClassInfo *info = &vm->check->classes.values[at->checked];
+        for (int i = 0; i < info->members.count; i++) {
+            if (info->members.values[i].name == name) {
+                return &info->members.values[i];
+            }
+        }
+        *at = parentOf(vm, at->checked);
+    }
+    return NULL;
+}
+
 /* How many arguments a call takes */
 
 // From [min] to [max], or any number from [min] on (-1). [min] is -1 for
@@ -529,9 +547,15 @@ static Arity arityOf(Value value) {
     return arity;
 }
 
+// What the class [klass] has as [name], if a class of the program gives it that.
+static const ClassMember *givenTo(VM *vm, int klass, const ObjString *name) {
+    Parent at = {PARENT_CHECKED, klass, NULL};
+    return memberOf(vm, &at, name);
+}
+
 // A class takes the arguments of its `init` without self, or, when neither
-// it nor what it inherits from has one, a value for each field that has no
-// initial one.
+// it nor what it inherits from has one, a value for each field that no class
+// on the way gives an initial one.
 static Arity callableArity(VM *vm, const Callable *function) {
     Arity arity = {function->arity - function->defaults, function->arity};
     if (function->klass < 0) {
@@ -548,12 +572,16 @@ static Arity callableArity(VM *vm, const Callable *function) {
                 arity.min = arity.max - member->defaults;
                 return arity;
             }
-            required += member->arity == NOX_CHECK_REQUIRED;
+            required += member->arity == NOX_CHECK_REQUIRED && givenTo(vm, function->klass, member->name) == member;
         }
         at = parentOf(vm, at.checked);
     }
     if (at.kind == PARENT_BUILT_IN) {
         noxClassArity(at.builtIn, &arity.min, &arity.max);
+        for (int i = 0; i < at.builtIn->requiredCount; i++) {
+            Value name = at.builtIn->fields->entries[at.builtIn->required[i]].key;
+            required -= givenTo(vm, function->klass, AS_STRING(name)) != NULL;
+        }
         required = at.builtIn->init == NULL ? required : 0;
     } else if (at.kind == PARENT_NONE) {
         arity.min = arity.max = 0;
@@ -599,24 +627,29 @@ static void reportArity(VM *vm, Place place, ObjString *name, Arity arity, int a
 // inherits from has the name, or a call of it that does not fit.
 static void reportSelf(VM *vm, int klass, const SelfUse *use) {
     Parent at = {PARENT_CHECKED, klass, NULL};
-    for (int depth = 0; depth < MAX_ANCESTORS && at.kind == PARENT_CHECKED; depth++) {
-        const ClassInfo *info = &vm->check->classes.values[at.checked];
-        for (int i = 0; i < info->members.count; i++) {
-            const ClassMember *member = &info->members.values[i];
-            if (member->name == use->name) {
-                Arity arity = {member->arity - member->defaults, member->arity};
-                reportArity(vm, use->place, use->name, arity, use->args);
-                return;
-            }
-        }
-        at = parentOf(vm, at.checked);
-    }
+    const ClassMember *member = memberOf(vm, &at, use->name);
     Value value = NIL_VAL;
-    if (at.kind == PARENT_BUILT_IN && (noxMapGet(&at.builtIn->map, OBJ_VAL(use->name), &value) ||
-                                       noxMapGet(at.builtIn->fields, OBJ_VAL(use->name), &value))) {
+    if (member != NULL) {
+        Arity arity = {member->arity - member->defaults, member->arity};
+        reportArity(vm, use->place, use->name, arity, use->args);
+    } else if (at.kind == PARENT_BUILT_IN && (noxMapGet(&at.builtIn->map, OBJ_VAL(use->name), &value) ||
+                                              noxMapGet(at.builtIn->fields, OBJ_VAL(use->name), &value))) {
         reportArity(vm, use->place, use->name, arityOf(value), use->args);
     } else if (at.kind == PARENT_NONE || at.kind == PARENT_BUILT_IN) {
         warn(vm, use->place, "%s has no field or method '%s'.", vm->check->classes.values[klass].name->chars, use->name->chars);
+    }
+}
+
+// Reports the class [klass] giving [member] another initial value when it is no
+// field of what it inherits from, as running it would.
+static void reportInherited(VM *vm, int klass, const ClassMember *member) {
+    Parent at = parentOf(vm, klass);
+    const ClassMember *inherited = memberOf(vm, &at, member->name);
+    Value value;
+    if (inherited != NULL ? inherited->arity >= 0
+                          : at.kind == PARENT_NONE ||
+                                (at.kind == PARENT_BUILT_IN && !noxMapGet(at.builtIn->fields, OBJ_VAL(member->name), &value))) {
+        warn(vm, member->place, "%s inherits no field '%s'.", vm->check->classes.values[klass].name->chars, member->name->chars);
     }
 }
 
@@ -629,6 +662,11 @@ static void reportClasses(VM *vm) {
         }
         if (parentOf(vm, i).kind == PARENT_NO_CLASS) {
             warn(vm, info->parentPlace, "%s can only inherit from a class of its script or of a module.", info->name->chars);
+        }
+        for (int j = 0; j < info->members.count; j++) {
+            if (info->members.values[j].arity == NOX_CHECK_INHERITED) {
+                reportInherited(vm, i, &info->members.values[j]);
+            }
         }
         for (int j = 0; j < info->uses.count; j++) {
             reportSelf(vm, i, &info->uses.values[j]);

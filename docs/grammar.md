@@ -131,8 +131,10 @@ defStmt        -> "def" names "=" values ";" ;
 names          -> binding ( "," binding )* ;
 values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" body ;
-classStmt      -> "class" IDENTIFIER ( "is" IDENTIFIER ( "." IDENTIFIER )? )? "{" ( fieldDecl | methodDecl )* "}" ;
+classStmt      -> "class" IDENTIFIER "{" ( fieldDecl | methodDecl )* "}"
+                | "class" IDENTIFIER "is" IDENTIFIER ( "." IDENTIFIER )? "{" ( fieldDecl | inherited | methodDecl )* "}" ;
 fieldDecl      -> "var" NAME ( "=" expression | ( "," NAME )* ) ";" ;
+inherited      -> NAME "=" expression ";" ;
 methodDecl     -> "fun" ( NAME | OPERATOR ) "(" parameters? ")" body ;
 OPERATOR       -> "+" | "-" | "*" | "/" | "==" | "<" | "<=" ;
 ```

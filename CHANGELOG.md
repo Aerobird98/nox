@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.119.0 (2026-12-28)
+
+- A class can have a field it inherits start as something else, `hp = 30;`; the call that makes an object does not ask for it then.
+- `_` may be declared as often as it is needed, as in `for [_, _, z] in cells`.
+
 ## 0.118.0 (2026-12-28)
 
 - `list.first(list, fits)` gives the first item that a function holds for, and `list.least` and `list.most` the item for which a function gives the smallest or the greatest value.

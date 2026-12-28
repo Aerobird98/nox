@@ -1,0 +1,4 @@
+class Enemy { var hp; }
+class Boss is Enemy {
+  hp;  // Expect syntax error: Expect 'var', 'fun' or right brace '}' in a class near 'hp'.
+}
