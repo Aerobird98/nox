@@ -198,7 +198,7 @@ For saved games.
 | Function | What it does |
 | --- | --- |
 | `encode(value, known, indent)` | The value as text; `indent` as in `json.encode`. |
-| `decode(text, known)` | The value again. |
+| `decode(text, known, older)` | The value again; with `older` true also from text of an older version of the program. |
 
 ```nox
 import serial;
@@ -223,6 +223,10 @@ Reading finds it again among the classes the program has declared, the last one 
 An object in the text must have the fields its class has now, each in its place.
 Text written when the class had other fields is turned down (`An object of 'Hero' has other fields than its class has now`).
 So a program that keeps such text says which version of itself wrote it and reads only its own.
+
+With `older` true such an object is read too, as far as it goes.
+A field the text lacks is as in a new object before its `init` runs, and one the class no longer has is left out.
+What the values mean may have changed as well, so a program tries what it has read before it trusts it.
 
 `known` maps names to values the program has anyway, such as its tables of static data.
 Wherever the state holds one of them, the text holds its name, `{"known":"rat"}`, and reading gives back that very value, not a copy.

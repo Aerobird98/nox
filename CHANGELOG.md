@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.104.0 (2026-12-28)
+
+- `serial.decode` takes a third argument, `older`: with it true, an object is read too that was written when its class had other fields.
+
 ## 0.103.5 (2026-12-25)
 
 - The prompt completes `clone` and the modules `json`, `serial` and `debug`, and the editors color them; `tools/check_words.py` finds a word missing from any such list.

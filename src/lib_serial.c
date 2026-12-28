@@ -3,7 +3,7 @@
    or map held in two places comes back held in both, and cycles are fine.
 
      serial.encode(value, known, indent)  the value as text
-     serial.decode(text, known)           the value again */
+     serial.decode(text, known, older)    the value again */
 
 #include <math.h>
 #include <string.h>
@@ -287,8 +287,8 @@ static int serialEncode(NoxVM *vm, int argc) {
 /* Decoding */
 
 // Above the arguments: [data], the JSON as read; [made], each node's value.
-enum { SERIAL_DATA = 3,
-       SERIAL_MADE = 4 };
+enum { SERIAL_DATA = 4,
+       SERIAL_MADE = 5 };
 
 static bool notSerial(NoxVM *vm, const char *what) {
     return serialError(vm, "Not serial text: %s", what);
@@ -415,6 +415,32 @@ static bool makeNode(NoxVM *vm, ObjList *node) {
     return notSerial(vm, "a node of unknown kind");
 }
 
+// Whether [node] has the fields of [klass], each in its place (the VM finds
+// a field by its place: see OP_GET_FIELD).
+static bool sameFields(ObjClass *klass, ObjList *node) {
+    ObjMap *fields = klass->fields;
+    bool same = node->items.count == 2 + 2 * fields->entryCount;
+    for (int i = 0; same && i < fields->entryCount; i++) {
+        same = noxValuesEqual(fields->entries[i].key, node->items.values[2 + 2 * i]);
+    }
+    return same;
+}
+
+// Gives an empty [object] the fields of its class, as a new one has them
+// before its `init` runs.
+static bool startFields(NoxVM *vm, ObjMap *object) {
+    ObjClass *klass = (ObjClass *)object->parent;
+    noxMapCopyEntries(vm, object, klass->fields);
+    for (int i = 0; i < klass->initializers.count; i++) {
+        noxPush(vm, klass->initializers.values[i]);
+        noxPush(vm, OBJ_VAL(object));
+        if (nox_call(vm, 1) != NOX_OK) {  // (It leaves nothing: see OP_FIELDS_END.)
+            return false;
+        }
+    }
+    return true;
+}
+
 // Fills the container made for [node].
 static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
     if (IS_LIST(made)) {
@@ -434,24 +460,27 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
     if ((node->items.count - start) % 2 != 0) {
         return notSerial(vm, "a key without its value");
     }
-    // An object has the fields of its class, each in its place (the VM
-    // finds a field by its place: see OP_GET_FIELD). Text that says
-    // otherwise was written when the class was another, and is no object
-    // of this one.
-    ObjClass *klass = map->kind == MAP_OBJECT ? (ObjClass *)map->parent : NULL;
-    if (klass != NULL && (node->items.count - start) / 2 != klass->fields->entryCount) {
-        return otherFields(vm, klass);
+    // Text with other fields was written when the class was another, and is
+    // no object of this one; but if the program takes such, it is a new
+    // object with what they have in common.
+    bool older = map->kind == MAP_OBJECT && !sameFields((ObjClass *)map->parent, node);
+    if (older && !nox_to_bool(vm, 3)) {
+        return otherFields(vm, (ObjClass *)map->parent);
+    }
+    if (older && !startFields(vm, map)) {
+        return false;
     }
     for (int i = start; i < node->items.count; i += 2) {
         Value key, value;
         if (!decodeValue(vm, node->items.values[i], &key) || !decodeValue(vm, node->items.values[i + 1], &value)) {
             return false;
         }
-        if (klass != NULL && !noxValuesEqual(klass->fields->entries[(i - start) / 2].key, key)) {
-            return otherFields(vm, klass);
-        }
         if (!noxIsValidMapKey(key)) {
             return notSerial(vm, "a bad key");
+        }
+        if (older) {
+            noxMapReplace(vm, map, key, value);
+            continue;
         }
         if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
             return nox_error_kind(vm, "memory", "Out of memory"), false;
@@ -466,10 +495,10 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
     return true;
 }
 
-// decode(text, known) is the value the text describes.
+// decode(text, known, older) is the value the text describes.
 static int serialDecode(NoxVM *vm, int argc) {
     (void)argc;
-    nox_set_top(vm, 2);
+    nox_set_top(vm, 3);
     if (!IS_NIL(noxLibArgument(vm, 2)) && !IS_MAP(noxLibArgument(vm, 2))) {
         return serialError(vm, "%s must be a map", "Known values");
     }
@@ -521,7 +550,7 @@ static int serialDecode(NoxVM *vm, int argc) {
 
 static const NoxFunction serialFunctions[] = {
     {"encode", serialEncode, 1, 3},
-    {"decode", serialDecode, 1, 2},
+    {"decode", serialDecode, 1, 3},
     {NULL, NULL, 0, 0},
 };
 
