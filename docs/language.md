@@ -957,7 +957,7 @@ enemy is Boss;      // false
 enemy is not Boss;  // true: the opposite, as `not in` is of `in`.
 ```
 
-With a string on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
+With a name in quotes on the right, `is` asks what kind of _value_ it has, by the name the built-in `type` function gives: `"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"range"`, `"function"`, `"fiber"`, `"error"`, `"userdata"`, `"class"`, `"object"` or `"module"`.
 
 ```nox
 5 is "number";      // true
@@ -966,7 +966,7 @@ boss is "object";   // true, and boss is "map" is false
 name is not "nil";  // true if there is a name
 ```
 
-Any other string is an error and not a quiet `false`, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself.
+Any other name is an error before the program runs, so a misspelled `"lisst"` is caught; that goes for the name of a class too, which is asked with the class itself. A name that is in a variable is compared: `type(value) == name`.
 
 **Private members.** A field or a function whose name starts with an underscore is private: only code written inside a class body can read, assign or call it.
 

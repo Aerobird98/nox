@@ -5,7 +5,7 @@
 #include "compiler.h"
 #include "nox.h"
 #include "object.h"
-#include "table.h"
+#include "stringset.h"
 #include "value.h"
 
 // How many slots a native function may push without calling nox_check_stack.
@@ -108,7 +108,7 @@ typedef struct {
 
 // What is known of a global variable beside its value.
 typedef struct {
-    ObjString *name;  // Kept alive by the table of globals.
+    ObjString *name;  // Kept alive by the map of globals.
     int constant;     // 0, or for a constant the compilation that declared it with `def` or `import`; -1: built in.
     int declared;     // The compilation that last declared it.
     bool assigned;    // Some compiled code assigns to it.
@@ -137,16 +137,16 @@ struct NoxVM {
     ExecState exec;
 
     // Globals live in an array, indexed by slot numbers that the compiler
-    // resolves once; the table maps each name to its slot (a number).
-    Table globals;
+    // resolves once; the map has each name with its slot (a number).
+    ObjMap *globals;
     ValueArray globalValues;
     GlobalInfo *globalInfo;  // One for each of globalValues.
     int globalInfoCapacity;
     char indexMessage[80];  // The last "index out of bounds" message.
     int compilations;  // How many compilations have started.
     StringSet strings;
-    Table modules;  // Imported modules: name -> the value the module returned.
-    Table classes;  // Each class by its path ("module.Name"): the last one declared.
+    ObjMap *modules;  // Imported modules: name -> the value the module returned.
+    ObjMap *classes;  // Each class by its path ("module.Name"): the last one declared.
 
     // Where `value->name(...)` finds `name` for a value that is not an
     // object: the registered modules called string, list, map and math

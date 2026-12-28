@@ -9,6 +9,14 @@ typedef struct sObjMap ObjMap;
 #define MAP_EMPTY   (-1)
 #define MAP_DELETED (-2)
 
+// The same value, bit for bit: enough for every key but numbers (-0 and 0),
+// ranges and strings that are not interned.
+#if NOX_NAN_BOXING
+    #define SAME_VALUE(a, b) ((a) == (b))
+#else
+    #define SAME_VALUE(a, b) noxValuesEqual(a, b)
+#endif
+
 // An entry of a map, in insertion order. A deleted entry has a nil key.
 typedef struct sMapEntry {
     Value key;
@@ -26,15 +34,8 @@ void noxFreeMapEntries(VM *vm, ObjMap *map);
 bool noxIsValidMapKey(Value key);
 
 bool noxMapGet(ObjMap *map, Value key, Value *value);
-// How long a chain of parents can be.
-#define NOX_MAX_PARENTS 64
-// Like noxMapGet, but goes on to the map's parents when it lacks the key.
+// Like noxMapGet, and for an object a function of its class too.
 bool noxMapLookup(ObjMap *map, Value key, Value *value);
-// Makes [parent] (or none, for NULL) where reads of [map] go on. False, and
-// nothing changes, if that would close a cycle or make a chain too long:
-// the maps above [map] and the longest chain that has hung below it, since
-// a map does not know when a map below it leaves.
-bool noxMapSetParent(VM *vm, ObjMap *map, ObjMap *parent);
 // Stores a value under a valid key. Storing nil removes the key.
 void noxMapSet(VM *vm, ObjMap *map, Value key, Value value);
 /* Whether one more entry can be set: false when the map would have to grow
@@ -44,13 +45,13 @@ bool noxMapRoom(VM *vm, ObjMap *map);
 bool noxMapDelete(ObjMap *map, Value key);
 // Removes every key and gives back the memory they took.
 void noxMapClear(VM *vm, ObjMap *map);
-// Makes the empty map [to] hold what [from], which never had a key removed,
-// holds: the same entries in the same order, nil values included.
+// Makes the empty map [to] hold what [from] holds, each entry in the same
+// place, nil values included.
 void noxMapCopyEntries(VM *vm, ObjMap *to, ObjMap *from);
 // Stores a value, nil too, under a key the map has; false if it has not.
 bool noxMapReplace(VM *vm, ObjMap *map, Value key, Value value);
-// Adds a key the map does not have, with any value, nil too.
-void noxMapAdd(VM *vm, ObjMap *map, Value key, Value value);
+// Like noxMapSet, but nil is a value like any other.
+void noxMapPut(VM *vm, ObjMap *map, Value key, Value value);
 // Iteration in insertion order: starting at position *position, finds the
 // next entry, returns it and moves *position past it. Returns false at the end.
 bool noxMapNext(ObjMap *map, int *position, Value *key, Value *value);

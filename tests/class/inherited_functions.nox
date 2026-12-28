@@ -1,0 +1,49 @@
+import map;
+
+// A class has the functions of its parent from the start, and one it declares
+// itself takes the place of the inherited one.
+class A {
+  var x = 1;
+  fun one(self) { "A.one" }
+  fun two(self) { "A.two" }
+  fun three(self) { "A.three" }
+}
+class B is A {
+  fun two(self) { "B.two then " .. A.two(self) }
+  fun four(self) { "B.four" }
+}
+class C is B {
+  fun one(self) { "C.one" }
+  fun four(self) { "C.four then " .. B.four(self) }
+}
+
+// One place in the code calls it for objects of all three.
+fun all(name) { for thing in [A(), B(), C(), B(), A()] { thing[name](thing) } }
+print(for thing in [A(), B(), C(), B(), A()] { thing->one() });    // Expect: ["A.one", "A.one", "C.one", "A.one", "A.one"]
+print(for thing in [A(), B(), C(), B(), A()] { thing->two() });    // Expect: ["A.two", "B.two then A.two", "B.two then A.two", "B.two then A.two", "A.two"]
+print(for thing in [A(), B(), C(), B(), A()] { thing->three() });  // Expect: ["A.three", "A.three", "A.three", "A.three", "A.three"]
+print(for thing in [B(), C(), B()] { thing->four() });             // Expect: ["B.four", "C.four then B.four", "B.four"]
+print(all("two"));                                                 // Expect: ["A.two", "B.two then A.two", "B.two then A.two", "B.two then A.two", "A.two"]
+
+// They are the class's own as far as anyone can tell.
+print(map.keys(A));                                           // Expect: ["one", "two", "three"]
+print(map.keys(C));                                           // Expect: ["one", "two", "three", "four"]
+print(#C, "three" in C, C.three == A.three, C.one == A.one);  // Expect: 4 true true false
+
+// A field hides an inherited function, in the classes further down too.
+class D is C {
+  var three = fun(self) { "a field" };
+}
+class E is D {
+  fun five(self) { "E.five" }
+}
+print(D()->three(), E()->three(), E()->four(), E()->five());  // Expect: a field a field C.four then B.four E.five
+print("three" in D, map.keys(E));                             // Expect: false ["one", "two", "four", "five"]
+
+// Classes can go on from one another for as long as one likes.
+var last = A;
+for i in range(200) {
+  class Next is last { fun depth(self) { i } }
+  last = Next;
+}
+print(last()->one(), last()->depth(), last() is A);  // Expect: A.one 199 true

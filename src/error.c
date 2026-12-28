@@ -291,37 +291,6 @@ void noxStopScript(VM *vm, const char *kind, const char *message) {
 
 /* What an error says */
 
-// How an error message refers to a value: "nil", "a string", "a list".
-const char *noxDescribeType(Value value) {
-    if (IS_NUMBER(value)) {
-        return "a number";
-    }
-    if (IS_BOOL(value)) {
-        return "a bool";
-    }
-    if (!IS_OBJ(value)) {
-        return "nil";
-    }
-    switch (OBJ_TYPE(value)) {
-        case OBJ_STRING:
-            return "a string";
-        case OBJ_USERDATA:
-            return "a userdata";
-        case OBJ_LIST:
-            return "a list";
-        case OBJ_MAP:
-            return AS_MAP(value)->kind == MAP_CLASS ? "a class" : AS_MAP(value)->kind == MAP_OBJECT ? "an object" : AS_MAP(value)->kind == MAP_MODULE ? "a module" : "a map";
-        case OBJ_FIBER:
-            return "a fiber";
-        case OBJ_RANGE:
-            return "a range";
-        case OBJ_ERROR:
-            return "an error";
-        default:
-            return "a function";
-    }
-}
-
 // Whether two values are the very same one: the same object, not just equal.
 static bool valuesIdentical(Value a, Value b) {
     if (IS_OBJ(a) && IS_OBJ(b)) {
@@ -556,10 +525,11 @@ const char *noxArity(ArityText *text, int min, int max) {
 // The name a module was registered under. Only for error messages: it
 // looks through every module.
 const char *noxModuleName(VM *vm, ObjMap *map) {
-    for (int i = 0; i < vm->modules.capacity; i++) {
-        Field *field = &vm->modules.fields[i];
-        if (field->key != NULL && IS_MAP(field->value) && AS_MAP(field->value) == map) {
-            return field->key->chars;
+    int position = 0;
+    Value name, module;
+    while (noxMapNext(vm->modules, &position, &name, &module)) {
+        if (IS_MAP(module) && AS_MAP(module) == map) {
+            return AS_STRING(name)->chars;
         }
     }
     return "?";

@@ -149,20 +149,20 @@ typedef struct sObjList {
     int scanned;
 } ObjList;
 
-// A hash table from any value but nil and NaN to any value but nil. Entries
-// are kept in insertion order in a dense array; the hash index maps a key to
-// its position there.
 // What a map is to a script. A class and an object made from one are maps
-// with a parent, with rules of their own on top: an object has exactly the
-// fields its class declares, and a class cannot be changed once declared.
+// with rules of their own on top: an object has exactly the fields its class
+// declares, and a class cannot be changed once declared.
 typedef enum {
     MAP_PLAIN,
-    MAP_CLASS,   // An ObjClass; its entries are its functions.
-    MAP_OBJECT,  // Its parent is its class; its entries are its fields.
+    MAP_CLASS,   // An ObjClass; its entries are its functions, inherited ones too.
+    MAP_OBJECT,  // Its entries are its fields; its functions are those of its class.
     MAP_MODULE,  // A registered module: a map nothing can be added to,
                  // changed in or read a missing key from.
 } MapKind;
 
+// A hash table from any value but nil and NaN to any value but nil. Entries
+// are kept in insertion order in a dense array; the hash index maps a key to
+// its position there.
 struct sObjMap {
     Obj obj;
     MapEntry *entries;  // Deleted entries keep a nil key until compacted.
@@ -171,22 +171,17 @@ struct sObjMap {
     int live;           // Entries, which is what `#` reports.
     int scanned;        // Entries the collector has marked so far (as in ObjList).
     int kind;           // A MapKind.
-    // The longest chain of maps that has had this one at its top through
-    // noxMapSetParent, itself included (see NOX_MAX_PARENTS).
-    int height;
-    // Where a read goes on when this map does not have the key; may be
-    // NULL. Never part of a cycle (see noxMapSetParent).
-    struct sObjMap *parent;
-    int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
     int indexCapacity;  // Always zero or a power of two.
+    int32_t *index;     // MAP_EMPTY, MAP_DELETED or a position in entries.
+    struct sObjMap *parent;  // The class of an object, what a class inherits from, or NULL.
     MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.
 };
 
 // How many fields an object can have, inherited ones included.
 #define NOX_MAX_FIELDS 255
 
-// What a `class` declaration makes: a map of the class's functions, whose
-// parent is the class it inherits from, with what it takes to make objects.
+// What a `class` declaration makes: a map of the class's functions with what it
+// takes to make objects.
 // An object starts as a copy of [fields] (every field of the class and of
 // its ancestors, in order, with nil or its constant initial value); then the
 // [initializers] run on it, oldest ancestor's first, to give the fields
@@ -290,6 +285,15 @@ static inline Obj *noxCheckObjType(Value value, ObjType type, const char *file, 
 #define AS_FIBER(value)    ((ObjFiber *)AS_OBJ_OF(value, OBJ_FIBER))
 #define AS_RANGE(value)    ((ObjRange *)AS_OBJ_OF(value, OBJ_RANGE))
 #define AS_ERROR(value)    ((ObjError *)AS_OBJ_OF(value, OBJ_ERROR))
+
+// What kind of value it is to a script, as a number: a NoxType, or one of
+// those after them for a map that is a class, an object or a module.
+int noxKindOf(Value value);
+// The name of a kind, as `type` gives it; the kind with a name, or -1.
+const char *noxNameOfKind(int kind);
+int noxFindKind(const char *name, int length);
+// How a message refers to a value: "nil", "a string", "an object".
+const char *noxDescribeType(Value value);
 
 // A string with a copy of [chars], interned if it is short: for names.
 ObjString *noxCopyString(VM *vm, const char *chars, int length);

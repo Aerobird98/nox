@@ -86,7 +86,7 @@ static int mapCopy(NoxVM *vm, int argc) {
         if (!noxLibMapRoom(vm, result)) {
             return 0;
         }
-        noxMapAdd(vm, result, key, value);
+        noxMapPut(vm, result, key, value);
     }
     return 1;
 }

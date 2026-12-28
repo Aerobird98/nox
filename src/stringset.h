@@ -1,23 +1,11 @@
-#ifndef nox_table_h
-#define nox_table_h
+#ifndef nox_stringset_h
+#define nox_stringset_h
 
 #include "common.h"
 #include "value.h"
 
-typedef struct sField {
-    ObjString *key;
-    Value value;
-} Field;
-
-typedef struct sTable {
-    int count;
-    int capacity;
-    Field *fields;
-} Table;
-
-// The set of interned strings: open addressing over bare pointers. A string
-// carries its own hash, and nothing is stored with it, so an entry is half
-// the size of a Field and the set is not rehashed through string contents.
+// The set of interned strings: open addressing over bare pointers, since a
+// string carries its own hash. (A map would keep every string alive.)
 typedef struct sStringSet {
     int count;       // Live strings.
     int tombstones;  // Entries left behind by removed strings.
@@ -39,11 +27,5 @@ void noxStringSetRemove(StringSet *set, ObjString *string);
 void noxStringSetShrink(VM *vm, StringSet *set);
 // The string in entry [index] of the set, or NULL if there is none.
 ObjString *noxStringSetAt(StringSet *set, int index);
-
-void noxInitTable(Table *table);
-void noxFreeTable(VM *vm, Table *table);
-bool noxTableGet(Table *table, ObjString *key, Value *value);
-bool noxTableSet(VM *vm, Table *table, ObjString *key, Value value);
-bool noxTableDel(Table *table, ObjString *key);
 
 #endif

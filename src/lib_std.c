@@ -100,7 +100,7 @@ void noxLibGlobals(NoxVM *vm, const NoxFunction *functions) {
 static int typeNative(NoxVM *vm, int argc) {
     // To a script a class and an object are kinds of their own; to the
     // host both are maps (NOX_TYPE_MAP).
-    nox_push_string(vm, nox_type(vm, 1) == NOX_TYPE_NONE ? "nil" : noxKindName(vm, 1));
+    nox_push_string(vm, noxKindName(vm, 1));
     return 1;
 }
 

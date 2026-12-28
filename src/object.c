@@ -6,7 +6,7 @@
 
 #include "memory.h"
 #include "number.h"
-#include "table.h"
+#include "stringset.h"
 #include "vm.h"
 
 Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
@@ -25,6 +25,55 @@ Obj *noxAllocateObject(VM *vm, size_t size, ObjType type) {
 }
 
 #define ALLOCATE_OBJ(vm, type, objType) (type *)noxAllocateObject(vm, sizeof(type), objType)
+
+/* Kinds of values */
+
+// In the order of NoxType, and of MapKind after that.
+static const char *const kinds[] = {"nil",     "a bool", "a number", "a string", "a function", "a userdata", "a list",
+                                    "a map",   "a fiber", "a range", "an error", "a class",    "an object",  "a module"};
+#define KIND_COUNT ((int)(sizeof(kinds) / sizeof(kinds[0])))
+
+int noxKindOf(Value value) {
+    if (IS_NUMBER(value)) {
+        return NOX_TYPE_NUMBER;
+    }
+    if (IS_BOOL(value)) {
+        return NOX_TYPE_BOOL;
+    }
+    if (!IS_OBJ(value)) {
+        return NOX_TYPE_NIL;  // Or the slot of a global that is not defined yet.
+    }
+    switch (OBJ_TYPE(value)) {
+        case OBJ_STRING:   return NOX_TYPE_STRING;
+        case OBJ_USERDATA: return NOX_TYPE_USERDATA;
+        case OBJ_LIST:     return NOX_TYPE_LIST;
+        case OBJ_MAP:      return AS_MAP(value)->kind == MAP_PLAIN ? NOX_TYPE_MAP : NOX_TYPE_ERROR + AS_MAP(value)->kind;
+        case OBJ_FIBER:    return NOX_TYPE_FIBER;
+        case OBJ_RANGE:    return NOX_TYPE_RANGE;
+        case OBJ_ERROR:    return NOX_TYPE_ERROR;
+        default:           return NOX_TYPE_FUNCTION;
+    }
+}
+
+const char *noxDescribeType(Value value) {
+    return kinds[noxKindOf(value)];
+}
+
+const char *noxNameOfKind(int kind) {
+    const char *article = strchr(kinds[kind], ' ');
+    return article == NULL ? kinds[kind] : article + 1;
+}
+
+int noxFindKind(const char *name, int length) {
+    for (int kind = 0; kind < KIND_COUNT; kind++) {
+        if (strlen(noxNameOfKind(kind)) == (size_t)length && memcmp(noxNameOfKind(kind), name, (size_t)length) == 0) {
+            return kind;
+        }
+    }
+    return -1;
+}
+
+/* Strings */
 
 // Whether the string's bytes live in the object itself (short strings): its
 // allocation is larger than the object. Not whether they come right after
@@ -778,7 +827,6 @@ ObjMap *noxNewMap(VM *vm) {
     noxInitMapEntries(map);
     map->parent = NULL;
     map->kind = MAP_PLAIN;
-    map->height = 1;
     return map;
 }
 
@@ -787,7 +835,6 @@ ObjClass *noxNewClass(VM *vm, ObjString *name) {
     noxInitMapEntries(&klass->map);
     klass->map.parent = NULL;
     klass->map.kind = MAP_CLASS;
-    klass->map.height = 1;
     klass->name = name;
     klass->path = name;
     klass->fields = NULL;

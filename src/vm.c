@@ -219,7 +219,7 @@ static bool callNative(VM *vm, ObjNative *native, int argCount) {
 // The slot of the global [name], made (undefined) if there is none yet.
 int noxGlobalSlot(VM *vm, ObjString *name) {
     Value slot;
-    if (noxTableGet(&vm->globals, name, &slot)) {
+    if (noxMapGet(vm->globals, OBJ_VAL(name), &slot)) {
         return (int)AS_NUMBER(slot);
     }
 
@@ -229,7 +229,7 @@ int noxGlobalSlot(VM *vm, ObjString *name) {
     memset(&vm->globalInfo[index], 0, sizeof(GlobalInfo));
     vm->globalInfo[index].name = name;
     noxWriteValueArray(vm, &vm->globalValues, UNDEFINED_VAL);
-    noxTableSet(vm, &vm->globals, name, NUMBER_VAL(index));
+    noxMapSet(vm, vm->globals, OBJ_VAL(name), NUMBER_VAL(index));
     noxPop(vm);
     return index;
 }
@@ -293,15 +293,26 @@ static void declareClass(VM *vm, ObjString *name, ObjFunction *function) {
     }
     noxBarrierObject(vm, klass->path);
     noxBarrierObject(vm, klass);
-    noxTableSet(vm, &vm->classes, klass->path, OBJ_VAL(klass));
+    noxMapSet(vm, vm->classes, OBJ_VAL(klass->path), OBJ_VAL(klass));
+}
+
+// Whether [klass] can declare [name]: it has no such field and no such function
+// of its own. (One of its parent's gives way.) False after raising an error.
+static bool canDeclare(VM *vm, ObjClass *klass, Value name) {
+    Value function, inherited;
+    bool declared = noxMapGet(&klass->map, name, &function) &&
+                    !(klass->map.parent != NULL && noxMapGet(klass->map.parent, name, &inherited) && noxValuesEqual(function, inherited));
+    if (declared || noxMapFindPosition(klass->fields, name) >= 0) {
+        noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+        return false;
+    }
+    return true;
 }
 
 // Every object of [klass] has one more field, [name], which starts as
 // [value]. False after raising an error.
 static bool addClassField(VM *vm, ObjClass *klass, Value name, Value value) {
-    Value existing;
-    if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
-        noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+    if (!canDeclare(vm, klass, name)) {
         return false;
     }
     if (klass->fields->live >= NOX_MAX_FIELDS) {
@@ -312,7 +323,8 @@ static bool addClassField(VM *vm, ObjClass *klass, Value name, Value value) {
         noxMemoryError(vm);
         return false;
     }
-    noxMapAdd(vm, klass->fields, name, value);
+    noxMapPut(vm, klass->fields, name, value);
+    noxMapDelete(&klass->map, name);  // The field hides a function of its parent.
     return true;
 }
 
@@ -372,6 +384,7 @@ static ObjList *concatLists(VM *vm, ObjList *a, ObjList *b) {
 static NoxResult run(VM *vm, int baseFrame);
 static NoxResult runLoop(VM *vm, int baseFrame);
 static bool callValue(VM *vm, Value callee, int argCount);
+static bool callClosure(VM *vm, ObjClosure *closure, int argCount);
 static bool construct(VM *vm, ObjClass *klass, int argCount);
 static void closeUpvalues(VM *vm, Value *last);
 
@@ -437,7 +450,7 @@ static bool resumeFiber(VM *vm, ObjFiber *fiber, int argCount) {
         if (arity == 1) {
             *vm->exec.stackTop++ = argument;
         }
-        started = callValue(vm, OBJ_VAL(closure), arity);
+        started = callClosure(vm, closure, arity);
     } else {
         *vm->exec.stackTop++ = argument;  // The value of the yield expression.
     }
@@ -554,7 +567,7 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
         ObjClosure *init = klass->init;
         if (hasRoom(vm, init->function)) {
             pushFrame(vm, init, argCount + 1);
-        } else if (!callValue(vm, OBJ_VAL(init), argCount + 1)) {
+        } else if (!callClosure(vm, init, argCount + 1)) {
             return false;
         }
     } else {
@@ -573,7 +586,7 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
         }
         *vm->exec.stackTop++ = klass->initializers.values[i];
         *vm->exec.stackTop++ = OBJ_VAL(object);
-        if (!callValue(vm, klass->initializers.values[i], 1)) {
+        if (!callClosure(vm, AS_CLOSURE(klass->initializers.values[i]), 1)) {
             return false;
         }
     }
@@ -665,7 +678,7 @@ static bool findOperator(VM *vm, ObjMap *home, Operator op, Value *function) {
     const char *name = operatorNames[op];
     int length = (int)strlen(name);
     ObjString *key = noxStringSetFind(&vm->strings, name, length, noxHashChars(name, length));
-    return key != NULL && noxMapLookup(home, OBJ_VAL(key), function);
+    return key != NULL && noxMapGet(home, OBJ_VAL(key), function);
 }
 
 // Looks for the function the type of an operand gives [op], with the
@@ -796,10 +809,17 @@ int noxLessValues(VM *vm, Value a, Value b) {
 }
 
 int noxFindInList(VM *vm, ObjList *list, Value value, int start) {
+    // Few types have an `==` of their own to ask about every item.
+    const char *typeName;
+    ObjMap *home = operatorHome(vm, value, &typeName);
+    Value function;
+    bool asks = home != NULL && findOperator(vm, home, OPERATOR_EQUAL, &function);
+
     // The list may change under a function that compares, so nothing of it
     // is kept across a call.
     for (int i = start; i < list->items.count; i++) {
-        int equal = noxEqualValues(vm, value, list->items.values[i]);
+        Value item = list->items.values[i];
+        int equal = asks ? noxEqualValues(vm, value, item) : noxValuesEqual(value, item);
         if (equal < 0) {
             return -2;
         }
@@ -881,70 +901,60 @@ static void functionArityError(VM *vm, ObjFunction *function, int argCount) {
     }
 }
 
-static bool callValue(VM *vm, Value callee, int argCount) {
-    if (IS_OBJ(callee)) {
-        switch (OBJ_TYPE(callee)) {
-            case OBJ_NATIVE: {
-                return callNative(vm, AS_NATIVE(callee), argCount);
-            }
-            case OBJ_FIBER: {
-                return resumeFiber(vm, AS_FIBER(callee), argCount);
-            }
-            case OBJ_CLOSURE: {
-                ObjClosure *closure = AS_CLOSURE(callee);
-                ObjFunction *function = closure->function;
-
-                if (argCount != function->arity) {
-                    if (argCount > function->arity || argCount < function->arity - function->defaults) {
-                        functionArityError(vm, function, argCount);
-                        return false;
-                    }
-                    // The parameters left out take their default values.
-                    if (!leaveOut(vm, function->arity - argCount)) {
-                        return false;
-                    }
-                    argCount = function->arity;
-                }
-
-                if (vm->exec.frameCount == NOX_FRAMES_MAX) {
-                    noxRuntimeError(vm, "overflow", "Too many nested calls");
-                    return false;
-                }
-
-                if (vm->exec.frameCount == vm->exec.frameCapacity) {
-                    int capacity = vm->exec.frameCapacity * 2;
-                    if (!stackRoom(vm, sizeof(CallFrame) * (size_t)capacity)) {
-                        return false;
-                    }
-                    vm->exec.frames = (CallFrame *)growStack(vm, vm->exec.frames, sizeof(CallFrame) * vm->exec.frameCapacity, sizeof(CallFrame) * capacity);
-                    vm->exec.frameCapacity = capacity;
-                }
-
-                // The callee and its arguments are already on the stack.
-                if (!noxEnsureStack(vm, function->maxSlots - (argCount + 1) + NOX_FRAME_SLACK)) {
-                    return false;
-                }
-
-                pushFrame(vm, closure, argCount);
-                return true;
-            }
-
-            case OBJ_MAP: {
-                if (AS_MAP(callee)->kind == MAP_CLASS) {
-                    return construct(vm, AS_CLASS(callee), argCount);
-                }
-                break;
-            }
-
-            default: {
-                // Do nothing.
-                ;
-            }
+// Sets a script function up to run: its arguments, and below them the
+// value called, are on top of the stack.
+static bool callClosure(VM *vm, ObjClosure *closure, int argCount) {
+    ObjFunction *function = closure->function;
+    if (argCount != function->arity) {
+        if (argCount > function->arity || argCount < function->arity - function->defaults) {
+            functionArityError(vm, function, argCount);
+            return false;
         }
+        // The parameters left out take their default values.
+        if (!leaveOut(vm, function->arity - argCount)) {
+            return false;
+        }
+        argCount = function->arity;
     }
 
-    noxRuntimeError(vm, "type", "Can only call functions and fibers (got %s)", noxDescribeType(callee));
-    return false;
+    if (vm->exec.frameCount == NOX_FRAMES_MAX) {
+        noxRuntimeError(vm, "overflow", "Too many nested calls");
+        return false;
+    }
+    if (vm->exec.frameCount == vm->exec.frameCapacity) {
+        int capacity = vm->exec.frameCapacity * 2;
+        if (!stackRoom(vm, sizeof(CallFrame) * (size_t)capacity)) {
+            return false;
+        }
+        vm->exec.frames = (CallFrame *)growStack(vm, vm->exec.frames, sizeof(CallFrame) * vm->exec.frameCapacity, sizeof(CallFrame) * capacity);
+        vm->exec.frameCapacity = capacity;
+    }
+
+    // The callee and its arguments are already on the stack.
+    if (!noxEnsureStack(vm, function->maxSlots - (argCount + 1) + NOX_FRAME_SLACK)) {
+        return false;
+    }
+    pushFrame(vm, closure, argCount);
+    return true;
+}
+
+// The same for any value: what runs right away (a native, a fiber) leaves
+// its result in place of the callee and the arguments.
+static bool callValue(VM *vm, Value callee, int argCount) {
+    if (IS_CLASS(callee)) {
+        return construct(vm, AS_CLASS(callee), argCount);
+    }
+    switch (IS_OBJ(callee) ? (int)OBJ_TYPE(callee) : -1) {
+        case OBJ_NATIVE:
+            return callNative(vm, AS_NATIVE(callee), argCount);
+        case OBJ_FIBER:
+            return resumeFiber(vm, AS_FIBER(callee), argCount);
+        case OBJ_CLOSURE:
+            return callClosure(vm, AS_CLOSURE(callee), argCount);
+        default:
+            noxRuntimeError(vm, "type", "Can only call functions and fibers (got %s)", noxDescribeType(callee));
+            return false;
+    }
 }
 
 static ObjUpvalue *captureUpvalue(VM *vm, Value *local) {
@@ -997,6 +1007,9 @@ void noxInitVM(VM *vm, const NoxConfig *config) {
     vm->poll = NOX_POLL_INTERVAL;
 
     vm->exec = newExecState(vm, NOX_STACK_INITIAL, NOX_FRAMES_INITIAL);
+    vm->globals = noxNewMap(vm);
+    vm->modules = noxNewMap(vm);
+    vm->classes = noxNewMap(vm);
 }
 
 void noxPush(VM *vm, Value value) {
@@ -1025,12 +1038,9 @@ void noxFreeVM(VM *vm) {
 
     noxFreeExecState(vm, &vm->exec);
 
-    noxFreeTable(vm, &vm->globals);
     noxFreeValueArray(vm, &vm->globalValues);
     FREE_ARRAY(vm, GlobalInfo, vm->globalInfo, vm->globalInfoCapacity);
     noxFreeStringSet(vm, &vm->strings);
-    noxFreeTable(vm, &vm->modules);
-    noxFreeTable(vm, &vm->classes);
 
     Obj *objects = vm->objects;
     while (objects != NULL) {
@@ -1045,8 +1055,6 @@ void noxFreeVM(VM *vm) {
     noxFreePools(vm);
     noxReleaseReserve(vm);
 }
-
-// Run until the frame count drops back to [baseFrame].
 
 // The bitwise operators work on 32-bit unsigned integers: a number is
 // truncated toward zero and wrapped modulo 2^32, so -1 is 0xffffffff. NaN
@@ -1110,6 +1118,45 @@ static inline MapEntry *smallMapFind(ObjMap *map, Value key) {
     return NULL;
 }
 
+// The entry of a name of the source in [map], NULL if it has none. [site] is
+// the name, a constant, and right after it the place where the map that came
+// by last had it, which is looked at first: the objects of a class, a module
+// and the maps made by the same code have a name in the same place each.
+static inline MapEntry *entryAt(ObjMap *map, Value *site) {
+    int place = (int)AS_NUMBER(site[1]);
+    if (place < map->entryCount && SAME_VALUE(map->entries[place].key, site[0])) {
+        return &map->entries[place];
+    }
+    place = noxMapFindPosition(map, site[0]);
+    if (place < 0) {
+        return NULL;
+    }
+    site[1] = NUMBER_VAL(place);
+    return &map->entries[place];
+}
+
+// Where the functions of a kind of values are, for a call with an arrow: the
+// class of an object, what the values of a userdata's type share, the module of
+// a built-in type. Another map is asked itself first.
+static inline ObjMap *functionsOf(VM *vm, Value receiver) {
+    if (IS_MAP(receiver)) {
+        return AS_MAP(receiver)->kind == MAP_OBJECT ? AS_MAP(receiver)->parent : AS_MAP(receiver);
+    }
+    if (IS_USERDATA(receiver)) {
+        return noxUserdataFields(vm, AS_USERDATA(receiver)->tag);
+    }
+    if (IS_LIST(receiver)) {
+        return vm->typeMethods[METHODS_LIST];
+    }
+    if (IS_STRING(receiver)) {
+        return vm->typeMethods[METHODS_STRING];
+    }
+    if (IS_NUMBER(receiver)) {
+        return vm->typeMethods[METHODS_NUMBER];
+    }
+    return IS_FIBER(receiver) ? vm->typeMethods[METHODS_FIBER] : NULL;
+}
+
 // Reading a field of a userdata: the userdata and the key are the top two
 // values of the stack and are replaced by the result. The fields of the
 // type come first; what they do not have is asked of the type's get
@@ -1125,7 +1172,7 @@ static bool userdataGet(VM *vm, int depth) {
     }
 
     Value result = NIL_VAL;
-    if (type->fields != NULL && noxMapLookup(type->fields, key, &result)) {
+    if (type->fields != NULL && noxMapGet(type->fields, key, &result)) {
         vm->exec.stackTop -= 1;
         vm->exec.stackTop[-1] = result;
         return true;
@@ -1175,6 +1222,42 @@ static bool userdataSet(VM *vm, int depth) {
     }
     vm->exec.stackTop--;  // What set returned.
     return true;
+}
+
+// The function that receiver->name(...) calls when those of its kind
+// (functionsOf) are without that name: one in a field of an object, one of the
+// module 'map' for any map, or what the get function of a userdata's type gives,
+// which may run anything and move the stack. False after raising an error.
+static bool otherFunction(VM *vm, Value receiver, Value name, Value *function) {
+    ObjMap *map = IS_MAP(receiver) ? AS_MAP(receiver) : NULL;
+    if (map != NULL && map->kind != MAP_CLASS) {
+        // (A module cannot be changed: the functions that would refuse.)
+        ObjMap *others = map->kind == MAP_OBJECT ? map : vm->typeMethods[METHODS_MAP];
+        if (others != NULL) {
+            noxMapGet(others, name, function);
+        }
+    } else if (IS_USERDATA(receiver)) {
+        *vm->exec.stackTop++ = receiver;
+        *vm->exec.stackTop++ = name;
+        if (!userdataGet(vm, 1)) {
+            return false;
+        }
+        *function = *--vm->exec.stackTop;
+    }
+    if (!IS_NIL(*function)) {
+        return true;
+    }
+
+    if (map != NULL && map->kind != MAP_PLAIN) {
+        noxMemberError(vm, map, name, "method");
+    } else if (map != NULL || IS_USERDATA(receiver)) {
+        noxRuntimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
+    } else if (functionsOf(vm, receiver) != NULL) {
+        noxRuntimeError(vm, "name", "No method '%s' on %s", AS_STRING(name)->chars, noxDescribeType(receiver));
+    } else {
+        noxOperandError(vm, "This value has no methods", receiver, 0, NULL);
+    }
+    return false;
 }
 
 // Whether [value] has positions, to be indexed and sliced by.
@@ -1539,15 +1622,8 @@ dispatch:
 
                 // Replace the operands with their string forms in place, so
                 // the new strings stay reachable while the result is built.
-                ObjString *right = noxStringifyValue(vm, PEEK1());
-                if (right != NULL) {
-                    vm->exec.stackTop[-1] = OBJ_VAL(right);
-                }
-                ObjString *left = right != NULL ? noxStringifyValue(vm, PEEK2()) : NULL;
-                if (left == NULL) {
-                    goto outOfMemory;
-                }
-                vm->exec.stackTop[-2] = OBJ_VAL(left);
+                vm->exec.stackTop[-1] = OBJ_VAL(noxStringifyValue(vm, PEEK1()));
+                vm->exec.stackTop[-2] = OBJ_VAL(noxStringifyValue(vm, PEEK2()));
                 if ((int64_t)AS_STRING(PEEK2())->length + AS_STRING(PEEK1())->length > NOX_MAX_STRING) {
                     SYNC_IP(), noxRuntimeError(vm, "overflow", "Resulting string too large");
                     goto handleError;
@@ -1675,28 +1751,10 @@ dispatch:
             CASE(OP_GET_FIELD) {
                 Value *site = frame->closure->function->chunk.constants.values + READ_SHORT();
                 if (IS_MAP(PEEK1())) {
-                    ObjMap *map = AS_MAP(PEEK1());
-                    if (map->kind == MAP_OBJECT) {
-                        // Every object of a class keeps a field in the same
-                        // place, so the place found for one serves the next.
-                        if (IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)map->parent) {
-                            vm->exec.stackTop[-1] = map->entries[(int)AS_NUMBER(site[2])].value;
-                            DISPATCH();
-                        }
-                        int position = noxMapFindPosition(map, site[0]);
-                        if (position >= 0) {
-                            site[1] = OBJ_VAL(map->parent);
-                            site[2] = NUMBER_VAL(position);
-                            noxBarrier(vm, site[1]);
-                            vm->exec.stackTop[-1] = map->entries[position].value;
-                            DISPATCH();
-                        }
-                    } else {
-                        MapEntry *entry = smallMapFind(map, site[0]);
-                        if (entry != NULL) {
-                            vm->exec.stackTop[-1] = entry->value;
-                            DISPATCH();
-                        }
+                    MapEntry *entry = entryAt(AS_MAP(PEEK1()), site);
+                    if (entry != NULL || AS_MAP(PEEK1())->kind == MAP_PLAIN) {
+                        vm->exec.stackTop[-1] = entry != NULL ? entry->value : NIL_VAL;
+                        DISPATCH();
                     }
                 }
                 // Everything else as OP_GET_INDEX does it, with the key on
@@ -1766,32 +1824,15 @@ dispatch:
             }
             CASE(OP_SET_FIELD) {
                 Value *site = frame->closure->function->chunk.constants.values + READ_SHORT();
-                if (IS_MAP(PEEK2())) {
-                    ObjMap *map = AS_MAP(PEEK2());
-                    if (map->kind == MAP_OBJECT) {
-                        bool known = IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)map->parent;
-                        int position = known ? (int)AS_NUMBER(site[2]) : noxMapFindPosition(map, site[0]);
-                        if (position >= 0) {
-                            if (!known) {
-                                site[1] = OBJ_VAL(map->parent);
-                                site[2] = NUMBER_VAL(position);
-                                noxBarrier(vm, site[1]);
-                            }
-                            noxBarrier(vm, PEEK1());
-                            map->entries[position].value = PEEK1();
-                            DROP();
-                            DROP();
-                            DISPATCH();
-                        }
-                    } else if (map->kind == MAP_PLAIN && !IS_NIL(PEEK1())) {
-                        MapEntry *entry = smallMapFind(map, site[0]);
-                        if (entry != NULL) {
-                            noxBarrier(vm, PEEK1());
-                            entry->value = PEEK1();
-                            DROP();
-                            DROP();
-                            DISPATCH();
-                        }
+                // (Nil takes a key out of a map, but a field stays.)
+                if (IS_MAP(PEEK2()) && (AS_MAP(PEEK2())->kind == MAP_OBJECT || (AS_MAP(PEEK2())->kind == MAP_PLAIN && !IS_NIL(PEEK1())))) {
+                    MapEntry *entry = entryAt(AS_MAP(PEEK2()), site);
+                    if (entry != NULL) {
+                        noxBarrier(vm, PEEK1());
+                        entry->value = PEEK1();
+                        DROP();
+                        DROP();
+                        DISPATCH();
                     }
                 }
                 // Everything else as OP_SET_INDEX does it, with the key
@@ -1948,7 +1989,7 @@ dispatch:
                 ObjString *name = READ_STRING();
 
                 Value cached;
-                if (noxTableGet(&vm->modules, name, &cached)) {
+                if (noxMapGet(vm->modules, OBJ_VAL(name), &cached)) {
                     PUSH(cached);
                     DISPATCH();
                 }
@@ -1977,7 +2018,7 @@ dispatch:
 
                 // The source stays alive while it is compiled; then the
                 // module's function and closure take its place.
-                ObjFunction *function = noxCompileModule(vm, name->chars, noxCString(vm, AS_STRING(vm->exec.stackTop[-1])));
+                ObjFunction *function = noxCompile(vm, name->chars, noxCString(vm, AS_STRING(vm->exec.stackTop[-1])), true);
                 if (function == NULL) {
                     DROP();
                     SYNC_IP(), noxRuntimeError(vm, "import", "Cannot compile module '%s'", name->chars);
@@ -1988,7 +2029,7 @@ dispatch:
                 vm->exec.stackTop[-1] = OBJ_VAL(closure);
 
                 SYNC_IP();
-                if (!callValue(vm, OBJ_VAL(closure), 0)) {
+                if (!callClosure(vm, closure, 0)) {
                     goto handleError;
                 }
                 LOAD_FRAME();
@@ -2111,77 +2152,18 @@ dispatch:
             }
             CASE(OP_METHOD) method: {
                 // receiver->name(...): the receiver becomes the function
-                // called `name`, then the receiver, the first argument. An
-                // object or a map finds it among its own; a string, a list,
-                // a number, and a plain map that has no such key, in the
-                // module of their type.
-                //
-                // The two constants after the name remember the last class
-                // an object had here and the function it found: classes do
-                // not change and a field is in every object of its class,
-                // so the same class gives the same function again.
+                // called `name`, then the receiver, the first argument.
                 Value *site = frame->closure->function->chunk.constants.values + READ_SHORT();
-                Value name = site[0];
                 Value receiver = PEEK1();
-                Value function = NIL_VAL;
-                ObjMap *methods = NULL;
-                if (IS_MAP(receiver) && AS_MAP(receiver)->kind == MAP_OBJECT) {
-                    ObjMap *object = AS_MAP(receiver);
-                    if (IS_OBJ(site[1]) && AS_OBJ(site[1]) == (Obj *)object->parent) {
-                        function = site[2];
-                    } else if (!noxMapGet(object, name, &function) && noxMapLookup(object->parent, name, &function) &&
-                               !IS_NIL(function)) {
-                        site[1] = OBJ_VAL(object->parent);
-                        site[2] = function;
-                        noxBarrier(vm, site[1]);
-                        noxBarrier(vm, site[2]);
-                    }
-                } else if (IS_MAP(receiver)) {
-                    MapEntry *entry = smallMapFind(AS_MAP(receiver), name);
-                    if (entry != NULL) {
-                        function = entry->value;
-                    } else {
-                        noxMapLookup(AS_MAP(receiver), name, &function);
-                    }
-                    // A module is a map too, one that cannot be changed:
-                    // the map functions that would refuse.
-                    if (AS_MAP(receiver)->kind == MAP_PLAIN || AS_MAP(receiver)->kind == MAP_MODULE) {
-                        methods = vm->typeMethods[METHODS_MAP];
-                    }
-                } else if (IS_USERDATA(receiver)) {
-                    // May call the type's get function.
-                    PUSH(receiver);
-                    PUSH(name);
+                ObjMap *functions = functionsOf(vm, receiver);
+                MapEntry *entry = functions != NULL ? entryAt(functions, site) : NULL;
+                Value function = entry != NULL ? entry->value : NIL_VAL;
+                if (IS_NIL(function)) {
                     SYNC_IP();
-                    if (!userdataGet(vm, 1)) {
+                    if (!otherFunction(vm, receiver, site[0], &function)) {
                         goto handleError;
                     }
                     LOAD_FRAME();
-                    function = POP();
-                } else if (IS_STRING(receiver)) {
-                    methods = vm->typeMethods[METHODS_STRING];
-                } else if (IS_LIST(receiver)) {
-                    methods = vm->typeMethods[METHODS_LIST];
-                } else if (IS_NUMBER(receiver)) {
-                    methods = vm->typeMethods[METHODS_NUMBER];
-                } else if (IS_FIBER(receiver)) {
-                    methods = vm->typeMethods[METHODS_FIBER];
-                }
-                if (IS_NIL(function) && methods != NULL) {
-                    noxMapGet(methods, name, &function);
-                }
-                if (IS_NIL(function)) {
-                    SYNC_IP();
-                    if (IS_MAP(receiver) && AS_MAP(receiver)->kind != MAP_PLAIN) {
-                        noxMemberError(vm, AS_MAP(receiver), name, "method");
-                    } else if (IS_MAP(receiver) || IS_USERDATA(receiver)) {
-                        noxRuntimeError(vm, "type", "Can only call functions and fibers (method '%s' is nil)", AS_STRING(name)->chars);
-                    } else if (methods != NULL) {
-                        noxRuntimeError(vm, "name", "No method '%s' on %s", AS_STRING(name)->chars, noxDescribeType(receiver));
-                    } else {
-                        noxOperandError(vm, "This value has no methods", receiver, 0, NULL);
-                    }
-                    goto handleError;
                 }
                 vm->exec.stackTop[-1] = function;
                 PUSH(receiver);
@@ -2213,7 +2195,7 @@ dispatch:
                     goto handleError;
                 }
 
-                if (IS_CLASS(callee) ? !construct(vm, AS_CLASS(callee), argCount) : !callValue(vm, callee, argCount)) {
+                if (!callValue(vm, callee, argCount)) {
                     goto handleError;
                 }
 
@@ -2256,12 +2238,10 @@ dispatch:
                     goto handleError;
                 }
                 ObjClass *parent = AS_CLASS(PEEK1());
-                if (!noxMapSetParent(vm, &klass->map, &parent->map)) {
-                    noxRuntimeError(vm, "overflow", "Too many classes inherit from one another");
-                    goto handleError;
-                }
-                // It starts with the fields, initializers and init of its
-                // parent.
+                klass->map.parent = &parent->map;
+                noxBarrierObject(vm, parent);
+                // It starts with all that its parent has.
+                noxMapCopyEntries(vm, &klass->map, &parent->map);
                 noxMapCopyEntries(vm, klass->fields, parent->fields);
                 for (int i = 0; i < parent->initializers.count; i++) {
                     noxWriteValueArray(vm, &klass->initializers, parent->initializers.values[i]);
@@ -2276,10 +2256,8 @@ dispatch:
             CASE(OP_CLASS_METHOD) {
                 Value name = READ_CONSTANT();
                 ObjClass *klass = AS_CLASS(PEEK2());
-                Value existing;
                 SYNC_IP();
-                if (noxMapGet(&klass->map, name, &existing) || noxMapGet(klass->fields, name, &existing)) {
-                    noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                if (!canDeclare(vm, klass, name)) {
                     goto handleError;
                 }
                 if (!noxMapRoom(vm, &klass->map)) {
@@ -2361,28 +2339,13 @@ dispatch:
                 LOAD_FRAME();
                 DISPATCH();
             }
+            CASE(OP_IS_KIND) {
+                vm->exec.stackTop[-1] = BOOL_VAL(noxKindOf(PEEK1()) == READ_BYTE());
+                DISPATCH();
+            }
             CASE(OP_IS) {
-                if (IS_STRING(PEEK1())) {
-                    // The name of a kind of value, as `type` gives it. A
-                    // name it never gives is a mistake, not a "no".
-                    static const char *const kinds[] = {"nil", "bool", "number", "string", "function", "userdata", "list", "map",
-                                                        "fiber", "range", "error", "class", "object", "module", NULL};
-                    const char *name = AS_STRING(PEEK1())->chars;
-                    const char *const *kind = kinds;
-                    while (*kind != NULL && strcmp(*kind, name) != 0) {
-                        kind++;
-                    }
-                    if (*kind == NULL || strlen(name) != (size_t)AS_STRING(PEEK1())->length) {
-                        SYNC_IP(), noxRuntimeError(vm, "type", "'%s' is not the name of a type", name);
-                        goto handleError;
-                    }
-                    bool is = strcmp(noxKindName(vm, -2), name) == 0;
-                    DROP();
-                    vm->exec.stackTop[-1] = BOOL_VAL(is);
-                    DISPATCH();
-                }
                 if (!IS_CLASS(PEEK1())) {
-                    SYNC_IP(), noxOperandError(vm, "The right side of 'is' must be a class or the name of a type", PEEK1(), 0, NULL);
+                    SYNC_IP(), noxOperandError(vm, "The right side of 'is' must be a class or a type's name in quotes", PEEK1(), 0, NULL);
                     goto handleError;
                 }
                 bool is = false;
@@ -2400,20 +2363,13 @@ dispatch:
                 Value container = PEEK1();
                 bool found = false;
                 if (IS_LIST(container)) {
-                    ValueArray *items = &AS_LIST(container)->items;
-                    for (int i = 0; i < items->count && !found; i++) {
-                        found = noxValuesEqual(items->values[i], value);
+                    SYNC_IP();
+                    int index = noxFindInList(vm, AS_LIST(container), value, 0);
+                    if (index == -2) {
+                        goto handleError;
                     }
-                    if (!found && IS_OBJ(value) && HAS_OPERATORS(value)) {
-                        // The `==` of its type may find an equal one.
-                        SYNC_IP();
-                        int index = noxFindInList(vm, AS_LIST(container), value, 0);
-                        if (index == -2) {
-                            goto handleError;
-                        }
-                        LOAD_FRAME();
-                        found = index >= 0;
-                    }
+                    LOAD_FRAME();
+                    found = index >= 0;
                 } else if (IS_MAP(container)) {
                     Value ignored;
                     found = !IS_NIL(value) && noxIsValidMapKey(value) && noxMapGet(AS_MAP(container), value, &ignored);
@@ -2487,10 +2443,10 @@ dispatch:
                     // A module's top level finished: remember what it returned,
                     // shared by every script that imports it, so closed as a
                     // registered module is. The result is on the stack while
-                    // the table grows.
+                    // the map grows.
                     if (module != NULL) {
-                        noxTableSet(vm, &vm->modules, module, result);
-                        if (IS_MAP(result) && AS_MAP(result)->kind == MAP_PLAIN && AS_MAP(result)->parent == NULL) {
+                        noxMapPut(vm, vm->modules, OBJ_VAL(module), result);
+                        if (IS_MAP(result) && AS_MAP(result)->kind == MAP_PLAIN) {
                             AS_MAP(result)->kind = MAP_MODULE;
                         }
                     }
@@ -2690,7 +2646,7 @@ NoxResult noxLoad(VM *vm, const char *identifier, const char *source) {
         // gives up at once.
         vm->memoryFailed = !noxAcquireReserve(vm);
     }
-    ObjFunction *function = noxCompile(vm, identifier, source);
+    ObjFunction *function = noxCompile(vm, identifier, source, false);
     if (function == NULL) {
         if (vm->nativeDepth == 0 && vm->memoryFailed) {
             // Out of memory while compiling; what was compiled is garbage.

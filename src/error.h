@@ -22,8 +22,6 @@ void noxStopScript(VM *vm, const char *kind, const char *message);
 // The field [name] of an error; nil for one it does not have.
 Value noxErrorField(VM *vm, ObjError *error, ObjString *name);
 
-// "nil", "a string", "a list".
-const char *noxDescribeType(Value value);
 // The operand [value], [depth] values below the top of the stack, has the
 // wrong type; [role] is what to call it when its origin is not known.
 void noxOperandError(VM *vm, const char *message, Value value, int depth, const char *role);

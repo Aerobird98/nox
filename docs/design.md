@@ -12,8 +12,7 @@ Ideas that are still open are [issues](https://github.com/Aerobird98/nox/issues?
 - Leaving out semicolons.
 - Implicit declaration, where assigning to an unknown name declares it.
 - Loose arity checking, where missing arguments are `nil` and extra ones are dropped: arity stays strict.
-- Prototype-based objects in scripts: a map can have a parent it reads missing keys from, but only the host can set one (`nox_set_parent`).
-  Scripts have `class`, and one object model is enough.
+- Prototype-based objects, maps that read a missing key from a parent: there is `class`, and one object model is enough.
 - Finch-like objects and messages, where everything is an object: `->` already calls the functions of the built-in types (`s->upper()`), and the rest would be another language.
 - Overloading by arity, so `fun f(a) {}` and `fun f(a, b) {}` are two different functions: a function is a value, and `var g = f;` could not tell which one it means.
 - Robin Hood hashing: maps keep their entries in order beside a small index, globals are numbered and fields are remembered at each place they are read, so little is left for a better probe sequence to win.

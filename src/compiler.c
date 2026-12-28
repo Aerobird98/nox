@@ -434,6 +434,18 @@ static void emitShort(Compiler *compiler, uint16_t value) {
     emitShortAtLine(compiler, value, compiler->parser->previous.line);
 }
 
+// Pushes the value in the stack slot [slot].
+static void loadValue(Compiler *compiler, int slot) {
+    emitOp(compiler, OP_GET_LOCAL);
+    emitByte(compiler, (uint8_t)slot);
+}
+
+// Moves the value on top of the stack into the stack slot [slot].
+static void storeValue(Compiler *compiler, int slot) {
+    emitOp(compiler, OP_SET_LOCAL);
+    emitByte(compiler, (uint8_t)slot);
+}
+
 static uint16_t makeConstant(Compiler *compiler, Value value) {
     noxPush(compiler->vm, value);  // Growing the constant array may collect.
     int constant = noxAddConstant(compiler->vm, &compiler->function->chunk, value);
@@ -449,6 +461,14 @@ static uint16_t makeConstant(Compiler *compiler, Value value) {
 
 static uint16_t makeIdentifierConstant(Compiler *compiler, Token *identifier) {
     return makeConstant(compiler, OBJ_VAL(noxCopyString(compiler->vm, identifier->chars, identifier->length)));
+}
+
+// The name just read, of a field or a method, and one more constant right after
+// it: the VM keeps there the place where it found the name (entryAt in vm.c).
+static uint16_t makeName(Compiler *compiler) {
+    uint16_t name = makeIdentifierConstant(compiler, &compiler->parser->previous);
+    makeConstant(compiler, NUMBER_VAL(0));
+    return name;
 }
 
 // The slot of a global variable, resolved now so the VM can index it.
@@ -638,6 +658,14 @@ static void emitLoop(Compiler *compiler, int loopStart) {
     emitShort(compiler, (uint16_t)offset);
 }
 
+// Runs the block of a defer, which is kept in a local.
+static void runDeferred(Compiler *compiler, const Handler *handler) {
+    loadValue(compiler, handler->slot);
+    emitOp(compiler, OP_CALL);
+    emitByte(compiler, 0);
+    emitOp(compiler, OP_POP);
+}
+
 // Leaves the handlers from the innermost down to the one numbered [depth]
 // behind, for code that jumps or returns out of them: each is ended, and
 // the block of a defer is run. Whatever is on the stack stays there. The
@@ -646,11 +674,7 @@ static void leaveHandlers(Compiler *compiler, int depth) {
     for (int i = compiler->tryDepth - 1; i >= depth; i--) {
         emitOp(compiler, OP_END_TRY);
         if (compiler->handlers[i].isDefer) {
-            emitOp(compiler, OP_GET_LOCAL);
-            emitByte(compiler, (uint8_t)compiler->handlers[i].slot);
-            emitOp(compiler, OP_CALL);
-            emitByte(compiler, 0);
-            emitOp(compiler, OP_POP);
+            runDeferred(compiler, &compiler->handlers[i]);
         }
     }
 }
@@ -670,8 +694,7 @@ static void leaveHandlersToReturn(Compiler *compiler) {
 
 static void emitReturn(Compiler *compiler) {
     if (compiler->isInit) {
-        emitOp(compiler, OP_GET_LOCAL);  // self, the first parameter.
-        emitByte(compiler, 1);
+        loadValue(compiler, 1);  // self, the first parameter.
     } else {
         emitOp(compiler, OP_NIL);
     }
@@ -753,11 +776,7 @@ static void closeDefers(Compiler *compiler, int depth, bool reachable) {
         int slotCount = compiler->slotCount;
         compiler->slotCount = handler->slot + 1;
         adjustSlots(compiler, 1);  // The VM pushes the error.
-        emitOp(compiler, OP_GET_LOCAL);
-        emitByte(compiler, (uint8_t)handler->slot);
-        emitOp(compiler, OP_CALL);
-        emitByte(compiler, 0);
-        emitOp(compiler, OP_POP);
+        runDeferred(compiler, handler);
         emitOp(compiler, OP_RAISE);
         compiler->slotCount = slotCount;
 
@@ -807,6 +826,15 @@ static void checkUnused(Compiler *compiler, Local *local) {
     noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, placeOf(compiler->parser, &local->identifier), "'%.*s' is never used.", local->identifier.length, local->identifier.chars);
 }
 
+// The code after this is out of the scope of [local].
+static void endLocal(Compiler *compiler, Local *local) {
+    Chunk *chunk = &compiler->function->chunk;
+    if (local->info >= 0) {
+        chunk->locals[local->info].end = chunk->code.count;
+    }
+    checkUnused(compiler, local);
+}
+
 // The variable a declaration has just made is one a check reports if
 // nothing uses it. (A parameter or a loop variable is not: its place is
 // what gives it its value.)
@@ -830,10 +858,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
 
     // The variables still in scope live to the end of the function.
     for (int i = 0; i < compiler->localCount; i++) {
-        if (compiler->locals[i].info >= 0) {
-            function->chunk.locals[compiler->locals[i].info].end = function->chunk.code.count;
-        }
-        checkUnused(compiler, &compiler->locals[i]);
+        endLocal(compiler, &compiler->locals[i]);
     }
 
 #ifdef DEBUG_PRINT_CODE
@@ -875,17 +900,9 @@ static void closeScope(Compiler *compiler) {
     closeDefers(compiler, compiler->scopeDepth, true);
 
     while (compiler->localCount > 0 && compiler->locals[compiler->localCount - 1].depth > compiler->scopeDepth) {
-        if (compiler->locals[compiler->localCount - 1].info >= 0) {
-            Chunk *chunk = &compiler->function->chunk;
-            chunk->locals[compiler->locals[compiler->localCount - 1].info].end = chunk->code.count;
-        }
-        checkUnused(compiler, &compiler->locals[compiler->localCount - 1]);
-        if (compiler->locals[compiler->localCount - 1].isUpvalue) {
-            emitOp(compiler, OP_CLOSE_UPVALUE);
-        } else {
-            emitOp(compiler, OP_POP);
-        }
-        compiler->localCount--;
+        Local *local = &compiler->locals[--compiler->localCount];
+        endLocal(compiler, local);
+        emitOp(compiler, local->isUpvalue ? OP_CLOSE_UPVALUE : OP_POP);
     }
 }
 
@@ -1019,8 +1036,7 @@ static bool isStoreTarget(Compiler *compiler) {
 
 // Pushes the value a multiple assignment has ready for the current target.
 static void emitStoredValue(Compiler *compiler) {
-    emitOp(compiler, OP_GET_LOCAL);
-    emitByte(compiler, (uint8_t)compiler->storeSlot);
+    loadValue(compiler, compiler->storeSlot);
     compiler->stored = true;
 }
 
@@ -1599,25 +1615,17 @@ static void call(Compiler *compiler, bool canAssign) {
 // `receiver->name(arguments)` calls the function in the receiver's field
 // `name` with the receiver as its first argument, ahead of the ones given:
 // `receiver.name(receiver, arguments)`, with the receiver evaluated once.
-static bool isKeyword(Token token);
-
 static void method(Compiler *compiler, bool canAssign) {
     Parser *parser = compiler->parser;
-    (void)canAssign;
-
     if (isKeyword(parser->current)) {
         advance(parser);
     } else {
         consume(parser, TOKEN_IDENTIFIER, "Expect method name after '->'");
     }
-    uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
+    uint16_t name = makeName(compiler);
     if (compiler->vm->check != NULL) {
         noxCheckArrow(compiler->vm, parser->previous.chars, parser->previous.length, placeOf(parser, &parser->previous));
     }
-    // Two more constants right after the name, for the VM to remember what
-    // it found here (see OP_METHOD).
-    makeConstant(compiler, NIL_VAL);
-    makeConstant(compiler, NIL_VAL);
     // Outside the classes a private name is looked at before it is called.
     bool guarded = parser->classDepth == 0 && parser->previous.chars[0] == '_';
     consume(parser, TOKEN_LEFT_PAREN, "Expect left paren '(' after method name");
@@ -1668,12 +1676,6 @@ static bool isComparison(TokenType type) {
     return getRule(type)->infix == binary && getRule(type)->precedence == PREC_COMPARISON;
 }
 
-// Moves the value on top of the stack into the local [slot].
-static void storeValue(Compiler *compiler, int slot) {
-    emitOp(compiler, OP_SET_LOCAL);
-    emitByte(compiler, (uint8_t)slot);
-}
-
 // `a < b <= c` is `a < b and b <= c` with every operand evaluated at most
 // once. Called with the first two operands on the stack and another
 // comparison operator ahead.
@@ -1703,8 +1705,7 @@ static void comparisonChain(Compiler *compiler, OpCode op, int operatorLine) {
         }
 
         // [a, b, c] -> [b, c]
-        emitOp(compiler, OP_GET_LOCAL);
-        emitByte(compiler, (uint8_t)(slot + 1));
+        loadValue(compiler, slot + 1);
         storeValue(compiler, slot);
         storeValue(compiler, slot + 1);
     }
@@ -1742,24 +1743,34 @@ static void refuseNew(Compiler *compiler) {
 }
 
 // `value is Class`: whether the value is an object of the class or of a
-// class that inherits from it. `value is not Class` is the opposite.
+// class that inherits from it. `value is "list"`: whether it is of the type
+// with that name. `value is not Class` is the opposite.
 static void isOperator(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
-    // `value is not Class`, as there is `value not in list`.
-    bool negated = match(compiler->parser, TOKEN_NOT);
-    parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
-    emitOp(compiler, OP_IS);
+    Parser *parser = compiler->parser;
+    bool negated = match(parser, TOKEN_NOT);
+    if (check(parser, TOKEN_STRING) && parser->current.chars[0] == '"') {
+        advance(parser);
+        const Token *name = &parser->previous;
+        int kind = noxFindKind(name->chars + 1, name->length - 2);
+        if (kind < 0) {
+            syntaxError(parser, "'%.*s' is not the name of a type", name->length - 2, name->chars + 1);
+        }
+        emitOp(compiler, OP_IS_KIND);
+        emitByte(compiler, (uint8_t)kind);
+    } else {
+        parsePrecedence(compiler, (Precedence)(PREC_COMPARISON + 1));
+        emitOp(compiler, OP_IS);
+    }
     if (negated) {
         emitOp(compiler, OP_NOT);
     }
-    refuseChain(compiler->parser, PREC_COMPARISON);
+    refuseChain(parser, PREC_COMPARISON);
 }
 
 // `value in container`: whether a list has an equal item, a map the key, a
 // string the piece or a range the number. `value not in container` is the
 // opposite, since `not value in container` would negate the value.
 static void inOperator(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
     Parser *parser = compiler->parser;
     refuseNew(compiler);
     bool negated = parser->previous.type == TOKEN_NOT;
@@ -2009,12 +2020,7 @@ static void dot(Compiler *compiler, bool canAssign) {
         return;
     }
 
-    // The name as an operand, and two constants after it for the VM to
-    // remember where it found the field (see OP_GET_FIELD).
-    uint16_t name = makeIdentifierConstant(compiler, &parser->previous);
-    makeConstant(compiler, NIL_VAL);
-    makeConstant(compiler, NIL_VAL);
-    Target target = {OP_GET_FIELD, OP_SET_FIELD, OP_SET_FIELD, OP_DUP, 2, name};
+    Target target = {OP_GET_FIELD, OP_SET_FIELD, OP_SET_FIELD, OP_DUP, 2, makeName(compiler)};
     accessTarget(compiler, &target, canAssign);
 }
 
@@ -2025,7 +2031,6 @@ static void addHiddenLocal(Compiler *compiler);
 // `yield value` suspends the running fiber, handing [value] (nil if left
 // out) to whoever resumed it; it evaluates to the value of the next resume.
 static void yield(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
     if (compiler->enclosing == NULL) {
         syntaxError(compiler->parser, "Cannot yield from top-level code");
     }
@@ -2149,7 +2154,6 @@ static bool elseBlock(Parser *parser, TokenType word) {
 // `if condition { value } else { value }` where an expression is expected.
 // Without an else the value is nil when the condition does not hold.
 static void ifExpr(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
     Parser *parser = compiler->parser;
     if (!enterNesting(parser, 1)) {
         return;
@@ -2214,8 +2218,7 @@ static void matchCases(Compiler *compiler, bool hasSubject, int subject, bool as
 
         for (;;) {
             if (hasSubject) {
-                emitOp(compiler, OP_GET_LOCAL);
-                emitByte(compiler, (uint8_t)subject);
+                loadValue(compiler, subject);
             }
             expression(compiler);
             if (hasSubject) {
@@ -2268,7 +2271,6 @@ static void matchCases(Compiler *compiler, bool hasSubject, int subject, bool as
 // is expected. The subject stays on the stack while the cases are tested, and
 // the chosen value is stored in its slot.
 static void matchExpr(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
     Parser *parser = compiler->parser;
     if (!enterNesting(parser, 1)) {
         return;
@@ -2349,7 +2351,10 @@ typedef struct {
 } LoopVariables;
 
 // How many values of the iterable they are for: 1 or 2.
-static int loopValues(const LoopVariables *variables) { return variables->names.count - variables->inBrackets + (variables->inBrackets > 0 ? 1 : 0); }
+static int loopValues(const LoopVariables *variables) {
+    int alone = variables->names.count - variables->inBrackets;
+    return variables->inBrackets > 0 ? alone + 1 : alone;
+}
 
 // OP_FOR_ITER: pushes the next element of the iterable in [slot] (or its key
 // and value), or jumps. Gives the place of its jump, to patch.
@@ -2419,7 +2424,6 @@ static bool readLoopVariables(Parser *parser, LoopVariables *variables) {
 //         OP_LOOP body
 //   exit: <pop iterable and position>
 static void forExpr(Compiler *compiler, bool canAssign) {
-    (void)canAssign;
     Parser *parser = compiler->parser;
 
     LoopVariables variables;
@@ -2464,8 +2468,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     if (check(parser, TOKEN_IF) && !noxElseAhead(*parser->lexer)) {
         syntaxErrorAtCurrent(parser, "Without an 'else' the other values are nil" NOX_WRITE("for n in list if n > 2 { n }"));
     }
-    emitOp(compiler, OP_GET_LOCAL);
-    emitByte(compiler, (uint8_t)listSlot);
+    loadValue(compiler, listSlot);
     valueInBraces(compiler, "the body of a for expression");
     emitOp(compiler, OP_LIST_APPEND);
     emitOp(compiler, OP_POP);
@@ -2709,6 +2712,16 @@ static void checkReturn(Compiler *compiler) {
     noxCheckReturn(vm, known, placeOf(compiler->parser, &compiler->parser->previous));
 }
 
+// What an `else` just read goes on with: a block, or another statement of the
+// kind that [word] starts, which [again] compiles.
+static void elseBranch(Compiler *compiler, TokenType word, void (*again)(Compiler *)) {
+    if (elseBlock(compiler->parser, word)) {
+        blockStmt(compiler);
+    } else {
+        again(compiler);
+    }
+}
+
 static void returnStmt(Compiler *compiler) {
     if (compiler->isDefer) {
         syntaxError(compiler->parser, "Cannot return from a defer block");
@@ -2750,11 +2763,7 @@ static void ifStmt(Compiler *compiler) {
 
     patchJump(compiler, thenJump);
 
-    if (elseBlock(compiler->parser, TOKEN_IF)) {
-        blockStmt(compiler);
-    } else {
-        ifStmt(compiler);
-    }
+    elseBranch(compiler, TOKEN_IF, ifStmt);
 
     patchJump(compiler, elseJump);
 }
@@ -2878,11 +2887,7 @@ static void forStmt(Compiler *compiler) {
         patchJump(compiler, firstExitJump);
 
         compiler->loop = loop.enclosing;  // break/continue in else belong outside.
-        if (elseBlock(parser, TOKEN_FOR)) {
-            blockStmt(compiler);
-        } else {
-            forStmt(compiler);
-        }
+        elseBranch(compiler, TOKEN_FOR, forStmt);
 
         patchJump(compiler, endJump);
     }
@@ -2998,11 +3003,7 @@ static void forInStmt(Compiler *compiler, const LoopVariables *variables) {
         emitOp(compiler, OP_POP);
         emitOp(compiler, OP_POP);
 
-        if (elseBlock(parser, TOKEN_FOR)) {
-            blockStmt(compiler);
-        } else {
-            forStmt(compiler);
-        }
+        elseBranch(compiler, TOKEN_FOR, forStmt);
 
         patchJump(compiler, endJump);
     }
@@ -3032,11 +3033,7 @@ static void matchStmt(Compiler *compiler) {
     matchCases(compiler, hasSubject, subject, false, &ends);
 
     if (match(parser, TOKEN_ELSE)) {
-        if (elseBlock(parser, TOKEN_MATCH)) {
-            blockStmt(compiler);
-        } else {
-            matchStmt(compiler);
-        }
+        elseBranch(compiler, TOKEN_MATCH, matchStmt);
     }
 
     patchJumps(compiler, &ends);
@@ -3075,17 +3072,17 @@ static uint16_t declareVariable(Compiler *compiler, Token *identifier) {
     return 0;
 }
 
+// From here on the variable can be used, if it is a local: a function or a
+// class can name itself.
 static void initializeVariable(Compiler *compiler) {
-    if (compiler->scopeDepth == 0) {
-        return;
+    if (compiler->scopeDepth > 0) {
+        markInitialized(compiler);
     }
-
-    markInitialized(compiler);
 }
 
 static void defineVariable(Compiler *compiler, uint16_t global) {
     if (compiler->scopeDepth > 0) {
-        initializeVariable(compiler);
+        markInitialized(compiler);
         return;
     }
 
@@ -3183,7 +3180,6 @@ static void importStmt(Compiler *compiler) {
 
     defineVariable(compiler, global);
 }
-
 
 // The left side of a declaration or an assignment. Each value on the right is
 // for a name there (or another target), or for a `[x, y]` that takes it apart.
@@ -3471,8 +3467,7 @@ static void emitClosure(Compiler *compiler, Compiler *functionCompiler) {
 //  given:
 static void defaultValue(Compiler *compiler, int slot) {
     compiler->function->defaults++;
-    emitOp(compiler, OP_GET_LOCAL);
-    emitByte(compiler, (uint8_t)slot);
+    loadValue(compiler, slot);
     int given = emitJump(compiler, OP_JUMP_IF_GIVEN);
     expression(compiler);
     storeValue(compiler, slot);
@@ -3516,8 +3511,7 @@ static void parameterList(Compiler *compiler) {
             }
 
             if (brackets) {
-                emitOp(compiler, OP_GET_LOCAL);
-                emitByte(compiler, (uint8_t)slot);
+                loadValue(compiler, slot);
                 emitUnpack(compiler, names.count);
                 declareNames(compiler, &names);
             } else if (!parser->panic) {
@@ -3642,8 +3636,7 @@ static NOX_NOINLINE void fieldInitializer(Compiler *compiler, Token *name) {
     defineVariable(&initializer, declareVariable(&initializer, &self));
     adjustSlots(&initializer, 1);
 
-    emitOp(&initializer, OP_GET_LOCAL);
-    emitByte(&initializer, 1);
+    loadValue(&initializer, 1);
     emitOp(&initializer, OP_CONSTANT);
     emitShort(&initializer, makeIdentifierConstant(&initializer, name));
     expression(&initializer);
@@ -3999,28 +3992,22 @@ static void statementBody(Compiler *compiler) {
     }
 }
 
-static ObjFunction *compile(VM *vm, const char *identifier, const char *source, bool isModule) {
+ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source, bool isModule) {
     Lexer lexer;
     noxInitLexer(&lexer, source);
 
     vm->compilations++;
 
     Parser parser;
+    memset(&parser, 0, sizeof(parser));
     parser.vm = vm;
     parser.chunk = identifier;
     parser.lexer = &lexer;
     parser.current.type = TOKEN_EOF;  // Nothing is read yet.
     parser.source = source;
     parser.sourceEnd = source + strlen(source);
-    parser.hadError = false;
-    parser.panic = false;
-    parser.nesting = 0;
-    parser.braces = 0;
-    parser.aborted = false;
-    parser.classDepth = 0;
     parser.checkClass = -1;
     parser.methodClass = -1;
-    parser.limit = NULL;
 
     Compiler compiler;
     initCompiler(vm, &parser, &compiler, noxCopyString(vm, identifier, (int)strlen(identifier)));
@@ -4038,14 +4025,6 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     ObjFunction *function = closeCompiler(vm->compiler);
 
     return compiler.parser->hadError ? NULL : function;
-}
-
-ObjFunction *noxCompile(VM *vm, const char *identifier, const char *source) {
-    return compile(vm, identifier, source, false);
-}
-
-ObjFunction *noxCompileModule(VM *vm, const char *identifier, const char *source) {
-    return compile(vm, identifier, source, true);
 }
 
 void noxMarkCompilerRoots(VM *vm) {

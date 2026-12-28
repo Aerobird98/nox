@@ -274,13 +274,13 @@ static int addUnit(VM *vm, const char *name, int length, UnitState state) {
 // What the host registered as the module [unit]; NULL if that is no map.
 static ObjMap *builtInModule(VM *vm, const Unit *unit) {
     Value module;
-    bool found = noxTableGet(&vm->modules, noxCopyString(vm, unit->name.chars, unit->name.length), &module);
+    bool found = noxMapGet(vm->modules, OBJ_VAL(noxCopyString(vm, unit->name.chars, unit->name.length)), &module);
     return found && IS_MAP(module) ? AS_MAP(module) : NULL;
 }
 
 // The value [module] has under [name].
 static bool findMember(VM *vm, ObjMap *module, const Name *name, Value *value) {
-    return module != NULL && noxMapLookup(module, OBJ_VAL(noxCopyString(vm, name->chars, name->length)), value);
+    return module != NULL && noxMapGet(module, OBJ_VAL(noxCopyString(vm, name->chars, name->length)), value);
 }
 
 int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool topLevel, int global) {
@@ -296,7 +296,7 @@ int noxCheckImport(VM *vm, const char *path, int length, CheckPlace place, bool 
 
     if (found < 0) {
         Value value;
-        bool builtIn = noxTableGet(&vm->modules, noxCopyString(vm, path, length), &value);
+        bool builtIn = noxMapGet(vm->modules, OBJ_VAL(noxCopyString(vm, path, length)), &value);
         found = addUnit(vm, path, length, builtIn ? UNIT_BUILT_IN : UNIT_WAITING);
         check->units[found].imported = place;
         check->units[found].importer = check->current;
@@ -532,12 +532,12 @@ static MemberKind classMember(VM *vm, int id, Name *name, int *arity, int *defau
                 Value value;
                 ObjString *key = noxCopyString(vm, name->chars, name->length);
                 int min, max;
-                if (noxMapLookup(&builtIn->map, OBJ_VAL(key), &value)) {
+                if (noxMapGet(&builtIn->map, OBJ_VAL(key), &value)) {
                     *arity = arityOf(value, &min, &max) && max >= 0 ? max : -2;
                     *defaults = *arity >= 0 ? max - min : 0;
                     return MEMBER_FOUND;
                 }
-                if (noxMapLookup(builtIn->fields, OBJ_VAL(key), &value)) {
+                if (noxMapGet(builtIn->fields, OBJ_VAL(key), &value)) {
                     *arity = -1;
                     return MEMBER_FOUND;
                 }
@@ -632,8 +632,7 @@ static bool pushSource(VM *vm, const char *name) {
 static void compileUnit(VM *vm, int index, const char *source) {
     Check *check = vm->check;
     check->current = index;
-    ObjFunction *function =
-        index == 0 ? noxCompile(vm, check->units[index].name.chars, source) : noxCompileModule(vm, check->units[index].name.chars, source);
+    ObjFunction *function = noxCompile(vm, check->units[index].name.chars, source, index > 0);
 
     Unit *unit = &check->units[index];
     if (function == NULL) {
@@ -912,7 +911,7 @@ static bool mapHas(Value value, Value key) {
     if (noxMapLookup(AS_MAP(value), key, &found)) {
         return true;
     }
-    return IS_CLASS(value) && ((ObjClass *)AS_MAP(value))->fields != NULL && noxMapLookup(((ObjClass *)AS_MAP(value))->fields, key, &found);
+    return IS_CLASS(value) && ((ObjClass *)AS_MAP(value))->fields != NULL && noxMapGet(((ObjClass *)AS_MAP(value))->fields, key, &found);
 }
 
 // Whether something the VM holds before the program runs has [name] to
@@ -927,7 +926,7 @@ static bool builtInHas(VM *vm, Name *name) {
         }
     }
     for (int i = 0; i < vm->userdataTypeCount; i++) {
-        if (vm->userdataTypes[i].fields != NULL && noxMapLookup(vm->userdataTypes[i].fields, key, &found)) {
+        if (vm->userdataTypes[i].fields != NULL && noxMapGet(vm->userdataTypes[i].fields, key, &found)) {
             return true;
         }
     }
@@ -936,15 +935,12 @@ static bool builtInHas(VM *vm, Name *name) {
             return true;
         }
     }
-    for (int i = 0; i < vm->modules.capacity; i++) {
-        Field *module = &vm->modules.fields[i];
-        if (module->key == NULL || !IS_MAP(module->value)) {
-            continue;
-        }
+    int next = 0;
+    Value ignored, module;
+    while (noxMapNext(vm->modules, &next, &ignored, &module)) {
         int position = 0;
-        Value held;
         Value value;
-        while (noxMapNext(AS_MAP(module->value), &position, &held, &value)) {
+        while (IS_MAP(module) && noxMapNext(AS_MAP(module), &position, &ignored, &value)) {
             if (mapHas(value, key)) {
                 return true;
             }

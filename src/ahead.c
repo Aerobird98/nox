@@ -95,47 +95,6 @@ static bool skipBlockExpression(Lexer *lexer, Token *token) {
     return skipBlock(lexer, token);
 }
 
-// Skips the tokens up to the left brace that opens a block, outside any
-// parentheses or brackets and any expression with blocks of its own: the
-// end of a condition or a match subject. False if the source ends first.
-static bool skipToBlock(Lexer *lexer, Token *token) {
-    int depth = 0;
-    TokenType before = TOKEN_EOF;
-    for (;;) {
-        if (startsBlockExpression(*token, before, *lexer)) {
-            if (!skipBlockExpression(lexer, token)) {
-                return false;
-            }
-            before = TOKEN_RIGHT_BRACE;
-            continue;
-        }
-        before = typePassed(*token, before);
-        depth += interpolationNesting(*token);
-        switch (token->type) {
-            case TOKEN_LEFT_PAREN:
-            case TOKEN_LEFT_BRACKET:
-                depth++;
-                break;
-            case TOKEN_RIGHT_PAREN:
-            case TOKEN_RIGHT_BRACKET:
-                depth--;
-                break;
-            case TOKEN_LEFT_BRACE:
-                if (depth <= 0) {
-                    return true;
-                }
-                break;
-            case TOKEN_EOF:
-            case TOKEN_ERROR:
-            case TOKEN_SEMICOLON:
-                return false;
-            default:
-                break;
-        }
-        *token = noxLexToken(lexer);
-    }
-}
-
 Skim noxSkimFrom(Lexer lexer, Token token, TokenType before) {
     Skim ahead;
     ahead.lexer = lexer;
@@ -179,6 +138,21 @@ void noxSkimOn(Skim *ahead) {
 }
 
 bool noxSkimAt(Skim *ahead, TokenType type) { return ahead->depth == 0 && ahead->token.type == type; }
+
+// Skips the tokens up to the left brace that opens a block, outside any
+// brackets and any expression with blocks of its own: the end of a condition
+// or a match subject. False if the source ends first.
+static bool skipToBlock(Lexer *lexer, Token *token) {
+    Skim ahead = noxSkimFrom(*lexer, *token, TOKEN_EOF);
+    for (; noxSkim(&ahead); noxSkimOn(&ahead)) {
+        if (ahead.token.type == TOKEN_LEFT_BRACE && ahead.depth == 1) {
+            *lexer = ahead.lexer;
+            *token = ahead.token;
+            return true;
+        }
+    }
+    return false;
+}
 
 int noxArgumentsAhead(Token open, Lexer lexer, int *defaults) {
     if (defaults != NULL) {

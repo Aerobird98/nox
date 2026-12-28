@@ -5,6 +5,13 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.116.0 (2026-12-28)
+
+- A name after a dot or an arrow is looked for first where it was the last time, so the scripts of a large game take 7% less time.
+- A class holds the functions it inherits.
+- A name in quotes after `is` is the name of a type and is checked before the program runs; a name in a variable is compared, `type(x) == name`.
+- `nox_set_parent` and `nox_get_parent` are gone, since classes do what the parents of maps were for, and `nox_get_class` gives the class of an object.
+
 ## 0.115.0 (2026-12-28)
 
 - `io.write` and `io.append` leave a file alone when what they are to write is not a string; before, `io.write(path, 5)` emptied it.

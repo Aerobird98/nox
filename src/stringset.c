@@ -1,132 +1,9 @@
-#include "table.h"
+#include "stringset.h"
 
 #include <string.h>
 
 #include "memory.h"
 #include "object.h"
-
-void noxInitTable(Table *table) {
-    table->count = 0;
-    table->capacity = 0;
-    table->fields = NULL;
-}
-
-static Field *tableFindField(Field *fields, int capacity, ObjString *key) {
-    uint32_t index = noxStringHash(key) & (capacity - 1);
-    Field *tombstone = NULL;
-
-    for (;;) {
-        Field *field = &fields[index];
-
-        if (field->key == NULL) {
-            if (IS_NIL(field->value)) {
-                // Empty field.
-                return tombstone != NULL ? tombstone : field;
-            } else {
-                // We found a tombstone.
-                if (tombstone == NULL)
-                    tombstone = field;
-            }
-        } else if (noxStringsEqual(field->key, key)) {
-            // We found the key.
-            return field;
-        }
-
-        index = (index + 1) & (capacity - 1);
-    }
-}
-
-static void tableAdjustCapacity(VM *vm, Table *table, int capacity) {
-    // The new fields are one large allocation, more than the reserve may
-    // hold. While the table has an empty field left it can do without them:
-    // it stays as it is, only fuller, and the next new key tries again.
-    bool hasRoom = table->count + 1 < table->capacity;
-    size_t size = sizeof(Field) * (size_t)capacity;
-    Field *fields = (Field *)(hasRoom ? noxTryReallocate(vm, NULL, 0, size) : noxReallocate(vm, NULL, 0, size));
-    if (fields == NULL) {
-        return;
-    }
-    for (int i = 0; i < capacity; i++) {
-        fields[i].key = NULL;
-        fields[i].value = NIL_VAL;
-    }
-
-    table->count = 0;
-    for (int i = 0; i < table->capacity; i++) {
-        Field *field = &table->fields[i];
-        if (field->key == NULL)
-            continue;
-
-        Field *dest = tableFindField(fields, capacity, field->key);
-        dest->key = field->key;
-        dest->value = field->value;
-        table->count++;
-    }
-
-    FREE_ARRAY(vm, Field, table->fields, table->capacity);
-    table->fields = fields;
-    table->capacity = capacity;
-}
-
-bool noxTableGet(Table *table, ObjString *key, Value *value) {
-    if (table->count == 0)
-        return false;
-
-    // Find the field.
-    Field *field = tableFindField(table->fields, table->capacity, key);
-    if (field->key == NULL)
-        return false;
-
-    *value = field->value;
-    return true;
-}
-
-bool noxTableSet(VM *vm, Table *table, ObjString *key, Value value) {
-    // count includes tombstones. When it hits the load limit, only grow if
-    // the live entries need the room; otherwise rehashing at the same size
-    // is enough to clear the tombstones. Without this, a table that sees many
-    // deletes (like the interned strings after each collection) grows forever.
-    if (table->count + 1 > table->capacity * TABLE_MAX_LOAD) {
-        int live = 0;
-        for (int i = 0; i < table->capacity; i++) {
-            if (table->fields[i].key != NULL) {
-                live++;
-            }
-        }
-
-        int capacity = table->capacity;
-        if (live + 1 > capacity * TABLE_MAX_LOAD / 2) {
-            capacity = GROW_CAPACITY(capacity);
-        }
-        tableAdjustCapacity(vm, table, capacity);
-    }
-
-    Field *field = tableFindField(table->fields, table->capacity, key);
-
-    bool isNewKey = field->key == NULL;
-    if (isNewKey && IS_NIL(field->value))
-        table->count++;
-
-    field->key = key;
-    field->value = value;
-    return isNewKey;
-}
-
-bool noxTableDel(Table *table, ObjString *key) {
-    if (table->count == 0)
-        return false;
-
-    // Find the field.
-    Field *field = tableFindField(table->fields, table->capacity, key);
-    if (field->key == NULL)
-        return false;
-
-    // Place a tombstone in the field.
-    field->key = NULL;
-    field->value = BOOL_VAL(true);
-
-    return true;
-}
 
 // A removed entry: probing goes on past it, and an added string may take it.
 #define STRING_TOMBSTONE ((ObjString *)&stringTombstone)
@@ -275,9 +152,4 @@ void noxStringSetShrink(VM *vm, StringSet *set) {
     if (capacity < set->capacity && set->count + set->tombstones + 1 < set->capacity) {
         stringSetResize(vm, set, capacity);
     }
-}
-
-void noxFreeTable(VM *vm, Table *table) {
-    FREE_ARRAY(vm, Field, table->fields, table->capacity);
-    noxInitTable(table);
 }

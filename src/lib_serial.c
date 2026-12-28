@@ -77,7 +77,7 @@ static bool pushTagged(NoxVM *vm, const char *key, ObjString *text) {
 // A userdata is written as what its type's `save` field function gives for
 // it, which has to be plain data (no node of its own), and read back by its
 // `load` field function. Functions, fibers, modules and ranges are not
-// data; a map with a parent cannot be written either.
+// data.
 //
 // Uses the inside of the VM (lib.h), as clone does: the public API cannot
 // make an object without running its `init`, and the walk goes in a loop,
@@ -121,9 +121,6 @@ static bool pushEncoded(NoxVM *vm, Value value) {
         }
         if (map->kind == MAP_MODULE) {
             return serialError(vm, "Cannot write %s", "a module");
-        }
-        if (map->kind == MAP_PLAIN && map->parent != NULL) {
-            return serialError(vm, "Cannot write %s", "a map with a parent");
         }
     } else if (!IS_LIST(value) && !IS_USERDATA(value)) {
         noxPush(vm, value);
@@ -329,7 +326,7 @@ static bool findClass(NoxVM *vm, ObjString *name, Value *result) {
     if (findKnown(vm, name, result) && IS_MAP(*result) && AS_MAP(*result)->kind == MAP_CLASS) {
         return true;
     }
-    if (!noxTableGet(&vm->classes, name, result)) {
+    if (!noxMapGet(vm->classes, OBJ_VAL(name), result)) {
         return serialError(vm, "No class '%s' declared", noxCString(vm, name));
     }
     return true;
@@ -489,7 +486,7 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
         }
         // An object keeps a field that is nil; a map has no such key.
         if (map->kind == MAP_OBJECT) {
-            noxMapAdd(vm, map, key, value);
+            noxMapPut(vm, map, key, value);
         } else {
             noxMapSet(vm, map, key, value);
         }

@@ -1,0 +1,7 @@
+// A name `type` never gives is a mistake, the name of a class included.
+class Enemy {}
+var enemy = Enemy();
+enemy is "object";
+enemy is "lisst";      // Expect syntax error: 'lisst' is not the name of a type near '"lisst"'.
+enemy is not "Enemy";  // Expect syntax error: 'Enemy' is not the name of a type near '"Enemy"'.
+enemy is "";           // Expect syntax error: '' is not the name of a type near '""'.

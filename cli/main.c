@@ -577,10 +577,10 @@ static bool hasPrefix(const char *word, const char *prefix, size_t length) {
     return strlen(word) >= length && memcmp(word, prefix, length) == 0;
 }
 
-// Adds the keys of the map on top of the stack, and of its parents, that
-// start with [prefix].
+// Adds the keys of the map on top of the stack, and of its class if it is an
+// object, that start with [prefix].
 static void completeMembers(NoxVM *vm, const char *prefix, size_t length, LineCompletions *completions) {
-    for (int depth = 0; depth < 64 && nox_is_map(vm, -1); depth++) {
+    while (nox_is_map(vm, -1)) {
         nox_push_nil(vm);
         while (nox_next(vm, -2)) {
             const char *key = nox_to_string(vm, -2, NULL);
@@ -589,7 +589,7 @@ static void completeMembers(NoxVM *vm, const char *prefix, size_t length, LineCo
             }
             nox_pop(vm, 1);  // The value; the key stays for nox_next.
         }
-        nox_get_parent(vm, -1);
+        nox_get_class(vm, -1);  // Nil for all but an object.
     }
 }
 

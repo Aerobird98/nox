@@ -36,7 +36,6 @@ Three rules hold everywhere:
 - [Functions written in C](#functions-written-in-c)
 - [Errors](#errors)
 - [Userdata](#userdata)
-- [Parents](#parents)
 - [Fibers](#fibers)
 - [Globals](#globals)
 - [Handles](#handles)
@@ -235,6 +234,7 @@ None of these raise errors: they return false, pushing nil where they would push
 | `bool nox_insert(NoxVM *vm, int index, int position)` | Pops a value into a list at a position. |
 | `bool nox_remove(NoxVM *vm, int index, int position)` | Takes an item out of a list and pushes it. |
 | `bool nox_next(NoxVM *vm, int index)` | Iterates: pops a key (nil to start) and pushes the next key and value; false at the end. |
+| `NoxType nox_get_class(NoxVM *vm, int index)` | Pushes the class of an object, nil for any other value. |
 
 ## Functions written in C
 
@@ -272,13 +272,6 @@ None of these raise errors: they return false, pushing nil where they would push
 | --- | --- |
 | `bool nox_set_userdata_fields(NoxVM *vm, const char *tag)` | Pops a map and makes it the shared fields (the functions, usually) of every userdata of a tag. |
 | `void nox_set_userdata_access(NoxVM *vm, const char *tag, NoxCFunction get, NoxCFunction set)` | Functions called when a script reads a field the shared ones do not have, or assigns to one. |
-
-## Parents
-
-| Function | What it does |
-| --- | --- |
-| `bool nox_set_parent(NoxVM *vm, int index)` | Pops a map or nil and makes it the parent of a map: where reads of missing keys go on. |
-| `NoxType nox_get_parent(NoxVM *vm, int index)` | Pushes the parent of a map, or nil. |
 
 ## Fibers
 

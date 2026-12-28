@@ -80,7 +80,7 @@ static Answer compare(NoxVM *vm, Value a, Value b) {
     if (!noxLibMapRoom(vm, taken)) {
         return FAILED;
     }
-    noxMapAdd(vm, taken, a, b);
+    noxMapPut(vm, taken, a, b);
     return SAME;
 }
 

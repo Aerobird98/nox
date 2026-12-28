@@ -74,11 +74,7 @@ static bool copyOf(NoxVM *vm, Value value, Value *result) {
             }
             ObjMap *copy = map->kind == MAP_OBJECT ? noxNewEmptyObject(vm, (ObjClass *)map->parent) : noxNewMap(vm);
             noxPush(vm, OBJ_VAL(copy));
-            bool ok = map->kind == MAP_OBJECT || map->parent == NULL || noxMapSetParent(vm, copy, map->parent);
-            if (!ok) {
-                nox_error_kind(vm, "overflow", "Too many parents");
-            }
-            ok = ok && remember(vm, value, OBJ_VAL(copy));
+            bool ok = remember(vm, value, OBJ_VAL(copy));
             noxPop(vm);
             *result = OBJ_VAL(copy);
             return ok;
@@ -143,7 +139,7 @@ static bool fill(NoxVM *vm, Value original) {
         if (!noxLibMapRoom(vm, AS_MAP(copy))) {
             return false;
         }
-        noxMapAdd(vm, AS_MAP(copy), newKey, newValue);
+        noxMapPut(vm, AS_MAP(copy), newKey, newValue);
     }
     return true;
 }

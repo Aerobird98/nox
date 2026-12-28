@@ -78,8 +78,7 @@
     X(OP_METHOD_GUARDED, 1, CONSTANT)                                                         \
     /* `x.name` and `x.name = value` with the name as an operand: OP_CONSTANT                 \
        and OP_GET_INDEX or OP_SET_INDEX in one. Like OP_METHOD, they remember                 \
-       in the two constants after the name where an object of the last class                  \
-       seen keeps the field. */                                                               \
+       in the constant after the name where the last map had it. */                           \
     X(OP_GET_FIELD, 0, CONSTANT)                                                              \
     X(OP_SET_FIELD, -2, CONSTANT)                                                             \
     X(OP_CLASS, 1, CONSTANT)                                                                  \
@@ -90,6 +89,7 @@
     X(OP_CLASS_INITIALIZER, -1, NONE)                                                         \
     X(OP_FIELDS_END, 0, NONE)                                                                 \
     X(OP_IS, -1, NONE)                                                                        \
+    X(OP_IS_KIND, 0, BYTE)                  /* `x is "list"`: see noxKindOf. */               \
     X(OP_IN, -1, NONE)                                                                        \
     X(OP_CLOSURE, 1, CLOSURE)                                                                 \
     X(OP_RETURN, -1, NONE)                                                                    \

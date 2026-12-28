@@ -175,7 +175,7 @@ const char *noxGetIndex(VM *vm, Value object, Value key, Value *result) {
         if (type == NULL || type->fields == NULL) {
             return "This userdata has no fields";
         }
-        if (!noxMapLookup(type->fields, key, result)) {
+        if (!noxMapGet(type->fields, key, result)) {
             *result = NIL_VAL;
         }
         return NULL;
