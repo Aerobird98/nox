@@ -1,0 +1,22 @@
+// Each mistake is told once, and what comes after it is still looked at.
+fun greet(name) {
+  var words = ["Hello", name;  // Expect syntax error: line 3 in 'every_mistake': Expect ']' after list items near ';'.
+    if #name > 3 4 {           // Expect syntax error: line 4 in 'every_mistake': Expect left brace '{' after condition near '4'.
+      print(1 1);
+    } else {
+      print(2 2);
+    }
+    for word in words { print(word) }     // Expect syntax error: line 9 in 'every_mistake': Expect semicolon ';' after expression near '}'.
+    return match name { "Ada" { 1 2 } };  // Expect syntax error: line 10 in 'every_mistake': Expect right brace '}' after expression near '2'.
+  }
+
+  class Lamp {
+    var lit = true true;              // Expect syntax error: line 14 in 'every_mistake': Expect semicolon ';' after field near 'true'.
+    fun light(self,) { self.lit =; }  // Expect syntax error: line 15 in 'every_mistake': Expect expression near ';'.
+    fun ==(self) { true }
+    // Expect syntax error: line 16 in 'every_mistake': An operator takes two parameters near '}'.
+  }
+
+  var lamps = for i in range(3) { Lamp(); };  // Expect syntax error: line 20 in 'every_mistake': Expect no semicolon ';': the body of a for expression is a single expression near ';'.
+  print(#lamps);
+  var = 5;  // Expect syntax error: line 22 in 'every_mistake': Expect identifier near '='.

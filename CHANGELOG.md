@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.114.1 (2026-12-28)
+
+- One mistake in a script gives one message: what only follows from it, such as the brace of its block, is no longer told as a second.
+- A class whose closing brace is missing is taken to end at the first word that cannot stand in one.
+
 ## 0.114.0 (2026-12-28)
 
 - A function whose body is one `for` with a value in its block returns the list: `fun doubled(xs) { for x in xs { x * 2 } }`.

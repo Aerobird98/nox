@@ -25,7 +25,11 @@ typedef struct sParser {
     Token previous;
 
     bool hadError;
+    // Set by a mistake until the next statement: what is said meanwhile
+    // would only be about the first.
     bool panic;
+    // How many braces are open after the previous token.
+    int braces;
 
     // The compiler is recursive: nested expressions, blocks and functions
     // use the C stack. Past NOX_MAX_NESTING the compilation is given up
@@ -277,6 +281,11 @@ static void leaveNesting(Parser *parser, int levels) {
 
 static void advance(Parser *parser) {
     parser->previous = parser->current;
+    if (parser->previous.type == TOKEN_LEFT_BRACE) {
+        parser->braces++;
+    } else if (parser->previous.type == TOKEN_RIGHT_BRACE && parser->braces > 0) {
+        parser->braces--;
+    }
 
     for (;;) {
         parser->current = noxLexToken(parser->lexer);
@@ -298,45 +307,56 @@ static void advance(Parser *parser) {
     }
 }
 
-static void synchronize(Parser *parser) {
-    parser->panic = false;
-
-    while (parser->current.type != TOKEN_EOF) {
-        if (parser->previous.type == TOKEN_SEMICOLON) {
-            return;
-        }
-
-        switch (parser->current.type) {
-            case TOKEN_FUN:
-            case TOKEN_CLASS:
-            case TOKEN_VAR:
-            case TOKEN_DEF:
-            case TOKEN_IF:
-            case TOKEN_FOR:
-            case TOKEN_RETURN:
-            case TOKEN_BREAK:
-            case TOKEN_CONTINUE:
-            case TOKEN_MATCH:
-            case TOKEN_IMPORT:
-            case TOKEN_DEFER:
-            case TOKEN_TRY: {
-                return;
-            }
-            default: {
-                // Do nothing.
-                ;
-            }
-        }
-
-        advance(parser);
-    }
-}
-
 static bool check(Parser *parser, TokenType type) {
     return parser->current.type == type;
 }
 
+// Whether a statement starts at the current token: a word that starts one, as
+// all do but expressions and blocks, at the start of a line. In the middle
+// of one it may as well be part of the mistake or of an expression.
+static bool startsStatement(const Parser *parser) {
+    switch (parser->current.type) {
+        case TOKEN_FUN:
+        case TOKEN_CLASS:
+        case TOKEN_VAR:
+        case TOKEN_DEF:
+        case TOKEN_IF:
+        case TOKEN_FOR:
+        case TOKEN_RETURN:
+        case TOKEN_BREAK:
+        case TOKEN_CONTINUE:
+        case TOKEN_MATCH:
+        case TOKEN_IMPORT:
+        case TOKEN_DEFER:
+        case TOKEN_TRY:
+            return parser->current.line != parser->previous.line;
+        default:
+            return false;
+    }
+}
+
+// Goes on after a mistake, to where the next statement may start: after a
+// semicolon, at its word, or else where the block ends that the statement
+// with the mistake is in. [braces] were open around that.
+static NOX_NOINLINE void synchronize(Parser *parser, int braces) {
+    parser->panic = false;
+    for (; !check(parser, TOKEN_EOF); advance(parser)) {
+        if (parser->braces > braces) {
+            continue;  // In a block of the statement itself.
+        }
+        if (parser->previous.type == TOKEN_SEMICOLON || startsStatement(parser) ||
+            (check(parser, TOKEN_RIGHT_BRACE) && braces > 0)) {
+            return;
+        }
+    }
+}
+
+// After a mistake it takes nothing: a token that comes up then belongs to
+// what is around the statement, not to it.
 static void consume(Parser *parser, TokenType type, const char *message) {
+    if (parser->panic) {
+        return;
+    }
     if (check(parser, type)) {
         advance(parser);
         return;
@@ -2411,6 +2431,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     LoopVariables variables;
     if (!readLoopVariables(parser, &variables)) {
         syntaxErrorAtCurrent(parser, "Expect 'name in': a for expression goes through something");
+        return;
     }
     if (parser->panic) {
         return;
@@ -2610,7 +2631,11 @@ static void statements(Compiler *compiler, TokenType end) {
     Token leaving = parser->current;  // The statement that left first; its type EOF: none.
     Token unreachable = parser->current;
     leaving.type = TOKEN_EOF;
-    while (!check(parser, end) && !check(parser, TOKEN_EOF)) {
+    while (!parser->panic && !check(parser, end) && !check(parser, TOKEN_EOF)) {
+        if (check(parser, TOKEN_RIGHT_BRACE) && parser->hadError) {
+            advance(parser);  // Too many after what was wrong before, at the top level.
+            continue;
+        }
         Token first = parser->current;
         statement(compiler);
         if (leaving.type == TOKEN_EOF && compiler->vm->check != NULL &&
@@ -3282,12 +3307,14 @@ typedef struct sParseState {
     Lexer lexer;
     Token current;
     Token previous;
+    int braces;
 } ParseState;
 
 static void saveParseState(Parser *parser, ParseState *state) {
     state->lexer = *parser->lexer;
     state->current = parser->current;
     state->previous = parser->previous;
+    state->braces = parser->braces;
 }
 
 // A parse that was given up stays at its end.
@@ -3298,6 +3325,7 @@ static void restoreParseState(Parser *parser, ParseState *state) {
     *parser->lexer = state->lexer;
     parser->current = state->current;
     parser->previous = state->previous;
+    parser->braces = state->braces;
 }
 
 // Goes on to the token that ends the target of an assignment the look is
@@ -3336,6 +3364,7 @@ static bool scanMultipleAssignment(Parser *parser, LeftSide *left, ParseState *v
             values->previous = ahead.token;
             values->lexer = ahead.lexer;
             values->current = noxLexToken(&values->lexer);
+            values->braces = parser->braces;
             return left->values > 1 || left->unpacks;
         }
     }
@@ -3376,25 +3405,34 @@ static void assignTarget(Compiler *compiler, int slot) {
 //         <target 1 = value 1>         (the value is read from its slot)
 //         ...
 //         OP_POP x n
-static void multipleAssignmentStmt(Compiler *compiler, const LeftSide *left, ParseState *values) {
+//
+// False, with nothing consumed, if another statement comes up. (A function
+// of its own: what it holds would make the frame of every statement larger.)
+static NOX_NOINLINE bool multipleAssignmentStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     int slot = compiler->slotCount;
 
+    LeftSide left;
+    ParseState values;
+    if (!scanMultipleAssignment(parser, &left, &values)) {
+        return false;
+    }
+
     ParseState targets;
     saveParseState(parser, &targets);
-    restoreParseState(parser, values);
-    assignedValues(compiler, left);
+    restoreParseState(parser, &values);
+    assignedValues(compiler, &left);
 
     ParseState end;
     saveParseState(parser, &end);
 
-    if (slot + left->names > UINT8_COUNT) {
+    if (slot + left.names > UINT8_COUNT) {
         syntaxError(parser, "Too many variables are in scope");
     }
 
     restoreParseState(parser, &targets);
-    for (int i = 0; i < left->values && !parser->panic; i++) {
-        int inBrackets = left->inBrackets[i];
+    for (int i = 0; i < left.values && !parser->panic; i++) {
+        int inBrackets = left.inBrackets[i];
         if (inBrackets > 0) {
             advance(parser);  // The left bracket.
         }
@@ -3410,10 +3448,11 @@ static void multipleAssignmentStmt(Compiler *compiler, const LeftSide *left, Par
     // Even after an error: going on from inside a target would compile the
     // values again, and the values of every such statement inside them.
     restoreParseState(parser, &end);
-    for (int i = 0; i < left->names; i++) {
+    for (int i = 0; i < left.names; i++) {
         emitOp(compiler, OP_POP);
     }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after assignment");
+    return true;
 }
 
 // Ends the function [functionCompiler] was compiling and has [compiler],
@@ -3759,7 +3798,8 @@ static void classStmt(Compiler *compiler) {
 
     consume(parser, TOKEN_LEFT_BRACE, "Expect left brace '{' before class body");
     parser->classDepth++;
-    while (!check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
+    int braces = parser->braces;
+    while (!parser->panic && !check(parser, TOKEN_RIGHT_BRACE) && !check(parser, TOKEN_EOF)) {
         if (match(parser, TOKEN_VAR)) {
             fieldDeclaration(compiler);
         } else if (match(parser, TOKEN_FUN)) {
@@ -3793,11 +3833,12 @@ static void classStmt(Compiler *compiler) {
             emitOp(compiler, OP_CLASS_METHOD);
             emitShort(compiler, makeIdentifierConstant(compiler, &function));
         } else {
-            syntaxErrorAtCurrent(parser, "Expect 'var' or 'fun' in a class");
-            advance(parser);
+            syntaxErrorAtCurrent(parser, "Expect 'var', 'fun' or right brace '}' in a class");
+            parser->braces--;  // Goes on as if the class had ended here.
+            break;
         }
         if (parser->panic) {
-            synchronize(parser);
+            synchronize(parser, braces);
         }
     }
     parser->classDepth--;
@@ -3903,10 +3944,15 @@ static void statementBody(Compiler *compiler);
 
 static void statement(Compiler *compiler) {
     Parser *parser = compiler->parser;
+    int braces = parser->braces;
     if (enterNesting(parser, 1)) {
         statementBody(compiler);
     }
     leaveNesting(parser, 1);
+    if (parser->panic) {
+        synchronize(parser, braces);
+        compiler->slotCount = compiler->localCount;  // Whatever it had on the stack.
+    }
 }
 
 static void statementBody(Compiler *compiler) {
@@ -3924,9 +3970,6 @@ static void statementBody(Compiler *compiler) {
     if (bodyStart && (word == TOKEN_IF || word == TOKEN_MATCH || word == TOKEN_FOR) &&
         noxBranchesHoldValues(*compiler->parser->lexer, compiler->parser->current)) {
         exprStmt(compiler, true);
-        if (compiler->parser->panic) {
-            synchronize(compiler->parser);
-        }
         return;
     }
 
@@ -3959,19 +4002,9 @@ static void statementBody(Compiler *compiler) {
         matchStmt(compiler);
     } else if (match(compiler->parser, TOKEN_LEFT_BRACE)) {
         blockStmt(compiler);
-    } else {
-        // Any expression may start a target: `a`, `f()[0]`, `(x).y`.
-        LeftSide left;
-        ParseState values;
-        if (scanMultipleAssignment(compiler->parser, &left, &values)) {
-            multipleAssignmentStmt(compiler, &left, &values);
-        } else {
-            exprStmt(compiler, bodyStart);
-        }
-    }
-
-    if (compiler->parser->panic) {
-        synchronize(compiler->parser);
+    } else if (!multipleAssignmentStmt(compiler)) {
+        // (Any expression may start a target: `a`, `f()[0]`, `(x).y`.)
+        exprStmt(compiler, bodyStart);
     }
 }
 
@@ -3985,11 +4018,13 @@ static ObjFunction *compile(VM *vm, const char *identifier, const char *source, 
     parser.vm = vm;
     parser.chunk = identifier;
     parser.lexer = &lexer;
+    parser.current.type = TOKEN_EOF;  // Nothing is read yet.
     parser.source = source;
     parser.sourceEnd = source + strlen(source);
     parser.hadError = false;
     parser.panic = false;
     parser.nesting = 0;
+    parser.braces = 0;
     parser.aborted = false;
     parser.classDepth = 0;
     parser.checkClass = -1;

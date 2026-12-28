@@ -1,0 +1,11 @@
+// One brace too many ends the class before its time. What it leaves over
+// at the end is not told again.
+class Lamp {
+  var lit = false;
+  fun light(self) {
+    if not self.lit { self.lit = true; } }
+}
+fun quench(self) { self.lit = false; }
+}  // Expect syntax error: line 9 in 'brace_too_many': Expect expression near '}'.
+print(Lamp);
+}
