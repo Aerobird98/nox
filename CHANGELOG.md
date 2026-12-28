@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.111.0 (2026-12-28)
+
+- A class without an `init` is called with a value for each field that has no initial one: `class Vector { var x, y; }` makes `Vector(3, 4)`.
+- `nox -c` counts the arguments of a call that makes an object, and the language server shows them.
+
 ## 0.110.0 (2026-12-28)
 
 - Only the orderings chain: `a == b == c`, `a in b in c` and `not a == b` are errors that show the two readings.

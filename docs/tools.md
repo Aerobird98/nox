@@ -37,7 +37,7 @@ line 1 in 'main': This value is never used: without its ';' the function returns
   What the value is, the check cannot know, so a name another class has passes.
   Not reported while a module of the program cannot be read.
 - A call with another number of arguments than the function takes.
-  The check knows a function of the script declared with `fun` and never assigned to, and one a module gives out by its name (`[= area]`).
+  The check knows the functions and classes of the script that are never assigned to, and those a module gives out by name (`[= area]`).
   It also knows a function of the class called as `self->name()`, and the built-in ones.
 - A module that cannot be found, and modules that import each other, at their top level, in a circle.
 - A local variable, function, class or import that nothing uses.

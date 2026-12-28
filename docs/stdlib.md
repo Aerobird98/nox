@@ -203,7 +203,7 @@ For saved games.
 ```nox
 import serial;
 
-class Hero { var hp = 10; var name; fun init(self, name) { self.name = name; } }
+class Hero { var name; var hp = 10; }
 var hero = Hero("Ada");
 var save = serial.encode([hero = hero, party = [hero]]);
 var back = serial.decode(save);

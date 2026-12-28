@@ -85,6 +85,7 @@
     X(OP_INHERIT, -1, NONE)                                                                   \
     X(OP_CLASS_METHOD, -1, CONSTANT)                                                          \
     X(OP_CLASS_FIELD, -1, CONSTANT)                                                           \
+    X(OP_CLASS_REQUIRED, 0, CONSTANT)       /* A field without an initial value. */           \
     X(OP_CLASS_INITIALIZER, -1, NONE)                                                         \
     X(OP_FIELDS_END, 0, NONE)                                                                 \
     X(OP_IS, -1, NONE)                                                                        \

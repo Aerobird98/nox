@@ -367,6 +367,25 @@ static bool isNameChar(char c) {
     return isalnum((unsigned char)c) || c == '_';
 }
 
+// The word that ends right before byte [offset] of [text], blanks passed
+// over: its start, and its length (0 for none).
+static int wordBefore(const char *text, int offset, int *length) {
+    int end = offset;
+    while (end > 0 && isBlank(text[end - 1])) {
+        end--;
+    }
+    int start = end;
+    while (start > 0 && isNameChar(text[start - 1])) {
+        start--;
+    }
+    *length = end - start;
+    return start;
+}
+
+static bool isWord(const char *text, int start, int length, const char *word) {
+    return length == (int)strlen(word) && strncmp(text + start, word, (size_t)length) == 0;
+}
+
 // A copy of [length] bytes of [text] from [start], without the blanks at
 // either end.
 static char *trimmed(const char *text, int start, int length) {
@@ -505,12 +524,138 @@ static char *callOf(const char *text, int offset, int length) {
     return call;
 }
 
+// The declarations of a document, from nox_outline.
+typedef struct {
+    NoxSymbol *symbols;
+    int count;
+} Symbols;
+
+static void addSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
+    (void)vm;
+    Symbols *symbols = (Symbols *)data;
+    if (index == symbols->count) {
+        NoxSymbol *grown = (NoxSymbol *)realloc(symbols->symbols, sizeof(NoxSymbol) * (size_t)(index + 1));
+        if (grown != NULL) {
+            symbols->symbols = grown;
+            symbols->symbols[symbols->count++] = *symbol;
+        }
+    }
+}
+
+// The class declared at byte [offset] of [text], or the first called what
+// stands there; its index, or -1.
+static int classAt(const Symbols *symbols, const char *text, int offset, int length) {
+    int named = -1;
+    for (int i = 0; i < symbols->count; i++) {
+        const NoxSymbol *symbol = &symbols->symbols[i];
+        if (symbol->kind != NOX_SYMBOL_CLASS) {
+            continue;
+        }
+        if (symbol->offset == offset) {
+            return i;
+        }
+        if (named < 0 && symbol->length == length && strncmp(text + symbol->offset, text + offset, (size_t)length) == 0) {
+            named = i;
+        }
+    }
+    return named;
+}
+
+// The class that class [index] inherits from; -1: none, or it is one of
+// another file ([seen] false).
+static int parentClass(const Symbols *symbols, const char *text, int index, bool *seen) {
+    int at = symbols->symbols[index].offset + symbols->symbols[index].length;
+    while (isBlank(text[at])) {
+        at++;
+    }
+    *seen = true;
+    if (strncmp(text + at, "is", 2) != 0 || !isBlank(text[at + 2])) {
+        return -1;
+    }
+    at += 2;
+    while (isBlank(text[at])) {
+        at++;
+    }
+    int length = 0;
+    while (isNameChar(text[at + length])) {
+        length++;
+    }
+    int parent = text[at + length] == '.' ? -1 : classAt(symbols, text, at, length);
+    *seen = parent >= 0;
+    return parent;
+}
+
+#define MAX_ANCESTORS 16
+
+// How an object of the class declared at [offset] is made, `Vector(x, y)`:
+// what its init takes after self, or a value for each field that has no
+// initial one, what it inherits first. To free; NULL when a class of another
+// file has a say in it.
+static char *makingOf(NoxVM *vm, const char *text, int offset, int length) {
+    Symbols symbols = {NULL, 0};
+    nox_outline(vm, text, addSymbol, &symbols);
+    size_t size = 3;
+    for (int i = 0; i < symbols.count; i++) {
+        size += (size_t)symbols.symbols[i].length + 2;
+    }
+
+    int classes[MAX_ANCESTORS];
+    int count = 0;
+    char *init = NULL;
+    bool seen = true;
+    for (int at = classAt(&symbols, text, offset, length); at >= 0 && init == NULL; at = parentClass(&symbols, text, at, &seen)) {
+        if (count == MAX_ANCESTORS) {
+            seen = false;
+            break;
+        }
+        classes[count++] = at;
+        for (int i = at + 1; i < symbols.count && init == NULL; i++) {
+            const NoxSymbol *member = &symbols.symbols[i];
+            if (member->parent == at && member->kind == NOX_SYMBOL_METHOD && member->length == 4 &&
+                strncmp(text + member->offset, "init", 4) == 0) {
+                init = callOf(text, member->offset, member->length);
+            }
+        }
+    }
+
+    char *call = NULL;
+    if (init != NULL) {
+        int self = argumentEnd(init, 5);  // Past `init(`.
+        self += init[self] == ',';
+        while (init[self] == ' ') {
+            self++;
+        }
+        call = (char *)malloc((size_t)length + strlen(init + self) + 2);
+        if (call != NULL) {
+            sprintf(call, "%.*s(%s", length, text + offset, init + self);
+        }
+        free(init);
+    } else if (seen && count > 0 && (call = (char *)malloc(size)) != NULL) {
+        int at = sprintf(call, "%.*s(", length, text + offset);
+        int start = at;
+        for (int i = count - 1; i >= 0; i--) {
+            for (int j = classes[i] + 1; j < symbols.count; j++) {
+                const NoxSymbol *member = &symbols.symbols[j];
+                int after = member->offset + member->length;
+                while (isBlank(text[after])) {
+                    after++;
+                }
+                if (member->parent == classes[i] && member->kind == NOX_SYMBOL_FIELD && text[after] != '=') {
+                    at += sprintf(call + at, "%s%.*s", at > start ? ", " : "", member->length, text + member->offset);
+                }
+            }
+        }
+        sprintf(call + at, ")");
+    }
+    free(symbols.symbols);
+    return call;
+}
+
 // The observer of nox_check_names: each name, kept with its place. The
 // check tells every name it compiled and where what it stands for is
 // declared. Going to a declaration, finding the uses of a name, renaming
 // it, the help on it and completion all answer from that.
 static void onName(NoxVM *vm, const NoxName *found, void *data) {
-    (void)vm;
     Server *server = (Server *)data;
     Name name;
     name.document = checkedDocument(server, found->chunk);
@@ -545,7 +690,10 @@ static void onName(NoxVM *vm, const NoxName *found, void *data) {
     if (name.declDocument == name.document && name.declOffset == name.offset) {
         name.label = copyText(document->text + found->offset, (size_t)found->length);
         name.help = helpOf(document, name.line);
-        name.call = callOf(document->text, found->offset, found->length);
+        int length;
+        int word = wordBefore(document->text, found->offset, &length);
+        name.call = isWord(document->text, word, length, "class") ? makingOf(vm, document->text, found->offset, found->length)
+                                                                  : callOf(document->text, found->offset, found->length);
     }
 
     server->names = (Name *)grow(server->names, &server->nameCapacity, server->nameCount, sizeof(Name));
@@ -1589,24 +1737,6 @@ static void formatDocument(Server *server, int params, int id) {
     respond(server, id, 0, NULL);
 }
 
-// The declarations of a document, from nox_outline.
-typedef struct {
-    NoxSymbol *symbols;
-    int count;
-} Symbols;
-
-static void addSymbol(NoxVM *vm, const NoxSymbol *symbol, int index, void *data) {
-    (void)vm;
-    Symbols *symbols = (Symbols *)data;
-    if (index == symbols->count) {
-        NoxSymbol *grown = (NoxSymbol *)realloc(symbols->symbols, sizeof(NoxSymbol) * (size_t)(index + 1));
-        if (grown != NULL) {
-            symbols->symbols = grown;
-            symbols->symbols[symbols->count++] = *symbol;
-        }
-    }
-}
-
 static void pushSpan(Server *server, int document, int from, int to) {
     NoxVM *vm = server->vm;
     int line, character;
@@ -2053,25 +2183,6 @@ static void signatureHelp(Server *server, int params, int id) {
 }
 
 /* Semantic tokens, parameter names and links */
-
-// The word that ends right before byte [offset] of [text], blanks passed
-// over: its start, and its length (0 for none).
-static int wordBefore(const char *text, int offset, int *length) {
-    int end = offset;
-    while (end > 0 && isBlank(text[end - 1])) {
-        end--;
-    }
-    int start = end;
-    while (start > 0 && isNameChar(text[start - 1])) {
-        start--;
-    }
-    *length = end - start;
-    return start;
-}
-
-static bool isWord(const char *text, int start, int length, const char *word) {
-    return length == (int)strlen(word) && strncmp(text + start, word, (size_t)length) == 0;
-}
 
 // Whether the name declared at byte [offset] is a parameter: in the
 // parentheses of `fun name(...)` or of a lambda `fun (...)`.

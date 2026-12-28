@@ -27,7 +27,6 @@ fun instead(action) { return [ok = true, instead = action]; }
 
 class Walk {
   var dir;
-  fun init(self, dir) { self.dir = dir; }
 
   fun perform(self, game, actor) {
     if self.dir == 0 { return instead(Rest()); }
@@ -48,7 +47,7 @@ class Walk {
 
 class OpenDoor {
   var x;
-  fun init(self, x) { self.x = x; }
+
   fun perform(self, game, actor) {
     game->setTile(self.x, "'");
     game->say("%(actor.name) opens the door");
@@ -58,7 +57,7 @@ class OpenDoor {
 
 class Attack {
   var target;
-  fun init(self, target) { self.target = target; }
+
   fun perform(self, game, actor) {
     self.target.health -= actor.damage;
     game->say("%(actor.name) hits %(self.target.name)");

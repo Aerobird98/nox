@@ -207,7 +207,7 @@ static const char *const stdlibDocument[] = {
     "```nox\n",
     "import serial;\n",
     "\n",
-    "class Hero { var hp = 10; var name; fun init(self, name) { self.name = name; } }\n",
+    "class Hero { var name; var hp = 10; }\n",
     "var hero = Hero(\"Ada\");\n",
     "var save = serial.encode([hero = hero, party = [hero]]);\n",
     "var back = serial.decode(save);\n",

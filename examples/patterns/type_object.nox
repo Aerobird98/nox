@@ -32,12 +32,8 @@ class Breed {
 }
 
 class Monster {
-  var breed, health;
-
-  fun init(self, breed) {
-    self.breed = breed;
-    self.health = breed.health;
-  }
+  var breed;
+  var health = self.breed.health;
 
   fun attack(self) { return "The %(self.breed.name) %(self.breed.attack)"; }
 }

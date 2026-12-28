@@ -14,5 +14,5 @@ print(4 in range(0, 10, 2), 5 in range(0, 10, 2), 10 in range(10), 0 in range(10
 print(3 in range(5, 0, -1), 0 in range(5, 0, -1), 1.5 in range(3), "a" in range(3));  // Expect: true false false false
 
 // An object has the field, whatever its value; a class has the function.
-class Point { var x = 0; var y; fun move(self) {} }
+class Point { var x = 0; var y = nil; fun move(self) {} }
 print("y" in Point(), "z" in Point(), "move" in Point, "move" in Point());  // Expect: true false true false

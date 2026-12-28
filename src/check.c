@@ -64,8 +64,8 @@ typedef struct sSelfUse {
     int args;  // A call of it with self and so many more; -1: not a call.
 } SelfUse;
 
-// A field of a class (arity -1), or a function and how many parameters
-// it takes.
+// A field of a class (NOX_CHECK_FIELD, NOX_CHECK_REQUIRED), or a function
+// and how many parameters it takes.
 typedef struct sClassMember {
     Name name;
     int arity;
@@ -103,13 +103,14 @@ typedef struct sNameUse {
     bool alone;
 } NameUse;
 
-// A function declared with `fun`.
+// A function declared with `fun`, or a class.
 typedef struct sFunctionInfo {
     int unit;
     int offset;  // Of its name.
     int slot;    // Its global variable; -1: a local one.
     bool top;    // At the top level of its script or module.
     Name name;
+    int klass;   // The class; -1: a function.
     int arity;
     int defaults;  // How many of its last parameters a call may leave out.
 } FunctionInfo;
@@ -483,8 +484,8 @@ static ParentKind parentOf(VM *vm, ClassInfo *info, int *checked, ObjClass **bui
     return PARENT_BUILT_IN;
 }
 
-// How many parameters a function value takes: [min] and [max] (-1: any
-// number); false for a value that is not a function or not known.
+// How many arguments a function or class takes: [min] and [max] (-1: any
+// number); false for a value that is neither or not known.
 static bool arityOf(Value value, int *min, int *max) {
     if (IS_CLOSURE(value)) {
         *max = AS_CLOSURE(value)->function->arity;
@@ -494,6 +495,10 @@ static bool arityOf(Value value, int *min, int *max) {
     if (IS_NATIVE(value)) {
         *min = AS_NATIVE(value)->minArgs;
         *max = AS_NATIVE(value)->maxArgs;
+        return true;
+    }
+    if (IS_CLASS(value)) {
+        noxClassArity(AS_CLASS(value), min, max);
         return true;
     }
     return false;
@@ -690,7 +695,7 @@ static void findCircles(VM *vm, int index) {
 
 /* Calls */
 
-void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int arity, int defaults) {
+void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot, bool top, int klass, int arity, int defaults) {
     Check *check = vm->check;
     ROOM_FOR_ONE(vm, FunctionInfo, check->functions, check->functionCount, check->functionCapacity);
     FunctionInfo *function = &check->functions[check->functionCount++];
@@ -699,6 +704,7 @@ void noxCheckFunction(VM *vm, const char *name, int length, int offset, int slot
     function->slot = slot;
     function->top = top;
     function->name = copyName(vm, name, length);
+    function->klass = klass;
     function->arity = arity;
     function->defaults = defaults;
 }
@@ -743,6 +749,48 @@ static bool localAssigned(Check *check, int unit, int offset) {
     for (int i = 0; i < check->assignedCount; i++) {
         if (check->assigned[i].unit == unit && check->assigned[i].offset == offset) {
             return true;
+        }
+    }
+    return false;
+}
+
+// How many arguments a call of [function] takes, or false when that is not
+// known. A class asks for those of its init without self, or, when neither
+// it nor what it inherits from has one, for a value for each field that has
+// no initial one.
+static bool functionArity(VM *vm, FunctionInfo *function, int *min, int *max) {
+    if (function->klass < 0) {
+        *max = function->arity;
+        *min = function->arity - function->defaults;
+        return function->arity >= 0;
+    }
+    int id = function->klass;
+    int required = 0;
+    for (int depth = 0; depth < 64; depth++) {
+        ClassInfo *info = &vm->check->classes[id];
+        for (int i = 0; i < info->memberCount; i++) {
+            ClassMember *member = &info->members[i];
+            if (member->arity > 0 && nameIs(&member->name, "init", 4)) {
+                *max = member->arity - 1;
+                *min = *max - member->defaults;
+                return true;
+            }
+            required += member->arity == NOX_CHECK_REQUIRED;
+        }
+        ObjClass *builtIn = NULL;
+        switch (parentOf(vm, info, &id, &builtIn)) {
+            case PARENT_NONE:
+                *min = *max = required;
+                return true;
+            case PARENT_CHECKED:
+                continue;
+            case PARENT_BUILT_IN:
+                noxClassArity(builtIn, min, max);
+                *min += builtIn->init == NULL ? required : 0;
+                *max += builtIn->init == NULL ? required : 0;
+                return true;
+            default:
+                return false;
         }
     }
     return false;
@@ -805,9 +853,7 @@ static bool memberArity(VM *vm, int target, Name *field, int *min, int *max) {
     if (found == NULL || (found->slot >= 0 ? globalFunction(vm, found->slot) == NULL : localAssigned(check, target, found->offset))) {
         return false;
     }
-    *max = found->arity;
-    *min = found->arity - found->defaults;
-    return found->arity >= 0;
+    return functionArity(vm, found, min, max);
 }
 
 void noxCheckArrow(VM *vm, const char *name, int length, CheckPlace place) {
@@ -964,8 +1010,8 @@ static void reportCalls(VM *vm) {
         } else if (call->declared >= 0) {
             function = localFunction(check, call->unit, call->declared);
         }
-        if (function != NULL && function->arity >= 0) {
-            reportArity(vm, call->unit, call->place, call->name.chars, function->arity - function->defaults, function->arity, call->args);
+        if (function != NULL && functionArity(vm, function, &min, &max)) {
+            reportArity(vm, call->unit, call->place, call->name.chars, min, max, call->args);
         }
     }
 }

@@ -8,13 +8,8 @@
 // reads from, a cell would see some neighbours that have already moved on.
 
 class Grid {
-  var width, height, cells;
-
-  fun init(self, width, height) {
-    self.width = width;
-    self.height = height;
-    self.cells = for i in range(width * height) { false };
-  }
+  var width, height;
+  var cells = for i in range(self.width * self.height) { false };
 
   fun get(self, x, y) {
     if 0 <= x < self.width and 0 <= y < self.height {

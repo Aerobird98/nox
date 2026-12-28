@@ -847,11 +847,10 @@ A map with functions in it is an object already, but every such object carries i
 
 ```nox
 class Enemy {
-  var hp = 10;
   var x, y;
+  var hp = 10;
   var items = [];
 
-  fun init(self, x, y) { self.x = x; self.y = y; }
   fun hit(self, n) { self.hp -= n; return self; }
   fun alive(self) { return self.hp > 0; }
 }
@@ -859,12 +858,12 @@ class Enemy {
 var enemy = Enemy(3, 4);
 enemy->hit(4);
 print(enemy.hp, enemy->alive());  // 6 true
-print(enemy);                     // Enemy [hp = 6, x = 3, y = 4, items = []]
+print(enemy);                     // Enemy [x = 3, y = 4, hp = 6, items = []]
 ```
 
 A `class` *statement* declares a variable, like `fun` does. Its body holds only fields (`var`) and functions (`fun`).
 
-**Fields.** Every object of a class has exactly the fields the class declares, from the moment it is made; one declared without an initial value starts as `nil`. An initial value is computed anew for every object, so `var items = [];` gives each object a list of its own, and it can use `self`, the object being made. Reading or assigning a field the class does not declare is an error, where a map would quietly give `nil` or grow:
+**Fields.** Every object of a class has exactly the fields the class declares, from the moment it is made. An initial value is computed anew for every object, so `var items = [];` gives each object a list of its own, and it can use `self`, the object being made. Reading or assigning a field the class does not declare is an error, where a map would quietly give `nil` or grow:
 
 ```nox
 enemy.hpp = 5;  // Error: Enemy has no field 'hpp'.
@@ -877,7 +876,6 @@ Assigning `nil` to a field keeps the field. `#object` is the number of fields an
 ```nox
 class Vector {
   var x, y;
-  fun init(self, x, y) { self.x = x; self.y = y; }
   fun zero() { return Vector(0, 0); }
 }
 var origin = Vector.zero();
@@ -885,7 +883,30 @@ var origin = Vector.zero();
 
 Calling a name the object's class does not have is an error that says so: `Enemy has no method 'fly'`. Once declared, a class cannot be changed: assigning to `Enemy.hit` is an error.
 
-**Making objects.** Calling the class makes an object: first every field gets its initial value, then `init`, if the class has one, is called with the new object and the arguments of the call. The call gives the object, whatever `init` does; `init` cannot return a value. A class without an `init` is called without arguments.
+**Making objects.** Calling the class makes an object. The call gives a value for each field declared without an initial one, in order, inherited fields first. They are there before the initial values are computed, which can use them. A field that starts empty and is filled later is not asked for if it says so, `var target = nil;`:
+
+```nox
+class Room {
+  var width, height;
+  var area = self.width * self.height;
+  var owner = nil;
+}
+print(Room(3, 4));  // Room [width = 3, height = 4, area = 12, owner = nil]
+```
+
+A class whose objects take more to make has a function named `init`. Then a field without an initial value starts as `nil`, and once the others have theirs, `init` is called with the new object and the arguments of the call. The call gives the object, whatever `init` does; `init` cannot return a value.
+
+```nox
+class Party {
+  var members, leader;
+
+  fun init(self, names) {
+    self.members = for name in names { Hero(name) };
+    self.leader = self.members[0];
+  }
+}
+var party = Party(["Ada", "Brian"]);
+```
 
 **Inheritance.** `class Boss is Enemy` makes a class that starts with everything `Enemy` has: its fields, its functions and its `init`. It can add fields and functions, and replace a function by declaring one with the same name; the one it replaced is still there on the parent class, called with a dot and the object spelled out:
 
@@ -953,7 +974,6 @@ The underscore means nothing anywhere else: plain maps and variables can use suc
 ```nox
 class Vec {
   var x, y;
-  fun init(self, x, y) { self.x = x; self.y = y; }
 
   fun +(self, other) { return Vec(self.x + other.x, self.y + other.y); }
   fun *(self, k) { return Vec(self.x * k, self.y * k); }

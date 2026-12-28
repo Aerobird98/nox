@@ -3536,6 +3536,14 @@ static void funLiteral(Compiler *compiler, bool canAssign) {
     function(compiler, noxCopyString(compiler->vm, "anonymous", 9));
 }
 
+// Tells a check what is called by [name], just declared as [global]: the
+// class [klass], or a function (-1) with [arity] parameters, the last
+// [defaults] of which a call may leave out.
+static void checkCallable(Compiler *compiler, Token *name, uint16_t global, int klass, int arity, int defaults) {
+    noxCheckFunction(compiler->vm, name->chars, name->length, placeOf(compiler->parser, name).offset, compiler->scopeDepth == 0 ? global : -1,
+                     compiler->enclosing == NULL && compiler->scopeDepth <= 1, klass, arity, defaults);
+}
+
 // `fun name(...) { ... }`. A `fun` without a name after it starts an
 // expression statement (statementBody): `fun () { ... }();`.
 static void funStmt(Compiler *compiler) {
@@ -3547,8 +3555,7 @@ static void funStmt(Compiler *compiler) {
     if (compiler->vm->check != NULL) {
         int defaults;
         int arity = noxArgumentsAhead(parser->current, *parser->lexer, &defaults);
-        noxCheckFunction(compiler->vm, name.chars, name.length, placeOf(parser, &name).offset, compiler->scopeDepth == 0 ? global : -1,
-                         compiler->enclosing == NULL && compiler->scopeDepth <= 1, arity, defaults);
+        checkCallable(compiler, &name, global, -1, arity, defaults);
     }
     initializeVariable(compiler);
 
@@ -3622,13 +3629,12 @@ static void fieldDeclaration(Compiler *compiler) {
         }
         name = parser->previous;
         count++;
+        bool required = count > 1 || !check(parser, TOKEN_EQUAL);
         if (parser->checkClass >= 0) {
-            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, -1, 0);
+            noxCheckClassMember(compiler->vm, parser->checkClass, name.chars, name.length, required ? NOX_CHECK_REQUIRED : NOX_CHECK_FIELD, 0);
         }
-
-        if (count > 1 || !check(parser, TOKEN_EQUAL)) {
-            emitOp(compiler, OP_NIL);
-            emitOp(compiler, OP_CLASS_FIELD);
+        if (required) {
+            emitOp(compiler, OP_CLASS_REQUIRED);
             emitShort(compiler, makeIdentifierConstant(compiler, &name));
         }
     } while (match(parser, TOKEN_COMMA));
@@ -3636,24 +3642,22 @@ static void fieldDeclaration(Compiler *compiler) {
     if (match(parser, TOKEN_EQUAL)) {
         if (count > 1) {
             syntaxError(parser, "A field with an initial value needs a 'var' of its own");
-        } else if (isConstantField(parser)) {
+        }
+        bool constant = isConstantField(parser);
+        if (constant) {
             expression(compiler);
-            emitOp(compiler, OP_CLASS_FIELD);
-            emitShort(compiler, makeIdentifierConstant(compiler, &name));
         } else {
             emitOp(compiler, OP_NIL);
-            emitOp(compiler, OP_CLASS_FIELD);
-            emitShort(compiler, makeIdentifierConstant(compiler, &name));
+        }
+        emitOp(compiler, OP_CLASS_FIELD);
+        emitShort(compiler, makeIdentifierConstant(compiler, &name));
+        if (!constant) {
             fieldInitializer(compiler, &name);
         }
     }
     consume(parser, TOKEN_SEMICOLON, "Expect semicolon ';' after field");
 }
 
-// class Name is Parent { var field = value; fun method(self) { } }
-//
-// Makes a class and binds it to a variable, like `fun` does a function. The
-// class stays on top of the stack while its body adds to it.
 // The operators a class can give a meaning to, by a function named after
 // the sign.
 static bool isClassOperator(TokenType type) {
@@ -3709,6 +3713,10 @@ static void checkParent(Compiler *compiler, int id) {
     }
 }
 
+// class Name is Parent { var field = value; fun method(self) { } }
+//
+// Makes a class and binds it to a variable, like `fun` does a function. The
+// class stays on top of the stack while its body adds to it.
 static void classStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     consume(parser, TOKEN_IDENTIFIER, "Expect class name");
@@ -3720,7 +3728,11 @@ static void classStmt(Compiler *compiler) {
     emitOp(compiler, OP_CLASS);
     emitShort(compiler, nameConstant);
     int savedClass = parser->checkClass;
-    parser->checkClass = compiler->vm->check != NULL ? noxCheckClass(compiler->vm, name.chars, name.length, placeOf(parser, &name)) : -1;
+    parser->checkClass = -1;
+    if (compiler->vm->check != NULL) {
+        parser->checkClass = noxCheckClass(compiler->vm, name.chars, name.length, placeOf(parser, &name));
+        checkCallable(compiler, &name, global, parser->checkClass, 0, 0);
+    }
 
     // What it inherits from cannot name the class (it is not there yet:
     // the slot of a local class holds it while it is made)...

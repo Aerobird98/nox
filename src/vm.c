@@ -296,6 +296,26 @@ static void declareClass(VM *vm, ObjString *name, ObjFunction *function) {
     noxTableSet(vm, &vm->classes, klass->path, OBJ_VAL(klass));
 }
 
+// Every object of [klass] has one more field, [name], which starts as
+// [value]. False after raising an error.
+static bool addClassField(VM *vm, ObjClass *klass, Value name, Value value) {
+    Value existing;
+    if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
+        noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+        return false;
+    }
+    if (klass->fields->live >= NOX_MAX_FIELDS) {
+        noxRuntimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
+        return false;
+    }
+    if (!noxMapRoom(vm, klass->fields)) {
+        noxMemoryError(vm);
+        return false;
+    }
+    noxMapAdd(vm, klass->fields, name, value);
+    return true;
+}
+
 // `a .. b` for two plain maps, which stay on the stack meanwhile: a new map
 // with the keys of both, in order, the value of [b] where both have a key.
 // NULL after raising an error.
@@ -501,9 +521,11 @@ static bool leaveOut(VM *vm, int count) {
 // on the stack, the new object takes the place of the class, and frames are
 // set up to run the class's field initializers and then its `init` with the
 // arguments. `init` returns the object, so that is the value of the call.
+// Without an init the arguments are the values of the fields that have no
+// initial one, and are there before the initializers run.
 static bool construct(VM *vm, ObjClass *klass, int argCount) {
-    int expected = klass->init != NULL ? klass->init->function->arity - 1 : 0;
-    int least = expected - (klass->init != NULL ? klass->init->function->defaults : 0);
+    int least, expected;
+    noxClassArity(klass, &least, &expected);
     if (argCount < least || argCount > expected) {
         ArityText text;
         noxRuntimeError(vm, "arity", "Expect %s to make %s but got %d", noxArity(&text, least, expected), klass->name->chars, argCount);
@@ -535,6 +557,13 @@ static bool construct(VM *vm, ObjClass *klass, int argCount) {
         } else if (!callValue(vm, OBJ_VAL(init), argCount + 1)) {
             return false;
         }
+    } else {
+        Value *given = vm->exec.stackTop - argCount;
+        for (int i = 0; i < argCount; i++) {
+            noxBarrier(vm, given[i]);
+            object->entries[klass->required[i]].value = given[i];
+        }
+        vm->exec.stackTop = given;
     }
 
     // On top of that, to run first: the initializers, the last one deepest.
@@ -2158,6 +2187,8 @@ dispatch:
                 }
                 klass->init = parent->init;
                 noxBarrierObject(vm, klass->init);
+                memcpy(klass->required, parent->required, sizeof(parent->required));
+                klass->requiredCount = parent->requiredCount;
                 DROP();
                 DISPATCH();
             }
@@ -2182,22 +2213,21 @@ dispatch:
             }
             CASE(OP_CLASS_FIELD) {
                 Value name = READ_CONSTANT();
-                ObjClass *klass = AS_CLASS(PEEK2());
-                Value existing;
                 SYNC_IP();
-                if (noxMapGet(&klass->map, name, &existing) || noxMapFindPosition(klass->fields, name) >= 0) {
-                    noxRuntimeError(vm, "name", "%s already has '%s'", klass->name->chars, AS_STRING(name)->chars);
+                if (!addClassField(vm, AS_CLASS(PEEK2()), name, PEEK1())) {
                     goto handleError;
                 }
-                if (klass->fields->live >= NOX_MAX_FIELDS) {
-                    noxRuntimeError(vm, "overflow", "Too many fields in %s", klass->name->chars);
-                    goto handleError;
-                }
-                if (!noxMapRoom(vm, klass->fields)) {
-                    goto outOfMemory;
-                }
-                noxMapAdd(vm, klass->fields, name, PEEK1());
                 DROP();
+                DISPATCH();
+            }
+            CASE(OP_CLASS_REQUIRED) {
+                Value name = READ_CONSTANT();
+                ObjClass *klass = AS_CLASS(PEEK1());
+                SYNC_IP();
+                if (!addClassField(vm, klass, name, NIL_VAL)) {
+                    goto handleError;
+                }
+                klass->required[klass->requiredCount++] = (uint8_t)(klass->fields->entryCount - 1);
                 DISPATCH();
             }
             CASE(OP_CLASS_INITIALIZER) {

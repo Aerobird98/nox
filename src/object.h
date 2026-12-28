@@ -182,6 +182,9 @@ struct sObjMap {
     MapEntry inlineEntries[MAP_INLINE_ENTRIES];  // Where entries points at first.
 };
 
+// How many fields an object can have, inherited ones included.
+#define NOX_MAX_FIELDS 255
+
 // What a `class` declaration makes: a map of the class's functions, whose
 // parent is the class it inherits from, with what it takes to make objects.
 // An object starts as a copy of [fields] (every field of the class and of
@@ -197,10 +200,18 @@ typedef struct sObjClass {
     ObjMap *fields;
     ValueArray initializers;  // Closures taking the new object.
     ObjClosure *init;         // Its own `init` or an inherited one, or NULL.
+    // Where in [fields] those without an initial value are. Without an init,
+    // the call that makes an object gives them their values, in this order.
+    uint8_t required[NOX_MAX_FIELDS];
+    int requiredCount;
 } ObjClass;
 
-// How many fields an object can have, inherited ones included.
-#define NOX_MAX_FIELDS 255
+// How many values a call of the class takes: from [least] to [most].
+static inline void noxClassArity(const ObjClass *klass, int *least, int *most) {
+    const ObjFunction *init = klass->init != NULL ? klass->init->function : NULL;
+    *most = init != NULL ? init->arity - 1 : klass->requiredCount;  // Without self.
+    *least = init != NULL ? *most - init->defaults : *most;
+}
 
 // The numbers start, start + step, ... up to but not including end. What
 // range() makes; immutable, so a for-in loop can step through it without

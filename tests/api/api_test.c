@@ -1505,6 +1505,10 @@ static bool checkLoader(NoxVM *vm, const char *name) {
         nox_push_string(vm, "var m = [a = 1];\nfun get(n) { return n; }\nreturn [= m, get, all = for k, v in m { v }, in = 2, get2 = get,];\n");
         return true;
     }
+    if (strcmp(name, "places") == 0) {
+        nox_push_string(vm, "class Place { var x, y; var kept = 0; }\nfun make(x) { return Place(x, 0); }\nreturn [= Place, make];\n");
+        return true;
+    }
     if (strcmp(name, "broken") == 0) {
         nox_push_string(vm, "return [;\n");
         return true;
@@ -1743,6 +1747,31 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:7] Expect 1 to 3 arguments to 'f' but got 0.") != NULL);
     CHECK(strstr(errors, "[warning main:8] Expect 1 to 3 arguments to 'f' but got 4.") != NULL);
     CHECK(strstr(errors, "main:3") == NULL && strstr(errors, "main:6") == NULL);
+    nox_free(vm);
+
+    // Making an object is a call: of what the init takes after self, or of
+    // a value for each field without an initial one, inherited ones first.
+    vm = newCheckVM();
+    CHECK(!nox_check(vm, "main",
+                     "import places;\n"                                            // 1
+                     "class Trap is places.Place { var harm; }\n"                   // 2
+                     "class Party { var names; fun init(self, names, n = 1) { self.names = [names, n]; } }\n"  // 3
+                     "class Band is Party { var tune; }\n"                          // 4
+                     "print(Trap(1, 2, 3), Party(1), Band(1, 2), places.Place(1, 2), places.make(1));\n"  // 5
+                     "print(Trap(1, 2));\n"                                         // 6
+                     "print(Party());\n"                                            // 7
+                     "print(Band(1, 2, 3));\n"                                      // 8
+                     "print(places.Place(1));\n"                                    // 9
+                     "class Lost is places.Nobody { var a; }\n"                     // 10
+                     "print(Lost());\n"                                             // 11
+                     "class Moved { var a; }\n"                                     // 12
+                     "Moved = Party;\n"                                             // 13
+                     "print(Moved(1, 2));\n"));                                     // 14
+    CHECK(strstr(errors, "main:5") == NULL && strstr(errors, "main:11") == NULL && strstr(errors, "main:14") == NULL);
+    CHECK(strstr(errors, "[warning main:6] Expect 3 arguments to 'Trap' but got 2.") != NULL);
+    CHECK(strstr(errors, "[warning main:7] Expect 1 to 2 arguments to 'Party' but got 0.") != NULL);
+    CHECK(strstr(errors, "[warning main:8] Expect 1 to 2 arguments to 'Band' but got 3.") != NULL);
+    CHECK(strstr(errors, "[warning main:9] Expect 2 arguments to 'Place' but got 1.") != NULL);
     nox_free(vm);
 
     // A module gives out a map written out, so that its names are known.

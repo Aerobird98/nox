@@ -195,7 +195,7 @@ Each call of `counter` makes a new `n`.
 ## 6. Classes
 
 A class says which fields its objects have and which functions work on them.
-Calling the class makes an object and calls its `init`.
+Calling the class, `Lamp(2)`, makes an object: the arguments are the values of the fields that have no initial one.
 A function of the class takes the object as `self` and is called with an arrow.
 
 ```nox
@@ -203,8 +203,6 @@ A function of the class takes the object as `self` and is called with an arrow.
 class Lamp {
   var oil;
   var lit = false;
-
-  fun init(self, oil) { self.oil = oil; }
 
   fun light(self) {
     self.lit = self.oil > 0;

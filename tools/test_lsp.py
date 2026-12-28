@@ -349,6 +349,22 @@ def main():
     expect("a name in brackets is renamed", renamed(brackets_uri, 0, 9, "left") ==
            {(brackets_uri, 0, 9, 10, "left"), (brackets_uri, 0, 52, 53, "left")})
 
+    # A class is called for an object: with what its init takes, or with a
+    # value for each field that has no initial one, inherited ones first.
+    classes_uri = uri(os.path.join(folder, "classes.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {
+        "uri": classes_uri, "languageId": "nox", "version": 1,
+        "text": "class Place { var x, y; var kept = 0; }\n"
+                "class Trap is Place { var harm; fun go(self, z) {} }\n"
+                "class Party { var names; fun init(self, names, size = 4) { self.names = names; } }\n"
+                "class Band is Party { var tune; }\n"
+                "print(Trap(1, 2, 3), Band(5, 6), Place(1, 2));\n"}})
+    expect("a class shows what making an object takes", hints(classes_uri) == [
+        (4, 11, "x:"), (4, 14, "y:"), (4, 17, "harm:"), (4, 26, "names:"), (4, 29, "size:"), (4, 39, "x:"), (4, 42, "y:")])
+    help_shown = result("textDocument/signatureHelp", at(classes_uri, 4, 29))
+    expect("and so does the help of a call", (help_shown["signatures"][0]["label"], help_shown["activeParameter"]) ==
+           ("Band(names, size = 4)", 1))
+
     # An import's path opens the module.
     links = result("textDocument/documentLink", {"textDocument": {"uri": main_uri}}) or []
     expect("an import links its module", [(l["range"]["start"]["character"], l["target"]) for l in links] ==

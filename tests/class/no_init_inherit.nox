@@ -1,0 +1,26 @@
+// What a class inherits comes first; an init, its own or an inherited one,
+// is what takes the arguments.
+class Place {
+  var x, y;
+}
+class Trap is Place {
+  var armed = true;
+  var harm;
+  fun spring(self) { self.armed = false; return self.harm; }
+}
+class Alarm is Trap {}
+var trap = Trap(1, 2, 5);
+print(trap);                        // Expect: Trap [x = 1, y = 2, armed = true, harm = 5]
+print(trap->spring(), trap.armed);  // Expect: 5 false
+print(Alarm(3, 4, 6), Alarm(3, 4, 6) is Place);
+// Expect: Alarm [x = 3, y = 4, armed = true, harm = 6] true
+
+class Door is Place {
+  var open;
+  fun init(self, open) { self.open = open; }
+}
+class Gate is Door {
+  var width;
+}
+print(Door(true), Gate(false));
+// Expect: Door [x = nil, y = nil, open = true] Gate [x = nil, y = nil, open = false, width = nil]

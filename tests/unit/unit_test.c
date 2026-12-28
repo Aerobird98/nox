@@ -761,13 +761,12 @@ static void testBytecode(void) {
             "0000 CLASS 0 'A'; "
             "0003 CONSTANT 1 '1'; "
             "0006 CLASS_FIELD 2 'x'; "
-            "0009 NIL; "
-            "0010 CLASS_FIELD 3 '_p'; "
-            "0013 CLOSURE 4 '<fun init>'; "
-            "0016 CLASS_METHOD 5 'init'; "
-            "0019 DEFINE_GLOBAL 0 'A'; "
-            "0022 NIL; "
-            "0023 RETURN");
+            "0009 CLASS_REQUIRED 3 '_p'; "
+            "0012 CLOSURE 4 '<fun init>'; "
+            "0015 CLASS_METHOD 5 'init'; "
+            "0018 DEFINE_GLOBAL 0 'A'; "
+            "0021 NIL; "
+            "0022 RETURN");
     LISTING_IN("class A { var x = 1; var _p; fun init(self) { self.x = 2; self._p = 3; } }", "init",
             "0000 GET_LOCAL 1 'self'; "
             "0002 CONSTANT 3 '2'; "
