@@ -5,6 +5,12 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.107.0 (2026-12-28)
+
+- Brackets on the left take a list apart everywhere: `var [x, y] = cell;`, `[x, y] = cell;`, `for i, [x, y] in cells` and `fun inside([x, y])`.
+- `var x, y = cell;` and `return x, y;` are errors that name the form with brackets.
+- The editors' parameter names leave out default values and go past parentheses in them.
+
 ## 0.106.0 (2026-12-28)
 
 - An assignment is a statement, not a value: `if a = 2 {` and `greet(name = "Ada")` are syntax errors that say so.

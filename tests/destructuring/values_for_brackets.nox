@@ -1,0 +1,1 @@
+var [a, b] = 1, 2;  // Expect syntax error: Expect 1 value but got 2 near '2'.

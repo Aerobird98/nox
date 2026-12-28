@@ -21,8 +21,8 @@ typedef struct {
 Skim noxSkimFrom(Lexer lexer, Token token, TokenType before);
 
 // Takes in the token the look is at. An expression with blocks is passed
-// over first, since its commas are its own: `return for k, v in m { v };`
-// returns one value. False at the end: at a bracket that closes one opened
+// over first, since its commas are its own: `f(for k, v in m { v })` has one
+// argument. False at the end: at a bracket that closes one opened
 // before the look (the depth is then below 0), at a semicolon outside any
 // (inside, it belongs to a function body) or where the source ends.
 bool noxSkim(Skim *ahead);

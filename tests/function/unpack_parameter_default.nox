@@ -1,0 +1,20 @@
+// A default value sees the names taken apart before it, and a parameter in
+// brackets can have one itself.
+fun area([w, h] = [2, 3], scale = w + h) { return w * h * scale; }
+print(area());           // Expect: 30
+print(area([1, 1]));     // Expect: 2
+print(area([4, 5], 1));  // Expect: 20
+
+// With parameters on both sides of each.
+fun all(a, [b, c] = [a, a], d = b + c, [e] = [d], f = fun() { [a, b, c, d, e] }) { return f(); }
+print(all(1));                                     // Expect: [1, 1, 1, 2, 2]
+print(all(1, [2, 3]));                             // Expect: [1, 2, 3, 5, 5]
+print(all(1, [2, 3], 4, [5]));                     // Expect: [1, 2, 3, 4, 5]
+print(all(1, [2, 3], 4, [5], fun() { "given" }));  // Expect: given
+
+// Taken apart for real: the value has its own list each time.
+fun fresh([list] = [[]]) {
+  list->push(1);
+  return list;
+}
+print(fresh(), fresh(), fresh([[5]]));  // Expect: [1] [1] [5, 1]

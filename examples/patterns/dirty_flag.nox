@@ -42,13 +42,13 @@ class Node {
       counter.count += 1;
       self._worldX, self._worldY = self.x, self.y;
       if self._parent != nil {
-        var px, py = self._parent->world(counter);
+        var [px, py] = self._parent->world(counter);
         self._worldX += px;
         self._worldY += py;
       }
       self._dirty = false;
     }
-    return self._worldX, self._worldY;
+    return [self._worldX, self._worldY];
   }
 }
 

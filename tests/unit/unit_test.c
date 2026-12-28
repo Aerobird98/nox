@@ -628,7 +628,12 @@ static void testBytecode(void) {
             "SET_INDEX NIL RETURN");
     CODE("var m = [=]; m.a += 1;",
             "NEW_MAP DEFINE_GLOBAL GET_GLOBAL DUP GET_FIELD ADD_CONST SET_FIELD NIL RETURN");
-    LISTING("var a, b = [1, 2];",
+    LISTING_IN("fun f([x, y], z) { return y; }", "f",
+            "0000 GET_LOCAL 1; "
+            "0002 UNPACK 2; "
+            "0004 GET_LOCAL 4 'y'; "
+            "0006 RETURN");
+    LISTING("var [a, b] = [1, 2];",
             "0000 NEW_LIST; "
             "0001 CONSTANT 0 '1'; "
             "0004 LIST_APPEND; "

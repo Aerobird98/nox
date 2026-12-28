@@ -51,8 +51,7 @@ var data = [
 ];
 
 var breeds = [=];
-for row in data {
-  var name, parent, health, attack = row;
+for [name, parent, health, attack] in data {
   var base = if parent == nil { nil } else { breeds[parent] };
   breeds[name] = Breed(name, base, health, attack);
 }

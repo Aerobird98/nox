@@ -489,20 +489,36 @@ width, height = height, width;
 print(width, height);  // 3 4
 ```
 
-With a single _value_ on the right, it must be a list holding exactly one element per name, and it is **unpacked**. This is how a function returns more than one _value_:
+Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
+
+### Brackets on the left
+
+Brackets on the right build a list; brackets on the left take one apart. The list must hold exactly one element per name. This is how a function gives back more than one _value_:
 
 ```nox
 fun divide(a, b) {
-  return a \ b, a % b;
+  return [a \ b, a % b];
 }
 
-var quotient, remainder = divide(17, 5);
+var [quotient, remainder] = divide(17, 5);
 print(quotient, remainder);  // 3 2
+
+[quotient, remainder] = divide(quotient, remainder);  // Targets too.
 ```
 
-`return a, b;` is short for `return [a, b];`: the *value*s are put into a list, so the same function can also be used as one _value_, `divide(17, 5)[0]`.
+It means the same wherever a name gets a _value_: in a declaration, an assignment, a [loop](#loops) and the [parameters](#functions) of a function. Without brackets a comma only puts things side by side, each with a _value_ of its own:
 
-Targets can be variables, list elements and map fields. They are stored from left to right once every _value_ is known. Compound assignment takes a single target.
+```nox
+var name, [x, y] = "lamp", [3, 4];  // "lamp" for name, the list for [x, y].
+
+for [x, y] in cells {}     // Each cell is taken apart.
+for i, cell in cells {}    // The index and the cell.
+for i, [x, y] in cells {}  // The index, and the cell taken apart.
+
+fun inside([x, y]) {  // Called with a cell: inside(cell).
+  return 0 <= x < width and 0 <= y < height;
+}
+```
 
 ### if
 
@@ -621,11 +637,14 @@ for i in range(10) {
 }
 ```
 
-When every element is a list of the same few *value*s, names in brackets unpack it, as `var x, y = cell;` would:
+When every element is a list of the same few *value*s, brackets take it [apart](#brackets-on-the-left):
 
 ```nox
 for [x, y] in [[1, 2], [3, 4]] {
   print(x + y);  // 3, then 7
+}
+for name, [x, y] in [door = [3, 0], stairs = [7, 5]] {
+  print(name, x, y);  // door 3 0, then stairs 7 5
 }
 ```
 
@@ -751,6 +770,8 @@ fun span(from, to = from + 10) { to - from }
 ```
 
 An argument of `nil` is an argument: the parameter is `nil`, not its default.
+
+A parameter in brackets takes one list and gives its elements names, [as elsewhere](#brackets-on-the-left): `fun inside([x, y])` is called as `inside(cell)`.
 
 A comma may follow the last parameter and the last argument, as it may follow the last element of a list, which keeps a long call that is split over lines tidy:
 

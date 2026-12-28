@@ -1,0 +1,1 @@
+for i, [x, y], z in [] {}  // Expect syntax error: Expect 'in' after loop variables near ','.

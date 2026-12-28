@@ -1,23 +1,39 @@
+// Names in brackets take a list apart.
 fun pair() { return [7, 3]; }
 
-var q, r = pair();
+var [q, r] = pair();
 print(q, r);  // Expect: 7 3
 
-def a, b, c = [1, 2, 3];
+def [a, b, c] = [1, 2, 3];
 print(a, b, c);  // Expect: 1 2 3
 
-q, r = [r, q];
+[q, r] = [r, q];
 print(q, r);  // Expect: 3 7
 
-fun local() {
-  var x, y = pair();
-  var list = [0, 0];
-  list[1], list[0] = pair();
-  x, y = [y, x];
-  return [x, y, list];
-}
-print(local());  // Expect: [3, 7, [3, 7]]
+// Each value belongs to one name, or to one pair of brackets.
+var first, [x, y], last = "a", pair(), "z";
+print(first, x, y, last);  // Expect: a 7 3 z
+[x, y], first, [last] = [1, 2], 3, [4];
+print(first, x, y, last);  // Expect: 3 1 2 4
 
-// A single target takes the list itself.
+fun local() {
+  var [x, y] = pair();
+  var list = [0, 0];
+  [list[1], list[0]] = pair();
+  [x, y] = [y, x];
+  var name, [w, h] = "box", list;
+  return [x, y, list, name, w, h];
+}
+print(local());  // Expect: [3, 7, [3, 7], "box", 3, 7]
+
+// The targets may be anything that is assigned to, and commas in them are
+// not between targets.
+var m = [=];
+var grid = [[0, 0], [0, 0]];
+fun at(x, y) { return grid[y]; }
+[m.x, at(0, 1)[0], grid[0][1]] = ["m", 5, 6];
+print(m, grid);  // Expect: ["x" = "m"] [[0, 6], [5, 0]]
+
+// A single name takes the list itself.
 var whole = pair();
 print(whole);  // Expect: [7, 3]

@@ -1,0 +1,43 @@
+// A parameter in brackets takes its list apart.
+fun distance([x, y], [toX, toY]) { return [toX - x, toY - y]; }
+print(distance([1, 2], [5, 9]));  // Expect: [4, 7]
+
+// Among others, after `self`, and with functions that keep the names.
+class Room {
+  var cells = [];
+  fun put(self, [x, y], what) {
+    self.cells->push(fun() { "%(what) at %(x), %(y)" });
+    x = 100;
+    return self;
+  }
+}
+var room = Room()->put([3, 4], "lamp")->put([5, 6], "bed");
+for told in room.cells {
+  print(told());
+}
+// Expect: lamp at 100, 4
+// Expect: bed at 100, 6
+
+// The list itself has no name, and stays as it is.
+var cell = [1, 2];
+fun change([x, y]) {
+  x, y = y, x;
+  return [x, y];
+}
+print(change(cell), cell);  // Expect: [2, 1] [1, 2]
+
+// The one name of a list of one, in an anonymous function and in a fiber.
+print((fun([only]) { only * 2 })([21]));  // Expect: 42
+var walk = fiber(fun([x, y]) {
+  var next = yield x;
+  print(next, y);
+});
+print(walk([7, 8]));  // Expect: 7
+walk("on");           // Expect: on 8
+
+// As many as are declared count for the call, not as many as the names.
+try {
+  change(1, 2);
+} else e {
+  print(e.message);  // Expect: Expect 1 argument to 'change' but got 2
+}

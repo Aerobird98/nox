@@ -1,0 +1,3 @@
+fun f() {
+  var [a, b, a] = [1, 2, 3];  // Expect syntax error: 'a' is already declared in this scope near 'a'.
+}

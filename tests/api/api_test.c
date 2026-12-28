@@ -2401,6 +2401,11 @@ static void testOutline(void) {
                          "5:0 f 63-101 -1;6:4 g 102-120 -1;") != 0) {
         fprintf(stderr, "outlined: %s\n", outlined);
     }
+    // Names in brackets are variables each.
+    outlined[0] = '\0';
+    source = "var a, [b, c] = 1, [2, 3];";
+    CHECK(nox_outline(vm, source, tellSymbol, (void *)source));
+    CHECK(strcmp(outlined, "0:4 a 0-26 -1;1:4 b 0-26 -1;2:4 c 0-26 -1;") == 0);
     outlined[0] = '\0';
     CHECK(!nox_outline(vm, "fun f() { }\nprint(\"no end);", tellSymbol, (void *)"fun f() { }"));
     CHECK(strcmp(outlined, "0:0 f 0-11 -1;") == 0);

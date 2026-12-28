@@ -1,0 +1,1 @@
+for x, [x, y] in [] {}  // Expect syntax error: 'x' is already declared in this scope near '{'.

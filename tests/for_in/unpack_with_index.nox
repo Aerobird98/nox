@@ -1,0 +1,26 @@
+// The value a loop gives with an index or a key can be taken apart too.
+for i, [x, y] in [[1, 2], [3, 4]] {
+  print(i, x, y);
+}
+// Expect: 0 1 2
+// Expect: 1 3 4
+
+var places = [cave = [3, 8], tower = [10, 1]];
+for name, [x, y] in places {
+  if y > 5 { continue; }
+  print(name, x, y);  // Expect: tower 10 1
+}
+
+fun find(places, wanted) {
+  for name, [x, y] in places {
+    if x == wanted { return fun() { "%(name) at %(x), %(y)" }; }
+  } else {
+    return "no places";
+  }
+}
+print(find(places, 3)());  // Expect: cave at 3, 8
+print(find([=], 3));       // Expect: no places
+
+// In a for expression too.
+print(for name, [x, y] in places { "%(name) %(x + y)" });  // Expect: ["cave 11", "tower 11"]
+print(for i, [x] in [[5], [6]] { i * x });                 // Expect: [0, 6]

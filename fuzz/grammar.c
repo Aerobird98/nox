@@ -425,6 +425,7 @@ static int loopDepth = 0;
 // Whether the identifiers being made are names being declared, and how
 // many new names a script has had.
 static bool declaring = false;
+static int leftSide = 0;  // How many names or targets the statement being made has values for.
 static int freshNames = 0;
 
 // Whether [node], an alternative of a choice, may be taken here.
@@ -453,11 +454,26 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         else appendToken(identifier);
         return;
     }
-    if (strcmp(name, "names") == 0 || strcmp(name, "parameters") == 0) {
+    if (strcmp(name, "binding") == 0 || strcmp(name, "targets") == 0) {
         bool outer = declaring;
-        declaring = true;
+        int before = leftSide;  // (A target may have statements in it, in a function.)
+        declaring = strcmp(name, "binding") == 0;
         derive(rules[node->rule].body, depth + 1, lexical);
         declaring = outer;
+        leftSide = before + 1;
+        return;
+    }
+    if (strcmp(name, "names") == 0) {
+        leftSide = 0;
+    }
+    if (strcmp(name, "values") == 0) {
+        // One for each, which the grammar leaves to the compiler to say.
+        int expression = findRule("expression");
+        int count = leftSide;
+        for (int i = 0; i < count && expression >= 0; i++) {
+            if (i > 0) appendToken(",");
+            derive(rules[expression].body, depth + 1, false);
+        }
         return;
     }
     if (strcmp(name, "EOF") == 0) {
@@ -505,6 +521,7 @@ static void deriveRule(Node *node, int depth, bool lexical) {
             out.text[start] = '\0';
             extra = startExtra;
             if (wrap) appendExtra("{");
+            if (statement) leftSide = 0;
             size_t made = out.length;
             derive(rule->body, depth + 1, lexical);
             const char *first = out.text + made;
@@ -621,8 +638,6 @@ static const char *const expectedErrors[] = {
     "An operator takes",
     "Operator '-' takes",
     "An operator can only be declared in a class",
-    "values or one list to unpack",
-    "A name is declared twice",
     "needs a 'break' to end",
     "Number literal is too long",
     "Invalid Unicode code point",

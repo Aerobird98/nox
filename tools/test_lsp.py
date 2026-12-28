@@ -331,6 +331,24 @@ def main():
     expect("no parameter name on an argument of that name, past strings and brackets", hints(calls_uri) ==
            [(2, 21, "h:"), (2, 39, "w:"), (2, 46, "h:")])
 
+    # Names in brackets: a parameter that takes a list apart is one parameter.
+    brackets_uri = uri(os.path.join(folder, "brackets.nox"))
+    editor.notify("textDocument/didOpen", {"textDocument": {
+        "uri": brackets_uri, "languageId": "nox", "version": 1,
+        "text": "fun put([x, y], name = (1 + 2), size = 3) { return [x, y, name, size]; }\n"
+                "var [a, b] = [1, 2];\nput([a, b], 5, 6);\n"}})
+    expect("a parameter in brackets is one", hints(brackets_uri) == [(2, 4, "[x, y]:"), (2, 12, "name:"), (2, 15, "size:")])
+    help_shown = result("textDocument/signatureHelp", at(brackets_uri, 2, 12))
+    expect("and so in the help of a call", (help_shown["signatures"][0]["label"], help_shown["activeParameter"],
+                                            [p["label"] for p in help_shown["signatures"][0]["parameters"]]) ==
+           ("put([x, y], name = (1 + 2), size = 3)", 1, [[4, 10], [12, 26], [28, 36]]))
+    data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": brackets_uri}}) or {}).get("data", [])
+    kinds = [legend["tokenTypes"][data[i + 3]] for i in range(0, len(data), 5)]
+    expect("names in brackets are parameters and variables", kinds[:4] == ["function", "parameter", "parameter", "parameter"] and
+           kinds[9:11] == ["variable", "variable"])
+    expect("a name in brackets is renamed", renamed(brackets_uri, 0, 9, "left") ==
+           {(brackets_uri, 0, 9, 10, "left"), (brackets_uri, 0, 52, 53, "left")})
+
     # An import's path opens the module.
     links = result("textDocument/documentLink", {"textDocument": {"uri": main_uri}}) or []
     expect("an import links its module", [(l["range"]["start"]["character"], l["target"]) for l in links] ==

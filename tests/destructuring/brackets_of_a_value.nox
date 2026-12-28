@@ -1,0 +1,11 @@
+// A list that starts a statement is a value when more comes after it than a
+// comma or the `=`.
+var log = [];
+[log][0]->push(1);
+print(log);  // Expect: [1]
+
+var a, b = [1], [2];
+[a, b][0][0] = 5;
+print(a, b);  // Expect: [5] [2]
+[a, b][1][0], b = 6, a;
+print(a, b);  // Expect: [5] [5]

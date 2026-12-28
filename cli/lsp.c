@@ -424,6 +424,49 @@ static char *helpOf(Document *document, int line) {
     return help;
 }
 
+// The byte after the argument starting at byte [at] of [text]: at the
+// comma or the parenthesis that ends it, past brackets, strings and
+// comments; -1 where the text ends first.
+static int argumentEnd(const char *text, int at) {
+    int depth = 0;
+    for (; text[at] != '\0'; at++) {
+        char c = text[at];
+        if (c == '"') {
+            for (at++; text[at] != '\0' && text[at] != '"'; at++) {
+                if (text[at] == '\\' && text[at + 1] != '\0') {
+                    at++;
+                }
+            }
+            if (text[at] == '\0') {
+                return -1;
+            }
+        } else if (c == '/' && text[at + 1] == '/') {
+            while (text[at + 1] != '\0' && text[at + 1] != '\n') {
+                at++;
+            }
+        } else if (c == '(' || c == '[' || c == '{') {
+            depth++;
+        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
+            depth--;
+        } else if ((c == ',' || c == ')') && depth == 0) {
+            return at;
+        } else if (c == ';' || c == ')' || c == ']' || c == '}') {
+            return -1;
+        }
+    }
+    return -1;
+}
+
+// The byte of the parenthesis that closes the one at byte [open] of [text];
+// -1 where the text ends first.
+static int closingParenthesis(const char *text, int open) {
+    int at = open;
+    do {
+        at = argumentEnd(text, at + 1);
+    } while (at >= 0 && text[at] == ',');
+    return at;
+}
+
 // How the function declared at [offset] for [length] bytes is called: its
 // name and the parameters that follow it, `fun area(w, h)` or
 // `var area = fun (w, h)`. NULL when no list of parameters follows.
@@ -448,17 +491,17 @@ static char *callOf(const char *text, int offset, int length) {
     if (*at != '(') {
         return NULL;
     }
-    const char *close = strchr(at, ')');
+    int close = closingParenthesis(at, 0);
     const char *newline = strchr(at, '\n');
-    if (close == NULL || (newline != NULL && newline < close)) {
+    if (close < 0 || (newline != NULL && newline < at + close)) {
         return NULL;
     }
-    size_t size = (size_t)length + (size_t)(close - at) + 2;
+    size_t size = (size_t)length + (size_t)close + 2;
     char *call = (char *)malloc(size);
     if (call == NULL) {
         exit(70);
     }
-    snprintf(call, size, "%.*s%.*s", length, text + offset, (int)(close - at + 1), at);
+    snprintf(call, size, "%.*s%.*s", length, text + offset, close + 1, at);
     return call;
 }
 
@@ -1907,31 +1950,32 @@ static char *callLabelOf(Server *server, int name, int *declaration, Help **doc)
     *declaration = helpingDeclaration(server, name);
     *doc = *declaration < 0 ? builtInOf(server, name) : NULL;
     const char *call = *declaration >= 0 ? server->names[*declaration].call : *doc != NULL ? (*doc)->call : NULL;
-    if (call == NULL || strchr(call, '(') == NULL) {
+    const char *open = call != NULL ? strchr(call, '(') : NULL;
+    if (open == NULL) {
         return NULL;
     }
-    const char *end = strchr(call, ')');
-    return copyText(call, end != NULL ? (size_t)(end - call + 1) : strlen(call));
+    int end = closingParenthesis(call, (int)(open - call));
+    return copyText(call, end >= 0 ? (size_t)(end + 1) : strlen(call));
 }
 
 // Where each parameter of a call label is in it, [starts[i], ends[i]);
 // returns how many (at most MAX_PARAMETERS).
 static int parametersOf(const char *label, int *starts, int *ends) {
-    int length = (int)strlen(label);
     int count = 0;
-    int at = (int)(strchr(label, '(') - label) + 1;
-    while (at < length - 1 && count < MAX_PARAMETERS) {
-        int stop = at;
-        while (stop < length - 1 && label[stop] != ',') {
-            stop++;
+    int end = (int)(strchr(label, '(') - label);
+    while (label[end] != ')' && count < MAX_PARAMETERS) {
+        int start = end + 1;
+        end = argumentEnd(label, start);
+        if (end < 0) {
+            break;
         }
-        int first = at;
-        while (first < stop && label[first] == ' ') {
-            first++;
+        while (start < end && label[start] == ' ') {
+            start++;
         }
-        starts[count] = first;
-        ends[count++] = stop;
-        at = stop + 1;
+        if (start < end) {
+            starts[count] = start;
+            ends[count++] = end;
+        }
     }
     return count;
 }
@@ -2033,7 +2077,7 @@ static bool isWord(const char *text, int start, int length, const char *word) {
 // parentheses of `fun name(...)` or of a lambda `fun (...)`.
 static bool isParameter(const char *text, int offset) {
     int at = offset;
-    while (at > 0 && (isNameChar(text[at - 1]) || isBlank(text[at - 1]) || text[at - 1] == ',' || text[at - 1] == '.')) {
+    while (at > 0 && (isNameChar(text[at - 1]) || isBlank(text[at - 1]) || strchr(",.[]", text[at - 1]) != NULL)) {
         at--;
     }
     if (at == 0 || text[at - 1] != '(') {
@@ -2123,39 +2167,6 @@ static void semanticTokens(Server *server, int params, int id) {
     respond(server, id, 0, NULL);
 }
 
-// The byte after the argument starting at byte [at] of [text]: at the
-// comma or the parenthesis that ends it, past brackets, strings and
-// comments; -1 where the text ends first.
-static int argumentEnd(const char *text, int at) {
-    int depth = 0;
-    for (; text[at] != '\0'; at++) {
-        char c = text[at];
-        if (c == '"') {
-            for (at++; text[at] != '\0' && text[at] != '"'; at++) {
-                if (text[at] == '\\' && text[at + 1] != '\0') {
-                    at++;
-                }
-            }
-            if (text[at] == '\0') {
-                return -1;
-            }
-        } else if (c == '/' && text[at + 1] == '/') {
-            while (text[at + 1] != '\0' && text[at + 1] != '\n') {
-                at++;
-            }
-        } else if (c == '(' || c == '[' || c == '{') {
-            depth++;
-        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
-            depth--;
-        } else if ((c == ',' || c == ')') && depth == 0) {
-            return at;
-        } else if (c == ';' || c == ')' || c == ']' || c == '}') {
-            return -1;
-        }
-    }
-    return -1;
-}
-
 static void addHint(Server *server, Document *document, int offset, const char *label, int length) {
     NoxVM *vm = server->vm;
     int line;
@@ -2217,6 +2228,13 @@ static void inlayHints(Server *server, int params, int id) {
                 argument--;
             }
             int length = ends[j] - starts[j];
+            const char *value = (const char *)memchr(label + starts[j], '=', (size_t)length);
+            if (value != NULL) {
+                length = (int)(value - label) - starts[j];  // Its default is no part of the name.
+                while (length > 0 && isBlank(label[starts[j] + length - 1])) {
+                    length--;
+                }
+            }
             if (argument - at != length || strncmp(text + at, label + starts[j], (size_t)length) != 0) {
                 addHint(server, opened, at, label + starts[j], length);
             }

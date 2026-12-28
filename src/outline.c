@@ -120,6 +120,9 @@ bool nox_outline(NoxVM *vm, const char *source, NoxSymbolFn fn, void *data) {
                 first = first < 0 ? index : first;
                 continue;
             }
+            if (piece.type == TOKEN_LEFT_BRACKET || piece.type == TOKEN_RIGHT_BRACKET) {
+                continue;  // `var [x, y] = list;`
+            }
             if (piece.type != TOKEN_COMMA) {
                 wait = WAIT_END;
             }

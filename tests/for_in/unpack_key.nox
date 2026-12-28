@@ -1,0 +1,2 @@
+// Only the value can be taken apart.
+for [x, y], value in [=] {}  // Expect syntax error: Expect left brace '{' after condition near ','.

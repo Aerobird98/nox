@@ -6,11 +6,17 @@ Here is Nox’s entire grammar in all of its glory.
 
 In order to keep the rules a little cleaner, some of the grammar is split out into a few reused helper rules presented here.
 
+A _binding_ is where a _value_ gets its name. Brackets take a list apart, one name for each of its elements:
+
+```
+binding        -> IDENTIFIER | "[" IDENTIFIER ( "," IDENTIFIER )* "]" ;
+```
+
 An _argument_ is a _value_ you pass to a function when you call it. A _parameter_ is a variable that holds the _value_ of the _argument_ inside the body of the function:
 
 ```
-parameters     -> ( IDENTIFIER ( "," IDENTIFIER )* ( "," default )* | default ( "," default )* ) ","? ;
-default        -> IDENTIFIER "=" expression ;
+parameters     -> ( binding ( "," binding )* ( "," default )* | default ( "," default )* ) ","? ;
+default        -> binding "=" expression ;
 arguments      -> expression ( "," expression )* ","? ;
 ```
 
@@ -90,10 +96,11 @@ Regular *statement*s produce side effects, but don’t introduce bindings:
 ```
 blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
-assignStmt     -> target ( ( "=" | compound ) expression | ( "," target )+ "=" values ) ";" ;
+assignStmt     -> ( target compound expression | targets ( "," targets )* "=" values ) ";" ;
+targets        -> target | "[" target ( "," target )* "]" ;
 compound       -> "+=" | "-=" | "*=" | "/=" | "%=" | "\\=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 target         -> call "[" expression "]" | call "." NAME | IDENTIFIER ;
-returnStmt     -> "return" ( expression ( "," expression )* )? ";" ;
+returnStmt     -> "return" expression? ";" ;
 breakStmt      -> "break" ";" ;
 continueStmt   -> "continue" ";" ;
 ```
@@ -106,7 +113,7 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
 forStmt        -> "for" ( expression | loopNames "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
-loopNames      -> IDENTIFIER ( "," IDENTIFIER )? | "[" IDENTIFIER ( "," IDENTIFIER )* "]" ;
+loopNames      -> ( IDENTIFIER "," )? binding ;
 importStmt     -> "import" IDENTIFIER ( "." IDENTIFIER )* ( "as" IDENTIFIER )? ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 deferStmt      -> "defer" blockStmt ;
@@ -117,9 +124,9 @@ matchCase      -> expression ( "," expression )* blockStmt ;
 Declarations are *statement*s whose side effects bind new identifiers:
 
 ```
-varStmt        -> "var" names ( "=" values )? ";" ;
+varStmt        -> "var" ( names "=" values | IDENTIFIER ( "," IDENTIFIER )* ) ";" ;
 defStmt        -> "def" names "=" values ";" ;
-names          -> IDENTIFIER ( "," IDENTIFIER )* ;
+names          -> binding ( "," binding )* ;
 values         -> expression ( "," expression )* ;
 funStmt        -> "fun" IDENTIFIER "(" parameters? ")" body ;
 classStmt      -> "class" IDENTIFIER ( "is" IDENTIFIER ( "." IDENTIFIER )? )? "{" ( fieldDecl | methodDecl )* "}" ;
