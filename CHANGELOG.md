@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.110.0 (2026-12-28)
+
+- Only the orderings chain: `a == b == c`, `a in b in c` and `not a == b` are errors that show the two readings.
+- `nox -c` reports a value made and dropped, `count == 0;` or `fun double(x) { x * 2; }`.
+
 ## 0.109.0 (2026-12-28)
 
 - Where a value is expected, an `if` or a `match` without `else` gives `nil` when no branch is taken: `return if place != nil { place.name };`.

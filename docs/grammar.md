@@ -79,15 +79,16 @@ shift          -> term ( ( "<<" | ">>" ) term )* ;
 Bitwise_and    -> shift ( "&" shift )* ;
 Bitwise_xor    -> Bitwise_and ( "^" Bitwise_and )* ;
 Bitwise_or     -> Bitwise_xor ( "|" Bitwise_xor )* ;
-comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" | "is" "not" | "in" | "not" "in" ) Bitwise_or )* ;
-equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
+comparison     -> Bitwise_or ( ( ( ">" | ">=" | "<" | "<=" ) Bitwise_or )+
+               | ( "is" "not"? | "not"? "in" ) Bitwise_or )? ;
+equality       -> comparison ( ( "!=" | "==" ) comparison )? ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
 
 expression     -> "yield" Logical_or? | Logical_or ;
 ```
 
-The _value_ a for expression collects never starts with an `if` that has no `else`: what filters stands before the brace.
+The _value_ a for expression collects never starts with an `if` that has no `else`: what filters stands before the brace. And no comparison follows the _value_ of a `not` or `!`: `not (a == b)` and `(not a) == b` say which of the two is meant.
 
 Regular *statement*s produce side effects, but don’t introduce bindings:
 

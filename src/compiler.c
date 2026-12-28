@@ -103,9 +103,8 @@ typedef struct sLoop {
 struct sCompiler {
     struct sCompiler *enclosing;
     Loop *loop;
-    int lastConstant;  // Offset of the last OP_CONSTANT emitConstant wrote, or -1.
+    int lastOp;  // The offset of the last instruction, or -1.
     int jumpTarget;  // The latest offset some jump lands on, or -1.
-    int lastReturn;  // Where the code ended after the last return, or -1.
     // The try blocks and the defers that enclose the code being compiled,
     // outermost first: what the VM has a handler for at this point.
     Handler handlers[NOX_MAX_HANDLERS];
@@ -380,6 +379,7 @@ static void adjustSlots(Compiler *compiler, int delta) {
 }
 
 static void emitOpAtLine(Compiler *compiler, OpCode op, int line) {
+    compiler->lastOp = compiler->function->chunk.code.count;
     emitByteAtLine(compiler, (uint8_t)op, line);
     adjustSlots(compiler, noxOpInfo[op].effect);
 }
@@ -409,7 +409,6 @@ static void emitLine(Compiler *compiler, int line) {
 static void emitReturnOp(Compiler *compiler) {
     emitHook(compiler, NOX_HOOK_RETURN, compiler->parser->previous.line);
     emitOp(compiler, OP_RETURN);
-    compiler->lastReturn = compiler->function->chunk.code.count;
 }
 
 static void emitShortAtLine(Compiler *compiler, uint16_t value, int line) {
@@ -453,7 +452,6 @@ static void emitConstantAtLine(Compiler *compiler, Value value, int line) {
     // Add the constant before emitting: until it is in the chunk, nothing
     // keeps a freshly created object alive, and emitting may collect.
     uint16_t constant = makeConstant(compiler, value);
-    compiler->lastConstant = compiler->function->chunk.code.count;
     emitOpAtLine(compiler, OP_CONSTANT, line);
     emitShortAtLine(compiler, constant, line);
 }
@@ -507,19 +505,27 @@ static int constantAt(const Chunk *chunk, int offset) {
     return (chunk->code.values[offset + 1] << 8) | chunk->code.values[offset + 2];
 }
 
+// The instruction the code so far ends with, or OP_COUNT when there is none
+// or something jumps to after it: what it leaves on the stack is on top
+// whichever way the code got there.
+static OpCode endingOp(const Compiler *compiler) {
+    const Chunk *chunk = &compiler->function->chunk;
+    if (compiler->lastOp < 0 || compiler->jumpTarget == chunk->code.count) {
+        return OP_COUNT;
+    }
+    return (OpCode)chunk->code.values[compiler->lastOp];
+}
+
 // Whether the code so far ends with an OP_CONSTANT of a number that starts at
-// [offset], and nothing jumps to after it: the value on top of the stack is
-// then that constant whichever way the code got there.
+// [offset]: the value on top of the stack is that constant.
 static bool endsWithNumber(Compiler *compiler, int offset, Number *number) {
-    Chunk *chunk = &compiler->function->chunk;
     if (NOX_NO_OPTIMIZE) {
         return false;  // Nothing is folded.
     }
-    // The instruction may have been made into another since (OP_ADD_CONST).
-    if (offset < 0 || offset != compiler->lastConstant || chunk->code.count != offset + 3 ||
-        chunk->code.values[offset] != OP_CONSTANT || compiler->jumpTarget == chunk->code.count) {
+    if (offset != compiler->lastOp || endingOp(compiler) != OP_CONSTANT) {
         return false;
     }
+    const Chunk *chunk = &compiler->function->chunk;
     Value constant = chunk->constants.values[constantAt(chunk, offset)];
     if (!IS_NUMBER(constant)) {
         return false;
@@ -593,15 +599,14 @@ static void emitBinaryOp(Compiler *compiler, OpCode op, int line, int rightStart
             return;
     }
 
-    // An instruction that starts the operand and is all of it.
-    if (!NOX_NO_OPTIMIZE && rightStart >= 0 && chunk->code.count == rightStart + 3 && chunk->code.values[rightStart] == OP_CONSTANT) {
-        if (IS_NUMBER(chunk->constants.values[constantAt(chunk, rightStart)])) {
-            chunk->code.values[rightStart] = (uint8_t)fused;
-            // Errors are reported at the operator, as without the fusion.
-            noxSetChunkLine(compiler->vm, chunk, rightStart, line);
-            adjustSlots(compiler, -1);  // The constant is no longer pushed.
-            return;
-        }
+    // A number constant that is all of the operand.
+    Number number;
+    if (endsWithNumber(compiler, rightStart, &number)) {
+        chunk->code.values[rightStart] = (uint8_t)fused;
+        // Errors are reported at the operator, as without the fusion.
+        noxSetChunkLine(compiler->vm, chunk, rightStart, line);
+        adjustSlots(compiler, -1);  // The constant is no longer pushed.
+        return;
     }
 
     emitOpAtLine(compiler, op, line);
@@ -682,9 +687,8 @@ static void initCompiler(VM *vm, Parser *parser, Compiler *compiler, ObjString *
     compiler->storeSlot = 0;
     compiler->stored = false;
     compiler->loop = NULL;
-    compiler->lastConstant = -1;
+    compiler->lastOp = -1;
     compiler->jumpTarget = -1;
-    compiler->lastReturn = -1;
     compiler->tryDepth = 0;
     compiler->isDefer = false;
     compiler->bodyStart = false;
@@ -759,6 +763,16 @@ static CheckPlace placeOf(Parser *parser, Token *token) {
     return place;
 }
 
+// The text from the token [first] to the last one read, for a check.
+static CheckPlace placeFrom(Parser *parser, Token *first) {
+    CheckPlace place = placeOf(parser, first);
+    CheckPlace last = placeOf(parser, &parser->previous);
+    if (place.offset >= 0 && last.offset >= place.offset) {
+        place.length = last.offset + last.length - place.offset;
+    }
+    return place;
+}
+
 // Tells a check that a variable goes out of scope here, and about it if
 // it is unused. A name that starts with an underscore says it is meant to
 // be.
@@ -793,8 +807,7 @@ static ObjFunction *closeCompiler(Compiler *compiler) {
 
     // Returning nil, unless the function ends with a return of its own
     // that nothing jumps past.
-    int end = function->chunk.code.count;
-    bool reachable = compiler->lastReturn != end || compiler->jumpTarget == end;
+    bool reachable = endingOp(compiler) != OP_RETURN;
     // The defers of the function's own block end here.
     closeDefers(compiler, 0, reachable);
     if (reachable) {
@@ -1593,6 +1606,18 @@ static void method(Compiler *compiler, bool canAssign) {
     arguments(compiler, 1);
 }
 
+// `not a == b` reads as the opposite of `a == b` and would compare `not a`.
+static void refuseCompared(Parser *parser) {
+    const Token *sign = &parser->current;
+    Precedence precedence = getRule(sign->type)->precedence;
+    if (precedence != PREC_EQUALITY && precedence != PREC_COMPARISON) {
+        return;
+    }
+    const char *word = sign->type == TOKEN_NOT ? " in" : "";  // `not in`.
+    syntaxErrorAtCurrent(parser, "Expect 'not (a %.*s%s b)' or '(not a) %.*s%s b'",
+                         sign->length, sign->chars, word, sign->length, sign->chars, word);
+}
+
 static void unary(Compiler *compiler, bool canAssign) {
     TokenType operatorType = compiler->parser->previous.type;
     int operatorLine = compiler->parser->previous.line;
@@ -1600,6 +1625,9 @@ static void unary(Compiler *compiler, bool canAssign) {
     // Compile the operand.
     int operandStart = compiler->function->chunk.code.count;
     parsePrecedence(compiler, PREC_UNARY);
+    if (getRule(operatorType)->op == OP_NOT) {
+        refuseCompared(compiler->parser);
+    }
 
     // A negated number constant is a constant: -1.
     Number number;
@@ -1674,6 +1702,14 @@ static void comparisonChain(Compiler *compiler, OpCode op, int operatorLine) {
     patchJump(compiler, endJump);
 }
 
+// The rest do not chain: `a == b == c` and `a in b in c` would go on with the
+// answer to the first two.
+static void refuseChain(Parser *parser, Precedence precedence) {
+    if (getRule(parser->current.type)->precedence == precedence) {
+        syntaxErrorAtCurrent(parser, "Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses");
+    }
+}
+
 // `value is Class`: whether the value is an object of the class or of a
 // class that inherits from it. `value is not Class` is the opposite.
 static void isOperator(Compiler *compiler, bool canAssign) {
@@ -1685,6 +1721,7 @@ static void isOperator(Compiler *compiler, bool canAssign) {
     if (negated) {
         emitOp(compiler, OP_NOT);
     }
+    refuseChain(compiler->parser, PREC_COMPARISON);
 }
 
 // `value in container`: whether a list has an equal item, a map the key, a
@@ -1702,6 +1739,7 @@ static void inOperator(Compiler *compiler, bool canAssign) {
     if (negated) {
         emitOp(compiler, OP_NOT);
     }
+    refuseChain(parser, PREC_COMPARISON);
 }
 
 static void binary(Compiler *compiler, bool canAssign) {
@@ -1721,6 +1759,9 @@ static void binary(Compiler *compiler, bool canAssign) {
         comparisonChain(compiler, rule->op, operatorLine);
     } else if (!foldBinary(compiler, rule->op, operatorLine, leftStart, rightStart)) {
         emitBinaryOp(compiler, rule->op, operatorLine, rightStart);
+    }
+    if (rule->precedence <= PREC_COMPARISON) {
+        refuseChain(compiler->parser, rule->precedence);
     }
 }
 
@@ -2512,26 +2553,41 @@ static const ParseRule *getRule(TokenType type) {
 
 /* Compiler -> Statements */
 
+// Tells a check about an expression at [place] whose value is dropped, when
+// it does nothing else: it does not end in a call or a yield, `x * 2;` or
+// `a == b;`. [isBody]: it is all the function does.
+static void checkDropped(Compiler *compiler, CheckPlace place, bool isBody) {
+    OpCode last = (OpCode)compiler->function->chunk.code.values[compiler->lastOp];
+    if (compiler->vm->check == NULL || compiler->parser->hadError || last == OP_CALL || last == OP_YIELD) {
+        return;
+    }
+    noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "This value is never used%s.",
+                 isBody ? ": without its ';' the function returns it" : "");
+}
+
 // An assignment, which leaves nothing on the stack, or an expression, whose
 // value is dropped. [bodyStart]: this is the first thing in the body of a
 // function. If the body ends right after the expression, with no semicolon,
 // the function returns its value: `fun (x) { x * 2 }`.
 static void exprStmt(Compiler *compiler, bool bodyStart) {
+    Parser *parser = compiler->parser;
+    Token first = parser->current;
     int slotCount = compiler->slotCount;
     parsePrecedence(compiler, PREC_ASSIGNMENT);
     bool hasValue = compiler->slotCount > slotCount;
-    if (hasValue && bodyStart && check(compiler->parser, TOKEN_RIGHT_BRACE)) {
+    if (hasValue && bodyStart && check(parser, TOKEN_RIGHT_BRACE)) {
         if (compiler->isInit) {
             // Nothing is out of step: the body ends here as it should.
-            syntaxErrorAtCurrent(compiler->parser, "Cannot return a value from 'init'");
-            compiler->parser->panic = false;
+            syntaxErrorAtCurrent(parser, "Cannot return a value from 'init'");
+            parser->panic = false;
         }
         emitReturnOp(compiler);
         return;
     }
-    consume(compiler->parser, TOKEN_SEMICOLON,
-            hasValue ? "Expect semicolon ';' after expression" : "Expect semicolon ';' after assignment");
+    CheckPlace place = placeFrom(parser, &first);
+    consume(parser, TOKEN_SEMICOLON, hasValue ? "Expect semicolon ';' after expression" : "Expect semicolon ';' after assignment");
     if (hasValue) {
+        checkDropped(compiler, place, bodyStart && check(parser, TOKEN_RIGHT_BRACE));
         emitOp(compiler, OP_POP);
     }
 }
@@ -2556,12 +2612,8 @@ static void statements(Compiler *compiler, TokenType end) {
         }
     }
     if (leaving.type != TOKEN_EOF && !parser->hadError) {
-        CheckPlace place = placeOf(parser, &unreachable);
-        CheckPlace last = placeOf(parser, &parser->previous);
-        if (place.offset >= 0 && last.offset >= place.offset) {
-            place.length = last.offset + last.length - place.offset;
-        }
-        noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, place, "Unreachable code after '%.*s'.", leaving.length, leaving.chars);
+        noxCheckWarn(compiler->vm, NOX_CHECK_SAME_SCRIPT, placeFrom(parser, &unreachable), "Unreachable code after '%.*s'.", leaving.length,
+                     leaving.chars);
     }
 }
 

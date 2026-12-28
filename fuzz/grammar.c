@@ -637,6 +637,7 @@ static const char *const expectedErrors[] = {
     "Operator '-' takes",
     "An operator can only be declared in a class",
     "what filters stands in the head",
+    "Expect 'not (a",
     "Number literal is too long",
     "Invalid Unicode code point",
     "can be at most",

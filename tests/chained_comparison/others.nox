@@ -1,0 +1,14 @@
+// Only the orderings chain: which two are compared by the others has to be
+// said.
+print(1 == 1 == 1);
+print(1 != 2 == true);
+print(1 in [1] in [1]);
+print(1 < 2 not in [1]);
+print(1 is "number" is not "bool");
+print(1 in [1] < 2);
+// Expect syntax error: line 3 in 'others': Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses near '=='.
+// Expect syntax error: line 4 in 'others': Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses near '=='.
+// Expect syntax error: line 5 in 'others': Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses near 'in'.
+// Expect syntax error: line 6 in 'others': Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses near 'not'.
+// Expect syntax error: line 7 in 'others': Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses near 'is'.
+// Expect syntax error: line 8 in 'others': Only '<', '<=', '>' and '>=' chain; join these with 'and' or put one in parentheses near '<'.

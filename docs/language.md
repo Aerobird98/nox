@@ -182,7 +182,7 @@ if 0 <= index < #list {}
 low < middle < high;
 ```
 
-Only these four operators chain. `==` and `!=` compare the results on their two sides as before, so `a < b == true` still reads as `(a < b) == true`.
+Only these four operators chain. `a == b == c` is an error, since it could mean `(a == b) == c` or `a == b and b == c`: write the one you mean. The same goes for `in` and `is` below.
 
 We can test two *value*s of any kind for equality or inequality:
 
@@ -211,7 +211,7 @@ The `in` operator asks whether something is in a container, and `not in` whether
 
 An item of a list is found if it `==` what is looked for, which a [class](#classes) can decide for its objects.
 
-Write `x not in list` and not `not x in list`: `not` on its own belongs to `x`. A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
+A loop that starts `for name in` always walks, so a condition of that shape takes parentheses: `for (item not in seen) { ... }`.
 
 ### Logical
 
@@ -224,6 +224,8 @@ not false;  // true
 !true;   // false
 !false;  // true
 ```
+
+It belongs to the *value* right after it, so a comparison to be negated takes parentheses: `not (a < b)`. Nox refuses `not a == b`, which could be read both ways. `in` and `is` have an opposite of their own, `x not in list` and `x is not Class`.
 
 An `and` logical operator or ampersands `&&` determines if two *value*s are _both_ `true`. It returns the left operand if it’s `false`, or the right operand otherwise:
 
@@ -376,9 +378,9 @@ All of these operators have the same precedence and associativity that you’d e
 | 7     | `^`                                                                  | Bitwise xor                              | Left       |
 | 6     | `\|`                                                                 | Bitwise or                               | Left       |
 | 5     | `<` `>` `<=` `>=`                                                    | Comparison                               | Chained    |
-| 5     | `is`                                                                 | Object of a class                        | Left       |
-| 5     | `in` `not in`                                                        | In a container                           | Left       |
-| 4     | `==` `!=`                                                            | Equality, Inequality                     | Left       |
+| 5     | `is`                                                                 | Object of a class                        | No         |
+| 5     | `in` `not in`                                                        | In a container                           | No         |
+| 4     | `==` `!=`                                                            | Equality, Inequality                     | No         |
 | 3     | `&&` `and`                                                           | Logical and                              | Left       |
 | 2     | `\|\|` `or`                                                          | Logical or                               | Left       |
 | 1     | `=` `+=` `-=` `*=` `/=` `%=` `\=` `**=` `..=` `&=` `\|=` `^=` `<<=` `>>=` | Assignment                         | Right      |

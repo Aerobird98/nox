@@ -18,6 +18,7 @@ line 2 in 'main': Cannot find module 'shape'.
 line 1 in 'b': Cyclic import of module 'a'.
 line 5 in 'shapes': 'spare' is never used.
 line 7 in 'main': Unreachable code after 'return'.
+line 1 in 'main': This value is never used: without its ';' the function returns it.
 ```
 
 - A name read from a module that does not have it.
@@ -44,6 +45,8 @@ line 7 in 'main': Unreachable code after 'return'.
   The top level of the main script is global, so its names are not either: another script may use them.
   An import there is, when no script of the program uses it.
 - Code after a `return`, `break` or `continue` in the same block.
+- A _value_ made and dropped: `count == 0;` where an assignment was meant, or `fun double(x) { x * 2; }`, which gives `nil`.
+  A call (`list->sort();`) is there for what it does and is not reported.
 
 It ends with 0 if there was nothing to report and 65 otherwise, so it can stop a build.
 An application with modules of its own (a game engine, say) checks with `nox_check` from C, after it has registered them.

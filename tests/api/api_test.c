@@ -1557,7 +1557,11 @@ static void testCheck(void) {
         "print(shapes.aera(1), string.uper(\"x\"));\n"  // 10
         "print(nobody, f(1));\n"                       // 11
         "for i in 0..2 { continue; print(i); }\n"      // 12
-        "import a;\n";                                 // 13
+        "import a;\n"                                  // 13
+        "fun twice(n) { n * 2; }\n"                    // 14
+        "shapes == 1 or print;\n"                      // 15
+        "fun dropped(n) { n; f(n, 1); }\n"             // 16
+        "shapes and f(1, 2);\n";                       // 17
     CHECK(!nox_check(vm, "main", script));
     CHECK(strcmp(output, "") == 0);
     CHECK(strstr(errors, "[warning main:2] Cannot find module 'missing'.") != NULL);
@@ -1569,6 +1573,10 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
     CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
+    CHECK(strstr(errors, "[warning main:14] This value is never used: without its ';' the function returns it.") != NULL);
+    CHECK(strstr(errors, "[warning main:15] This value is never used.") != NULL);
+    CHECK(strstr(errors, "[warning main:16] This value is never used.") != NULL);
+    CHECK(strstr(errors, "[warning main:17]") == NULL);  // A call has its reasons.
     nox_free(vm);
 
     // A module may give out what it has by name alone, `[= m, get]`.

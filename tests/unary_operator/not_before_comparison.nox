@@ -1,0 +1,8 @@
+// `not a == b` could be read two ways, so it is neither.
+var a = 1;
+print(not a == 2);       // Expect syntax error: Expect 'not (a == b)' or '(not a) == b' near '=='.
+print(!a != 2);          // Expect syntax error: Expect 'not (a != b)' or '(not a) != b' near '!='.
+print(not a < 2);        // Expect syntax error: Expect 'not (a < b)' or '(not a) < b' near '<'.
+print(not a in [a]);     // Expect syntax error: Expect 'not (a in b)' or '(not a) in b' near 'in'.
+print(!a not in [a]);    // Expect syntax error: Expect 'not (a not in b)' or '(not a) not in b' near 'not'.
+print(not a is "list");  // Expect syntax error: Expect 'not (a is b)' or '(not a) is b' near 'is'.
