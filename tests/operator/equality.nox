@@ -14,8 +14,9 @@ print(a == a, a != a);                  // Expect: true false
 print(a == Other(), a != Other());      // Expect: false true
 
 // Only another object is ever handed to the function.
-print(a == nil, a != nil, a == 1, a == "x", a == [x = 1, y = 2]);  // Expect: false true false false false
-print(nil == a, 1 != a);                                           // Expect: false true
+var fields = [x = 1, y = 2];
+print(a == nil, a != nil, a == 1, a == "x", a == fields);  // Expect: false true false false false
+print(nil == a, 1 != a);                                   // Expect: false true
 
 // Without the function, an object equals only itself.
 var p = Plain();

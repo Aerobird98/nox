@@ -2,7 +2,8 @@
 // two strings of the same characters, and one finds the other in a map.
 print(range(3) == range(3), range(0, 3) == range(3), range(3) == range(0, 3, 1));  // Expect: true true true
 print(range(3) == range(4), range(3) != range(3), range(-0.0, 1) == range(0, 1));  // Expect: false false true
-print(range(3) == [0, 1, 2], range(1) == 0);                                       // Expect: false false
+var numbers = [0, 1, 2];
+print(range(3) == numbers, range(1) == 0);  // Expect: false false
 
 var seen = [=];
 seen[range(3)] = "a";

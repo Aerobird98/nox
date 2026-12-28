@@ -359,7 +359,7 @@ list[:];            // A copy of the whole list.
 "hello world"[:5];  // "hello"
 ```
 
-The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents. A range cannot change, so like a string it is compared by what it holds: `range(3) == range(0, 3)`, and either finds the other as the key of a map.
+The hashtag `#` operator gives the number of elements of a list and the number of keys of a map too. For a range it is how many numbers it holds. Lists and maps are compared by identity: two separate lists are never `==`, even with the same contents. A list written out beside `==` is therefore an error; [`same(cell, [3, 4])`](stdlib.md#same) compares what the two hold. A range cannot change, so like a string it is compared by what it holds: `range(3) == range(0, 3)`, and either finds the other as the key of a map.
 
 ### Precedence and associativity
 

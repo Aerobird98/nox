@@ -1,6 +1,5 @@
 // A list has an equal item.
-print(2 in [1, 2, 3], 5 in [1, 2, 3], "b" in ["a", "b"], nil in [nil], [1] in [[1]]);
-// Expect: true false true true false
+print(2 in [1, 2, 3], 5 in [1, 2, 3], "b" in ["a", "b"], nil in [nil]);  // Expect: true false true true
 
 // A map has the key; the values are not looked at.
 var ages = [ann = 31, bob = nil];

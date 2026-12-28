@@ -1,0 +1,39 @@
+// Two objects are the same if they are of one class and their fields hold
+// the same.
+class Point { var x; var y; }
+class Spot is Point {}
+var point = Point(1, [2]);
+print(same(point, Point(1, [2])), same(point, Point(1, [3])));            // Expect: true false
+print(same(point, Spot(1, [2])), same(point, [x = 1, y = [2]]));          // Expect: false false
+print(same(point, clone(point)), same(Point, Point), same(Point, Spot));  // Expect: true true false
+
+// A class with an `==` has the last word on its objects.
+class Card {
+  var name;
+  var seen;
+  fun ==(self, other) { other is Card and self.name == other.name }
+}
+class Joker is Card { fun ==(self, other) { true } }
+print(same(Card("ace", 1), Card("ace", 2)), same([Card("ace", 1)], [Card("two", 1)]));   // Expect: true false
+print(same(Joker("a", 1), Card("b", 2)), same(Card("b", 2), Joker("a", 1)));             // Expect: true false
+print(same(Joker("a", 1), [name = "a", seen = 1]), same([a = Joker("a", 1)], [a = 1]));  // Expect: false false
+
+// What it raises comes out of same, however deep it is asked.
+class Broken { fun ==(self, other) { self.nothing } }
+try { same([[Broken()]], [[Broken()]]); } else e { print(e.message); }  // Expect: Broken has no field 'nothing'
+
+// It may change what is being compared.
+var one = [];
+var other = [];
+class Thief {
+  fun ==(self, thing) {
+    one->clear();
+    other->clear();
+    return true;
+  }
+}
+for i in range(100) {
+  one->push(Thief());
+  other->push(Thief());
+}
+print(same(one, other), #one, #other);  // Expect: true 0 0

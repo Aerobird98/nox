@@ -77,38 +77,6 @@ fun randomList() {
 
 /* Checking */
 
-// Deep equality: lists and maps by their contents, in order.
-fun same(a, b) {
-  if type(a) != type(b) {
-    return false;
-  }
-  if a is "list" {
-    if #a != #b {
-      return false;
-    }
-    for i in range(#a) {
-      if !same(a[i], b[i]) {
-        return false;
-      }
-    }
-    return true;
-  }
-  if a is "map" {
-    if #a != #b {
-      return false;
-    }
-    var keysA = a->keys();
-    var keysB = b->keys();
-    for i in range(#keysA) {
-      if !same(keysA[i], keysB[i]) or !same(a[keysA[i]], b[keysB[i]]) {
-        return false;
-      }
-    }
-    return true;
-  }
-  return a == b;
-}
-
 fun show(value) {
   try {
     return json.encode(value);
@@ -185,6 +153,45 @@ fun jsonProperty() {
   check("json decodes what it encoded", same(json.decode(text), value), [value, text]);
   var indented = json.encode(value, 2);
   check("json decodes what it encoded with an indent", same(json.decode(indented), value), [value, indented]);
+  check("json keeps the order of the keys", json.encode(json.decode(text)) == text, [value, text]);
+}
+
+class Pair {
+  var first;
+  var second;
+}
+
+// Lists, maps and objects that hold one another in any way, also around in
+// a circle.
+fun randomWeb() {
+  var web = [];
+  for i in range(math.random(1, 6)) { web->push([[], [=], Pair(nil, nil)][math.random(3)]); }
+  for i in range(math.random(0, 15)) {
+    var value = if math.random(3) == 0 { randomNumber() } else { web[math.random(#web)] };
+    var holder = web[math.random(#web)];
+    if holder is "list" {
+      holder->push(value);
+    } else if holder is "map" {
+      holder[if math.random(3) == 0 { web[math.random(#web)] } else { randomString() }] = value;
+    } else if math.random(2) == 0 {
+      holder.first = value;
+    } else {
+      holder.second = value;
+    }
+  }
+  return web;
+}
+
+fun cloneProperty() {
+  var web = randomWeb();
+  var copy = clone(web);
+  check("a copy is the same", same(web, copy) and same(copy, web), web);
+  var one = web[math.random(#web)];
+  var other = web[math.random(#web)];
+  check("what is the same is so both ways", same(one, other) == same(other, one), [one, other]);
+  var changed = copy[math.random(#copy)];
+  if changed is "list" { changed->push("new"); } else if changed is "map" { changed.new = "new"; } else { changed.first = "new"; }
+  check("a changed copy is not the same", !same(web, copy) and !same(copy, web), [web, copy]);
 }
 
 fun utf8Property() {
@@ -300,7 +307,7 @@ fun arithmeticProperty() {
   check("a range is as long as its walk", #numbers == walked, walked);
 }
 
-var properties = [sortProperty, splitJoinProperty, jsonProperty, utf8Property, stringProperty, listProperty, mapProperty, arithmeticProperty];
+var properties = [sortProperty, splitJoinProperty, jsonProperty, cloneProperty, utf8Property, stringProperty, listProperty, mapProperty, arithmeticProperty];
 for i in range(count) {
   for property in properties {
     property();

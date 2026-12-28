@@ -779,11 +779,15 @@ static int askOperator(VM *vm, Operator op, Value a, Value b) {
     return noxValueFalsey(*--vm->exec.stackTop) ? 0 : 1;
 }
 
+int noxAskEqual(VM *vm, Value a, Value b) {
+    return askOperator(vm, OPERATOR_EQUAL, a, b);
+}
+
 int noxEqualValues(VM *vm, Value a, Value b) {
     if (noxValuesEqual(a, b)) {
         return 1;
     }
-    int answer = askOperator(vm, OPERATOR_EQUAL, a, b);
+    int answer = noxAskEqual(vm, a, b);
     return answer == -2 ? 0 : answer;
 }
 

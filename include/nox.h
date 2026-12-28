@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  112
+#define NOX_VERSION_MINOR  113
 #define NOX_VERSION_PATCH  0
-#define NOX_VERSION_STRING "0.112.0"
+#define NOX_VERSION_STRING "0.113.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -144,14 +144,15 @@ void nox_print(NoxVM *vm, const char *text);
 
 /* Define the base library: print(...), read() and error(value). */
 void nox_open_base(NoxVM *vm);
-/* The base library plus type, str, num, assert, fiber and clone, and the
-   modules math, string, list, map, gc, time, utf8, json and serial (scripts load them with
-   `import math;` etc.). */
+/* The base library plus type, str, num, assert, fiber, clone and same, and
+   the modules math, string, list, map, gc, time, utf8, json and serial
+   (scripts load them with `import math;` etc.). */
 void nox_open_libs(NoxVM *vm);
 /* The parts nox_open_libs is made of, for a host that wants only some:
    nox_open_core opens the base functions and type, str, num, assert,
-   fiber and clone; each of the others registers one module. A script that imports
-   a module the host left out gets the error of a module that is not there. */
+   fiber, clone and same; each of the others registers one module. A script
+   that imports a module the host left out gets the error of a module that is
+   not there. */
 void nox_open_core(NoxVM *vm);
 void nox_open_math(NoxVM *vm);
 void nox_open_string(NoxVM *vm);
@@ -386,7 +387,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.112.0", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.113.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line

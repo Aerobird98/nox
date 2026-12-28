@@ -428,6 +428,10 @@ static bool declaring = false;
 static int leftSide = 0;  // How many names or targets the statement being made has values for.
 static int freshNames = 0;
 
+// Where the last list or map to be written out starts and ends.
+static size_t literalStart = 0;
+static size_t literalEnd = 0;
+
 // Whether [node], an alternative of a choice, may be taken here.
 static bool allowed(Node *node) {
     if (node->kind == NODE_SEQUENCE && node->childCount == 1) node = node->children[0];
@@ -538,6 +542,32 @@ static void deriveRule(Node *node, int depth, bool lexical) {
         if (statement) appendToken(";");
         return;
     }
+    if (strcmp(name, "list") == 0 || strcmp(name, "map") == 0) {
+        size_t start = out.length;
+        derive(rule->body, depth + 1, lexical);
+        literalStart = start;
+        literalEnd = out.length;
+        return;
+    }
+    if (strcmp(name, "equality") == 0 || strcmp(name, "comparison") == 0) {
+        // As the grammar says in words: a list or map written out is not
+        // compared. One on the left ends the expression, and one on the
+        // right of an `==` is taken back together with it.
+        Node *parts = rule->body;
+        while (parts->childCount == 1) parts = parts->children[0];
+        size_t start = out.length;
+        derive(parts->children[0], depth + 1, lexical);
+        if (literalStart == start && literalEnd == out.length) return;
+        size_t operator = out.length;
+        size_t startExtra = extra;
+        derive(parts->children[1], depth + 1, lexical);
+        if (name[0] == 'e' && literalStart > operator && literalStart <= operator + 3 && literalEnd == out.length) {
+            out.length = operator;
+            out.text[operator] = '\0';
+            extra = startExtra;
+        }
+        return;
+    }
     if (strcmp(name, "body") == 0) {
         int outer = loopDepth;
         loopDepth = 0;
@@ -638,6 +668,7 @@ static const char *const expectedErrors[] = {
     "An operator can only be declared in a class",
     "what filters stands in the head",
     "Expect 'not (a",
+    "equals no other",
     "Number literal is too long",
     "Invalid Unicode code point",
     "can be at most",

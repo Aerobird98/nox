@@ -1,0 +1,42 @@
+// A list or an object is found as a key only by itself. Where the other map
+// has not that very one, the keys are compared in their order.
+class Point { var x; }
+var here = [1, 2];
+var there = [3, 4];
+print(same([(here) = "a", (there) = "b"], [(there) = "b", (here) = "a"]));          // Expect: true
+print(same([(here) = "a", (there) = "b"], [([1, 2]) = "a", ([3, 4]) = "b"]));       // Expect: true
+print(same([(here) = "a", (there) = "b"], [([1, 2]) = "a", ([3, 5]) = "b"]));       // Expect: false
+print(same([(here) = "a", (there) = "b"], [(there) = "b", ([1, 2]) = "a"]));        // Expect: true
+print(same([(here) = "a", (there) = "b"], [(there) = "b", ([1, 2]) = "c"]));        // Expect: false
+print(same([(here) = 1, x = 2], [y = 2, ([1, 2]) = 1]));                            // Expect: false
+print(same([(Point(1)) = 1, x = 2], [x = 2, (Point(1)) = 1]));                      // Expect: true
+print(same([(Point(1)) = 1], [(Point(2)) = 1]), same([(here) = 1], ["here" = 1]));  // Expect: false false
+
+// A key that compares may change the maps meanwhile.
+var one = [=];
+var other = [=];
+class Thief {
+  fun ==(self, thing) {
+    one->clear();
+    other->clear();
+    var junk = [];
+    for i in range(1000) { junk->push([i]); }
+    return true;
+  }
+}
+one[Thief()] = [[1]];
+other[Thief()] = [[1]];
+print(same(one, other), #one, #other);  // Expect: true 0 0
+
+// Also those of one side only.
+class Robber {
+  fun ==(self, thing) {
+    other->clear();
+    return true;
+  }
+}
+one[Robber()] = 1;
+one.x = 1;
+other[Robber()] = 1;
+other.x = 1;
+print(same(one, other), #one, #other);  // Expect: false 2 0

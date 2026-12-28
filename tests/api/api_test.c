@@ -551,9 +551,10 @@ static void testUserdata(void) {
     CHECK(nox_set_userdata_fields(vm, "Point"));
     output[0] = '\0';
     CHECK(nox_eval(vm, "script",
+                   "var bag = [=];\n"
                    "var c = a + b; print(c.x, c.y); c = a + 5; print(c.x, c.y); c += b; print(c.x, c.y);\n"
                    "c = -a; print(c.x, c.y);\n"
-                   "print(a == Point(1, 2), a != Point(1, 2), a == b, a != b, a == 1, a != nil, a == [=]);\n"
+                   "print(a == Point(1, 2), a != Point(1, 2), a == b, a != b, a == 1, a != nil, a == bag);\n"
                    "print(a < b, a > b, b > a, 1 < 2 < 3);\n"
                    "try { a - b; } else e { print(e.kind, e.message); }\n"
                    "print(a <= b, a <= a, b <= a, a >= b, a >= Point(1, 2));\n"
@@ -3254,6 +3255,20 @@ static void testSnapshots(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "script", "print(pointX(keep[598][0]), keep[599][1][0]);") == NOX_OK);
     CHECK(strcmp(output, "3 299\n") == 0);
+
+    // For same it is only itself until its type has an `==` to ask.
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(same([p], [p]), same([p], clone([p])));") == NOX_OK);
+    CHECK(strcmp(output, "true false\n") == 0);
+    nox_new_map(vm);
+    nox_push_cfunction(vm, pointClone, "clone");
+    nox_set_field(vm, -2, "clone");
+    nox_push_cfunction(vm, pointEqual, "==");
+    nox_set_field(vm, -2, "==");
+    CHECK(nox_set_userdata_fields(vm, "Point"));
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "script", "print(same([p], clone([p])), same([p], [Point(3, 5)]), same([p], [3]));") == NOX_OK);
+    CHECK(strcmp(output, "true false false\n") == 0);
     nox_free(vm);
 }
 

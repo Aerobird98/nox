@@ -91,6 +91,8 @@ expression     -> "yield" Logical_or? | Logical_or ;
 
 The _value_ a for expression collects never starts with an `if` that has no `else`: what filters stands before the brace. And no comparison follows the _value_ of a `not` or `!`: `not (a == b)` and `(not a) == b` say which of the two is meant.
 
+A _list_ or _map_ written out is no operand of `==` and `!=`, does not stand on the left of `in`, and is not what a `match` compares its subject with: a new one equals no other.
+
 Regular *statement*s produce side effects, but don’t introduce bindings:
 
 ```

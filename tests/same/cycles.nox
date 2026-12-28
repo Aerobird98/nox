@@ -1,0 +1,58 @@
+// A list that holds itself is the same as another that does, and as its copy.
+var a = [];
+a->push(a);
+var b = [];
+b->push(b);
+print(same(a, b), same(a, clone(a)), same(a, [a]));  // Expect: true true true
+
+// What is held in two places need not be held so on the other side.
+var pair = [1, 2];
+print(same([pair, pair], [[1, 2], [1, 2]]), same([[1, 2], [1, 2]], [pair, pair]));  // Expect: true true
+print(same([pair, pair], [[1, 2], [1, 3]]), same([[1, 2], [1, 3]], [pair, pair]));  // Expect: false false
+
+// Rings of 2 and 3 are the same all the way around; not once one differs.
+fun ring(length) {
+  var first = [];
+  var last = first;
+  for i in range(length - 1) { last = [last]; }
+  first->push(last);
+  return first;
+}
+var three = ring(3);
+print(same(ring(2), three), same(three, ring(2)), same(ring(4), ring(6)));  // Expect: true true true
+three[0]->push(1);
+print(same(ring(2), three), same(three, ring(2)));  // Expect: false false
+
+// Each level holds the one below twice: 2 ** 60 ways down.
+fun doubled(bottom) {
+  var top = [bottom];
+  for i in range(60) { top = [top, top]; }
+  return top;
+}
+print(same(doubled(1), doubled(1)), same(doubled(1), doubled(2)));  // Expect: true false
+
+// A long chain is walked in a loop, not by recursion in C.
+fun chain(length) {
+  var top = [=];
+  for i in range(length) { top = [next = top]; }
+  return top;
+}
+print(same(chain(2000), chain(2000)), same(chain(2000), chain(2001)));  // Expect: true false
+
+// A world with all of this and its copy.
+class Hero {
+  var name;
+  var friend = nil;
+  var goal = [1, 2];
+}
+var ada = Hero("Ada");
+var bob = Hero("Bob");
+ada.friend = bob;
+bob.friend = ada;
+bob.goal = ada.goal;
+var world = [heroes = [ada, bob], at = [([1, 2]) = ada, (bob) = [3, 4], plain = 5]];
+world.self = world;
+var saved = clone(world);
+print(same(world, saved), same(saved, world));  // Expect: true true
+saved.heroes[1].goal->push(3);
+print(same(world, saved), same(saved, world));  // Expect: false false

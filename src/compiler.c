@@ -1723,6 +1723,16 @@ static void refuseChain(Parser *parser, Precedence precedence) {
     }
 }
 
+// A list or map just made, the value on top of the stack, equals no other
+// value: to ask whether it does is always a mistake.
+static void refuseNew(Compiler *compiler) {
+    OpCode made = endingOp(compiler);
+    bool list = made == OP_NEW_LIST || made == OP_LIST_APPEND;
+    if (list || made == OP_NEW_MAP || made == OP_MAP_INSERT) {
+        syntaxError(compiler->parser, "A new %s equals no other; 'same(a, b)' compares what two hold", list ? "list" : "map");
+    }
+}
+
 // `value is Class`: whether the value is an object of the class or of a
 // class that inherits from it. `value is not Class` is the opposite.
 static void isOperator(Compiler *compiler, bool canAssign) {
@@ -1743,6 +1753,7 @@ static void isOperator(Compiler *compiler, bool canAssign) {
 static void inOperator(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
+    refuseNew(compiler);
     bool negated = parser->previous.type == TOKEN_NOT;
     if (negated) {
         consume(parser, TOKEN_IN, "Expect 'in' after 'not'");
@@ -1759,6 +1770,10 @@ static void binary(Compiler *compiler, bool canAssign) {
     const ParseRule *rule = getRule(compiler->parser->previous.type);
     int operatorLine = compiler->parser->previous.line;
 
+    if (rule->precedence == PREC_EQUALITY) {
+        refuseNew(compiler);
+    }
+
     // Where the left operand starts if it is a number constant, or -1.
     int rightStart = compiler->function->chunk.code.count;
     Number leftNumber;
@@ -1767,6 +1782,9 @@ static void binary(Compiler *compiler, bool canAssign) {
     // Compile the right operand. Power is right-associative and binds tighter
     // than unary minus on its left, but accepts one on its right: -2 ** -1.
     parsePrecedence(compiler, rule->op == OP_POWER ? PREC_UNARY : (Precedence)(rule->precedence + 1));
+    if (rule->precedence == PREC_EQUALITY) {
+        refuseNew(compiler);
+    }
 
     if (rule->precedence == PREC_COMPARISON && isComparison(compiler->parser->current.type)) {
         comparisonChain(compiler, rule->op, operatorLine);
@@ -2193,6 +2211,7 @@ static void matchCases(Compiler *compiler, bool hasSubject, int subject, bool as
             }
             expression(compiler);
             if (hasSubject) {
+                refuseNew(compiler);
                 emitOp(compiler, OP_EQUAL);
             }
 

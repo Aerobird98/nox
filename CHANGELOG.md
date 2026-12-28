@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.113.0 (2026-12-28)
+
+- `same(a, b)` says whether two values hold the same, all the way down, as `clone` copies them.
+- A list or map written out beside `==` or `!=`, on the left of `in` or as a value of a `match` is an error, since it equals no other.
+
 ## 0.112.0 (2026-12-28)
 
 - In a call `..list` gives the elements of a list, each as an argument of its own: `path(..start, ..goal)`.

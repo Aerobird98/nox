@@ -1,0 +1,7 @@
+// A list that only may be new is compared as ever.
+var x = [1, 2];
+var none = nil;
+print((x or []) == x, (none or []) == x, x == (none or x));              // Expect: true false true
+print(#x == #[3, 4], x[0] == [1][0], x in [x, [1, 2]], 2 in [1, 2]);     // Expect: true true true true
+print(match x { x { "itself" } } else { "another" });                    // Expect: itself
+match { same(x, [1, 2]) { print("the same"); } } else { print("not"); }  // Expect: the same
