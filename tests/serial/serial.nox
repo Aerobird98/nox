@@ -71,6 +71,28 @@ attempt(fun() { serial.decode("{\"serial\":1,\"root\":{\"x\":1},\"nodes\":[]}");
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Rat\",\"hp\",3,\"tail\",1]]}"); });                         // Expect: serial An object of 'Rat' has other fields than its class has now
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Rat\"]]}"); });                                             // Expect: serial An object of 'Rat' has other fields than its class has now
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Hero\",\"name\",\"Ada\",\"hp\",10,\"spare\",null]]}"); });  // Expect: serial An object of 'Hero' has other fields than its class has now
+// If the program takes those too, it is a new object with what they have in
+// common: a field that the text has not is as one starts, before its `init`,
+// and one that the class has not is left out.
+class Chest is Rat {
+  var gold = 5;
+  var loot = [];
+  var size = math.max(2, 3);
+  var lid = "oak";
+  var lock = "iron";
+  fun init(self) { self.gold = 99; }
+}
+fun older(fields) { return serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Chest\"%(fields)],[\"list\",[0]]]}", nil, true); }
+var chest = older(",\"lid\",\"elm\",\"key\",1,\"loot\",[1],\"lock\",null,\"hp\",8");
+print(chest.hp, chest.gold, chest.size, chest.lid, chest.lock);                    // Expect: 8 5 3 elm nil
+attempt(fun() { print(chest.key); });                                              // Expect: name Chest has no field 'key'
+print(chest.loot[0] == chest, #older("").loot, older("").loot == older("").loot);  // Expect: true 0 false
+print(serial.encode(older(",\"gold\",7")));                                        // Expect: {"serial":1,"root":[0],"nodes":[["object","Chest","hp",3,"gold",7,"loot",[1],"size",3,"lid","oak","lock","iron"],["list"]]}
+attempt(fun() { older(",\"gold\",{\"class\":\"Nope\"}"); });                       // Expect: serial No class 'Nope' declared
+attempt(fun() { older(",null,1"); });                                              // Expect: serial Not serial text: a bad key
+attempt(fun() { older(",\"gold\""); });                                            // Expect: serial Not serial text: a key without its value
+class Broken { var made = nil + 1; }
+attempt(fun() { serial.decode("{\"serial\":1,\"root\":[0],\"nodes\":[[\"object\",\"Broken\"]]}", nil, true); });  // Expect: type Operands must be numbers (left operand is nil)
 // (A field read by its place stays right for the objects made after.)
 print(Rat().hp, Hero("Bo")->hi());       // Expect: 3 I am Bo
 attempt(fun() { serial.decode("{"); });  // Expect: json Not JSON at byte 1: a key in quotes expected
