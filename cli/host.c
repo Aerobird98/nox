@@ -176,6 +176,28 @@ bool loadModule(NoxVM *vm, const char *name) {
 // What the command ends with after the script [source] has run: the
 // script's own answer if it returned a number from its top level (`return
 // 3;`), otherwise 0, or the code of the kind of failure.
+bool loadTyped(NoxVM *vm, const char *name, const char *text, bool *echo, bool *trying) {
+    static const char *const READINGS[] = {"return %s\n;", "%s\n;", "%s"};
+    enum { READINGS_COUNT = sizeof(READINGS) / sizeof(READINGS[0]) };
+    size_t size = strlen(text) + sizeof("return \n;");
+    char *source = (char *)malloc(size);
+    if (source == NULL) {
+        fprintf(stderr, "Not enough memory to read the input.\n");
+        exit(74);  // EX_IOERR
+    }
+
+    bool loaded = false;
+    for (int i = 0; i < READINGS_COUNT && !loaded; i++) {
+        snprintf(source, size, READINGS[i], text);
+        *echo = i == 0;
+        *trying = i < READINGS_COUNT - 1;
+        loaded = nox_load(vm, name, source) == NOX_OK;
+    }
+    *trying = false;
+    free(source);
+    return loaded;
+}
+
 int runSource(NoxVM *vm, const char *name, const char *source) {
     NoxResult result = nox_load(vm, name, source);
     if (result == NOX_OK) {

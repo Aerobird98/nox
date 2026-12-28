@@ -10,7 +10,7 @@ An _argument_ is a _value_ you pass to a function when you call it. A _parameter
 
 ```
 parameters     -> ( IDENTIFIER ( "," IDENTIFIER )* ( "," default )* | default ( "," default )* ) ","? ;
-default        -> IDENTIFIER "=" Logical_or ;
+default        -> IDENTIFIER "=" expression ;
 arguments      -> expression ( "," expression )* ","? ;
 ```
 
@@ -57,14 +57,14 @@ primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list
 ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
 matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
 branch         -> "{" expression "}" ;
-forExpr        -> "for" ( loopNames "in" expression | expression )? "{" collect "}" ;
-collect        -> collectIf | "break" | collectValue ;
+forExpr        -> "for" loopNames "in" expression "{" collect "}" ;
+collect        -> collectIf | collectValue ;
 collectValue   -> expression ;
 collectIf      -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collectIf ) )? ;
-list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
+list           -> "[" ( expression ( "," expression )* ","? )? "]" ;
 map            -> "[" "=" ( namedEntry ( "," namedEntry )* ","? )? "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
 namedEntry     -> IDENTIFIER | mapEntry ;
-mapEntry       -> ( NAME | Logical_or ) "=" Logical_or ;
+mapEntry       -> ( NAME | expression ) "=" expression ;
 function       -> "fun" "(" parameters? ")" body ;
 call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." NAME | "->" NAME "(" arguments? ")" )* ;
 power          -> call ( "**" unary )? ;
@@ -79,10 +79,8 @@ comparison     -> Bitwise_or ( ( ">" | ">=" | "<" | "<=" | "is" | "is" "not" | "
 equality       -> comparison ( ( "!=" | "==" ) comparison )* ;
 Logical_and    -> equality ( ( "and" | "&&" ) equality )* ;
 Logical_or     -> Logical_and ( ( "or" | "||" ) Logical_and )* ;
-assignment     -> ( call "[" expression "]" | call "." NAME | IDENTIFIER ) ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "\\=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) assignment
-                | "yield" Logical_or? | Logical_or ;
 
-expression     -> assignment ;
+expression     -> "yield" Logical_or? | Logical_or ;
 ```
 
 An `if` at the start of the body of a for expression filters, so a _collect_ _value_ never starts with `if`.
@@ -92,7 +90,8 @@ Regular *statement*s produce side effects, but don’t introduce bindings:
 ```
 blockStmt      -> "{" ( statement* )? "}" ;
 exprStmt       -> expression ";" ;
-assignStmt     -> target ( "," target )+ "=" values ";" ;
+assignStmt     -> target ( ( "=" | compound ) expression | ( "," target )+ "=" values ) ";" ;
+compound       -> "+=" | "-=" | "*=" | "/=" | "%=" | "\\=" | "**=" | "..=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 target         -> call "[" expression "]" | call "." NAME | IDENTIFIER ;
 returnStmt     -> "return" ( expression ( "," expression )* )? ";" ;
 breakStmt      -> "break" ";" ;

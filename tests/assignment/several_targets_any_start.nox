@@ -27,9 +27,8 @@ var y;
 [for = 1, fun = 2].for, y = 3, 4;
 print(y);  // Expect: 4
 
-// And an '=' inside an interpolation is the interpolation's own.
+// And a comma inside an interpolation is the interpolation's own.
 var keys = [=];
-var k = "a";
 var z;
-keys["%(k = "b")"], z = 1, 2;
-print(keys, k, z);  // Expect: ["b" = 1] b 2
+keys["%([1, 2])"], z = 1, 2;
+print(keys, z);  // Expect: ["[1, 2]" = 1] 2

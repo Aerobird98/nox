@@ -1,4 +1,4 @@
-// An assignment used as a statement discards its value itself.
+// An assignment discards its value itself.
 var g = 0;
 g = 1;
 print(g);  // Expect: 1
@@ -10,20 +10,10 @@ print(g);  // Expect: 1
   f();
   print(l, g);  // Expect: 7 8
 
-  // As a value the assignment still leaves its result.
-  var x = (l = 3);
-  print(x, l);   // Expect: 3 3
-  print(g = 4);  // Expect: 4
-
-  // The end of a short-circuit expression is a jump target: the
-  // assignment on its right must leave a value like the left side does.
-  true and (l = 5);
-  false and (l = 6);
-  false or (g = 9);
-  true or (g = 10);
-  print(l, g);  // Expect: 5 9
-  var t = false and (l = 6);
-  print(t, l);  // Expect: false 5
+  // After a jump that lands right before it, and right after it.
+  l = false or g;
+  if l == 8 { g = 5; }
+  print(l, g);  // Expect: 8 5
 }
 var count = 0;
 var i = 0;

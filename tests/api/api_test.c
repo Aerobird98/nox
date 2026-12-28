@@ -489,8 +489,8 @@ static void testUserdata(void) {
     nox_set_userdata_access(vm, "Point", pointGet, pointSet);
 
     output[0] = '\0';
-    CHECK(nox_eval(vm, "script", "print(q.x, q.y, q[\"x\"], q.nothing, q.length(q)); q.x = 1; q.y += 2; print(q.x, q.y, q.x = 5, q.length(q));") == NOX_OK);
-    CHECK(strcmp(output, "7 8 7 nil 113\n1 10 5 125\n") == 0);
+    CHECK(nox_eval(vm, "script", "print(q.x, q.y, q[\"x\"], q.nothing, q.length(q)); q.x = 1; q.y += 2; print(q.x, q.y); q.x = 5; print(q.length(q));") == NOX_OK);
+    CHECK(strcmp(output, "7 8 7 nil 113\n1 10\n125\n") == 0);
 
     // A arrow call finds the shared function and one the getter gives.
     output[0] = '\0';
@@ -3069,7 +3069,7 @@ static void testHostProtection(void) {
     // which asks `==`, twice as many each level down.
     errors[0] = '\0';
     CHECK(nox_eval(vm, "t",
-                   "class N { var v; var n; fun init(self, n) { self.v = self.n = n; }\n"
+                   "class N { var v; var n; fun init(self, n) { self.v = n; self.n = n; }\n"
                    "  fun ==(self, o) { if self.v != o.v { return false; }\n"
                    "    if self.n == nil or o.n == nil { return self.n == o.n; }\n"
                    "    return not (self.n != o.n); } }\n"

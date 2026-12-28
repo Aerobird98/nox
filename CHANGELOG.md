@@ -5,6 +5,12 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.106.0 (2026-12-28)
+
+- An assignment is a statement, not a value: `if a = 2 {` and `greet(name = "Ada")` are syntax errors that say so.
+- A `for` expression goes through something: its forms with a condition and with `break`, which only an assignment inside a value made useful, are gone.
+- In the REPL and in the debug console the last semicolon of any statement may be left out.
+
 ## 0.105.0 (2026-12-28)
 
 - A map that starts with `=` takes a variable by its name alone: `[= x, y, z = 0]` is `[x = x, y = y, z = 0]`; renaming in an editor keeps the key.

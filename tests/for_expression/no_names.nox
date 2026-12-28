@@ -1,0 +1,1 @@
+var a = for { 1 };  // Expect syntax error: Expect 'name in': a for expression goes through something near '{'.

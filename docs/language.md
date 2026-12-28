@@ -445,6 +445,12 @@ And assign to them with the equality `=` operator. It’s an error to reference 
 someVar = "value";
 ```
 
+An assignment is a *statement*, it has no _value_. So a `=` typed instead of `==` is a syntax error wherever a _value_ is expected:
+
+```nox
+if someVar = "value" {}  // Syntax error: Cannot assign inside an expression; '==' compares.
+```
+
 Compound assignment combines an arithmetic, bitwise or concatenation operator with assignment, so `count += 1` is short for `count = count + 1`. The forms are `+=`, `-=`, `*=`, `/=`, `%=`, `\=`, `**=`, `..=`, `&=`, `|=`, `^=`, `<<=` and `>>=`:
 
 ```nox
@@ -635,7 +641,7 @@ for condition {
 }
 ```
 
-Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the statement, with the same names:
+Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the *statement*, with the same names:
 
 ```nox
 var numbers = [1, 2, 3, 4, 5];
@@ -653,24 +659,7 @@ var evens = for n in numbers { if n % 2 == 0 { n } };  // [2, 4]
 var picked = for i in [0, 2, 4] { numbers[i] };        // [1, 3, 5]
 ```
 
-A loop with a condition works the same way: it collects for as long as the condition holds.
-
-```nox
-var n = 40;
-var halves = for n > 1 { n = n \ 2 };  // [20, 10, 5, 2, 1]
-```
-
-A branch of the body may be just `break`, which ends the loop with the list as it is. That is also how a `for` without a condition comes to an end:
-
-```nox
-var leading = for n in numbers { if n > 3 { break } else { n } };  // [1, 2, 3]
-
-var n = 6;
-var steps = for { if n == 1 { break } else { n = if n % 2 == 0 { n \ 2 } else { 3 * n + 1 } } };
-// [3, 10, 5, 16, 8, 4, 2, 1]
-```
-
-There is no `continue` and no `else` clause here: leaving out the `else` of the `if` already skips an element, and a loop that never ran simply gives an empty list. A `for` at the start of a statement is always a *statement*.
+It goes through all of them: there is no `break`, `continue` or `else` clause here, and a loop that never ran gives an empty list. A `for` at the start of a statement is always a *statement*.
 
 ### Functions
 

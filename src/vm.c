@@ -1058,10 +1058,10 @@ static bool userdataGet(VM *vm, int depth) {
     return callNative(vm, get, 2);  // Leaves its result in their place.
 }
 
-// Assigning to a field of a userdata: the userdata, the key and the value
-// are the top three values of the stack and are replaced by the value, as
-// by any assignment. It is up to the type's set function; without one the
-// fields cannot be assigned. False if an error was raised.
+// Assigning to a field of a userdata: takes the userdata, the key and the
+// value off the stack, as any assignment does. It is up to the type's set
+// function; without one the fields cannot be assigned. False if an error
+// was raised.
 static bool userdataSet(VM *vm, int depth) {
     Value object = vm->exec.stackTop[-3];
     UserdataType *type = noxFindUserdataType(vm, AS_USERDATA(object)->tag);
@@ -1070,24 +1070,20 @@ static bool userdataSet(VM *vm, int depth) {
         return false;
     }
 
-    // value, then set(userdata, key, value): the copy underneath keeps the
-    // value alive to be the result.
+    // set(userdata, key, value): the function goes under the three.
     ObjNative *set = type->set;
-    if (!noxEnsureStack(vm, 2)) {
+    if (!noxEnsureStack(vm, 1)) {
         return false;
     }
-    Value key = vm->exec.stackTop[-2];
-    Value value = vm->exec.stackTop[-1];
-    vm->exec.stackTop[-3] = value;
-    vm->exec.stackTop[-2] = OBJ_VAL(set);
-    vm->exec.stackTop[-1] = object;
-    vm->exec.stackTop[0] = key;
-    vm->exec.stackTop[1] = value;
-    vm->exec.stackTop += 2;
+    vm->exec.stackTop[0] = vm->exec.stackTop[-1];
+    vm->exec.stackTop[-1] = vm->exec.stackTop[-2];
+    vm->exec.stackTop[-2] = object;
+    vm->exec.stackTop[-3] = OBJ_VAL(set);
+    vm->exec.stackTop++;
     if (!callNative(vm, set, 3)) {
         return false;
     }
-    vm->exec.stackTop--;  // What set returned; the value is left.
+    vm->exec.stackTop--;  // What set returned.
     return true;
 }
 
@@ -1269,6 +1265,7 @@ dispatch:
             }
             CASE(OP_SET_LOCAL) {
                 slots[READ_BYTE()] = PEEK1();
+                DROP();
                 DISPATCH();
             }
             CASE(OP_GET_UPVALUE) {
@@ -1278,6 +1275,7 @@ dispatch:
             CASE(OP_SET_UPVALUE) {
                 noxBarrier(vm, PEEK1());
                 *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
+                DROP();
                 DISPATCH();
             }
             CASE(OP_CLOSE_UPVALUE) {
@@ -1304,6 +1302,7 @@ dispatch:
                     goto undefinedVariable;
                 }
                 *global = PEEK1();
+                DROP();
                 DISPATCH();
             }
             CASE(OP_EQUAL) {
@@ -1690,7 +1689,7 @@ dispatch:
                             }
                             noxBarrier(vm, PEEK1());
                             map->entries[position].value = PEEK1();
-                            vm->exec.stackTop[-2] = PEEK1();
+                            DROP();
                             DROP();
                             DISPATCH();
                         }
@@ -1699,7 +1698,7 @@ dispatch:
                         if (entry != NULL) {
                             noxBarrier(vm, PEEK1());
                             entry->value = PEEK1();
-                            vm->exec.stackTop[-2] = PEEK1();
+                            DROP();
                             DROP();
                             DISPATCH();
                         }
@@ -1736,9 +1735,7 @@ dispatch:
                         SYNC_IP(), noxMemberError(vm, map, PEEK2(), "field");
                         goto handleError;
                     }
-                    vm->exec.stackTop[-3] = PEEK1();
-                    DROP();
-                    DROP();
+                    vm->exec.stackTop -= 3;
                     DISPATCH();
                 }
                 if (IS_MAP(PEEKN(2)) && IS_STRING(PEEK2())) {
@@ -1754,9 +1751,7 @@ dispatch:
                         }
                         noxMapSet(vm, map, PEEK2(), PEEK1());
                     }
-                    vm->exec.stackTop[-3] = PEEK1();
-                    DROP();
-                    DROP();
+                    vm->exec.stackTop -= 3;
                     DISPATCH();
                 }
                 if (IS_USERDATA(PEEKN(2))) {
@@ -1772,10 +1767,7 @@ dispatch:
                     SYNC_IP(), indexError(vm, error, PEEKN(2), IS_LIST(PEEKN(2)) || IS_MAP(PEEKN(2)), 2 - fused);
                     goto handleError;
                 }
-                // Like any assignment, this leaves the assigned value.
-                vm->exec.stackTop[-3] = PEEK1();
-                DROP();
-                DROP();
+                vm->exec.stackTop -= 3;
                 DISPATCH();
             }
             CASE(OP_FOR_ITER) {
@@ -1974,26 +1966,6 @@ dispatch:
             }
             CASE(OP_GREATER_EQUAL_CONST) {
                 BINARY_CONST(BOOL_VAL(a >= b), NOBODY, noxComparisonConstError);
-            }
-            CASE(OP_SET_LOCAL_POP) {
-                slots[READ_BYTE()] = PEEK1();
-                DROP();
-                DISPATCH();
-            }
-            CASE(OP_SET_UPVALUE_POP) {
-                noxBarrier(vm, PEEK1());
-                *frame->closure->upvalues[READ_BYTE()]->location = PEEK1();
-                DROP();
-                DISPATCH();
-            }
-            CASE(OP_SET_GLOBAL_POP) {
-                Value *global = &vm->globalValues.values[READ_SHORT()];
-                if (IS_UNDEFINED(*global)) {
-                    goto undefinedVariable;
-                }
-                *global = PEEK1();
-                DROP();
-                DISPATCH();
             }
             CASE(OP_JUMP_IF_FALSE) {
                 uint16_t offset = READ_SHORT();

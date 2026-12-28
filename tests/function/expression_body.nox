@@ -18,11 +18,6 @@ fun sign(x) { (if x < 0 { -1 } else { 1 }) }
 fun adder(n) { fun(x) { x + n } }
 print(wrapped(2), pair(1, 2), sign(-5), adder(10)(5));  // Expect: 4 [1, 2] -1 15
 
-// An assignment is an expression too, and its value is what was stored.
-var total = 0;
-fun add(n) { total += n }
-print(add(5), add(2), total);  // Expect: 5 7 7
-
 // With a semicolon it is a statement, whose value is dropped.
 fun dropped(x) { x * 2; }
 fun empty() {}

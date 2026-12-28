@@ -32,7 +32,7 @@ CASES = [
     ("nil is not echoed", 'nil\nprint("x")\n', "×> ×> x\n×> \n"),
     ("expression statement is not echoed", "1 + 2;\n", "×> ×> \n"),
     ("globals persist", "var x = 10;\nx * 2\n", "×> ×> 20\n×> \n"),
-    ("assignment is echoed", "var x = 1;\nx = 5\n", "×> ×> 5\n×> \n"),
+    ("last semicolon may be left out", "var x = 1\nx = 5; x += 2\nx\n", "×> ×> ×> 7\n×> \n"),
     (
         "block continues on the next line",
         "fun f(a) {\n  return a + 1;\n}\nf(1)\n",

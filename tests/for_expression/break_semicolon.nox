@@ -1,1 +1,0 @@
-var a = for x in [1] { break; };  // Expect syntax error: In a for expression 'break' stands alone in its branch, without ';' near ';'.

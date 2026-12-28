@@ -16,13 +16,13 @@
     X(OP_FALSE, 1, NONE)                                                                      \
     X(OP_POP, -1, NONE)                                                                       \
     X(OP_GET_LOCAL, 1, LOCAL)                                                                 \
-    X(OP_SET_LOCAL, 0, LOCAL)                                                                 \
+    X(OP_SET_LOCAL, -1, LOCAL)                                                                \
     X(OP_GET_UPVALUE, 1, UPVALUE)                                                             \
-    X(OP_SET_UPVALUE, 0, UPVALUE)                                                             \
+    X(OP_SET_UPVALUE, -1, UPVALUE)                                                            \
     X(OP_CLOSE_UPVALUE, -1, NONE)                                                             \
     X(OP_GET_GLOBAL, 1, GLOBAL)                                                               \
     X(OP_DEFINE_GLOBAL, -1, GLOBAL)                                                           \
-    X(OP_SET_GLOBAL, 0, GLOBAL)                                                               \
+    X(OP_SET_GLOBAL, -1, GLOBAL)                                                              \
     X(OP_EQUAL, -1, NONE)                                                                     \
     X(OP_NOT_EQUAL, -1, NONE)                                                                 \
     X(OP_GREATER, -1, NONE)                                                                   \
@@ -48,7 +48,7 @@
     X(OP_MAP_INSERT, -2, NONE)                                                                \
     X(OP_GET_INDEX, -1, NONE)                                                                 \
     X(OP_SLICE, -2, NONE)                                                                     \
-    X(OP_SET_INDEX, -2, NONE)                                                                 \
+    X(OP_SET_INDEX, -3, NONE)                                                                 \
     X(OP_DUP2, 2, NONE)                                                                       \
     X(OP_DUP, 1, NONE)                                                                        \
     X(OP_UNPACK, 0, BYTE)                                                                     \
@@ -73,14 +73,14 @@
        outside the classes: a private member of an object or a class is an                    \
        error. The compiler uses them only where the key could be one. */                      \
     X(OP_GET_GUARDED, -1, NONE)                                                               \
-    X(OP_SET_GUARDED, -2, NONE)                                                               \
+    X(OP_SET_GUARDED, -3, NONE)                                                               \
     X(OP_METHOD_GUARDED, 1, CONSTANT)                                                         \
     /* `x.name` and `x.name = value` with the name as an operand: OP_CONSTANT                 \
        and OP_GET_INDEX or OP_SET_INDEX in one. Like OP_METHOD, they remember                 \
        in the two constants after the name where an object of the last class                  \
        seen keeps the field. */                                                               \
     X(OP_GET_FIELD, 0, CONSTANT)                                                              \
-    X(OP_SET_FIELD, -1, CONSTANT)                                                             \
+    X(OP_SET_FIELD, -2, CONSTANT)                                                             \
     X(OP_CLASS, 1, CONSTANT)                                                                  \
     X(OP_INHERIT, -1, NONE)                                                                   \
     X(OP_CLASS_METHOD, -1, CONSTANT)                                                          \
@@ -99,9 +99,6 @@
     X(OP_LESS_EQUAL_CONST, 0, CONSTANT)                                                       \
     X(OP_GREATER_CONST, 0, CONSTANT)                                                          \
     X(OP_GREATER_EQUAL_CONST, 0, CONSTANT)                                                    \
-    X(OP_SET_LOCAL_POP, -1, LOCAL)          /* OP_SET_LOCAL + OP_POP */                       \
-    X(OP_SET_UPVALUE_POP, -1, UPVALUE)                                                        \
-    X(OP_SET_GLOBAL_POP, -1, GLOBAL)                                                          \
     X(OP_JUMP_IF_FALSE, -1, JUMP)           /* Pops the condition; jumps if it was falsey. */ \
     X(OP_JUMP_IF_GIVEN, -1, JUMP)           /* Pops an argument; jumps if it was given. */       \
     /* Only under nox_set_debug: the event (NOX_HOOK_...) that happens here. Kept             \

@@ -330,35 +330,28 @@ static void testBytecode(void) {
             "ADD_CONST POP GET_GLOBAL OR POP CONSTANT NEGATE POP GET_GLOBAL JUMP_IF_FALSE CONSTANT JUMP "
             "CONSTANT ADD_CONST POP NIL RETURN");
 
-    // An assignment whose value is not used pops it in the same instruction.
+    // An assignment takes its value off the stack.
     CODE("var a = 1; a = 2;",
-            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL_POP NIL RETURN");
-    CODE("var a = 1; var b = a = 2;",
-            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL DEFINE_GLOBAL NIL RETURN");
-    LISTING("{ var a = 1; a = 2; var b = a = 3; }",
+            "CONSTANT DEFINE_GLOBAL CONSTANT SET_GLOBAL NIL RETURN");
+    LISTING("{ var a = 1; a = 2; }",
             "0000 CONSTANT 0 '1'; "
             "0003 CONSTANT 1 '2'; "
-            "0006 SET_LOCAL_POP 1 'a'; "
-            "0008 CONSTANT 2 '3'; "
-            "0011 SET_LOCAL 1 'a'; "
-            "0013 POP; "
-            "0014 POP; "
-            "0015 NIL; "
-            "0016 RETURN");
+            "0006 SET_LOCAL 1 'a'; "
+            "0008 POP; "
+            "0009 NIL; "
+            "0010 RETURN");
     CODE_IN("fun f() { var x = 1; fun g() { x = 2; } }", "g",
-            "CONSTANT SET_UPVALUE_POP NIL RETURN");
-    CODE_IN("fun f() { var x = 1; fun g() { var y = x = 2; } }", "g",
             "CONSTANT SET_UPVALUE NIL RETURN");
     CODE("var a = 1; a += 2;",
-            "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST SET_GLOBAL_POP NIL RETURN");
+            "CONSTANT DEFINE_GLOBAL GET_GLOBAL ADD_CONST SET_GLOBAL NIL RETURN");
     LISTING("{ var i = 0; i = i + 1; i += 1; }",
             "0000 CONSTANT 0 '0'; "
             "0003 GET_LOCAL 1 'i'; "
             "0005 ADD_CONST 1 '1'; "
-            "0008 SET_LOCAL_POP 1 'i'; "
+            "0008 SET_LOCAL 1 'i'; "
             "0010 GET_LOCAL 1 'i'; "
             "0012 ADD_CONST 2 '1'; "
-            "0015 SET_LOCAL_POP 1 'i'; "
+            "0015 SET_LOCAL 1 'i'; "
             "0017 POP; "
             "0018 NIL; "
             "0019 RETURN");
@@ -387,7 +380,7 @@ static void testBytecode(void) {
             "0006 GET_GLOBAL 0 'a'; "
             "0009 JUMP_IF_FALSE 9 -> 18; "
             "0012 CONSTANT 1 '2'; "
-            "0015 SET_GLOBAL_POP 0 'a'; "
+            "0015 SET_GLOBAL 0 'a'; "
             "0018 NIL; "
             "0019 RETURN");
     LISTING("var a = 1; if a { a = 2; } else { a = 3; }",
@@ -396,10 +389,10 @@ static void testBytecode(void) {
             "0006 GET_GLOBAL 0 'a'; "
             "0009 JUMP_IF_FALSE 9 -> 21; "
             "0012 CONSTANT 1 '2'; "
-            "0015 SET_GLOBAL_POP 0 'a'; "
+            "0015 SET_GLOBAL 0 'a'; "
             "0018 JUMP 18 -> 27; "
             "0021 CONSTANT 2 '3'; "
-            "0024 SET_GLOBAL_POP 0 'a'; "
+            "0024 SET_GLOBAL 0 'a'; "
             "0027 NIL; "
             "0028 RETURN");
     LISTING("var a = 1; if a < 2 { a = 2; }",
@@ -409,7 +402,7 @@ static void testBytecode(void) {
             "0009 LESS_CONST 1 '2'; "
             "0012 JUMP_IF_FALSE 12 -> 21; "
             "0015 CONSTANT 2 '2'; "
-            "0018 SET_GLOBAL_POP 0 'a'; "
+            "0018 SET_GLOBAL 0 'a'; "
             "0021 NIL; "
             "0022 RETURN");
     LISTING("var b = if true { 2 } else { 3 };",
@@ -431,7 +424,7 @@ static void testBytecode(void) {
             "0012 JUMP_IF_FALSE 12 -> 27; "
             "0015 GET_GLOBAL 0 'a'; "
             "0018 ADD_CONST 2 '1'; "
-            "0021 SET_GLOBAL_POP 0 'a'; "
+            "0021 SET_GLOBAL 0 'a'; "
             "0024 LOOP 24 -> 6; "
             "0027 NIL; "
             "0028 RETURN");
@@ -610,11 +603,11 @@ static void testBytecode(void) {
     // Lists, maps, fields and calls.
     CODE("var l = [1, 2]; l[0]; l[0] = 3; l[0:1];",
             "NEW_LIST CONSTANT LIST_APPEND CONSTANT LIST_APPEND DEFINE_GLOBAL GET_GLOBAL CONSTANT "
-            "GET_GUARDED POP GET_GLOBAL CONSTANT CONSTANT SET_GUARDED POP GET_GLOBAL CONSTANT CONSTANT "
+            "GET_GUARDED POP GET_GLOBAL CONSTANT CONSTANT SET_GUARDED GET_GLOBAL CONSTANT CONSTANT "
             "SLICE POP NIL RETURN");
     CODE("var m = [\"a\" = 1]; m.a; m.a = 2; m[\"a\"];",
             "NEW_MAP CONSTANT CONSTANT MAP_INSERT DEFINE_GLOBAL GET_GLOBAL GET_FIELD POP GET_GLOBAL "
-            "CONSTANT SET_FIELD POP GET_GLOBAL CONSTANT GET_GUARDED POP NIL RETURN");
+            "CONSTANT SET_FIELD GET_GLOBAL CONSTANT GET_GUARDED POP NIL RETURN");
     LISTING("var m = [=]; m.f(1); m->f(1);",
             "0000 NEW_MAP; "
             "0001 DEFINE_GLOBAL 0 'm'; "
@@ -632,9 +625,9 @@ static void testBytecode(void) {
             "0029 RETURN");
     CODE("var l = [1]; l[0] += 1;",
             "NEW_LIST CONSTANT LIST_APPEND DEFINE_GLOBAL GET_GLOBAL CONSTANT DUP2 GET_GUARDED ADD_CONST "
-            "SET_INDEX POP NIL RETURN");
+            "SET_INDEX NIL RETURN");
     CODE("var m = [=]; m.a += 1;",
-            "NEW_MAP DEFINE_GLOBAL GET_GLOBAL DUP GET_FIELD ADD_CONST SET_FIELD POP NIL RETURN");
+            "NEW_MAP DEFINE_GLOBAL GET_GLOBAL DUP GET_FIELD ADD_CONST SET_FIELD NIL RETURN");
     LISTING("var a, b = [1, 2];",
             "0000 NEW_LIST; "
             "0001 CONSTANT 0 '1'; "
@@ -672,8 +665,8 @@ static void testBytecode(void) {
 
     // Chained comparisons keep the middle operand for the next one.
     CODE("var a = 1; var b = 1 < a < 3;",
-            "CONSTANT DEFINE_GLOBAL CONSTANT GET_GLOBAL DUP2 LESS SET_LOCAL POP GET_LOCAL JUMP_IF_FALSE "
-            "CONSTANT LESS SET_LOCAL POP JUMP POP DEFINE_GLOBAL NIL RETURN");
+            "CONSTANT DEFINE_GLOBAL CONSTANT GET_GLOBAL DUP2 LESS AND POP CONSTANT LESS SET_LOCAL JUMP "
+            "SET_LOCAL POP DEFINE_GLOBAL NIL RETURN");
 
     // match is a chain of comparisons with the subject.
     LISTING("var a = 1; match a { 1 { 2; } 3, 4 { 5; } } else { 6; }",
@@ -774,13 +767,11 @@ static void testBytecode(void) {
             "0000 GET_LOCAL 1 'self'; "
             "0002 CONSTANT 3 '2'; "
             "0005 SET_FIELD 0 'x'; "
-            "0008 POP; "
-            "0009 GET_LOCAL 1 'self'; "
-            "0011 CONSTANT 7 '3'; "
-            "0014 SET_FIELD 4 '_p'; "
-            "0017 POP; "
-            "0018 GET_LOCAL 1 'self'; "
-            "0020 RETURN");
+            "0008 GET_LOCAL 1 'self'; "
+            "0010 CONSTANT 7 '3'; "
+            "0013 SET_FIELD 4 '_p'; "
+            "0016 GET_LOCAL 1 'self'; "
+            "0018 RETURN");
 
     // A syntax error compiles to nothing.
     CODE("var;",
