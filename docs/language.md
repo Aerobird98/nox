@@ -108,6 +108,12 @@ In Nox’s little universe, the atoms that make up all matter are the built-in *
   [(key) = value];                  // A key taken from a variable.
   ```
 
+  A map that starts with `=` takes a variable by its name alone, for the key and the _value_ at once:
+
+  ```
+  [= width, height, depth = 1];     // [width = width, height = height, depth = 1]
+  ```
+
 - **Ranges** – The built-in `range` function makes a sequence of evenly spaced numbers without storing them, mostly to count with a `for` … `in` loop. The end is not included:
 
   ```
@@ -609,6 +615,14 @@ for i in range(10) {
 }
 ```
 
+When every element is a list of the same few *value*s, names in brackets unpack it, as `var x, y = cell;` would:
+
+```nox
+for [x, y] in [[1, 2], [3, 4]] {
+  print(x + y);  // 3, then 7
+}
+```
+
 A `for` loop may have an `else` clause. It runs only when the loop body never ran, that is when the condition was falsy on the very first check or the iterable was empty. It can be chained with another `for`, which makes “try this loop, otherwise that one” easy to say:
 
 ```nox
@@ -621,13 +635,14 @@ for condition {
 }
 ```
 
-Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the statement, with one or two names:
+Where a _value_ is expected, `for` … `in` is an *expression* that builds a **new list**: the body is a single _expression_, and its _value_ in each iteration becomes the next element. It walks over the same things as the statement, with the same names:
 
 ```nox
 var numbers = [1, 2, 3, 4, 5];
 
 var squares = for n in numbers { n * n };  // [1, 4, 9, 16, 25]
 var labels = for i, n in numbers { "%(i): %(n)" };
+var areas = for [w, h] in [[2, 3], [4, 5]] { w * h };  // [6, 20]
 var table = for x in range(3) { for y in range(3) { x * y } };
 ```
 
@@ -1041,7 +1056,7 @@ Code can be split into **modules**. `import name;` runs the module called `name`
 ```nox
 // shapes.nox
 fun area(w, h) { return w * h; }
-return [area = area];
+return [= area];
 
 // main.nox
 import shapes;

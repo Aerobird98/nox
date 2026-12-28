@@ -1501,6 +1501,10 @@ static bool checkLoader(NoxVM *vm, const char *name) {
         nox_push_string(vm, "var m = [a = 1];\nreturn [all = for k, v in m { v }, m = m];\n");
         return true;
     }
+    if (strcmp(name, "named") == 0) {
+        nox_push_string(vm, "var m = [a = 1];\nfun get(n) { return n; }\nreturn [= m, get, all = for k, v in m { v }, in = 2, get2 = get,];\n");
+        return true;
+    }
     if (strcmp(name, "broken") == 0) {
         nox_push_string(vm, "return [;\n");
         return true;
@@ -1565,6 +1569,15 @@ static void testCheck(void) {
     CHECK(strstr(errors, "[warning main:11] Undefined variable 'nobody'.") != NULL);
     CHECK(strstr(errors, "[warning main:12] Unreachable code after 'continue'.") != NULL);
     CHECK(strstr(errors, "Cyclic import of module 'a'.") != NULL);
+    nox_free(vm);
+
+    // A module may give out what it has by name alone, `[= m, get]`.
+    vm = newCheckVM();
+    CHECK(nox_check(vm, "main", "import named;\nprint(named.m, named.get(1), named.all, named.in, named.get2(1));\n") ||
+          (printf("%s", errors), false));
+    CHECK(!nox_check(vm, "main", "import named;\nprint(named.got, named.get(), named.get2());\n"));
+    CHECK(strstr(errors, "[warning main:2] Module 'named' has no 'got'.") != NULL || (printf("%s", errors), false));
+    CHECK(strstr(errors, "'get'") != NULL && strstr(errors, "'get2'") != NULL);
     nox_free(vm);
 
     // `self.name` in a method: a field or function of the class or of a
@@ -1787,16 +1800,16 @@ static void testErrorSpan(void) {
 }
 
 // What nox_check_names tells, each name as chunk:offset+length>where it
-// is declared, and the module an import binds it to.
+// is declared, and the module an import binds it to; = for a name alone.
 static char names[2048];
 
 static void collectName(NoxVM *vm, const NoxName *name, void *data) {
     (void)vm;
     CHECK(data == names);
     size_t used = strlen(names);
-    snprintf(names + used, sizeof(names) - used, "%s:%d+%d>%s:%d%s%s%s|", name->chunk, name->offset, name->length,
+    snprintf(names + used, sizeof(names) - used, "%s:%d+%d>%s:%d%s%s%s%s|", name->chunk, name->offset, name->length,
              name->declChunk != NULL ? name->declChunk : "-", name->declOffset, name->module != NULL ? " " : "",
-             name->module != NULL ? name->module : "", name->fixed ? "!" : "");
+             name->module != NULL ? name->module : "", name->fixed ? "!" : "", name->alone ? "=" : "");
 }
 
 static void kindOfName(NoxVM *vm, const NoxName *name, void *data) {
@@ -1833,6 +1846,12 @@ static void testCheckNames(void) {
     CHECK(strstr(names, "u:7+5>-:-1 greet|") != NULL || (printf("%s\n", names), false));
     CHECK(strstr(names, "|u:16+1>u:16 greet|") != NULL);
     CHECK(strstr(names, "|u:25+1>u:16|") != NULL);
+
+    // The key and the value of a map at once: the variable, told as such.
+    strcpy(names, "|");
+    CHECK(nox_check_names(vm, "x", "fun f(a) { return [= a, b = a]; }\nprint(f);\n", collectName, names));
+    CHECK(strstr(names, "|x:21+1>x:6=|") != NULL || (printf("%s\n", names), false));
+    CHECK(strstr(names, "|x:28+1>x:6|") != NULL);
 
     // What kind each is, and where a local's scope ends.
     strcpy(names, "|");

@@ -290,6 +290,32 @@ def main():
     data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": main_uri}}) or {}).get("data", [])
     expect("an import is a namespace", data[:5] == [0, 7, 6, legend["tokenTypes"].index("namespace"), 1])
 
+    # A name that is the key and the value of a map at once, `[= square]`:
+    # renamed as one of the two it stays the other.
+    named_uri, user_uri = (uri(os.path.join(folder, n)) for n in ("named.nox", "user.nox"))
+    for document, text in ((named_uri, "var side = 2;\nfun square(x) { return x * side; }\nprint([= side, more = 1]);\n"
+                                       "return [= square, side];\n"),
+                           (user_uri, "import named;\nprint(named.square(2), named.side);\n")):
+        editor.notify("textDocument/didOpen", {"textDocument": {"uri": document, "languageId": "nox", "version": 1, "text": text}})
+
+    def renamed(document, line, character, name):
+        changes = result("textDocument/rename", dict(at(document, line, character), newName=name))["changes"]
+        return {(document, edit["range"]["start"]["line"], edit["range"]["start"]["character"], edit["range"]["end"]["character"],
+                 edit["newText"]) for document in changes for edit in changes[document]}
+    expect("a name alone in a map goes to its function", result("textDocument/definition", at(user_uri, 1, 14)) ==
+           place(named_uri, 1, 4, 10))
+    expect("a renamed variable keeps its key", renamed(named_uri, 1, 5, "cube") ==
+           {(named_uri, 1, 4, 10, "cube"), (named_uri, 3, 16, 16, " = cube")})
+    expect("and so it does in any map", renamed(named_uri, 2, 10, "edge") ==
+           {(named_uri, 0, 4, 8, "edge"), (named_uri, 1, 27, 31, "edge"), (named_uri, 2, 13, 13, " = edge"),
+            (named_uri, 3, 22, 22, " = edge")})
+    expect("a renamed key keeps its value", renamed(user_uri, 1, 14, "cube") ==
+           {(user_uri, 1, 12, 18, "cube"), (named_uri, 3, 10, 10, "cube = ")})
+    data = (result("textDocument/semanticTokens/full", {"textDocument": {"uri": named_uri}}) or {}).get("data", [])
+    expect("a name alone in a map is one token", len(data) > 5 and
+           data[-10:-5] == [1, 10, 6, legend["tokenTypes"].index("function"), 0] and
+           data[-5:] == [0, 8, 4, legend["tokenTypes"].index("variable"), 0])
+
     # Parameter names before arguments, where a function takes two or more.
     def hints(document):
         return [(h["position"]["line"], h["position"]["character"], h["label"]) for h in result(

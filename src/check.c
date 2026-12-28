@@ -48,6 +48,7 @@ typedef struct sExport {
     CheckPlace place;
     Name value;  // The variable it gives out, if its value is one alone.
     bool named;
+    bool alone;  // The key and the value are one name, `[= area]`.
 } Export;
 
 typedef enum eNameKind {
@@ -99,6 +100,7 @@ typedef struct sNameUse {
     int target;           // NAME_GLOBAL: the slot; NAME_MODULE: the unit.
     int module;           // The unit an import binds it to, or -1.
     bool fixed;
+    bool alone;
 } NameUse;
 
 // A function declared with `fun`.
@@ -365,13 +367,14 @@ bool noxCheckIsModule(VM *vm) {
     return vm->check->current > 0;
 }
 
-void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength) {
+void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength, bool alone) {
     Unit *unit = &vm->check->units[vm->check->current];
     ROOM_FOR_ONE(vm, Export, unit->exports, unit->exportCount, unit->exportCapacity);
     Export *key = &unit->exports[unit->exportCount++];
     key->name = copyName(vm, name, length);
     key->place = place;
     key->named = value != NULL;
+    key->alone = alone;
     if (key->named) {
         key->value = copyName(vm, value, valueLength);
     }
@@ -1090,6 +1093,7 @@ static NameUse *addName(VM *vm, NameKind kind, CheckPlace place) {
     use->target = -1;
     use->module = -1;
     use->fixed = false;
+    use->alone = false;
     use->scopeEnd = -1;
     return use;
 }
@@ -1138,16 +1142,31 @@ void noxCheckGlobalName(VM *vm, int slot, CheckPlace place) {
     }
 }
 
-void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed) {
+// The name at [place], which was told last, or nearly: it is what was just
+// compiled. NULL if it is not to be told.
+static NameUse *justTold(VM *vm, CheckPlace place) {
     Check *check = vm->check;
-    // The declaration was told last, or nearly: it is what was just compiled.
     for (int i = check->nameCount - 1; i >= 0 && wantsName(vm, place); i--) {
         NameUse *use = &check->names[i];
         if (use->unit == check->current && use->place.offset == place.offset) {
-            use->module = unit;
-            use->fixed = fixed;
-            return;
+            return use;
         }
+    }
+    return NULL;
+}
+
+void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed) {
+    NameUse *use = justTold(vm, place);
+    if (use != NULL) {
+        use->module = unit;
+        use->fixed = fixed;
+    }
+}
+
+void noxCheckAlone(VM *vm, CheckPlace place) {
+    NameUse *use = justTold(vm, place);
+    if (use != NULL) {
+        use->alone = true;
     }
 }
 
@@ -1189,6 +1208,7 @@ static void tellNames(VM *vm) {
         NameUse *use = &check->names[i];
         NoxName name = plainName(use->kind == NAME_MODULE ? NOX_NAME_MODULE : NOX_NAME_VARIABLE);
         name.fixed = use->fixed;
+        name.alone = use->alone;
         name.scopeEnd = use->scopeEnd;
         if (use->module >= 0) {
             name.module = check->units[use->module].name.chars;
@@ -1226,6 +1246,7 @@ static void tellNames(VM *vm) {
         for (int j = 0; j < unit->exportCount && unit->state == UNIT_COMPILED; j++) {
             NoxName name = plainName(NOX_NAME_FIELD);
             name.module = unit->name.chars;
+            name.alone = unit->exports[j].alone;
             setPlace(&name, unit, unit->exports[j].place);
             tellName(vm, &name, unit, unit->exports[j].place);
         }

@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  104
-#define NOX_VERSION_PATCH  2
-#define NOX_VERSION_STRING "0.104.2"
+#define NOX_VERSION_MINOR  105
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.105.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -327,7 +327,9 @@ typedef enum {
  * [fixed] says a declaration cannot be renamed by changing just its text:
  * the name of `import shapes;` is also the module's. [scopeEnd] is, for
  * the declaration of a local variable, the byte offset where it goes out
- * of scope; -1 for any other name.
+ * of scope; -1 for any other name. [alone] says the name is the key and the
+ * value of a map at once, `[= area]`: as what a module returns it is told
+ * twice, as the variable and as the field.
  */
 typedef struct NoxName {
     NoxNameKind kind;
@@ -341,6 +343,7 @@ typedef struct NoxName {
     const char *module;
     bool fixed;
     int scopeEnd;
+    bool alone;
 } NoxName;
 
 typedef void (*NoxNameFn)(NoxVM *vm, const NoxName *name, void *data);
@@ -383,7 +386,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.104.2", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.105.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line

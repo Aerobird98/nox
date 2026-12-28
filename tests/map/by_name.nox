@@ -1,0 +1,19 @@
+// A map that starts with `=`: a name alone is the key and the variable of
+// that name the value.
+var width, height = 4, 3;
+print([= width, height]);                               // Expect: ["width" = 4, "height" = 3]
+print([= width, height = 9, "a b" = 1, (width) = 2,]);  // Expect: ["width" = 4, "height" = 9, "a b" = 1, 4 = 2]
+print([= in = 1, width]);                               // Expect: ["in" = 1, "width" = 4]
+print([= width = 5]);                                   // Expect: ["width" = 5]
+
+// Locals, parameters and what a closure reaches for are variables too.
+fun size(width) {
+  var deep = 2;
+  var made = fun() { return [= width, deep, height]; };
+  return made();
+}
+print(size(1));  // Expect: ["width" = 1, "deep" = 2, "height" = 3]
+
+// It is a map like any other: it can be indexed at once, and nested.
+print([= width].width, #[= width, height]);  // Expect: 4 2
+print([= width, more = [= height]]);         // Expect: ["width" = 4, "more" = ["height" = 3]]

@@ -17,7 +17,7 @@ class Audio {
         return;
       }
     }
-    self._pending->push([sound = sound, volume = volume]);
+    self._pending->push([= sound, volume]);
   }
 
   // Called once per frame. A request made while the queue is being worked

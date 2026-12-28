@@ -23,7 +23,7 @@ line 7 in 'main': Unreachable code after 'return'.
 - A name read from a module that does not have it.
   For a module of the program that is a key missing from the map it returns.
   For a built-in module it is a name it does not hold.
-  A module gives out what it has with one map written out at its end (`return [area = area, sides = 4];`).
+  A module gives out what it has with one map written out at its end (`return [= area, sides = 4];`).
   One that does not is reported, as is an assignment to a module's name (modules are closed).
 - A global variable that nothing declares, the built-in names and the globals of the host aside.
 - `self.name` or `self->name()` in a method of a class where neither the class nor what it inherits from declares `name`.
@@ -36,7 +36,7 @@ line 7 in 'main': Unreachable code after 'return'.
   What the value is, the check cannot know, so a name another class has passes.
   Not reported while a module of the program cannot be read.
 - A call with another number of arguments than the function takes.
-  The check knows a function of the script declared with `fun` and never assigned to, and one a module gives out by its name (`area = area`).
+  The check knows a function of the script declared with `fun` and never assigned to, and one a module gives out by its name (`[= area]`).
   It also knows a function of the class called as `self->name()`, and the built-in ones.
 - A module that cannot be found, and modules that import each other, at their top level, in a circle.
 - A local variable, function, class or import that nothing uses.

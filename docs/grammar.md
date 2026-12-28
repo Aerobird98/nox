@@ -57,12 +57,13 @@ primary        -> IDENTIFIER | NUMBER | BOOLEAN | STRING | NIL | function | list
 ifExpr         -> "if" expression branch "else" ( ifExpr | branch ) ;
 matchExpr      -> "match" expression? "{" ( expression ( "," expression )* branch )+ "}" "else" ( matchExpr | branch ) ;
 branch         -> "{" expression "}" ;
-forExpr        -> "for" ( IDENTIFIER ( "," IDENTIFIER )? "in" expression | expression )? "{" collect "}" ;
+forExpr        -> "for" ( loopNames "in" expression | expression )? "{" collect "}" ;
 collect        -> collectIf | "break" | collectValue ;
 collectValue   -> expression ;
 collectIf      -> "if" expression "{" collect "}" ( "else" ( "{" collect "}" | collectIf ) )? ;
 list           -> "[" ( Logical_or ( "," Logical_or )* ","? )? "]" ;
-map            -> "[" "=" "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
+map            -> "[" "=" ( namedEntry ( "," namedEntry )* ","? )? "]" | "[" mapEntry ( "," mapEntry )* ","? "]" ;
+namedEntry     -> IDENTIFIER | mapEntry ;
 mapEntry       -> ( NAME | Logical_or ) "=" Logical_or ;
 function       -> "fun" "(" parameters? ")" body ;
 call           -> primary ( "(" arguments? ")" | "[" expression "]" | "[" expression? ":" expression? "]" | "." NAME | "->" NAME "(" arguments? ")" )* ;
@@ -104,8 +105,9 @@ Branching and looping constructs are *statement*s that _decide_ whether or not t
 
 ```
 ifStmt         -> "if" expression blockStmt ( "else" ( ifStmt | blockStmt ) )? ;
-forStmt        -> "for" ( expression | IDENTIFIER ( "," IDENTIFIER )? "in" expression )? blockStmt
+forStmt        -> "for" ( expression | loopNames "in" expression )? blockStmt
                   ( "else" ( forStmt | blockStmt ) )? ;
+loopNames      -> IDENTIFIER ( "," IDENTIFIER )? | "[" IDENTIFIER ( "," IDENTIFIER )* "]" ;
 importStmt     -> "import" IDENTIFIER ( "." IDENTIFIER )* ( "as" IDENTIFIER )? ";" ;
 tryStmt        -> "try" blockStmt "else" IDENTIFIER? blockStmt ;
 deferStmt      -> "defer" blockStmt ;

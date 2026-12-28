@@ -22,7 +22,7 @@ def turnCost = 12;
 
 // The three things an action can come back with.
 fun succeed() { return [ok = true]; }
-fun fail(why) { return [ok = false, why = why]; }
+fun fail(why) { return [= why, ok = false]; }
 fun instead(action) { return [ok = true, instead = action]; }
 
 class Walk {

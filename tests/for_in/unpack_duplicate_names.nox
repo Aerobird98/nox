@@ -1,0 +1,2 @@
+for [a, b, a] in [] {  // Expect syntax error: A name is declared twice in this loop.
+}

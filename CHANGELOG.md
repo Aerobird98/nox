@@ -5,6 +5,11 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.105.0 (2026-12-28)
+
+- A map that starts with `=` takes a variable by its name alone: `[= x, y, z = 0]` is `[x = x, y = y, z = 0]`; renaming in an editor keeps the key.
+- `for [x, y] in cells` unpacks each element into the names, in the statement and in the expression.
+
 ## 0.104.2 (2026-12-28)
 
 - An error raised in a script that the module loader runs ends the import right there, as it ends a call of a C function.

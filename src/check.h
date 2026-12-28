@@ -51,10 +51,11 @@ void noxCheckGlobalUse(VM *vm, int slot, CheckPlace place);
 // module.
 bool noxCheckIsModule(VM *vm);
 // The module being compiled returns a map with the key [name] (whose value
-// is the variable [value], or NULL for anything else), and
-// noxCheckReturn ends the list: [known] if every key was told. A module
-// that returns in more than one place, or something else, is not known.
-void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength);
+// is the variable [value], or NULL for anything else; [alone] when one name
+// is both, `[= area]`), and noxCheckReturn ends the list: [known] if every
+// key was told. A module that returns in more than one place, or something
+// else, is not known.
+void noxCheckExport(VM *vm, const char *name, int length, CheckPlace place, const char *value, int valueLength, bool alone);
 void noxCheckReturn(VM *vm, bool known, CheckPlace place);
 
 // Classes: a class [name] is declared at [place] in the script being
@@ -114,6 +115,9 @@ void noxCheckGlobalName(VM *vm, int slot, CheckPlace place);
 // The variable just declared at [place] is bound to the module [unit] by
 // an import; [fixed] when its name is the module's too.
 void noxCheckBinds(VM *vm, CheckPlace place, int unit, bool fixed);
+// The variable just named at [place] stands alone in a map, `[= area]`: its
+// name is the key as well.
+void noxCheckAlone(VM *vm, CheckPlace place);
 // The text at [place] names the module [unit]: the path of an import.
 void noxCheckModuleName(VM *vm, CheckPlace place, int unit);
 

@@ -1773,28 +1773,45 @@ static bool isKeywordKey(Parser *parser) {
 
 // A map entry `key = value`. A bare identifier key is a string, as in
 // `[name = "x"]`; any other key is an expression, as in `[(k) = v, 1 = 2]`.
-static void mapEntry(Compiler *compiler) {
-    if (isKeywordKey(compiler->parser)) {
-        advance(compiler->parser);
-        identifierKey(compiler);
-    } else if (match(compiler->parser, TOKEN_IDENTIFIER)) {
+// In a map that starts with `=` a name alone is the key and the variable
+// that is its value: `[= x, y, z = 0]`.
+static void mapEntry(Compiler *compiler, bool byName) {
+    Parser *parser = compiler->parser;
+    bool isName = isKeywordKey(parser) || check(parser, TOKEN_IDENTIFIER);
+    if (isName) {
+        advance(parser);
         identifierKey(compiler);
     } else {
         parsePrecedence(compiler, PREC_OR);
     }
-    consume(compiler->parser, TOKEN_EQUAL, "Expect '=' after map key");
-    parsePrecedence(compiler, PREC_OR);
+
+    if (byName && isName && !check(parser, TOKEN_EQUAL)) {
+        variableLiteral(compiler, false);
+        if (compiler->vm->check != NULL) {
+            noxCheckAlone(compiler->vm, placeOf(parser, &parser->previous));
+        }
+    } else {
+        consume(parser, TOKEN_EQUAL, "Expect '=' after map key");
+        parsePrecedence(compiler, PREC_OR);
+    }
     emitOp(compiler, OP_MAP_INSERT);
 }
 
-// `[]`, `[a, b]` (lists) and `[=]`, `[k = v]` (maps). The first entry decides
-// which; entries are parsed without assignment, so `[a = 1]` is a map.
+// `[]`, `[a, b]` (lists) and `[=]`, `[= a, b]`, `[k = v]` (maps). The first
+// entry decides which; entries are parsed without assignment, so `[a = 1]` is
+// a map.
 static void collection(Compiler *compiler, bool canAssign) {
     Parser *parser = compiler->parser;
 
     if (match(parser, TOKEN_EQUAL)) {
-        consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after '=' of an empty map");
         emitOp(compiler, OP_NEW_MAP);
+        while (!check(parser, TOKEN_RIGHT_BRACKET)) {
+            mapEntry(compiler, true);
+            if (!match(parser, TOKEN_COMMA)) {
+                break;
+            }
+        }
+        consume(parser, TOKEN_RIGHT_BRACKET, "Expect ']' after map entries");
         return;
     }
 
@@ -1840,7 +1857,7 @@ static void collection(Compiler *compiler, bool canAssign) {
         }
 
         if (isMap) {
-            mapEntry(compiler);
+            mapEntry(compiler, false);
         } else {
             parsePrecedence(compiler, PREC_OR);
             emitOp(compiler, OP_LIST_APPEND);
@@ -2157,27 +2174,51 @@ static int iterable(Compiler *compiler) {
     return slot;
 }
 
-// OP_FOR_ITER: pushes the next [nameCount] loop variables of the iterable
-// in [slot], or jumps. Gives the place of its jump, to patch.
-static int emitForIter(Compiler *compiler, int slot, int nameCount) {
+// The variables of a loop over an iterable: `for value in`, `for key, value
+// in`, or `for [x, y] in`, which unpacks each element. They are declared only
+// when the iterable is compiled, and read again for that: a list of them here
+// would take its room on the C stack at every level of nesting.
+typedef struct {
+    Token first;
+    Lexer rest;  // Where the lexer is after the first.
+    int count;   // 0: a loop that goes on while a condition holds.
+    bool unpacks;
+} LoopNames;
+
+// OP_FOR_ITER: pushes the next element of the iterable in [slot] (or its key
+// and value), or jumps. Gives the place of its jump, to patch.
+static int emitForIter(Compiler *compiler, int slot, const LoopNames *loop) {
     emitOp(compiler, OP_FOR_ITER);
     emitByte(compiler, (uint8_t)slot);
-    emitByte(compiler, (uint8_t)nameCount);
+    emitByte(compiler, (uint8_t)(loop->unpacks ? 1 : loop->count));
     int jump = compiler->function->chunk.code.count;
     emitShort(compiler, 0xffff);
     return jump;
 }
 
-// Opens the scope of the body, with the loop variables OP_FOR_ITER pushed
-// as its first locals.
-static void loopVariables(Compiler *compiler, Token *names, int nameCount) {
+// Opens the scope of the body, with what OP_FOR_ITER pushed (and OP_UNPACK
+// took apart) as its first locals.
+static void loopVariables(Compiler *compiler, const LoopNames *loop) {
     openScope(compiler);
-    adjustSlots(compiler, nameCount);  // Pushed by OP_FOR_ITER.
-    if (nameCount == 2 && identifiersEqual(&names[0], &names[1])) {
-        syntaxError(compiler->parser, "A name is declared twice in this loop");
+    if (loop->unpacks) {
+        emitOp(compiler, OP_UNPACK);
+        emitByte(compiler, (uint8_t)loop->count);
     }
-    for (int i = 0; i < nameCount; i++) {
-        addLocal(compiler, names[i]);
+    adjustSlots(compiler, loop->count);
+
+    Token name = loop->first;
+    Lexer lexer = loop->rest;
+    for (int i = 0; i < loop->count; i++) {
+        if (i > 0) {
+            noxLexToken(&lexer);  // The comma.
+            name = noxLexToken(&lexer);
+        }
+        for (int j = 1; j <= i; j++) {
+            if (identifiersEqual(&name, &compiler->locals[compiler->localCount - j].identifier)) {
+                syntaxError(compiler->parser, "A name is declared twice in this loop");
+            }
+        }
+        addLocal(compiler, name);
         markInitialized(compiler);
     }
 }
@@ -2191,27 +2232,54 @@ typedef struct {
 
 static void discardLocals(Compiler *compiler, int depth);
 
-// The names of `for name in` and `for name, name in`, read up to the
-// iterable: how many there are, 0 for a loop that goes on while a condition
-// holds. Telling them apart takes one token after the identifier: when it
-// starts a condition ([started]), it is read already.
-static int loopNames(Parser *parser, Token names[2], bool *started) {
+// Whether `[name, name] in` comes up. (It is never a condition: a list just
+// made is in no other.)
+static bool isUnpacking(Parser *parser) {
+    if (!check(parser, TOKEN_LEFT_BRACKET)) {
+        return false;
+    }
+    Lexer lexer = *parser->lexer;
+    TokenType type;
+    do {
+        if (noxLexToken(&lexer).type != TOKEN_IDENTIFIER) {
+            return false;
+        }
+        type = noxLexToken(&lexer).type;
+    } while (type == TOKEN_COMMA);
+    return type == TOKEN_RIGHT_BRACKET && noxLexToken(&lexer).type == TOKEN_IN;
+}
+
+// The variables of a loop, read up to the iterable. Telling a condition apart
+// takes one token after an identifier: when it starts one ([started]), it is
+// read already.
+static void loopNames(Parser *parser, LoopNames *loop, bool *started) {
     *started = false;
-    if (!match(parser, TOKEN_IDENTIFIER)) {
-        return 0;
+    loop->count = 0;
+    loop->unpacks = isUnpacking(parser);
+    if (loop->unpacks) {
+        advance(parser);  // The '['.
+    } else if (!check(parser, TOKEN_IDENTIFIER)) {
+        return;
     }
-    names[0] = parser->previous;
-    if (match(parser, TOKEN_IN)) {
-        return 1;
-    }
-    if (!match(parser, TOKEN_COMMA)) {
+
+    loop->first = parser->current;
+    loop->rest = *parser->lexer;
+    advance(parser);
+    if (loop->unpacks) {
+        for (loop->count = 1; match(parser, TOKEN_COMMA); loop->count++) {
+            advance(parser);
+        }
+        advance(parser);  // The ']'.
+        advance(parser);  // The 'in'.
+    } else if (match(parser, TOKEN_IN)) {
+        loop->count = 1;
+    } else if (match(parser, TOKEN_COMMA)) {
+        consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
+        consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
+        loop->count = 2;
+    } else {
         *started = true;
-        return 0;
     }
-    consume(parser, TOKEN_IDENTIFIER, "Expect identifier after ','");
-    names[1] = parser->previous;
-    consume(parser, TOKEN_IN, "Expect 'in' after loop variables");
-    return 2;
 }
 
 // The condition of a loop and the brace after it; false if it has none.
@@ -2310,9 +2378,9 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     (void)canAssign;
     Parser *parser = compiler->parser;
 
-    Token names[2];
+    LoopNames names;
     bool started;
-    int nameCount = loopNames(parser, names, &started);
+    loopNames(parser, &names, &started);
     if (parser->panic) {
         return;
     }
@@ -2325,7 +2393,7 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     }
 
     int padCount = compiler->slotCount - compiler->localCount;
-    if (padCount < 0 || compiler->slotCount + 3 + nameCount > UINT8_COUNT) {
+    if (padCount < 0 || compiler->slotCount + 3 + names.count > UINT8_COUNT) {
         syntaxError(parser, "Too many variables are in scope");
         padCount = 0;
     }
@@ -2345,17 +2413,17 @@ static void forExpr(Compiler *compiler, bool canAssign) {
     openScope(compiler);
     collect.scopeDepth = compiler->scopeDepth;
 
-    if (nameCount > 0) {
+    if (names.count > 0) {
         int iterableSlot = iterable(compiler);
-        int emptyJump = emitForIter(compiler, iterableSlot, nameCount);
+        int emptyJump = emitForIter(compiler, iterableSlot, &names);
 
         int bodyStart = compiler->function->chunk.code.count;
-        loopVariables(compiler, names, nameCount);
+        loopVariables(compiler, &names);
         collectValue(compiler, &collect);
         consume(parser, TOKEN_RIGHT_BRACE, "Expect right brace '}' after the body of a for expression");
         closeScope(compiler);
 
-        int exitJump = emitForIter(compiler, iterableSlot, nameCount);
+        int exitJump = emitForIter(compiler, iterableSlot, &names);
         emitLoop(compiler, bodyStart);
 
         patchJump(compiler, exitJump);
@@ -2551,7 +2619,8 @@ static bool returnsSeveral(Parser *parser) {
 
 // For a check: tells it what the module being compiled returns here, if
 // that is plain to see: nothing, or a map written out with names for keys,
-// `return [area = area, sides = 4];`. Looks ahead and consumes nothing.
+// `return [area = area, sides = 4];` or `return [= area, sides = 4];`. Looks
+// ahead and consumes nothing.
 static void checkReturn(Compiler *compiler) {
     VM *vm = compiler->vm;
     Lexer lexer = *compiler->parser->lexer;
@@ -2563,23 +2632,28 @@ static void checkReturn(Compiler *compiler) {
     }
 
     token = noxLexToken(&lexer);
-    bool known = true;
-    if (token.type == TOKEN_EQUAL) {
-        token = noxLexToken(&lexer);  // [=], the empty map.
-    } else {
-        while (known) {
-            Token key = token;
-            known = (key.type == TOKEN_IDENTIFIER || isKeyword(key)) && noxLexToken(&lexer).type == TOKEN_EQUAL;
-            if (!known) {
-                break;
-            }
-            // The value, when it is a name alone: `area = area`.
-            Lexer after = lexer;
-            Token value = noxLexToken(&after);
-            TokenType next = noxLexToken(&after).type;
-            bool named = value.type == TOKEN_IDENTIFIER && (next == TOKEN_COMMA || next == TOKEN_RIGHT_BRACKET);
-            noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key), named ? value.chars : NULL, value.length);
+    bool byName = token.type == TOKEN_EQUAL;
+    if (byName) {
+        token = noxLexToken(&lexer);
+    }
+    bool known = byName || token.type != TOKEN_RIGHT_BRACKET;  // [] is a list.
+    while (known && token.type != TOKEN_RIGHT_BRACKET) {
+        Token key = token;
+        token = noxLexToken(&lexer);
+        bool alone = byName && key.type == TOKEN_IDENTIFIER && token.type != TOKEN_EQUAL;
+        known = alone || ((key.type == TOKEN_IDENTIFIER || isKeyword(key)) && token.type == TOKEN_EQUAL);
+        if (!known) {
+            break;
+        }
 
+        // The value, when it is a name alone: `area = area`, or the key.
+        Lexer after = lexer;
+        Token value = alone ? key : noxLexToken(&after);
+        TokenType next = alone ? token.type : noxLexToken(&after).type;
+        bool named = value.type == TOKEN_IDENTIFIER && (next == TOKEN_COMMA || next == TOKEN_RIGHT_BRACKET);
+        noxCheckExport(vm, key.chars, key.length, placeOf(compiler->parser, &key), named ? value.chars : NULL, value.length, alone);
+
+        if (!alone) {
             // Past the value, to the comma or the bracket that ends it.
             token = noxLexToken(&lexer);
             Skim ahead = noxSkimFrom(lexer, token, TOKEN_EQUAL);
@@ -2588,14 +2662,11 @@ static void checkReturn(Compiler *compiler) {
             }
             token = ahead.token;
             lexer = ahead.lexer;
-            if (token.type != TOKEN_COMMA) {
-                break;
-            }
-            token = noxLexToken(&lexer);
-            if (token.type == TOKEN_RIGHT_BRACKET) {
-                break;  // A trailing comma.
-            }
         }
+        if (token.type != TOKEN_COMMA) {
+            break;
+        }
+        token = noxLexToken(&lexer);  // The next key, or the bracket after a trailing comma.
     }
 
     // Anything after the map makes the value something else: `[...].x`.
@@ -2724,18 +2795,18 @@ static void copyCode(Compiler *compiler, int start, int end) {
 //                                  exit: OP_JUMP end
 //                                  else: <else branch>
 //                                   end:
-static void forInStmt(Compiler *compiler, Token names[2], int nameCount);
+static void forInStmt(Compiler *compiler, const LoopNames *names);
 
 static void forStmt(Compiler *compiler) {
     Parser *parser = compiler->parser;
     int forLine = parser->previous.line;
     int loopStart = compiler->function->chunk.code.count;
 
-    Token names[2];
+    LoopNames names;
     bool started;
-    int nameCount = loopNames(parser, names, &started);
-    if (nameCount > 0) {
-        forInStmt(compiler, names, nameCount);
+    loopNames(parser, &names, &started);
+    if (names.count > 0) {
+        forInStmt(compiler, &names);
         return;
     }
 
@@ -2824,7 +2895,7 @@ static void addHiddenLocal(Compiler *compiler) {
 //   else: <pop hidden locals>
 //         <else branch>
 //    end:
-static void forInStmt(Compiler *compiler, Token names[2], int nameCount) {
+static void forInStmt(Compiler *compiler, const LoopNames *names) {
     Parser *parser = compiler->parser;
 
     openScope(compiler);
@@ -2833,18 +2904,18 @@ static void forInStmt(Compiler *compiler, Token names[2], int nameCount) {
     Loop loop;
     enterLoop(compiler, &loop);
 
-    int elseJump = emitForIter(compiler, iterableSlot, nameCount);
+    int elseJump = emitForIter(compiler, iterableSlot, names);
 
     int bodyStart = compiler->function->chunk.code.count;
-    loopVariables(compiler, names, nameCount);
+    loopVariables(compiler, names);
     blockStmt(compiler);
     closeScope(compiler);
 
     // continue already popped the loop variables.
     patchJumps(compiler, &loop.continues);
-    emitLine(compiler, names[0].line);
+    emitLine(compiler, names->first.line);
 
-    int exitJump = emitForIter(compiler, iterableSlot, nameCount);
+    int exitJump = emitForIter(compiler, iterableSlot, names);
     emitLoop(compiler, bodyStart);
 
     // Breaks land here too, with only the hidden locals left; so does an

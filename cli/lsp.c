@@ -57,6 +57,7 @@ typedef struct {
     int module;  // The file of the module an import binds it to, or -1.
     char moduleName[48];  // That module's name, file or not; "" for none.
     bool fixed;  // Its declaration cannot be renamed alone.
+    bool alone;  // The key and the value of a map at once, `[= area]`.
     int scopeEnd;  // A local's declaration: the byte where its scope ends; else -1.
     // A declaration: its line and the comment above it (hover), and how it
     // is called when it is a function (`area(w, h)`); else NULL.
@@ -490,6 +491,7 @@ static void onName(NoxVM *vm, const NoxName *found, void *data) {
     name.module = checkedDocument(server, found->module);
     snprintf(name.moduleName, sizeof(name.moduleName), "%s", found->module != NULL ? found->module : "");
     name.fixed = found->fixed;
+    name.alone = found->alone;
     name.kind = found->kind;
     name.length = found->length;
     name.scopeEnd = found->scopeEnd;
@@ -513,7 +515,10 @@ static int compareNames(const void *a, const void *b) {
     if (x->document != y->document) {
         return x->document < y->document ? -1 : 1;
     }
-    return x->offset < y->offset ? -1 : x->offset > y->offset;
+    if (x->offset != y->offset) {
+        return x->offset < y->offset ? -1 : 1;
+    }
+    return x->kind < y->kind ? -1 : x->kind > y->kind;
 }
 
 static void freeName(Name *name) {
@@ -522,10 +527,11 @@ static void freeName(Name *name) {
     free(name->call);
 }
 
-// The name at byte [offset] of [document] (sorted names), or -1.
-static int nameNumbered(Server *server, int document, int offset) {
+// The name of [kind] at byte [offset] of [document] (sorted names), or -1.
+static int nameNumbered(Server *server, NoxNameKind kind, int document, int offset) {
     Name key;
     memset(&key, 0, sizeof(key));
+    key.kind = kind;
     key.document = document;
     key.offset = offset;
     Name *found = (Name *)bsearch(&key, server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
@@ -535,7 +541,7 @@ static int nameNumbered(Server *server, int document, int offset) {
 // The declaration a name stands for, among the names, or -1.
 static int declarationOf(Server *server, int name) {
     Name *found = &server->names[name];
-    return found->declDocument >= 0 ? nameNumbered(server, found->declDocument, found->declOffset) : -1;
+    return found->declDocument >= 0 ? nameNumbered(server, found->kind, found->declDocument, found->declOffset) : -1;
 }
 
 // What a name stands for: its declaration, and for a key `area = area` of
@@ -549,7 +555,8 @@ static int meaningOf(Server *server, int name) {
 }
 
 // In file order, each once: a module of two programs is told twice. Then
-// the keys `area = area` learn the name their value is.
+// the keys `area = area` learn the name their value is. (That of `[= area]`
+// is a name of its own at the same place, before the key.)
 static void sortNames(Server *server) {
     qsort(server->names, (size_t)server->nameCount, sizeof(Name), compareNames);
     int kept = 0;
@@ -562,10 +569,18 @@ static void sortNames(Server *server) {
     }
     server->nameCount = kept;
 
-    for (int i = 0; i + 1 < server->nameCount; i++) {
+    for (int i = 0; i < server->nameCount; i++) {
         Name *key = &server->names[i];
+        if (key->kind != NOX_NAME_FIELD || key->help == NULL) {
+            continue;
+        }
+        if (key->alone) {
+            int value = nameNumbered(server, NOX_NAME_VARIABLE, key->document, key->offset);
+            key->value = value >= 0 ? declarationOf(server, value) : -1;
+            continue;
+        }
         Name *next = &server->names[i + 1];
-        if (key->kind != NOX_NAME_FIELD || key->help == NULL || next->document != key->document) {
+        if (i + 1 == server->nameCount || next->document != key->document) {
             continue;
         }
         const char *text = server->documents[key->document].text;
@@ -1365,9 +1380,14 @@ static void pushEditsOf(NoxVM *vm, const char *uri) {
 }
 
 // A WorkspaceEdit giving every name that stands for the same thing as
-// name [found], in every file, the new [text].
+// name [found], in every file, the new [text]. A name that is a key and its
+// value at once, `[= area]`, stays the other of the two: `[= area = text]`
+// or, when it is the key that is renamed, `[= text = area]`.
 static void pushRenaming(Server *server, int found, const char *text) {
     NoxVM *vm = server->vm;
+    char value[300], key[300];
+    snprintf(value, sizeof(value), " = %s", text);
+    snprintf(key, sizeof(key), "%s = ", text);
     nox_new_map(vm);  // WorkspaceEdit
     nox_new_map(vm);  // changes: uri -> edits
     for (int i = 0; i < server->nameCount; i++) {
@@ -1375,11 +1395,20 @@ static void pushRenaming(Server *server, int found, const char *text) {
         if (!sameDeclaration(name, &server->names[found])) {
             continue;
         }
+        int start = name->start, end = name->end;
+        const char *newText = text;
+        if (name->alone && name->kind == NOX_NAME_FIELD) {
+            end = start;
+            newText = key;
+        } else if (name->alone) {
+            start = end;
+            newText = value;
+        }
         pushEditsOf(vm, server->documents[name->document].uri);
         nox_new_map(vm);
-        pushRange(vm, name->line, name->start, name->end);
+        pushRange(vm, name->line, start, end);
         nox_set_field(vm, -2, "range");
-        setString(vm, "newText", text);
+        setString(vm, "newText", newText);
         nox_append(vm, -2);
         nox_pop(vm, 1);
     }
@@ -2077,7 +2106,8 @@ static void semanticTokens(Server *server, int params, int id) {
         Name *name = &server->names[i];
         int modifiers;
         int type = name->document == document ? tokenOf(server, i, &modifiers) : -1;
-        if (type < 0 || name->end <= name->start) {
+        // (The key of `[= area]` is told by its value.)
+        if (type < 0 || name->end <= name->start || (name->alone && name->kind == NOX_NAME_FIELD)) {
             continue;
         }
         int numbers[] = {name->line - line, name->line == line ? name->start - start : name->start,
@@ -2351,7 +2381,7 @@ static bool plainDeclaration(const char *text, int name, int length, int *from, 
 static void addFixes(Server *server, int document, const Finding *finding) {
     NoxVM *vm = server->vm;
     const char *text = server->documents[document].text;
-    int found = finding->length > 0 ? nameNumbered(server, document, finding->offset) : -1;
+    int found = finding->length > 0 ? nameHolding(server, document, finding->offset) : -1;
     char title[256];
     switch (fixOf(finding)) {
         case FIX_UNUSED: {

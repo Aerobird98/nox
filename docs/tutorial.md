@@ -249,6 +249,7 @@ Reading or writing a field the class does not declare is an error.
 
 `import name;` runs `name.nox`, found beside the script, and binds what it returns.
 A module ends by returning a map of what it shares; everything else stays its own.
+In a map that starts with `=`, a name alone is the key and the variable that is its value: `[= roll]` is `[roll = roll]`.
 
 ```nox
 // examples/tutorial/dice.nox
@@ -263,7 +264,7 @@ fun roll() {
   return value;
 }
 
-return [roll = roll];
+return [= roll];
 ```
 
 ```nox
