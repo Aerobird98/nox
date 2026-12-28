@@ -4,19 +4,9 @@
    Uses the inside of the VM (lib.h): it builds its results in the memory
    of the new string itself, which the public API has no way to do. */
 
-#include <limits.h>
-#include <math.h>
 #include <string.h>
 
 #include "lib.h"
-
-static ObjString *checkString(NoxVM *vm, int arg) {
-    nox_check_string(vm, arg, NULL);
-    if (vm->errorState != ERROR_NONE) {
-        return NULL;
-    }
-    return AS_STRING(noxLibArgument(vm, arg));
-}
 
 static void pushChars(NoxVM *vm, const char *chars, int length) {
     nox_push_lstring(vm, chars, (size_t)length);
@@ -25,53 +15,43 @@ static void pushChars(NoxVM *vm, const char *chars, int length) {
 // find(s, part, start): the position of the first `part` at or after start,
 // or nil.
 static int stringFind(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    ObjString *part = checkString(vm, 2);
+    ObjString *s = noxLibCheckString(vm, 1);
+    ObjString *part = noxLibCheckString(vm, 2);
     int start;
     if (s == NULL || part == NULL || !noxLibOptInteger(vm, 3, 0, &start)) {
         return 0;
     }
-    start = noxLibClampPosition(start, s->length);
-
-    for (int i = start; i + part->length <= s->length; i++) {
-        if (memcmp(s->chars + i, part->chars, part->length) == 0) {
-            nox_push_number(vm, i);
-            return 1;
-        }
+    int position = noxFindInString(s, part, noxLibClampPosition(start, s->length));
+    if (position < 0) {
+        return 0;
     }
-    nox_push_nil(vm);
+    nox_push_number(vm, position);
     return 1;
 }
 
-static int changeCase(NoxVM *vm, bool upper) {
-    ObjString *s = checkString(vm, 1);
+// The string with every letter of ASCII from [first] on, 26 of them, moved
+// by [shift].
+static int changeCase(NoxVM *vm, char first, int shift) {
+    ObjString *s = noxLibCheckString(vm, 1);
     if (s == NULL) {
         return 0;
     }
-    if (!noxLibRoom(vm, (size_t)s->length + 1)) {
-        return 0;
+    TextBuffer text = noxTextStart(vm);
+    noxTextAppend(&text, s->chars, s->length);
+    char *chars = text.chars;
+    const int length = text.length;
+    for (int i = 0; i < length; i++) {
+        chars[i] = (char)(chars[i] + (chars[i] >= first && chars[i] < first + 26 ? shift : 0));
     }
-    char *chars = ALLOCATE_ARRAY(vm, char, s->length + 1);
-    for (int i = 0; i < s->length; i++) {
-        char c = s->chars[i];
-        if (upper && c >= 'a' && c <= 'z') {
-            c = (char)(c - 'a' + 'A');
-        } else if (!upper && c >= 'A' && c <= 'Z') {
-            c = (char)(c - 'A' + 'a');
-        }
-        chars[i] = c;
-    }
-    chars[s->length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, s->length)));
-    return 1;
+    return noxLibPushText(&text);
 }
 
 static int stringUpper(NoxVM *vm, int argc) {
-    return changeCase(vm, true);
+    return changeCase(vm, 'a', 'A' - 'a');
 }
 
 static int stringLower(NoxVM *vm, int argc) {
-    return changeCase(vm, false);
+    return changeCase(vm, 'A', 'a' - 'A');
 }
 
 static bool isSpace(char c) {
@@ -79,7 +59,7 @@ static bool isSpace(char c) {
 }
 
 static int stringTrim(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
+    ObjString *s = noxLibCheckString(vm, 1);
     if (s == NULL) {
         return 0;
     }
@@ -97,8 +77,8 @@ static int stringTrim(NoxVM *vm, int argc) {
 // split(s, separator): a list of the parts between separators. An empty
 // separator splits into characters.
 static int stringSplit(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    ObjString *separator = checkString(vm, 2);
+    ObjString *s = noxLibCheckString(vm, 1);
+    ObjString *separator = noxLibCheckString(vm, 2);
     if (s == NULL || separator == NULL) {
         return 0;
     }
@@ -114,23 +94,10 @@ static int stringSplit(NoxVM *vm, int argc) {
         return 1;
     }
 
-    // Jump from one occurrence of the separator's first byte to the next.
     int start = 0;
-    int last = s->length - separator->length;
-    for (int i = 0; i <= last;) {
-        const char *found = (const char *)memchr(s->chars + i, separator->chars[0], (size_t)(last - i + 1));
-        if (found == NULL) {
-            break;
-        }
-        i = (int)(found - s->chars);
-        if (separator->length == 1 || memcmp(found, separator->chars, (size_t)separator->length) == 0) {
-            pushChars(vm, s->chars + start, i - start);
-            nox_append(vm, list);
-            i += separator->length;
-            start = i;
-        } else {
-            i++;
-        }
+    for (int at; (at = noxFindInString(s, separator, start)) >= 0; start = at + separator->length) {
+        pushChars(vm, s->chars + start, at - start);
+        nox_append(vm, list);
     }
     pushChars(vm, s->chars + start, s->length - start);
     nox_append(vm, list);
@@ -138,35 +105,24 @@ static int stringSplit(NoxVM *vm, int argc) {
 }
 
 static int stringRep(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
+    ObjString *s = noxLibCheckString(vm, 1);
     int times;
     if (s == NULL || !noxLibCheckInteger(vm, 2, &times)) {
         return 0;
     }
-    if (times <= 0 || s->length == 0) {
-        nox_push_string(vm, "");
-        return 1;
+    times = times > 0 && s->length > 0 ? times : 0;
+    TextBuffer text = noxTextStart(vm);
+    if (noxTextRoom(&text, (uint64_t)s->length * (uint64_t)times)) {
+        for (int i = 0; i < times; i++) {
+            noxTextAppend(&text, s->chars, s->length);
+        }
     }
-    if ((double)s->length * times > NOX_MAX_STRING) {
-        return nox_error_kind(vm, "overflow", "Resulting string too large");
-    }
-
-    int length = s->length * times;
-    if (!noxLibRoom(vm, (size_t)length + 1)) {
-        return 0;
-    }
-    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
-    for (int i = 0; i < times; i++) {
-        memcpy(chars + i * s->length, s->chars, s->length);
-    }
-    chars[length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, length)));
-    return 1;
+    return noxLibPushText(&text);
 }
 
 static int stringStarts(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    ObjString *prefix = checkString(vm, 2);
+    ObjString *s = noxLibCheckString(vm, 1);
+    ObjString *prefix = noxLibCheckString(vm, 2);
     if (s == NULL || prefix == NULL) {
         return 0;
     }
@@ -175,8 +131,8 @@ static int stringStarts(NoxVM *vm, int argc) {
 }
 
 static int stringEnds(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    ObjString *suffix = checkString(vm, 2);
+    ObjString *s = noxLibCheckString(vm, 1);
+    ObjString *suffix = noxLibCheckString(vm, 2);
     if (s == NULL || suffix == NULL) {
         return 0;
     }
@@ -184,110 +140,68 @@ static int stringEnds(NoxVM *vm, int argc) {
     return 1;
 }
 
-// replace(s, old, new): every `old` replaced by `new`.
 // pad(s, width, fill) makes the string at least [width] bytes long with
 // copies of [fill] (a space, if left out) in front of it, or after it for
 // a negative width: the way a width works in "%(x:5)". Only whole copies
 // of [fill] are added.
 static int stringPad(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    int width;
-    if (s == NULL || !noxLibCheckInteger(vm, 2, &width)) {
+    (void)argc;
+    nox_set_top(vm, 3);
+    if (nox_is_nil(vm, 3)) {
+        nox_pop(vm, 1);
+        nox_push_string(vm, " ");
+    }
+    ObjString *s = noxLibCheckString(vm, 1);
+    int width = nox_check_integer(vm, 2);
+    ObjString *fill = noxLibCheckString(vm, 3);
+    if (nox_has_error(vm)) {
         return 0;
     }
-    const char *fill = " ";
-    int fillLength = 1;
-    if (argc >= 3 && !nox_is_nil(vm, 3)) {
-        ObjString *given = checkString(vm, 3);
-        if (given == NULL) {
-            return 0;
-        }
-        if (given->length == 0) {
-            return nox_error_kind(vm, "argument", "Bad argument #3 to 'string.pad' (empty string)");
-        }
-        fill = given->chars;
-        fillLength = given->length;
+    if (fill->length == 0) {
+        return nox_error_argument(vm, 3, "empty string");
     }
     bool after = width < 0;
-    double wanted = after ? -(double)width : (double)width;
-    if (wanted > NOX_MAX_STRING) {
-        return nox_error_kind(vm, "overflow", "Resulting string too large");
+    int missing = (after ? -width : width) - s->length;
+    int copies = missing > 0 ? missing / fill->length : 0;
+    TextBuffer text = noxTextStart(vm);
+    if (noxTextRoom(&text, (uint64_t)s->length + (uint64_t)copies * (uint64_t)fill->length)) {
+        if (after) {
+            noxTextAppend(&text, s->chars, s->length);
+        }
+        for (int i = 0; i < copies; i++) {
+            noxTextAppend(&text, fill->chars, fill->length);
+        }
+        if (!after) {
+            noxTextAppend(&text, s->chars, s->length);
+        }
     }
-    int copies = (int)wanted > s->length ? ((int)wanted - s->length) / fillLength : 0;
-    if (copies == 0) {
-        nox_push_value(vm, 1);
-        return 1;
-    }
-    int length = s->length + copies * fillLength;
-    if (!noxLibRoom(vm, (size_t)length + 1)) {
-        return 0;
-    }
-    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
-    char *at = chars;
-    if (after) {
-        memcpy(at, s->chars, s->length);
-        at += s->length;
-    }
-    for (int i = 0; i < copies; i++) {
-        memcpy(at, fill, fillLength);
-        at += fillLength;
-    }
-    if (!after) {
-        memcpy(at, s->chars, s->length);
-    }
-    chars[length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, length)));
-    return 1;
+    return noxLibPushText(&text);
 }
 
+// replace(s, old, new): every `old` replaced by `new`.
 static int stringReplace(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
-    ObjString *from = checkString(vm, 2);
-    ObjString *to = checkString(vm, 3);
+    ObjString *s = noxLibCheckString(vm, 1);
+    ObjString *from = noxLibCheckString(vm, 2);
+    ObjString *to = noxLibCheckString(vm, 3);
     if (s == NULL || from == NULL || to == NULL) {
         return 0;
     }
     if (from->length == 0) {
-        return nox_error_kind(vm, "argument", "Bad argument #2 to 'string.replace' (empty string)");
+        return nox_error_argument(vm, 2, "empty string");
     }
-
-    int count = 0;
-    for (int i = 0; i + from->length <= s->length;) {
-        if (memcmp(s->chars + i, from->chars, from->length) == 0) {
-            count++;
-            i += from->length;
-        } else {
-            i++;
-        }
+    TextBuffer text = noxTextStart(vm);
+    int start = 0;
+    for (int at; (at = noxFindInString(s, from, start)) >= 0; start = at + from->length) {
+        noxTextAppend(&text, s->chars + start, at - start);
+        noxTextAppend(&text, to->chars, to->length);
     }
-
-    double newLength = (double)s->length + (double)count * (to->length - from->length);
-    if (newLength > NOX_MAX_STRING) {
-        return nox_error_kind(vm, "overflow", "Resulting string too large");
-    }
-    int length = (int)newLength;
-    if (!noxLibRoom(vm, (size_t)length + 1)) {
-        return 0;
-    }
-    char *chars = ALLOCATE_ARRAY(vm, char, length + 1);
-    int at = 0;
-    for (int i = 0; i < s->length;) {
-        if (i + from->length <= s->length && memcmp(s->chars + i, from->chars, from->length) == 0) {
-            memcpy(chars + at, to->chars, to->length);
-            at += to->length;
-            i += from->length;
-        } else {
-            chars[at++] = s->chars[i++];
-        }
-    }
-    chars[length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, length)));
-    return 1;
+    noxTextAppend(&text, s->chars + start, s->length - start);
+    return noxLibPushText(&text);
 }
 
 // byte(s, position): the byte value at a position (default 0), or nil.
 static int stringByte(NoxVM *vm, int argc) {
-    ObjString *s = checkString(vm, 1);
+    ObjString *s = noxLibCheckString(vm, 1);
     int position;
     if (s == NULL || !noxLibOptInteger(vm, 2, 0, &position)) {
         return 0;
@@ -305,21 +219,19 @@ static int stringByte(NoxVM *vm, int argc) {
 
 // char(byte, ...): a string of the given byte values.
 static int stringChar(NoxVM *vm, int argc) {
-    char *chars = ALLOCATE_ARRAY(vm, char, argc + 1);
+    TextBuffer text = noxTextStart(vm);
     for (int i = 1; i <= argc; i++) {
-        int byte = 0;
-        if (!noxLibCheckInteger(vm, i, &byte) || byte < 0 || byte > 255) {
-            FREE_ARRAY(vm, char, chars, argc + 1);
-            if (vm->errorState == ERROR_NONE) {
-                nox_error_kind(vm, "argument", "Bad argument #%d to 'string.char' (value out of range)", i);
-            }
-            return 0;
+        int byte = nox_check_integer(vm, i);
+        if (byte < 0 || byte > 255) {
+            nox_error_argument(vm, i, "value out of range");
         }
-        chars[i - 1] = (char)byte;
+        char c = (char)byte;
+        noxTextAppend(&text, &c, 1);
     }
-    chars[argc] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, chars, argc)));
-    return 1;
+    if (nox_has_error(vm)) {
+        noxTextDrop(&text);
+    }
+    return noxLibPushText(&text);
 }
 
 static const NoxFunction stringFunctions[] = {

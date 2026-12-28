@@ -17,7 +17,7 @@ static const char *checkText(NoxVM *vm, int arg) {
     size_t length = 0;
     const char *text = nox_check_string(vm, arg, &length);
     if (text != NULL && strlen(text) != length) {
-        nox_error_kind(vm, "value", "Argument %d cannot contain a zero byte", arg);
+        nox_error_argument(vm, arg, "a zero byte in the text");
         return NULL;
     }
     return text;

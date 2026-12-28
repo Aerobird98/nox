@@ -26,9 +26,9 @@ extern "C" {
 #endif
 
 #define NOX_VERSION_MAJOR  0
-#define NOX_VERSION_MINOR  114
-#define NOX_VERSION_PATCH  2
-#define NOX_VERSION_STRING "0.114.2"
+#define NOX_VERSION_MINOR  115
+#define NOX_VERSION_PATCH  0
+#define NOX_VERSION_STRING "0.115.0"
 
 /* An independent Nox virtual machine. Several can live in one process. */
 typedef struct NoxVM NoxVM;
@@ -387,7 +387,7 @@ NoxType nox_get_error(NoxVM *vm);
  * The report of an error: with nox_set_report on, every error that no try
  * catches is written down where it is raised, before the functions unwind,
  * as one line of JSON text:
- *   {"nox": "0.114.2", "kind": KIND, "message": MESSAGE,
+ *   {"nox": "0.115.0", "kind": KIND, "message": MESSAGE,
  *    "frames": [{"function": F, "module": M, "line": L,
  *                "locals": {NAME: VALUE, ...}}, ...]}
  * the innermost function first, each local variable in scope at its line
@@ -582,7 +582,7 @@ bool nox_new_fiber(NoxVM *vm, int index);
 bool nox_fiber_done(NoxVM *vm, int index); /* Finished: returned or failed. */
 
 /* Argument checks for native functions: on a mismatch they report an error
-   (raised when the native returns) and return a zero value. */
+   (raised when the native returns) and return a zero value: 0 or NULL. */
 double nox_check_number(NoxVM *vm, int arg);
 /* A number without a fraction that fits an int; 0 on a mismatch. */
 int nox_check_integer(NoxVM *vm, int arg);
@@ -606,8 +606,13 @@ void *nox_test_userdata(NoxVM *vm, int index, const char *tag);
 int nox_error(NoxVM *vm, const char *format, ...);
 /* Like nox_error, with the error's [kind]: a short, stable word such as "io"
    that scripts branch on instead of the message text. The kinds the VM and
-   the standard library use are listed in the README. */
+   the standard library use are listed in docs/language.md. */
 int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...);
+/* Like nox_error, for an argument the native cannot use, as the checks above
+   say it: nox_error_argument(vm, 2, "%s has no such key", name) reports "Bad
+   argument #2 to 'map.pick' (ages has no such key)", of the kind
+   "argument". */
+int nox_error_argument(NoxVM *vm, int arg, const char *format, ...);
 /* Like nox_error, but raises the value on top of the stack (popped). An
    error value (one a script caught and passed along) is raised again as it
    is, keeping its kind and trace. Anything else becomes the `value` of a new

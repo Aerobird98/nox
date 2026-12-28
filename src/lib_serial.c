@@ -47,8 +47,8 @@ static bool pushTagged(NoxVM *vm, const char *key, ObjString *text) {
     noxPush(vm, OBJ_VAL(serialString(vm, key)));
     ObjMap *map = noxNewMap(vm);
     noxPush(vm, OBJ_VAL(map));
-    if (!noxMapRoom(vm, map)) {
-        return nox_error_kind(vm, "memory", "Out of memory"), false;
+    if (!noxLibMapRoom(vm, map)) {
+        return false;
     }
     noxMapSet(vm, map, vm->exec.stackTop[-2], vm->exec.stackTop[-3]);
     vm->exec.stackTop[-3] = vm->exec.stackTop[-1];
@@ -137,8 +137,8 @@ static bool pushEncoded(NoxVM *vm, Value value) {
     if (!noxMapGet(ids, value, &id)) {
         ObjList *nodes = AS_LIST(noxLibArgument(vm, SERIAL_NODES));
         id = NUMBER_VAL(nodes->items.count);
-        if (ids->entryCount == ids->entryCapacity && !noxMapRoom(vm, ids)) {
-            return nox_error_kind(vm, "memory", "Out of memory"), false;
+        if (!noxLibMapRoom(vm, ids)) {
+            return false;
         }
         noxMapSet(vm, ids, value, id);
         if (!serialAppend(vm, nodes, NIL_VAL) || !serialAppend(vm, AS_LIST(noxLibArgument(vm, SERIAL_WORK)), value)) {
@@ -226,19 +226,19 @@ static bool pushNames(NoxVM *vm) {
     if (IS_NIL(known)) {
         return true;
     }
-    if (!IS_MAP(known)) {
-        return serialError(vm, "%s must be a map", "Known values");
+    if (noxLibCheckMap(vm, 2) == NULL) {
+        return false;
     }
     int position = 0;
     Value key, value;
     while (noxMapNext(AS_MAP(known), &position, &key, &value)) {
         if (!IS_STRING(key)) {
-            return serialError(vm, "%s must be named by strings", "Known values");
+            return nox_error_argument(vm, 2, "known values must be named by strings"), false;
         }
         ObjMap *names = AS_MAP(vm->exec.stackTop[-1]);
         if (IS_OBJ(value) && !IS_STRING(value)) {
-            if (names->entryCount == names->entryCapacity && !noxMapRoom(vm, names)) {
-                return nox_error_kind(vm, "memory", "Out of memory"), false;
+            if (!noxLibMapRoom(vm, names)) {
+                return false;
             }
             noxMapSet(vm, names, value, key);
         }
@@ -335,6 +335,13 @@ static bool findClass(NoxVM *vm, ObjString *name, Value *result) {
     return true;
 }
 
+// The text of a map [key = text], as pushTagged makes it; NULL if [map] is
+// another.
+static ObjString *taggedText(NoxVM *vm, ObjMap *map, const char *key) {
+    Value text;
+    return map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, key)), &text) && IS_STRING(text) ? AS_STRING(text) : NULL;
+}
+
 // The value the text means by [value].
 static bool decodeValue(NoxVM *vm, Value value, Value *result) {
     if (IS_LIST(value)) {
@@ -348,24 +355,19 @@ static bool decodeValue(NoxVM *vm, Value value, Value *result) {
         return true;
     }
     if (IS_MAP(value)) {
-        Value text;
-        ObjMap *map = AS_MAP(value);
-        if (map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, "class")), &text) && IS_STRING(text)) {
-            return findClass(vm, AS_STRING(text), result);
+        ObjString *text = taggedText(vm, AS_MAP(value), "class");
+        if (text != NULL) {
+            return findClass(vm, text, result);
         }
-        if (map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, "known")), &text) && IS_STRING(text)) {
-            if (!findKnown(vm, AS_STRING(text), result)) {
-                return serialError(vm, "No known value '%s' given", noxCString(vm, AS_STRING(text)));
-            }
+        text = taggedText(vm, AS_MAP(value), "known");
+        if (text != NULL) {
+            return findKnown(vm, text, result) || serialError(vm, "No known value '%s' given", noxCString(vm, text));
+        }
+        text = taggedText(vm, AS_MAP(value), "number");
+        if (text != NULL && (serialIs(text, "inf") || serialIs(text, "-inf") || serialIs(text, "nan"))) {
+            *result = NUMBER_VAL(serialIs(text, "nan") ? NAN : serialIs(text, "inf") ? INFINITY
+                                                                         : -INFINITY);
             return true;
-        }
-        if (map->live == 1 && noxMapGet(map, OBJ_VAL(serialString(vm, "number")), &text) && IS_STRING(text)) {
-            ObjString *name = AS_STRING(text);
-            if (serialIs(name, "inf") || serialIs(name, "-inf") || serialIs(name, "nan")) {
-                *result = NUMBER_VAL(serialIs(name, "nan") ? NAN : serialIs(name, "inf") ? INFINITY
-                                                                             : -INFINITY);
-                return true;
-            }
         }
         return notSerial(vm, "a bad value");
     }
@@ -482,8 +484,8 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
             noxMapReplace(vm, map, key, value);
             continue;
         }
-        if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
-            return nox_error_kind(vm, "memory", "Out of memory"), false;
+        if (!noxLibMapRoom(vm, map)) {
+            return false;
         }
         // An object keeps a field that is nil; a map has no such key.
         if (map->kind == MAP_OBJECT) {
@@ -499,8 +501,8 @@ static bool fillNode(NoxVM *vm, ObjList *node, Value made) {
 static int serialDecode(NoxVM *vm, int argc) {
     (void)argc;
     nox_set_top(vm, 3);
-    if (!IS_NIL(noxLibArgument(vm, 2)) && !IS_MAP(noxLibArgument(vm, 2))) {
-        return serialError(vm, "%s must be a map", "Known values");
+    if (!nox_is_nil(vm, 2) && noxLibCheckMap(vm, 2) == NULL) {
+        return 0;
     }
     nox_push_cfunction(vm, noxLibJsonDecode, "decode");
     nox_push_value(vm, 1);

@@ -4,10 +4,6 @@
    Uses the inside of the VM (lib.h): it walks and copies entries in
    place and has to tell plain maps from objects, classes and modules. */
 
-#include <limits.h>
-#include <math.h>
-#include <string.h>
-
 #include "lib.h"
 
 static int collect(NoxVM *vm, bool keys) {
@@ -36,23 +32,26 @@ static int mapValues(NoxVM *vm, int argc) {
     return collect(vm, false);
 }
 
+// The map in argument 1 if keys can be taken out of it; if not, NULL with an
+// error raised.
+static ObjMap *checkPlain(NoxVM *vm) {
+    ObjMap *map = noxLibCheckMap(vm, 1);
+    if (map == NULL || map->kind == MAP_PLAIN) {
+        return map;
+    }
+    nox_error_argument(vm, 1, map->kind == MAP_MODULE ? "a module cannot be changed" : "the fields of an object and the functions of a class stay");
+    return NULL;
+}
+
 // remove(map, key): removes a key and returns its value (nil if absent).
 static int mapRemove(NoxVM *vm, int argc) {
-    ObjMap *map = noxLibCheckMap(vm, 1);
+    ObjMap *map = checkPlain(vm);
     if (map == NULL) {
         return 0;
     }
     Value key = noxLibArgument(vm, 2);
-    Value value;
-    if (!noxMapGet(map, key, &value)) {
-        value = NIL_VAL;
-    }
-    if (map->kind == MAP_MODULE) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.remove' (a module cannot be changed)");
-    }
-    if (map->kind != MAP_PLAIN) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.remove' (the fields of an object and the functions of a class stay)");
-    }
+    Value value = NIL_VAL;
+    noxMapGet(map, key, &value);
     noxLibPushValue(vm, value);
     noxMapDelete(map, key);
     return 1;
@@ -60,15 +59,9 @@ static int mapRemove(NoxVM *vm, int argc) {
 
 // clear(map) takes every key out of a plain map and returns the map.
 static int mapClear(NoxVM *vm, int argc) {
-    ObjMap *map = noxLibCheckMap(vm, 1);
+    ObjMap *map = checkPlain(vm);
     if (map == NULL) {
         return 0;
-    }
-    if (map->kind == MAP_MODULE) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.clear' (a module cannot be changed)");
-    }
-    if (map->kind != MAP_PLAIN) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'map.clear' (the fields of an object and the functions of a class stay)");
     }
     noxMapClear(vm, map);
     nox_push_value(vm, 1);
@@ -90,8 +83,8 @@ static int mapCopy(NoxVM *vm, int argc) {
     int position = 0;
     Value key, value;
     while (noxMapNext(map, &position, &key, &value)) {
-        if (result->entryCount == result->entryCapacity && !noxMapRoom(vm, result)) {
-            return nox_error_kind(vm, "memory", "Out of memory");
+        if (!noxLibMapRoom(vm, result)) {
+            return 0;
         }
         noxMapAdd(vm, result, key, value);
     }

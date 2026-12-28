@@ -5,6 +5,15 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.115.0 (2026-12-28)
+
+- `io.write` and `io.append` leave a file alone when what they are to write is not a string; before, `io.write(path, 5)` emptied it.
+- `print`, `str` and `json.encode` stop when a text is too long, where lists held in many places could keep them going for ever.
+- `read` gives a line whole, however long; before, it was cut after 1,023 bytes.
+- What a library function finds wrong with an argument names it, `Bad argument #1 to 'time.utc' (time out of range)`, and is of the kind `argument`; the kind `value` is gone.
+- C functions say the same with `nox_error_argument`, and `nox_check_string` gives `NULL` for what is not a string, as its documentation says.
+- `string.find`, `replace` and `in` search a long string about 8 times as fast.
+
 ## 0.114.2 (2026-12-28)
 
 - An error that gives the right form gives it at its end, `...; write 'same(a, b)'`, and only where no slip can have led to it.

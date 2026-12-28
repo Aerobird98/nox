@@ -1043,7 +1043,21 @@ static int span(NoxVM *vm, int argc) {
     return 1;
 }
 
+static int checksText(NoxVM *vm, int argc) {
+    // A string argument that is not there is NULL, of no length.
+    (void)argc;
+    size_t length = 7;
+    const char *text = nox_check_string(vm, 1, &length);
+    CHECK((text == NULL) == nox_has_error(vm));
+    CHECK(text != NULL ? length == strlen(text) : length == 0);
+    if (length > 3) {
+        return nox_error_argument(vm, 1, "%s is longer than %d", text, 3);
+    }
+    return 0;
+}
+
 static const NoxFunction toolFunctions[] = {
+    {"text", checksText, 1, 1},
     {"span", span, 2, 4},
     {"shout", shout, 1, 1},
     {NULL, NULL, 0, 0},
@@ -1076,6 +1090,13 @@ static void testLibraryHelpers(void) {
     CHECK(nox_eval(vm, "script", "import tool; tool.span(0);") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "Expect 2 to 4 arguments to 'tool.span' but got 1") != NULL);
     CHECK(!nox_has_error(vm));
+    CHECK(nox_eval(vm, "script", "import tool; tool.text(\"abc\");") == NOX_OK);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.text([1]);") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Bad argument #1 to 'tool.text' (string expected, got list)") != NULL);
+    errors[0] = '\0';
+    CHECK(nox_eval(vm, "script", "import tool; tool.text(\"abcd\");") == NOX_RUNTIME_ERROR);
+    CHECK(strstr(errors, "[runtime] Bad argument #1 to 'tool.text' (abcd is longer than 3)") != NULL);
 
     // Insert and remove by position; negative ones count from the end.
     nox_new_list(vm);
@@ -3148,6 +3169,14 @@ static void testHostProtection(void) {
     output[0] = '\0';
     CHECK(nox_eval(vm, "t", "var s = \"0123456789abcdef0123456789abcdef0123456789abcdef\";\ntry { for { s ..= s; } } else e { print(e.kind, e.message); }") == NOX_OK);
     CHECK(strcmp(output, "memory Out of memory\n") == 0);
+    // So is a text that would go on for ever: a list that holds another
+    // twice, which holds another twice, and so on.
+    nox_open_json(vm);
+    output[0] = '\0';
+    CHECK(nox_eval(vm, "t",
+                   "import json;\nvar a = [1];\nfor i in range(60) { a = [a, a]; }\n"
+                   "for f in [fun() { return \"%(a)\"; }, fun() { json.encode(a); }] { try { f(); } else e { print(e.kind); } }") == NOX_OK);
+    CHECK(strcmp(output, "memory\nmemory\n") == 0);
     CHECK(nox_eval(vm, "t", "fun hog() { var all = nil; for { try { all = [all, 1, 2]; } else { } } }\ntry { hog(); } else { }") == NOX_RUNTIME_ERROR);
     CHECK(strstr(errors, "[runtime] Out of memory: the heap limit was reached.") != NULL);
     CHECK(nox_get_error(vm) == NOX_TYPE_ERROR);

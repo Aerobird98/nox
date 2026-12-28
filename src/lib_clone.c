@@ -19,16 +19,20 @@ static ObjList *workList(NoxVM *vm) {
     return AS_LIST(noxLibArgument(vm, CLONE_WORK));
 }
 
-// Remembers [copy] as the copy of [original], to be filled in later.
-static bool remember(NoxVM *vm, Value original, Value copy) {
+// From now on [copy] stands for [original], wherever that is held.
+static bool standIn(NoxVM *vm, Value original, Value copy) {
     ObjMap *seen = seenMap(vm);
-    if (seen->entryCount == seen->entryCapacity && !noxMapRoom(vm, seen)) {
-        nox_error_kind(vm, "memory", "Out of memory");
+    if (!noxLibMapRoom(vm, seen)) {
         return false;
     }
     noxMapSet(vm, seen, original, copy);
+    return true;
+}
+
+// The same for a copy that is to be filled in later.
+static bool remember(NoxVM *vm, Value original, Value copy) {
     ObjList *work = workList(vm);
-    if (!noxLibListRoom(vm, work, 1)) {
+    if (!standIn(vm, original, copy) || !noxLibListRoom(vm, work, 1)) {
         return false;
     }
     noxWriteValueArray(vm, &work->items, original);
@@ -69,16 +73,12 @@ static bool copyOf(NoxVM *vm, Value value, Value *result) {
                 return true;
             }
             ObjMap *copy = map->kind == MAP_OBJECT ? noxNewEmptyObject(vm, (ObjClass *)map->parent) : noxNewMap(vm);
-            if (map->kind == MAP_PLAIN && map->parent != NULL) {
-                noxPush(vm, OBJ_VAL(copy));
-                bool parented = noxMapSetParent(vm, copy, map->parent);
-                noxPop(vm);
-                if (!parented) {
-                    return nox_error_kind(vm, "overflow", "Too many parents"), false;
-                }
-            }
             noxPush(vm, OBJ_VAL(copy));
-            bool ok = remember(vm, value, OBJ_VAL(copy));
+            bool ok = map->kind == MAP_OBJECT || map->parent == NULL || noxMapSetParent(vm, copy, map->parent);
+            if (!ok) {
+                nox_error_kind(vm, "overflow", "Too many parents");
+            }
+            ok = ok && remember(vm, value, OBJ_VAL(copy));
             noxPop(vm);
             *result = OBJ_VAL(copy);
             return ok;
@@ -95,17 +95,11 @@ static bool copyOf(NoxVM *vm, Value value, Value *result) {
             if (nox_call(vm, 1) != NOX_OK) {
                 return false;
             }
-            Value copy = vm->exec.stackTop[-1];
-            // Kept by [seen]; nothing is left to fill in.
-            ObjMap *seen = seenMap(vm);
-            if (seen->entryCount == seen->entryCapacity && !noxMapRoom(vm, seen)) {
-                nox_pop(vm, 1);
-                return nox_error_kind(vm, "memory", "Out of memory"), false;
-            }
-            noxMapSet(vm, seen, value, copy);
-            nox_pop(vm, 1);
-            *result = copy;
-            return true;
+            // Kept by [seen] once it is off the stack; nothing is left to fill in.
+            *result = vm->exec.stackTop[-1];
+            bool ok = standIn(vm, value, *result);
+            noxPop(vm);
+            return ok;
         }
         default:
             *result = value;
@@ -146,11 +140,10 @@ static bool fill(NoxVM *vm, Value original) {
         if (!ok) {
             return false;
         }
-        ObjMap *map = AS_MAP(copy);
-        if (map->entryCount == map->entryCapacity && !noxMapRoom(vm, map)) {
-            return nox_error_kind(vm, "memory", "Out of memory"), false;
+        if (!noxLibMapRoom(vm, AS_MAP(copy))) {
+            return false;
         }
-        noxMapAdd(vm, map, newKey, newValue);
+        noxMapAdd(vm, AS_MAP(copy), newKey, newValue);
     }
     return true;
 }
@@ -161,18 +154,14 @@ static bool keepKnown(NoxVM *vm) {
     if (IS_NIL(known)) {
         return true;
     }
-    if (!IS_MAP(known)) {
-        return nox_error(vm, "Known values must be a map"), false;
+    if (noxLibCheckMap(vm, 2) == NULL) {
+        return false;
     }
     int position = 0;
     Value key, value;
     while (noxMapNext(AS_MAP(known), &position, &key, &value)) {
-        ObjMap *seen = seenMap(vm);
-        if (IS_OBJ(value)) {
-            if (seen->entryCount == seen->entryCapacity && !noxMapRoom(vm, seen)) {
-                return nox_error_kind(vm, "memory", "Out of memory"), false;
-            }
-            noxMapSet(vm, seen, value, value);
+        if (IS_OBJ(value) && !standIn(vm, value, value)) {
+            return false;
         }
     }
     return true;

@@ -2422,12 +2422,7 @@ dispatch:
                         SYNC_IP(), noxOperandError(vm, "Only a string can be looked for in a string", value, 1, "left operand");
                         goto handleError;
                     }
-                    ObjString *whole = AS_STRING(container);
-                    ObjString *piece = AS_STRING(value);
-                    found = piece->length == 0;
-                    for (int i = 0; !found && i + piece->length <= whole->length; i++) {
-                        found = memcmp(whole->chars + i, piece->chars, (size_t)piece->length) == 0;
-                    }
+                    found = noxFindInString(AS_STRING(container), AS_STRING(value), 0) >= 0;
                 } else if (IS_RANGE(container)) {
                     ObjRange *range = AS_RANGE(container);
                     if (IS_NUMBER(value)) {

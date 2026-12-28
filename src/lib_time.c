@@ -15,7 +15,9 @@
     #define _TIME_BITS 64
 #endif
 
+#include <math.h>
 #include <stdbool.h>
+#include <string.h>
 #include <time.h>
 
 #ifdef _WIN32
@@ -82,37 +84,31 @@ static int timeClock(NoxVM *vm, int argc) {
     return 1;
 }
 
-// The argument [arg], a time as now() gives it, or the present moment if
-// it is left out. False, with an error reported, if it cannot be a time.
-static bool checkTime(NoxVM *vm, int arg, time_t *result) {
+static bool outOfRange(NoxVM *vm, int arg) {
+    return nox_error_argument(vm, arg, "time out of range"), false;
+}
+
+// Breaks the argument [arg], a time as now() gives it or the present moment
+// if it is left out, down into [fields], in local time or UTC. False, with
+// an error raised, if it cannot be a time. Not with gmtime() and
+// localtime(): they share one buffer between all threads, and another VM in
+// another thread may be using it.
+static bool breakDown(NoxVM *vm, int arg, bool utc, struct tm *fields) {
     double seconds = nox_opt_number(vm, arg, wallSeconds());
     if (nox_has_error(vm)) {
         return false;
     }
     // Years 0 to 9999, which every C library can break down.
     if (!(seconds >= -62167219200.0 && seconds <= 253402300799.0)) {
-        nox_error_kind(vm, "value", "Time out of range");
-        return false;
+        return outOfRange(vm, arg);
     }
-    double whole = seconds < 0 && seconds != (double)(long long)seconds ? (double)(long long)seconds - 1 : (double)(long long)seconds;
-    *result = (time_t)whole;
-    return true;
-}
-
-// Breaks [when] down into [fields], in local time or UTC. Not with
-// gmtime() and localtime(): they share one buffer between all threads, and
-// another VM in another thread may be using it.
-static bool breakDown(NoxVM *vm, time_t when, bool utc, struct tm *fields) {
+    time_t when = (time_t)floor(seconds);
 #ifdef _WIN32
     bool broken = (utc ? gmtime_s(fields, &when) : localtime_s(fields, &when)) == 0;
 #else
     bool broken = (utc ? gmtime_r(&when, fields) : localtime_r(&when, fields)) != NULL;
 #endif
-    if (!broken) {
-        nox_error_kind(vm, "value", "Time out of range");
-        return false;
-    }
-    return true;
+    return broken || outOfRange(vm, arg);
 }
 
 static void setNumber(NoxVM *vm, const char *name, double value) {
@@ -121,9 +117,8 @@ static void setNumber(NoxVM *vm, const char *name, double value) {
 }
 
 static int pushDate(NoxVM *vm, bool utc) {
-    time_t when;
     struct tm fields;
-    if (!checkTime(vm, 1, &when) || !breakDown(vm, when, utc, &fields)) {
+    if (!breakDown(vm, 1, utc, &fields)) {
         return 0;
     }
     nox_new_map(vm);
@@ -171,11 +166,11 @@ static int timeAt(NoxVM *vm, int argc) {
         return 0;
     }
     if (fields.tm_year < -1900 || fields.tm_year > 8099) {
-        return nox_error_kind(vm, "value", "Time out of range");
+        return outOfRange(vm, 1);
     }
     time_t when = mktime(&fields);
     if (when == (time_t)-1 && !(fields.tm_year == 69 || fields.tm_year == 70)) {
-        return nox_error_kind(vm, "value", "Time out of range");
+        return outOfRange(vm, 1);
     }
     nox_push_number(vm, (double)when);
     return 1;
@@ -188,9 +183,8 @@ static int timeFormat(NoxVM *vm, int argc) {
     (void)argc;
     size_t length = 0;
     const char *pattern = nox_check_string(vm, 1, &length);
-    time_t when;
     struct tm fields;
-    if (pattern == NULL || !checkTime(vm, 2, &when) || !breakDown(vm, when, false, &fields)) {
+    if (pattern == NULL || !breakDown(vm, 2, false, &fields)) {
         return 0;
     }
     // Only what every C library has had since C89: the rest is not the
@@ -200,16 +194,11 @@ static int timeFormat(NoxVM *vm, int argc) {
             continue;
         }
         char letter = pattern[++i];
-        const char *known = "aAbBcdHIjmMpSUwWxXyYZ%";
-        bool found = false;
-        for (const char *k = known; *k != '\0' && letter != '\0'; k++) {
-            found = found || *k == letter;
+        if (i >= length) {
+            return nox_error_argument(vm, 1, "it ends in the middle of '%%'");
         }
-        if (!found) {
-            if (i >= length) {
-                return nox_error_kind(vm, "value", "The pattern ends in the middle of '%%'");
-            }
-            return nox_error_kind(vm, "value", "Unknown time format '%%%c'", letter);
+        if (letter == '\0' || strchr("aAbBcdHIjmMpSUwWxXyYZ%", letter) == NULL) {
+            return nox_error_argument(vm, 1, "unknown time format '%%%c'", letter);
         }
     }
     if (length == 0) {
@@ -221,7 +210,7 @@ static int timeFormat(NoxVM *vm, int argc) {
     if (written == 0) {
         // Too long, or a pattern that writes nothing (%p in some places).
         if (length > 64) {
-            return nox_error_kind(vm, "value", "The formatted time is too long");
+            return nox_error_argument(vm, 1, "the time in this form is too long");
         }
         nox_push_string(vm, "");
         return 1;

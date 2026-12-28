@@ -263,61 +263,23 @@ static int listSort(NoxVM *vm, int argc) {
 // join(list, separator): the string forms of the items, separated.
 static int listJoin(NoxVM *vm, int argc) {
     ObjList *list = noxLibCheckList(vm, 1);
-    if (list == NULL) {
+    ObjString *separator = argc >= 2 ? noxLibCheckString(vm, 2) : NULL;
+    if (nox_has_error(vm)) {
         return 0;
     }
-    size_t separatorLength = 0;
-    const char *separator = argc >= 2 ? nox_check_string(vm, 2, &separatorLength) : "";
-    if (vm->errorState != ERROR_NONE) {
-        return 0;
-    }
-
-    // A list of strings (the usual case) is joined as it is; of any other,
-    // every item's string form is put on the stack first.
-    int count = list->items.count;
-    bool allStrings = true;
-    for (int i = 0; i < count && allStrings; i++) {
-        allStrings = IS_STRING(list->items.values[i]);
-    }
-    if (!allStrings) {
-        if (!nox_check_stack(vm, count + 2)) {
-            return nox_error_kind(vm, "overflow", "List too long to join");
+    TextBuffer text = noxTextStart(vm);
+    for (int i = 0; i < list->items.count; i++) {
+        if (i > 0 && separator != NULL) {
+            noxTextAppend(&text, separator->chars, separator->length);
         }
-        for (int i = 0; i < count; i++) {
-            noxLibPushValue(vm, list->items.values[i]);
-            nox_stringify(vm, -1, NULL);
-            vm->exec.stackTop[-2] = vm->exec.stackTop[-1];
-            vm->exec.stackTop--;
+        Value item = list->items.values[i];
+        if (IS_STRING(item)) {
+            noxTextAppend(&text, AS_STRING(item)->chars, AS_STRING(item)->length);
+        } else {
+            noxTextAppendValue(&text, item);
         }
     }
-
-    const Value *parts = allStrings ? list->items.values : vm->exec.stackTop - count;
-    size_t length = count > 1 ? separatorLength * (size_t)(count - 1) : 0;
-    for (int i = 0; i < count; i++) {
-        length += (size_t)AS_STRING(parts[i])->length;
-    }
-    if (length > INT_MAX) {
-        return nox_error_kind(vm, "overflow", "List too long to join");
-    }
-    // The parts and the separator stay alive if this allocation collects:
-    // they are arguments, or on the stack.
-    if (!noxLibRoom(vm, length + 1)) {
-        return 0;
-    }
-    char *joined = ALLOCATE_ARRAY(vm, char, length + 1);
-    size_t end = 0;
-    for (int i = 0; i < count; i++) {
-        if (i > 0) {
-            memcpy(joined + end, separator, separatorLength);
-            end += separatorLength;
-        }
-        const ObjString *part = AS_STRING(parts[i]);
-        memcpy(joined + end, part->chars, (size_t)part->length);
-        end += (size_t)part->length;
-    }
-    joined[length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, joined, (int)length)));
-    return 1;
+    return noxLibPushText(&text);
 }
 
 static const NoxFunction listFunctions[] = {

@@ -48,7 +48,7 @@ static int decode(const unsigned char *bytes, size_t length, size_t at, uint32_t
 }
 
 static int invalid(NoxVM *vm, size_t at) {
-    return nox_error_kind(vm, "value", "Not UTF-8 at byte %d", (int)at);
+    return nox_error_argument(vm, 1, "not UTF-8 at byte %d", (int)at);
 }
 
 // The characters of the string in argument 1: how many there are, or -1
@@ -124,7 +124,7 @@ static int pushEach(NoxVM *vm, bool asNumbers) {
             nox_push_lstring(vm, (const char *)bytes + at, (size_t)size);
         }
         if (!nox_append(vm, -2)) {
-            return nox_error_kind(vm, "memory", "Out of memory");
+            return 0;
         }
         at += (size_t)size;
     }
@@ -156,7 +156,7 @@ static int utf8Char(NoxVM *vm, int argc) {
             return 0;
         }
         if (!(code >= 0 && code <= 0x10FFFF) || code != (double)(uint32_t)code || (code >= 0xD800 && code <= 0xDFFF)) {
-            return nox_error_kind(vm, "value", "Argument %d is not the number of a character", i);
+            return nox_error_argument(vm, i, "not the number of a character");
         }
         length += (size_t)noxEncodeUtf8((uint32_t)code, bytes + length);
     }

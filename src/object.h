@@ -307,6 +307,8 @@ uint32_t noxHashChars(const char *chars, int length);
 ObjString *noxConcatStrings(VM *vm, ObjString *a, ObjString *b);
 size_t noxConcatSize(ObjString *a, ObjString *b);
 int noxCompareStrings(ObjString *a, ObjString *b);
+// The position of the first [part] in [whole] at or after [start], or -1.
+int noxFindInString(const ObjString *whole, const ObjString *part, int start);
 ObjString *noxConcatShort(VM *vm, Value a, Value b);
 const char *noxCString(VM *vm, ObjString *string);
 
@@ -323,8 +325,42 @@ static inline bool noxStringsEqual(ObjString *a, ObjString *b) {
     return a == b ||
            (!(a->interned && b->interned) && a->length == b->length && memcmp(a->chars, b->chars, (size_t)a->length) == 0);
 }
-/* The string form of a value, as print shows it. NULL when it is too long
-   for a string or for the memory there is. */
+
+// Text put together piece by piece, for a string of whatever length comes of
+// it. Start with noxTextStart; end with noxTextEnd or noxTextDrop. It grows
+// through the collector: what the pieces come from must be reachable.
+typedef struct {
+    VM *vm;
+    char *chars;
+    int length;
+    int capacity;
+    // It did not fit in a string or in the memory there is. What follows is
+    // dropped and there is no string.
+    bool failed;
+    bool tooLong;  // Not in a string, whatever the memory.
+} TextBuffer;
+
+TextBuffer noxTextStart(VM *vm);
+// Room for [count] more bytes after the last one; false if there is none.
+bool noxTextRoom(TextBuffer *text, uint64_t count);
+static inline void noxTextAppend(TextBuffer *text, const char *chars, int length) {
+    if ((size_t)text->length + (size_t)length < (size_t)text->capacity || noxTextRoom(text, (uint64_t)length)) {
+        memcpy(text->chars + text->length, chars, (size_t)length);
+        text->length += length;
+    }
+}
+static inline void noxTextPut(TextBuffer *text, const char *chars) {
+    noxTextAppend(text, chars, (int)strlen(chars));
+}
+// Appends the string form of a value, as print shows it.
+void noxTextAppendValue(TextBuffer *text, Value value);
+// Gives the memory back; the text has failed.
+void noxTextDrop(TextBuffer *text);
+// The text as a string, or NULL if it failed.
+ObjString *noxTextEnd(TextBuffer *text);
+
+// The string form of a value. NULL when it is too long for a string or for
+// the memory there is.
 ObjString *noxStringifyValue(VM *vm, Value value);
 
 // The format of an interpolated value, "%(value:-08.3)": what OP_FORMAT

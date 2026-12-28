@@ -64,6 +64,7 @@ def main():
         ("number out of range is 1", [script, "300"], 1, '["300"]', ""),
         ("fraction is cut", [script, "2.9"], 2, '["2.9"]', ""),
         ("no number is 0", ["-e", 'return "text";'], 0, "", ""),
+        ("read gives whole lines", ["-e", "print(#read(), #read(), read(), #read());"], 0, "3001 1 last 0", ""),
         ("nothing returned is 0", ["-e", "var a = 1;"], 0, "", ""),
         ("check runs nothing", ["-c", clean], 0, "", ""),
         ("check, long", ["--check", clean], 0, "", ""),
@@ -92,7 +93,7 @@ def main():
 
     failed = 0
     for name, arguments, code, stdout, stderr in cases:
-        given = "w\nn\n\nq\n" if name.startswith("debug") else None
+        given = "w\nn\n\nq\n" if name.startswith("debug") else "x" * 3000 + "\n\nlast" if name.startswith("read") else None
         run = subprocess.run([nox] + arguments, capture_output=True, text=True, encoding="utf-8", errors="replace", input=given, stdin=None if given else subprocess.DEVNULL, timeout=20,
                              cwd=folder if name.startswith(("coverage", "profile", "report")) else None)  # It writes lcov.info, nox-profile.json, nox-report.json there.
         problems = []

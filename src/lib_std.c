@@ -12,32 +12,52 @@
 #include "lib.h"
 #include "number.h"
 
-
 /* Argument helpers */
 
-// Whether there is memory for [bytes] more; raises an error if not. Large
-// results are checked like this before they are built (see memory.c).
-bool noxLibRoom(NoxVM *vm, size_t bytes) {
-    if (noxCanAllocate(vm, bytes)) {
-        return true;
+static bool room(NoxVM *vm, bool isThere) {
+    if (!isThere) {
+        nox_error_kind(vm, "memory", "Out of memory");
     }
-    nox_error_kind(vm, "memory", "Out of memory");
-    return false;
+    return isThere;
 }
 
-// The same for [extra] more items in a list.
+bool noxLibRoom(NoxVM *vm, size_t bytes) {
+    return room(vm, noxCanAllocate(vm, bytes));
+}
+
 bool noxLibListRoom(NoxVM *vm, ObjList *list, int extra) {
-    if (noxValueArrayRoom(vm, &list->items, extra)) {
-        return true;
+    return room(vm, noxValueArrayRoom(vm, &list->items, extra));
+}
+
+bool noxLibMapRoom(NoxVM *vm, ObjMap *map) {
+    return room(vm, noxMapRoom(vm, map));
+}
+
+int noxLibPushText(TextBuffer *text) {
+    ObjString *string = noxTextEnd(text);
+    if (text->tooLong) {
+        return nox_error_kind(text->vm, "overflow", "Resulting string too large");
     }
-    nox_error_kind(vm, "memory", "Out of memory");
-    return false;
+    if (!room(text->vm, string != NULL)) {
+        return 0;
+    }
+    noxPush(text->vm, OBJ_VAL(string));
+    return 1;
+}
+
+ObjString *noxLibCheckString(NoxVM *vm, int arg) {
+    Value value = noxLibArgument(vm, arg);
+    if (!IS_STRING(value)) {
+        noxExpected(vm, arg, "string");
+        return NULL;
+    }
+    return AS_STRING(value);
 }
 
 ObjList *noxLibCheckList(NoxVM *vm, int arg) {
     Value value = noxLibArgument(vm, arg);
     if (!IS_LIST(value)) {
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (list expected, got %s)", arg, vm->native->identifier->chars, noxKindName(vm, arg));
+        noxExpected(vm, arg, "list");
         return NULL;
     }
     return AS_LIST(value);
@@ -46,7 +66,7 @@ ObjList *noxLibCheckList(NoxVM *vm, int arg) {
 ObjMap *noxLibCheckMap(NoxVM *vm, int arg) {
     Value value = noxLibArgument(vm, arg);
     if (!IS_MAP(value)) {
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (map expected, got %s)", arg, vm->native->identifier->chars, noxKindName(vm, arg));
+        noxExpected(vm, arg, "map");
         return NULL;
     }
     return AS_MAP(value);
@@ -64,6 +84,15 @@ bool noxLibOptInteger(NoxVM *vm, int arg, int fallback, int *result) {
         return true;
     }
     return noxLibCheckInteger(vm, arg, result);
+}
+
+void noxLibGlobals(NoxVM *vm, const NoxFunction *functions) {
+    for (const NoxFunction *f = functions; f->name != NULL; f++) {
+        nox_push_cfunction(vm, f->function, f->name);
+        nox_set_arity(vm, -1, f->min, f->max);
+        nox_set_global(vm, f->name);
+        nox_set_constant(vm, f->name);
+    }
 }
 
 /* Base */
@@ -124,7 +153,7 @@ static int assertNative(NoxVM *vm, int argc) {
 // fiber(fn): a fiber that runs [fn], a function taking at most 1 argument.
 static int fiberNative(NoxVM *vm, int argc) {
     if (!nox_new_fiber(vm, 1)) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'fiber' (function of at most 1 parameter expected)");
+        return nox_error_argument(vm, 1, "function of at most 1 parameter expected");
     }
     return 1;
 }
@@ -132,7 +161,7 @@ static int fiberNative(NoxVM *vm, int argc) {
 // fiber->done(): whether the fiber has finished.
 static int doneNative(NoxVM *vm, int argc) {
     if (!nox_is_fiber(vm, 1)) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to 'done' (fiber expected, got %s)", noxKindName(vm, 1));
+        return noxExpected(vm, 1, "fiber");
     }
     nox_push_bool(vm, nox_fiber_done(vm, 1));
     return 1;
@@ -147,21 +176,11 @@ void nox_open_core(NoxVM *vm) {
         {"clone", noxLibClone, 1, 2},   {"same", noxLibSame, 2, 2},
         {NULL, NULL, 0, 0},
     };
-    for (const NoxFunction *f = globals; f->name != NULL; f++) {
-        nox_push_cfunction(vm, f->function, f->name);
-        nox_set_arity(vm, -1, f->min, f->max);
-        nox_set_global(vm, f->name);
-        nox_set_constant(vm, f->name);
-    }
+    noxLibGlobals(vm, globals);
 
     // What a fiber answers to with an arrow: `f->done()`.
     static const NoxFunction fiberMethods[] = {{"done", doneNative, 1, 1}, {NULL, NULL, 0, 0}};
-    nox_new_map(vm);
-    for (const NoxFunction *f = fiberMethods; f->name != NULL; f++) {
-        nox_push_cfunction(vm, f->function, f->name);
-        nox_set_arity(vm, -1, f->min, f->max);
-        nox_set_field(vm, -2, f->name);
-    }
+    nox_new_library(vm, "fiber", fiberMethods);
     AS_MAP(vm->exec.stackTop[-1])->kind = MAP_MODULE;
     vm->typeMethods[METHODS_FIBER] = AS_MAP(vm->exec.stackTop[-1]);
     nox_pop(vm, 1);

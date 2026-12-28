@@ -57,8 +57,8 @@ print(serial.decode(serial.encode([1], nil, 1))[0]);                            
 // What is not serial text, a class not declared, a name not known.
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":{\"class\":\"Nope\"},\"nodes\":[]}"); });  // Expect: serial No class 'Nope' declared
 attempt(fun() { serial.decode(saved); });                                                        // Expect: serial No known value 'rat' given
-attempt(fun() { serial.encode(pack, [(1) = math]); });                                           // Expect: serial Known values must be named by strings
-attempt(fun() { serial.decode(saved, 3); });                                                     // Expect: serial Known values must be a map
+attempt(fun() { serial.encode(pack, [(1) = math]); });                                           // Expect: argument Bad argument #2 to 'serial.encode' (known values must be named by strings)
+attempt(fun() { serial.decode(saved, 3); });                                                     // Expect: argument Bad argument #2 to 'serial.decode' (map expected, got number)
 attempt(fun() { serial.decode("[1]"); });                                                        // Expect: serial Not serial text: no serial, root or nodes
 attempt(fun() { serial.decode("{\"serial\":2,\"root\":1,\"nodes\":[]}"); });                     // Expect: serial Not serial text: a version other than 1
 attempt(fun() { serial.decode("{\"serial\":1,\"root\":[3],\"nodes\":[]}"); });                   // Expect: serial Not serial text: a bad node number

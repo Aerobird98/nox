@@ -110,9 +110,7 @@ ObjString *noxTakeString(VM *vm, char *chars, int length) {
     // A short string keeps its bytes in the object: copy them and let the
     // buffer go.
     ObjString *string = allocateShortString(vm, chars, length);
-    noxPush(vm, OBJ_VAL(string));
     FREE_ARRAY(vm, char, chars, length + 1);
-    noxPop(vm);
     return string;
 }
 
@@ -251,6 +249,25 @@ int noxCompareStrings(ObjString *a, ObjString *b) {
     return order != 0 ? order : a->length - b->length;
 }
 
+int noxFindInString(const ObjString *whole, const ObjString *part, int start) {
+    if (part->length == 0) {
+        return start <= whole->length ? start : -1;
+    }
+    // From one occurrence of its first byte to the next.
+    for (int left = whole->length - part->length - start; left >= 0; left = whole->length - part->length - start) {
+        const char *found = (const char *)memchr(whole->chars + start, part->chars[0], (size_t)left + 1);
+        if (found == NULL) {
+            return -1;
+        }
+        start = (int)(found - whole->chars);
+        if (part->length == 1 || memcmp(found, part->chars, (size_t)part->length) == 0) {
+            return start;
+        }
+        start++;
+    }
+    return -1;
+}
+
 // The bytes noxConcatStrings allocates for [a] followed by [b].
 size_t noxConcatSize(ObjString *a, ObjString *b) {
     size_t length = (size_t)a->length + (size_t)b->length;
@@ -337,122 +354,142 @@ const char *noxCString(VM *vm, ObjString *string) {
     return string->chars;
 }
 
-/* Stringify */
+/* Text built piece by piece */
 
-typedef struct {
-    VM *vm;
-    char *chars;
-    int length;
-    int capacity;
-    // The collections being printed, to show cycles as `[...]`.
-    Obj *open[NOX_MAX_PRINT_DEPTH];
-    int depth;
-    // The text got too long for a string or for the memory there is; what
-    // follows is dropped and there is no result.
-    bool failed;
-} Buffer;
-
-static void bufferAppend(Buffer *buffer, const char *chars, int length) {
-    if (buffer->failed) {
-        return;
-    }
-    if ((int64_t)buffer->length + length + 1 > buffer->capacity) {
-        int64_t capacity = buffer->capacity < 64 ? 64 : buffer->capacity;
-        while ((int64_t)buffer->length + length + 1 > capacity) {
-            capacity *= 2;
-        }
-        char *grown = (int64_t)buffer->length + length > NOX_MAX_STRING
-                          ? NULL
-                          : (char *)noxTryReallocate(buffer->vm, buffer->chars, (size_t)buffer->capacity, (size_t)capacity);
-        if (grown == NULL) {
-            buffer->failed = true;
-            return;
-        }
-        buffer->chars = grown;
-        buffer->capacity = (int)capacity;
-    }
-
-    memcpy(buffer->chars + buffer->length, chars, length);
-    buffer->length += length;
-    buffer->chars[buffer->length] = '\0';
+TextBuffer noxTextStart(VM *vm) {
+    TextBuffer text = {vm, NULL, 0, 0, false, false};
+    return text;
 }
 
-static void bufferAppendString(Buffer *buffer, const char *chars) {
-    bufferAppend(buffer, chars, (int)strlen(chars));
+void noxTextDrop(TextBuffer *text) {
+    FREE_ARRAY(text->vm, char, text->chars, text->capacity);
+    text->chars = NULL;
+    text->length = 0;
+    text->capacity = 0;
+    text->failed = true;
 }
 
-static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings);
-
-static bool openCollection(Buffer *buffer, Obj *object) {
-    for (int i = 0; i < buffer->depth; i++) {
-        if (buffer->open[i] == object) {
-            bufferAppendString(buffer, "[...]");
-            return false;
-        }
+bool noxTextRoom(TextBuffer *text, uint64_t count) {
+    uint64_t needed = (uint64_t)text->length + count + 1;  // A string ends with a zero byte.
+    if (text->failed || needed <= (uint64_t)text->capacity) {
+        return !text->failed;
     }
-    if (buffer->depth == NOX_MAX_PRINT_DEPTH) {
-        bufferAppendString(buffer, "[...]");
+
+    // At least twice as much as before, so that many small pieces are not
+    // copied over and over.
+    const uint64_t most = (uint64_t)NOX_MAX_STRING + 1;
+    uint64_t capacity = text->capacity < 32 ? 64 : (uint64_t)text->capacity * 2;
+    capacity = capacity < needed ? needed : capacity > most ? most : capacity;
+    text->tooLong = needed > most;
+    char *grown = NULL;
+    if (!text->tooLong && noxCanAllocate(text->vm, (size_t)capacity)) {
+        grown = (char *)noxTryReallocate(text->vm, text->chars, (size_t)text->capacity, (size_t)capacity);
+    }
+    if (grown == NULL) {
+        noxTextDrop(text);
         return false;
     }
-
-    buffer->open[buffer->depth++] = object;
+    text->chars = grown;
+    text->capacity = (int)capacity;
     return true;
 }
 
-static void stringifyList(Buffer *buffer, ObjList *list) {
-    if (!openCollection(buffer, (Obj *)list)) {
+ObjString *noxTextEnd(TextBuffer *text) {
+    if (text->failed) {
+        return NULL;
+    }
+    if (text->length <= NOX_SHORT_STRING) {
+        // A short string keeps its bytes in the object.
+        ObjString *string = noxNewString(text->vm, text->chars, text->length);
+        noxTextDrop(text);
+        return string;
+    }
+    char *chars = GROW_ARRAY(text->vm, char, text->chars, text->capacity, text->length + 1);
+    chars[text->length] = '\0';
+    return allocateString(text->vm, chars, text->length);
+}
+
+/* Stringify */
+
+typedef struct {
+    TextBuffer *text;
+    // The collections being printed, to show cycles as `[...]`.
+    Obj *open[NOX_MAX_PRINT_DEPTH];
+    int depth;
+} Printer;
+
+static void stringifyInto(Printer *printer, Value value, bool quoteStrings);
+
+static bool openCollection(Printer *printer, Obj *object) {
+    for (int i = 0; i < printer->depth; i++) {
+        if (printer->open[i] == object) {
+            noxTextPut(printer->text, "[...]");
+            return false;
+        }
+    }
+    if (printer->depth == NOX_MAX_PRINT_DEPTH) {
+        noxTextPut(printer->text, "[...]");
+        return false;
+    }
+
+    printer->open[printer->depth++] = object;
+    return true;
+}
+
+static void stringifyList(Printer *printer, ObjList *list) {
+    if (!openCollection(printer, (Obj *)list)) {
         return;
     }
 
-    bufferAppendString(buffer, "[");
+    noxTextPut(printer->text, "[");
     for (int i = 0; i < list->items.count; i++) {
         if (i > 0) {
-            bufferAppendString(buffer, ", ");
+            noxTextPut(printer->text, ", ");
         }
-        stringifyInto(buffer, list->items.values[i], true);
+        stringifyInto(printer, list->items.values[i], true);
     }
-    bufferAppendString(buffer, "]");
-    buffer->depth--;
+    noxTextPut(printer->text, "]");
+    printer->depth--;
 }
 
-static void stringifyMap(Buffer *buffer, ObjMap *map) {
+static void stringifyMap(Printer *printer, ObjMap *map) {
     // A class reads as "class Name", an object as "Name [field = value]".
     if (map->kind == MAP_CLASS) {
-        bufferAppendString(buffer, "class ");
-        bufferAppendString(buffer, ((ObjClass *)map)->name->chars);
+        noxTextPut(printer->text, "class ");
+        noxTextPut(printer->text, ((ObjClass *)map)->name->chars);
         return;
     }
     if (map->kind == MAP_OBJECT) {
-        bufferAppendString(buffer, noxClassOf(map)->name->chars);
-        bufferAppendString(buffer, " ");
+        noxTextPut(printer->text, noxClassOf(map)->name->chars);
+        noxTextPut(printer->text, " ");
     }
 
-    if (!openCollection(buffer, (Obj *)map)) {
+    if (!openCollection(printer, (Obj *)map)) {
         return;
     }
 
     if (map->live == 0) {
-        bufferAppendString(buffer, map->kind == MAP_OBJECT ? "[]" : "[=]");
-        buffer->depth--;
+        noxTextPut(printer->text, map->kind == MAP_OBJECT ? "[]" : "[=]");
+        printer->depth--;
         return;
     }
 
-    bufferAppendString(buffer, "[");
+    noxTextPut(printer->text, "[");
     bool first = true;
     int index = 0;
     Value key, value;
     while (noxMapNext(map, &index, &key, &value)) {
         if (!first) {
-            bufferAppendString(buffer, ", ");
+            noxTextPut(printer->text, ", ");
         }
         first = false;
         // The fields of an object are names; the keys of a map are values.
-        stringifyInto(buffer, key, map->kind != MAP_OBJECT);
-        bufferAppendString(buffer, " = ");
-        stringifyInto(buffer, value, true);
+        stringifyInto(printer, key, map->kind != MAP_OBJECT);
+        noxTextPut(printer->text, " = ");
+        stringifyInto(printer, value, true);
     }
-    bufferAppendString(buffer, "]");
-    buffer->depth--;
+    noxTextPut(printer->text, "]");
+    printer->depth--;
 }
 
 // Formats a number: whole numbers a double holds exactly (up to 2^53) in
@@ -492,11 +529,11 @@ static int formatNumber(char *out, size_t size, double number) {
 
 // Appends a string the way a script would have to write it: in quotes,
 // with the escapes of a string literal. Runs of plain bytes go in one piece.
-static void bufferAppendQuoted(Buffer *buffer, ObjString *string) {
+static void putQuoted(Printer *printer, ObjString *string) {
     static const char hex[] = "0123456789abcdef";
     const char *chars = string->chars;
     int start = 0;
-    bufferAppend(buffer, "\"", 1);
+    noxTextAppend(printer->text, "\"", 1);
     for (int i = 0; i < string->length; i++) {
         unsigned char c = (unsigned char)chars[i];
         char escape[4] = {'\\', 0, 0, 0};
@@ -525,27 +562,38 @@ static void bufferAppendQuoted(Buffer *buffer, ObjString *string) {
                 length = 4;
                 break;
         }
-        bufferAppend(buffer, chars + start, i - start);
-        bufferAppend(buffer, escape, length);
+        noxTextAppend(printer->text, chars + start, i - start);
+        noxTextAppend(printer->text, escape, length);
         start = i + 1;
     }
-    bufferAppend(buffer, chars + start, string->length - start);
-    bufferAppend(buffer, "\"", 1);
+    noxTextAppend(printer->text, chars + start, string->length - start);
+    noxTextAppend(printer->text, "\"", 1);
 }
 
-static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
+static void putFunction(Printer *printer, ObjString *identifier) {
+    noxTextPut(printer->text, "<fun ");
+    noxTextAppend(printer->text, identifier->chars, identifier->length);
+    noxTextPut(printer->text, ">");
+}
+
+static void stringifyInto(Printer *printer, Value value, bool quoteStrings) {
+    // Not one value more once the text is lost: lists that hold others in
+    // two places each, thirty deep, take longer to walk than a text can be.
+    if (printer->text->failed) {
+        return;
+    }
     if (IS_NUMBER(value)) {
         char number[32];
         int length = formatNumber(number, sizeof(number), AS_NUMBER(value));
-        bufferAppend(buffer, number, length);
+        noxTextAppend(printer->text, number, length);
         return;
     }
     if (IS_BOOL(value)) {
-        bufferAppendString(buffer, AS_BOOL(value) ? "true" : "false");
+        noxTextPut(printer->text, AS_BOOL(value) ? "true" : "false");
         return;
     }
     if (!IS_OBJ(value)) {
-        bufferAppendString(buffer, "nil");
+        noxTextPut(printer->text, "nil");
         return;
     }
 
@@ -553,72 +601,43 @@ static void stringifyInto(Buffer *buffer, Value value, bool quoteStrings) {
         case OBJ_STRING: {
             ObjString *string = AS_STRING(value);
             if (quoteStrings) {
-                bufferAppendQuoted(buffer, string);
+                putQuoted(printer, string);
             } else {
-                bufferAppend(buffer, string->chars, string->length);
+                noxTextAppend(printer->text, string->chars, string->length);
             }
             return;
         }
-        case OBJ_NATIVE: {
-            ObjString *identifier = AS_NATIVE(value)->identifier;
-            bufferAppendString(buffer, "<fun ");
-            bufferAppend(buffer, identifier->chars, identifier->length);
-            bufferAppendString(buffer, ">");
-            return;
-        }
-        case OBJ_FUNCTION: {
-            ObjString *identifier = AS_FUNCTION(value)->identifier;
-            bufferAppendString(buffer, "<fun ");
-            bufferAppend(buffer, identifier->chars, identifier->length);
-            bufferAppendString(buffer, ">");
-            return;
-        }
-        case OBJ_CLOSURE: {
-            ObjString *identifier = AS_CLOSURE(value)->function->identifier;
-            bufferAppendString(buffer, "<fun ");
-            bufferAppend(buffer, identifier->chars, identifier->length);
-            bufferAppendString(buffer, ">");
-            return;
-        }
-        case OBJ_UPVALUE: {
-            bufferAppendString(buffer, "upvalue");
-            return;
-        }
-        case OBJ_USERDATA: {
-            bufferAppendString(buffer, "userdata");
-            return;
-        }
-        case OBJ_LIST: {
-            stringifyList(buffer, AS_LIST(value));
-            return;
-        }
-        case OBJ_MAP: {
-            stringifyMap(buffer, AS_MAP(value));
-            return;
-        }
-        case OBJ_FIBER: {
-            bufferAppendString(buffer, "fiber");
-            return;
-        }
-        case OBJ_ERROR: {
-            // An error reads as its message.
-            stringifyInto(buffer, OBJ_VAL(AS_ERROR(value)->message), quoteStrings);
-            return;
-        }
+        case OBJ_NATIVE: putFunction(printer, AS_NATIVE(value)->identifier); return;
+        case OBJ_FUNCTION: putFunction(printer, AS_FUNCTION(value)->identifier); return;
+        case OBJ_CLOSURE: putFunction(printer, AS_CLOSURE(value)->function->identifier); return;
+        case OBJ_UPVALUE: noxTextPut(printer->text, "upvalue"); return;
+        case OBJ_USERDATA: noxTextPut(printer->text, "userdata"); return;
+        case OBJ_FIBER: noxTextPut(printer->text, "fiber"); return;
+        case OBJ_LIST: stringifyList(printer, AS_LIST(value)); return;
+        case OBJ_MAP: stringifyMap(printer, AS_MAP(value)); return;
+        // An error reads as its message.
+        case OBJ_ERROR: stringifyInto(printer, OBJ_VAL(AS_ERROR(value)->message), quoteStrings); return;
         case OBJ_RANGE: {
             ObjRange *range = AS_RANGE(value);
-            bufferAppendString(buffer, "range(");
-            stringifyInto(buffer, NUMBER_VAL(range->start), false);
-            bufferAppendString(buffer, ", ");
-            stringifyInto(buffer, NUMBER_VAL(range->end), false);
+            noxTextPut(printer->text, "range(");
+            stringifyInto(printer, NUMBER_VAL(range->start), false);
+            noxTextPut(printer->text, ", ");
+            stringifyInto(printer, NUMBER_VAL(range->end), false);
             if (range->step != 1) {
-                bufferAppendString(buffer, ", ");
-                stringifyInto(buffer, NUMBER_VAL(range->step), false);
+                noxTextPut(printer->text, ", ");
+                stringifyInto(printer, NUMBER_VAL(range->step), false);
             }
-            bufferAppendString(buffer, ")");
+            noxTextPut(printer->text, ")");
             return;
         }
     }
+}
+
+void noxTextAppendValue(TextBuffer *text, Value value) {
+    Printer printer;
+    printer.text = text;
+    printer.depth = 0;
+    stringifyInto(&printer, value, false);
 }
 
 ObjString *noxStringifyValue(VM *vm, Value value) {
@@ -632,23 +651,10 @@ ObjString *noxStringifyValue(VM *vm, Value value) {
         return noxNewString(vm, number, length);
     }
 
-    // The value must stay reachable (on the stack, say) while this runs: the
-    // buffer grows through the collector.
-    Buffer buffer;
-    buffer.vm = vm;
-    buffer.chars = NULL;
-    buffer.length = 0;
-    buffer.capacity = 0;
-    buffer.depth = 0;
-    buffer.failed = false;
-    stringifyInto(&buffer, value, false);
-
-    ObjString *string = NULL;
-    if (!buffer.failed && noxCanAllocate(vm, (size_t)buffer.length + 1)) {
-        string = noxNewString(vm, buffer.chars, buffer.length);
-    }
-    FREE_ARRAY(vm, char, buffer.chars, buffer.capacity);
-    return string;
+    // The value must stay reachable (on the stack, say) while this runs.
+    TextBuffer text = noxTextStart(vm);
+    noxTextAppendValue(&text, value);
+    return noxTextEnd(&text);
 }
 
 ObjString *noxFormatValue(VM *vm, Value value, int flags, int width, int precision) {

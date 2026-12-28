@@ -304,6 +304,8 @@ bool noxPushSource(VM *vm, const char *name);
 // The name of the kind of value at API [index] as `type` gives it to a
 // script: a class, an object and a module are not called maps.
 const char *noxKindName(VM *vm, int index);
+// Reports that argument [arg] of the running native is not [expected]; 0.
+int noxExpected(VM *vm, int arg, const char *expected);
 
 // Whether [a] equals [b] the way `==` says, asking the type of [a] when it
 // has operators: 1 for yes, 0 for no, -1 after an error. This may run
@@ -324,9 +326,9 @@ int noxLessValues(VM *vm, Value a, Value b);
 // equals (see noxEqualValues), -1 if there is none, -2 after an error.
 int noxFindInList(VM *vm, ObjList *list, Value value, int start);
 
+int noxGlobalSlot(VM *vm, ObjString *name);
 // A new fiber that will run [closure], which must be reachable (e.g. on the
 // stack) during the call.
-int noxGlobalSlot(VM *vm, ObjString *name);
 ObjFiber *noxNewFiber(VM *vm, ObjClosure *closure);
 void noxFreeExecState(VM *vm, ExecState *state);
 

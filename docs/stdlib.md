@@ -25,7 +25,7 @@ These names are constants: a script cannot assign to them or declare them again 
 | Function | What it does |
 | --- | --- |
 | `print(...)` | Prints its arguments. |
-| `read()` | A line of standard input. |
+| `read()` | A line of standard input, with its line end; an empty string after the last one. |
 | `error(value, kind)` | Raises an error with that value and kind (`"error"` unless given). |
 | `range(start, end, step)` | The numbers from `start` up to but not including `end`. `range(end)` starts at 0; the step is 1 unless given. |
 | `type(value)` | The name of the value’s type, like `"list"`. To ask about one type, `value is "list"` reads better. |
@@ -174,7 +174,7 @@ In the map of `date` and `utc`, `month` is 1 to 12, `weekday` is 1 (Monday) to 7
 
 A string is bytes, and `#s`, `s[i]` and slices count bytes.
 In a string that holds UTF-8, these count characters.
-All but `valid` raise an error of kind `"value"` on a string that is not UTF-8: `Not UTF-8 at byte 3`.
+All but `valid` raise an error on a string that is not UTF-8, which tells the byte: `Bad argument #1 to 'utf8.len' (not UTF-8 at byte 3)`.
 
 | Function | What it does |
 | --- | --- |

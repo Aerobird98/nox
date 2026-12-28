@@ -260,6 +260,7 @@ None of these raise errors: they return false, pushing nil where they would push
 | --- | --- |
 | `int nox_error(NoxVM *vm, const char *format, ...)` | Reports an error of kind `"error"`; returns 0, so `return nox_error(vm, ...);`. |
 | `int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...)` | The same with a kind of the host's own. |
+| `int nox_error_argument(NoxVM *vm, int arg, const char *format, ...)` | Reports an argument the function cannot use, as a failed `nox_check_*` does: `Bad argument #2 to 'map.pick' (...)`. |
 | `int nox_raise(NoxVM *vm)` | Raises the value on top: an error value as it is, anything else as the `value` of a new error. |
 | `int nox_raise_kind(NoxVM *vm, const char *kind)` | The same with a kind. |
 | `void nox_set_report(NoxVM *vm, bool on)` | With it on, every error no `try` catches is written down as JSON where it is raised; off frees the last one. |

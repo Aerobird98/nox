@@ -77,8 +77,8 @@ static Answer compare(NoxVM *vm, Value a, Value b) {
     if (noxValuesEqual(a, b)) {
         return SAME;
     }
-    if (taken->entryCount == taken->entryCapacity && !noxMapRoom(vm, taken)) {
-        return nox_error_kind(vm, "memory", "Out of memory"), FAILED;
+    if (!noxLibMapRoom(vm, taken)) {
+        return FAILED;
     }
     noxMapAdd(vm, taken, a, b);
     return SAME;

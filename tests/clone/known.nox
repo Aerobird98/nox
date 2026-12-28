@@ -6,4 +6,4 @@ var copy = clone(world, kinds);
 print(copy.monster.kind == kinds.rat, copy.spare == kinds.rat);  // Expect: true true
 print(copy.monster == world.monster);                            // Expect: false
 print(clone(world).spare == kinds.rat);                          // Expect: false
-try { clone(world, 3); } else e { print(e.message); }            // Expect: Known values must be a map
+try { clone(world, 3); } else e { print(e.message); }            // Expect: Bad argument #2 to 'clone' (map expected, got number)

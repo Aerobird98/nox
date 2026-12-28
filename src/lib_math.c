@@ -52,9 +52,6 @@ static int mathLog(NoxVM *vm, int argc) {
 }
 
 static int minMax(NoxVM *vm, int argc, bool isMax) {
-    if (argc == 0) {
-        return nox_error_kind(vm, "argument", "Bad argument #1 to '%s' (number expected, got no value)", isMax ? "math.max" : "math.min");
-    }
     double result = nox_check_number(vm, 1);
     for (int i = 2; i <= argc; i++) {
         double x = nox_check_number(vm, i);
@@ -127,7 +124,7 @@ static int mathRandom(NoxVM *vm, int argc) {
         return 0;
     }
     if (high < low) {
-        return nox_error_kind(vm, "argument", "Empty range in 'math.random'");
+        return nox_error_argument(vm, argc, "the range is empty");
     }
 
     nox_push_number(vm, low + floor(unit * ((double)high - low + 1)));

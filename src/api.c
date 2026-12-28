@@ -799,6 +799,16 @@ int nox_error_kind(NoxVM *vm, const char *kind, const char *format, ...) {
     return 0;
 }
 
+int nox_error_argument(NoxVM *vm, int arg, const char *format, ...) {
+    char why[sizeof(vm->errorMessage)];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(why, sizeof(why), format, args);
+    va_end(args);
+    const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
+    return nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s)", arg, name, why);
+}
+
 int nox_raise_kind(NoxVM *vm, const char *kind) {
     Value value = nox_get_top(vm) > 0 ? vm->exec.stackTop[-1] : NIL_VAL;
     if (vm->errorState == ERROR_NONE) {
@@ -831,15 +841,14 @@ const char *noxKindName(VM *vm, int index) {
     return nox_type_name(nox_type(vm, index));
 }
 
-static void argumentError(VM *vm, int arg, const char *expected) {
-    const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
-    nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (%s expected, got %s)", arg, name, expected, noxKindName(vm, arg));
+int noxExpected(VM *vm, int arg, const char *expected) {
+    return nox_error_argument(vm, arg, "%s expected, got %s", expected, noxKindName(vm, arg));
 }
 
 double nox_check_number(NoxVM *vm, int arg) {
     Value *slot = noxApiSlot(vm, arg);
     if (slot == NULL || !IS_NUMBER(*slot)) {
-        argumentError(vm, arg, "number");
+        noxExpected(vm, arg, "number");
         return 0;
     }
 
@@ -849,13 +858,12 @@ double nox_check_number(NoxVM *vm, int arg) {
 int nox_check_integer(NoxVM *vm, int arg) {
     Value *slot = noxApiSlot(vm, arg);
     if (slot == NULL || !IS_NUMBER(*slot)) {
-        argumentError(vm, arg, "integer");
+        noxExpected(vm, arg, "integer");
         return 0;
     }
     double number = AS_NUMBER(*slot);
     if (number != floor(number) || number < -2147483647.0 || number > 2147483647.0) {
-        const char *name = vm->native != NULL ? vm->native->identifier->chars : "?";
-        nox_error_kind(vm, "argument", "Bad argument #%d to '%s' (integer expected)", arg, name);
+        nox_error_argument(vm, arg, "integer expected");
         return 0;
     }
     return (int)number;
@@ -874,25 +882,19 @@ bool nox_has_error(NoxVM *vm) {
 }
 
 const char *nox_check_string(NoxVM *vm, int arg, size_t *length) {
-    if (!nox_is_string(vm, arg)) {
-        argumentError(vm, arg, "string");
-        if (length != NULL) {
-            *length = 0;
-        }
-        return "";
+    const char *chars = nox_to_string(vm, arg, length);
+    if (chars == NULL) {
+        noxExpected(vm, arg, "string");
     }
-
-    return nox_to_string(vm, arg, length);
+    return chars;
 }
 
 void *nox_check_userdata(NoxVM *vm, int arg, const char *tag) {
-    Value *slot = noxApiSlot(vm, arg);
-    if (slot == NULL || !IS_USERDATA(*slot) || AS_USERDATA(*slot)->tag == NULL || strcmp(AS_USERDATA(*slot)->tag, tag) != 0) {
-        argumentError(vm, arg, tag);
-        return NULL;
+    void *data = nox_test_userdata(vm, arg, tag);
+    if (data == NULL) {
+        noxExpected(vm, arg, tag);
     }
-
-    return AS_USERDATA(*slot)->data;
+    return data;
 }
 
 void *nox_test_userdata(NoxVM *vm, int index, const char *tag) {

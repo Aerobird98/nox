@@ -1,9 +1,8 @@
-/* The base library: print(), read() and error(), written against the public API. */
+/* The base library: print(), read(), error() and range(). */
 
 #include <stdio.h>
-#include <string.h>
 
-#include "nox.h"
+#include "lib.h"
 
 // Prints its arguments separated by spaces, then a newline.
 static int printNative(NoxVM *vm, int argc) {
@@ -24,9 +23,8 @@ static int printNative(NoxVM *vm, int argc) {
 // error it caught earlier is raised again unchanged.
 static int errorNative(NoxVM *vm, int argc) {
     if (argc >= 2 && !nox_is_nil(vm, 2)) {
-        size_t length;
-        const char *kind = nox_check_string(vm, 2, &length);
-        if (!nox_is_string(vm, 2)) {
+        const char *kind = nox_check_string(vm, 2, NULL);
+        if (kind == NULL) {
             return 0;
         }
         nox_set_top(vm, 1);
@@ -37,14 +35,18 @@ static int errorNative(NoxVM *vm, int argc) {
     return nox_raise(vm);
 }
 
+// read(): a line of standard input with its line end, however long, or an
+// empty string after the last one.
 static int readNative(NoxVM *vm, int argc) {
-    char buffer[1024];
-    if (!fgets(buffer, sizeof(buffer), stdin)) {
-        buffer[0] = '\0';
-    }
-
-    nox_push_string(vm, buffer);
-    return 1;
+    (void)argc;
+    TextBuffer line = noxTextStart(vm);
+    int next;
+    do {
+        next = getc(stdin);
+        char byte = (char)next;
+        noxTextAppend(&line, &byte, next != EOF ? 1 : 0);
+    } while (next != EOF && next != '\n' && !line.failed);
+    return noxLibPushText(&line);
 }
 
 // range(end), range(start, end) or range(start, end, step): the numbers from
@@ -53,10 +55,6 @@ static int rangeNative(NoxVM *vm, int argc) {
     double start = 0;
     double end;
     double step = 1;
-
-    if (argc < 1 || argc > 3) {
-        return nox_error_kind(vm, "arity", "Expect 1 to 3 arguments to 'range' but got %d", argc);
-    }
 
     if (argc == 1) {
         end = nox_check_number(vm, 1);
@@ -71,7 +69,7 @@ static int rangeNative(NoxVM *vm, int argc) {
     if (!nox_new_range(vm, start, end, step)) {
         // A step that is not a number was already reported by the check.
         if (nox_is_number(vm, 3)) {
-            return nox_error_kind(vm, "argument", "Bad argument #3 to 'range' (step must not be zero)");
+            return nox_error_argument(vm, 3, "step must not be zero");
         }
         return 0;
     }
@@ -79,20 +77,8 @@ static int rangeNative(NoxVM *vm, int argc) {
 }
 
 void nox_open_base(NoxVM *vm) {
-    nox_push_cfunction(vm, printNative, "print");
-    nox_set_global(vm, "print");
-    nox_push_cfunction(vm, readNative, "read");
-    nox_set_arity(vm, -1, 0, 0);
-    nox_set_global(vm, "read");
-    nox_push_cfunction(vm, errorNative, "error");
-    nox_set_arity(vm, -1, 0, 2);
-    nox_set_global(vm, "error");
-    nox_push_cfunction(vm, rangeNative, "range");
-    nox_set_arity(vm, -1, 1, 3);
-    nox_set_global(vm, "range");
-
-    static const char *const names[] = {"print", "read", "error", "range"};
-    for (int i = 0; i < 4; i++) {
-        nox_set_constant(vm, names[i]);
-    }
+    static const NoxFunction globals[] = {
+        {"print", printNative, 0, -1}, {"read", readNative, 0, 0}, {"error", errorNative, 0, 2}, {"range", rangeNative, 1, 3}, {NULL, NULL, 0, 0},
+    };
+    noxLibGlobals(vm, globals);
 }

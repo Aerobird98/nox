@@ -18,69 +18,21 @@
 // the encoding of a list that holds itself.
 #define JSON_MAX_DEPTH 128
 
-// Text being built: the result of encode, or a string decode is reading.
-typedef struct {
-    NoxVM *vm;
-    char *chars;
-    size_t length;
-    size_t capacity;
-} Text;
-
-static void freeText(Text *text) {
-    FREE_ARRAY(text->vm, char, text->chars, text->capacity);
-    text->chars = NULL;
-    text->length = 0;
-    text->capacity = 0;
-}
-
-// Adds [count] bytes. False, with an error raised, when there is no room.
-static bool put(Text *text, const char *bytes, size_t count) {
-    if (text->length + count + 1 > text->capacity) {
-        size_t grown = text->capacity == 0 ? 256 : text->capacity;
-        while (grown < text->length + count + 1) {
-            grown *= 2;
-        }
-        if (grown > (size_t)NOX_MAX_STRING + 1) {
-            nox_error_kind(text->vm, "overflow", "JSON text too long for a string");
-            return false;
-        }
-        if (!noxLibRoom(text->vm, grown)) {
-            return false;
-        }
-        text->chars = GROW_ARRAY(text->vm, char, text->chars, text->capacity, grown);
-        text->capacity = grown;
-    }
-    memcpy(text->chars + text->length, bytes, count);
-    text->length += count;
-    return true;
-}
-
-static bool putString(Text *text, const char *chars) {
-    return put(text, chars, strlen(chars));
-}
-
 /* Encoding */
 
 // A line end and the spaces of [depth] levels, when the text is indented.
-static bool putBreak(Text *text, int indent, int depth) {
+static void putBreak(TextBuffer *text, int indent, int depth) {
     if (indent <= 0) {
-        return true;
+        return;
     }
-    if (!put(text, "\n", 1)) {
-        return false;
-    }
+    noxTextPut(text, "\n");
     for (int i = 0; i < indent * depth; i++) {
-        if (!put(text, " ", 1)) {
-            return false;
-        }
+        noxTextPut(text, " ");
     }
-    return true;
 }
 
-static bool putQuoted(Text *text, const char *chars, size_t length) {
-    if (!put(text, "\"", 1)) {
-        return false;
-    }
+static void putString(TextBuffer *text, const char *chars, size_t length) {
+    noxTextPut(text, "\"");
     size_t start = 0;
     for (size_t i = 0; i < length; i++) {
         unsigned char c = (unsigned char)chars[i];
@@ -100,17 +52,17 @@ static bool putQuoted(Text *text, const char *chars, size_t length) {
                 break;
         }
         if (escape != NULL) {
-            if (!put(text, chars + start, i - start) || !putString(text, escape)) {
-                return false;
-            }
+            noxTextAppend(text, chars + start, (int)(i - start));
+            noxTextPut(text, escape);
             start = i + 1;
         }
     }
-    return put(text, chars + start, length - start) && put(text, "\"", 1);
+    noxTextAppend(text, chars + start, (int)(length - start));
+    noxTextPut(text, "\"");
 }
 
 // A number with as few digits as read back to the same number.
-static bool putNumber(Text *text, double number) {
+static void putNumber(TextBuffer *text, double number) {
     char digits[40];
     if (number == floor(number) && fabs(number) < 1e15) {
         sprintf(digits, "%.0f", number == 0 ? 0.0 : number);  // No "-0".
@@ -122,28 +74,31 @@ static bool putNumber(Text *text, double number) {
             }
         }
     }
-    return putString(text, digits);
+    noxTextPut(text, digits);
 }
 
-// Encodes the value on top of the stack, which stays there.
-static bool encodeValue(Text *text, int indent, int depth) {
+// Encodes the value on top of the stack, which stays there. False, with an
+// error raised, for what JSON does not have.
+static bool encodeValue(TextBuffer *text, int indent, int depth) {
     NoxVM *vm = text->vm;
     NoxType type = nox_type(vm, -1);
     switch (type) {
-        case NOX_TYPE_NIL: return putString(text, "null");
-        case NOX_TYPE_BOOL: return putString(text, nox_to_bool(vm, -1) ? "true" : "false");
+        case NOX_TYPE_NIL: noxTextPut(text, "null"); return true;
+        case NOX_TYPE_BOOL: noxTextPut(text, nox_to_bool(vm, -1) ? "true" : "false"); return true;
         case NOX_TYPE_NUMBER: {
             double number = nox_to_number(vm, -1);
             if (number != number || number - number != 0) {
                 nox_error_kind(vm, "json", "Cannot encode %s: JSON has no such number", number != number ? "nan" : "inf");
                 return false;
             }
-            return putNumber(text, number);
+            putNumber(text, number);
+            return true;
         }
         case NOX_TYPE_STRING: {
             size_t length;
             const char *chars = nox_to_string(vm, -1, &length);
-            return putQuoted(text, chars, length);
+            putString(text, chars, length);
+            return true;
         }
         case NOX_TYPE_LIST:
         case NOX_TYPE_MAP: break;
@@ -161,20 +116,16 @@ static bool encodeValue(Text *text, int indent, int depth) {
         nox_error_kind(vm, "overflow", "Stack overflow");
         return false;
     }
-    if (!put(text, isMap ? "{" : "[", 1)) {
-        return false;
-    }
-
+    noxTextPut(text, isMap ? "{" : "[");
     int count = 0;
     nox_push_nil(vm);
-    while (nox_next(vm, -2)) {
-        // The container, the key and the value.
-        if (count++ > 0 && !put(text, ",", 1)) {
-            return false;
+    // The container, the key and the value. Not one more once the text is
+    // lost: see stringifyInto in object.c.
+    while (!text->failed && nox_next(vm, -2)) {
+        if (count++ > 0) {
+            noxTextPut(text, ",");
         }
-        if (!putBreak(text, indent, depth + 1)) {
-            return false;
-        }
+        putBreak(text, indent, depth + 1);
         if (isMap) {
             size_t length;
             const char *key = nox_to_string(vm, -2, &length);
@@ -182,49 +133,39 @@ static bool encodeValue(Text *text, int indent, int depth) {
                 nox_error_kind(vm, "json", "Cannot encode a map with a %s for a key: the keys of JSON are strings", nox_type_name(nox_type(vm, -2)));
                 return false;
             }
-            if (!putQuoted(text, key, length) || !put(text, ": ", indent > 0 ? 2 : 1)) {
-                return false;
-            }
+            putString(text, key, length);
+            noxTextPut(text, indent > 0 ? ": " : ":");
         }
         if (!encodeValue(text, indent, depth + 1)) {
             return false;
         }
         nox_pop(vm, 1);
     }
-    if (count > 0 && !putBreak(text, indent, depth)) {
-        return false;
+    if (count > 0) {
+        putBreak(text, indent, depth);
     }
-    return put(text, isMap ? "}" : "]", 1);
+    noxTextPut(text, isMap ? "}" : "]");
+    return true;
 }
 
 // encode(value, indent) is the value as JSON text: on one line, or with
 // each item on a line of its own behind [indent] spaces a level.
 int noxLibJsonEncode(NoxVM *vm, int argc) {
+    (void)argc;
     int indent = nox_opt_integer(vm, 2, 0);
     if (nox_has_error(vm)) {
         return 0;
     }
     if (indent < 0 || indent > 16) {
-        return nox_error_kind(vm, "argument", "Bad argument #2 to 'json.encode' (an indent of 0 to 16 expected)");
+        return nox_error_argument(vm, 2, "an indent of 0 to 16 expected");
     }
 
-    Text text;
-    text.vm = vm;
-    text.chars = NULL;
-    text.length = 0;
-    text.capacity = 0;
-
+    TextBuffer text = noxTextStart(vm);
     nox_push_value(vm, 1);
     if (!encodeValue(&text, indent, 0)) {
-        freeText(&text);
-        return 0;
+        noxTextDrop(&text);
     }
-    (void)argc;
-    // The text was given room for its end.
-    text.chars = GROW_ARRAY(vm, char, text.chars, text.capacity, text.length + 1);
-    text.chars[text.length] = '\0';
-    noxLibPushValue(vm, OBJ_VAL(noxTakeString(vm, text.chars, (int)text.length)));
-    return 1;
+    return noxLibPushText(&text);
 }
 
 /* Decoding */
@@ -234,7 +175,7 @@ typedef struct {
     const char *chars;
     size_t length;
     size_t at;
-    Text scratch;  // A string with escapes, while it is read.
+    TextBuffer scratch;  // A string with escapes, while it is read.
 } Reader;
 
 static bool fail(Reader *reader, const char *message) {
@@ -285,11 +226,9 @@ static bool readString(Reader *reader) {
         return true;
     }
 
-    Text *scratch = &reader->scratch;
+    TextBuffer *scratch = &reader->scratch;
     scratch->length = 0;
-    if (!put(scratch, chars + start, at - start)) {
-        return false;
-    }
+    noxTextAppend(scratch, chars + start, (int)(at - start));
     reader->at = at;
     for (;;) {
         if (reader->at >= reader->length) {
@@ -304,9 +243,7 @@ static bool readString(Reader *reader) {
             return fail(reader, "a control character in a string");
         }
         if (c != '\\') {
-            if (!put(scratch, chars + reader->at, 1)) {
-                return false;
-            }
+            noxTextAppend(scratch, chars + reader->at, 1);
             reader->at++;
             continue;
         }
@@ -329,9 +266,7 @@ static bool readString(Reader *reader) {
             default:   return fail(reader, "an escape JSON does not have");
         }
         if (escape != 'u') {
-            if (!put(scratch, &plain, 1)) {
-                return false;
-            }
+            noxTextAppend(scratch, &plain, 1);
             reader->at += 2;
             continue;
         }
@@ -355,14 +290,15 @@ static bool readString(Reader *reader) {
         }
 
         char bytes[4];
-        size_t count = (size_t)noxEncodeUtf8((uint32_t)code, bytes);
-        if (!put(scratch, bytes, count)) {
-            return false;
-        }
+        noxTextAppend(scratch, bytes, noxEncodeUtf8((uint32_t)code, bytes));
         reader->at = next;
     }
 
-    nox_push_lstring(reader->vm, scratch->chars, scratch->length);
+    if (scratch->failed) {
+        nox_error_kind(reader->vm, "memory", "Out of memory");
+        return false;
+    }
+    nox_push_lstring(reader->vm, scratch->chars, (size_t)scratch->length);
     return true;
 }
 
@@ -503,9 +439,7 @@ static bool readValue(Reader *reader, int depth) {
         }
         // A key that is null is a key the map does not have.
         if (!(isMap ? nox_set_index(vm, -3) : nox_append(vm, -2))) {
-            if (!nox_has_error(vm)) {
-                nox_error_kind(vm, "memory", "Out of memory");
-            }
+            nox_error_kind(vm, "memory", "Out of memory");
             return false;
         }
 
@@ -532,10 +466,7 @@ int noxLibJsonDecode(NoxVM *vm, int argc) {
         return 0;
     }
     reader.at = 0;
-    reader.scratch.vm = vm;
-    reader.scratch.chars = NULL;
-    reader.scratch.length = 0;
-    reader.scratch.capacity = 0;
+    reader.scratch = noxTextStart(vm);
 
     bool read = readValue(&reader, 0);
     if (read) {
@@ -544,7 +475,7 @@ int noxLibJsonDecode(NoxVM *vm, int argc) {
             read = fail(&reader, "text after the value");
         }
     }
-    freeText(&reader.scratch);
+    noxTextDrop(&reader.scratch);
     return read ? 1 : 0;
 }
 
