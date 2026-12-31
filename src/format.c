@@ -199,6 +199,10 @@ static bool formatJoins(const Piece *const *pieces, int count) {
         if (piece->start == NULL || piece->type == TOKEN_ERROR) {
             return false;  // Nothing before, or a comment (ERROR) between.
         }
+        if (piece->type == TOKEN_STRING) {
+            count = i;  // A string ends and starts with its quote.
+            break;
+        }
         int size = (int)(piece->end - piece->start);
         if (length + size >= (int)sizeof(both)) {
             return true;
@@ -211,9 +215,6 @@ static bool formatJoins(const Piece *const *pieces, int count) {
     noxInitLexer(&lexer, both);
     for (int i = 0; i < count; i++) {
         Token token = noxLexToken(&lexer);
-        if (token.type == TOKEN_INTERPOLATION || pieces[i]->type == TOKEN_STRING) {
-            return false;  // A string ends and starts with its quote.
-        }
         if (token.type != pieces[i]->type || token.length != (int)(pieces[i]->end - pieces[i]->start)) {
             return true;
         }
