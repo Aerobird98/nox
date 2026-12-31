@@ -5,6 +5,10 @@ What changed in each version of Nox, newest first. A version is the one in
 [CONTRIBUTING.md](CONTRIBUTING.md#version-numbers). Every commit that changes
 the version adds its line here.
 
+## 0.119.1 (2026-12-31)
+
+- The formatter puts no space before a comma or a bracket that follows a string of 120 or more letters.
+
 ## 0.119.0 (2026-12-28)
 
 - A class can have a field it inherits start as something else, `hp = 30;`; the call that makes an object does not ask for it then.

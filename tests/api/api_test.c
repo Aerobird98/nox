@@ -2363,6 +2363,10 @@ static void testFormat(void) {
                 "var m = [=]; var n = [a = 1, b = [1, 2][ : 1]];\n"
                 "class P is Q { fun +(self, o) { self } fun init(self) { self->go(1).x; } }\n"
                 "print(\"%(1+2 : 5)  x \" .. -m.a);\n");
+    // A string is as any other however long it is.
+#define WORDS "as many words as a line has room for, and then some more "
+    checkFormat(vm, "f( \"%(a)" WORDS WORDS WORDS "\" ,1 ) ;\n", "f(\"%(a)" WORDS WORDS WORDS "\", 1);\n");
+#undef WORDS
     // Comments: on their lines, lined up at the ends of lines, in code.
     checkFormat(vm,
                 "  // A note.\n"
